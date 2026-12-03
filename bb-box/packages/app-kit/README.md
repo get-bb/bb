@@ -160,8 +160,9 @@ followRemovals({
 Each removal arrives at least once, in batches of at most 100. A cursor from another database
 (the platform's data folder started again) starts from the beginning. The function
 `followRemovals` returns stops following, and gives up the request waiting on the platform.
-`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own:
-from `"0"` everyone who ever joined, the owner first. A frame asks who is here with
+`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own
+(keep the two apart: one given to the other reads from the start): from `"0"` the members here
+when the record began, the owner first, then everyone who joined since. A frame asks who is here with
 `bb.members()` (below).
 
 ## Call another app (backend)
@@ -242,11 +243,13 @@ A raw path must start with `/` and stay under the app's raw routes as the browse
 A raw route's redirect is not followed (it would carry the token): `fetch` answers with the
 redirect itself, a response of type `opaqueredirect` in a browser.
 
-All subscriptions share the frame's one event connection, which reconnects (after 1 s, then
-2 s, then 3 s after each failed attempt; at once when a call reaches the platform meanwhile)
-and resubscribes from the last position seen, until the person is signed out. After an attempt
-that could not reach the platform, the platform may have started again with nothing of before,
-so every subscription is made afresh and runs `onGone`, rather than ask from a position the
+All subscriptions share the frame's one event connection, open while there is one: it ends
+when none is left (the last stopped, or refused for good), and the next `subscribe` opens
+another. It reconnects (after 1 s, then 2 s, then 3 s after each failed attempt; at once when a
+call reaches the platform meanwhile) and resubscribes from the last position seen, until the
+person is signed out. After an attempt that could not reach the platform, the platform may have
+started again with nothing of before, so every subscription is made afresh and runs `onGone`,
+rather than ask from a position the
 platform would refuse with a `410`. When that position is no longer kept, it
 subscribes again from now and only then runs `onGone`, where the frontend reads the current state
 again; events that arrive meanwhile are delivered after `onGone`. A subscription the platform

@@ -48,7 +48,7 @@ const appSecretsKey = (dataDir: string): Buffer => {
   const key = Buffer.from(text, "base64url");
   if (key.length !== 32 || key.toString("base64url") !== text) {
     throw new CannotStart(
-      `${file} is not a key the platform made. Every app's secret comes from it: put back the one that was there, or move it away to make new secrets (what apps sealed with the old ones can no longer be opened).`,
+      `${file} is malformed: it is not a key of 32 bytes in base64url. Every app's secret comes from it: put back the one that was there, or move it away to make new secrets (what apps sealed with the old ones can no longer be opened).`,
     );
   }
   privateFiles(file);
@@ -98,6 +98,8 @@ export interface BackendsShape {
    * stops). Returns a function that stops it.
    */
   readonly onChange: (listener: (appId: string, state: BackendState) => void) => () => void;
+  /** Called when a start of an app's backend ends, routed or not (`onChange` only if routed). */
+  readonly onEnded: (listener: (appId: string) => void) => () => void;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box/Backends") {
@@ -123,7 +125,21 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           }
         }
       };
-      const lifecycle = { changed, nextStart: () => `${epoch}.${(++starts).toString(36)}` };
+      const endedListeners = new Set<(appId: string) => void>();
+      const ended = (appId: string) => {
+        for (const listener of endedListeners) {
+          try {
+            listener(appId);
+          } catch (error) {
+            process.stderr.write(`A backend's end was not passed on: ${String(error)}\n`);
+          }
+        }
+      };
+      const lifecycle = {
+        changed,
+        ended,
+        nextStart: () => `${epoch}.${(++starts).toString(36)}`,
+      };
       // A key it cannot use is one sentence at start (main.ts), as the signing key's is.
       const secretsKey = yield* Effect.sync(() => appSecretsKey(settings.dataDir));
       const backends = yield* Effect.acquireRelease(
@@ -200,6 +216,10 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           listeners.add(listener);
           return () => void listeners.delete(listener);
         },
+        onEnded: (listener) => {
+          endedListeners.add(listener);
+          return () => void endedListeners.delete(listener);
+        },
       });
     }),
   );
@@ -207,6 +227,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
 
 interface Lifecycle {
   readonly changed: (appId: string, state: BackendState) => void;
+  readonly ended: (appId: string) => void;
   readonly nextStart: () => string;
 }
 
@@ -302,6 +323,8 @@ class Backend {
       }
       this.taken.delete(port);
       this.child = undefined;
+      // What that start held open is over, whether or not it was ever routed.
+      this.lifecycle.ended(this.app.id);
       if (this.stopped) return;
       if (wasRouted) this.lifecycle.changed(this.app.id, { state: "stopped" });
       this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);

@@ -19,7 +19,10 @@ const mocks = vi.hoisted(() => ({
   runAtomCommand: vi.fn(),
   readEnvironmentScope: vi.fn(),
   readPreparedConnection: vi.fn(),
+  toast: vi.fn(),
 }));
+
+vi.mock("../toasts", () => ({ toastManager: { add: mocks.toast } }));
 
 vi.mock("~/model/state/atomCommand", () => ({
   executeAtomQuery: mocks.executeAtomQuery,
@@ -75,6 +78,7 @@ vi.mock("../state/session", () => ({
   readPreparedConnection: mocks.readPreparedConnection,
 }));
 
+import { CallError } from "@do-code/client/page";
 import {
   awaitAttachmentUploads,
   getUploadedAttachments,
@@ -883,5 +887,23 @@ describe("attachmentUploadQueue", () => {
       { attachmentId: minted.value.attachmentId },
       expect.anything(),
     );
+  });
+
+  // A refusal of the backend's (larger than the server takes, say) is said in its words.
+  it("says a refused place in the backend's words, and posts nothing", async () => {
+    mocks.toast.mockReset();
+    const words = "That file is larger than the most this server takes.";
+    mocks.runAtomCommand.mockResolvedValue({
+      _tag: "Failure",
+      error: new CallError("uploads.place", 400, words, "Invalid"),
+    });
+    const file = makeFile("big");
+    startAttachmentUpload({ image: file });
+    await awaitAttachmentUploads([file.id]);
+    expect(readAttachmentUpload(file.id)).toMatchObject({ status: "failed", reason: words });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Could not attach big.pdf", description: words }),
+    );
+    expect(TestXmlHttpRequest.requests).toEqual([]);
   });
 });

@@ -278,7 +278,10 @@ for (const engine of engines) {
         await page.goto(`${own.url}/setup/${own.setupToken}`);
         await fillAndSubmit(page, "Ada", "ada@example.com");
         await signedInAs(page, "Ada (owner)");
-        await rail(page, "Hello").waitFor();
+        // A new workspace opens on its first app, Hello: go to Settings, so that Hello is
+        // opened only once the platform is down.
+        await rail(page, "Settings").click();
+        await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
         await page.evaluate(() => Object.assign(window, { notReloaded: true }));
 
         await own.stop();
@@ -357,10 +360,14 @@ for (const engine of engines) {
       expect((await entries(page)).filter((entry) => entry.open)).toEqual([
         { name: "Settings", open: true },
       ]);
-      // Members' old address lands there too.
-      await page.goto(`${platform.url}/`);
-      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-      expect(new URL(page.url()).pathname).toBe("/settings");
+      // The workspace's first page is its first app on the rail, its query and fragment kept.
+      await page.goto(`${platform.url}/?x=1#y`);
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/");
+      expect(new URL(page.url()).search).toBe("?x=1");
+      expect(new URL(page.url()).hash).toBe("#y");
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Door", open: true },
+      ]);
       // No counts and no badges: an entry is its icon and nothing else.
       const nav_ = page.getByRole("navigation", { name: "Apps" });
       expect(await nav_.innerText()).not.toMatch(/\d/);
@@ -405,7 +412,7 @@ for (const engine of engines) {
 
     test("the rail by keyboard: Tab reaches each entry with its focus shown, Enter opens it", async () => {
       const page = await ada.context().newPage();
-      await page.goto(`${platform.url}/`);
+      await page.goto(`${platform.url}/settings`);
       await page.getByRole("heading", { name: "Members" }).waitFor();
       await rail(page, appNames.at(-1)!).waitFor();
       const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -927,6 +934,27 @@ for (const engine of engines) {
  * Chromium and Firefox are told the name is this machine; WebKit has no such switch here (and
  * did not let such a tab reach back in the review).
  */
+describe("a workspace with no app to open", () => {
+  test("its first page is Settings", async () => {
+    // The servant has a backend and no frontend: nothing for the rail.
+    const { platform, ada } = await withTwo({ apps: appsDir(fixture("apps", "servant")) });
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext();
+      await context.addCookies(
+        [...ada.cookies].map(([name, value]) => ({ name, value, url: platform.url })),
+      );
+      const page = await context.newPage();
+      await page.goto(`${platform.url}/`);
+      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/settings");
+    } finally {
+      await browser.close();
+      await platform.stop();
+    }
+  });
+});
+
 describe("a shell that is not a secure context", () => {
   const name = "bbbox-insecure.test";
   let platform: Running;

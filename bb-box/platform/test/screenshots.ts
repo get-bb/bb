@@ -93,7 +93,7 @@ try {
   await bea.context().close();
 
   const members = await context(wide, ada);
-  await members.goto(`${platform.url}/`);
+  await members.goto(`${platform.url}/settings`);
   await members.getByRole("button", { name: "Remove Bea Hopper" }).waitFor();
   await members.waitForTimeout(300);
   await shot(members, "5-members");

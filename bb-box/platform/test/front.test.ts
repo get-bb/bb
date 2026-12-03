@@ -11,7 +11,7 @@ import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import { catalogOf } from "@bb-box/app-kit";
-import { openSandbox, takeEvents } from "../src/live/front.ts";
+import { openSandbox, sizeOf, takeEvents } from "../src/live/front.ts";
 import { isOpen, openEvents } from "./events.ts";
 import {
   appsDir,
@@ -118,6 +118,14 @@ const headersOf = (answer: string) =>
     .split("\r\n")
     .slice(1)
     .map((line) => line.toLowerCase());
+
+test("an open route's limit is said exactly", () => {
+  expect(sizeOf(1024 * 1024)).toBe("1 MB");
+  expect(sizeOf(26214400)).toBe("25 MB");
+  expect(sizeOf(1536 * 1024)).toBe("1536 KB");
+  expect(sizeOf(1000)).toBe("1000 bytes");
+  expect(sizeOf(1)).toBe("1 byte");
+});
 
 describe("nothing a request holds stops the platform", () => {
   test("a handler that throws, now or later, ends its own request with a 500", async () => {

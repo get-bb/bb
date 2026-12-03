@@ -1,7 +1,7 @@
 /**
  * The two-person scenario, on Do Code in the installed package (`pnpm check:package`, which
  * sets `BB_BOX_PACKAGE_DIR`), in Chromium, Firefox and WebKit: the package started with its own
- * apps; Ada makes the owner's account and invites Bea; both open Do Code from the rail; a thread
+ * apps; Ada makes the owner's account and invites Bea; each lands on Do Code, the first app; a thread
  * Ada starts on the echo model reaches Bea's page without a reload, and what Bea writes in it
  * reaches Ada's; Ada removes Bea, and Bea's page is signed out. No page says an uncaught error.
  */
@@ -77,6 +77,10 @@ for (const engine of engines) {
 
         await ada.page.goto(`${platform.url}/setup/${platform.setupToken}`);
         await signUp(ada.page, "Ada", "ada@example.com");
+        // A new workspace opens on its first app: Do Code, the one app on the rail.
+        await shows(app(ada).getByText("What should we work on?"));
+        // Where in the app is the app's own business (Do Code moves on to a draft's address).
+        expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
         await rail(ada.page, "Settings").click();
         await ada.page.getByRole("button", { name: "Create an invitation link" }).click();
         const link = await ada.page.getByLabel("Invitation link").inputValue();
@@ -85,9 +89,9 @@ for (const engine of engines) {
         await signUp(bea.page, "Bea", "bea@example.com");
         await bea.page.getByRole("button", { name: "Bea (member)", exact: true }).waitFor();
 
-        // Both open Do Code, the one app on the rail.
-        await rail(bea.page, "Do Code").click();
+        // Bea lands on Do Code as she joins; Ada goes back to it from Settings.
         await shows(app(bea).getByText("No threads yet"));
+        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
         await rail(ada.page, "Do Code").click();
         await shows(app(ada).getByText("What should we work on?"));
         await shows(app(ada).getByText("Echo", { exact: true }));

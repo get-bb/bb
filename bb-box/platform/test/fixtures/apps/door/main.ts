@@ -14,7 +14,12 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { doorApi } from "./api.ts";
 
+// Started with DOOR_DOWN, it never comes up: for what the platform answers with no backend.
+if (process.env["DOOR_DOWN"] !== undefined) process.exit(1);
+
 const key = randomBytes(32);
+/** How many bytes the last upload to `/uploads` brought, however it ended. */
+let lastUpload = 0;
 const openUrl = process.env["BB_OPEN_URL"]!;
 const publicUrl = process.env["BB_PUBLIC_URL"]!;
 
@@ -174,6 +179,15 @@ serve(
           }
           // Its own BB_APP_TOKEN, for the test that it never comes back in to an open route.
           if (path === "/own-token") return answer(response, 200, "text/plain", appToken());
+          // Answers any method itself, with CORS headers of its own the platform must drop.
+          if (path === "/cors") {
+            response.writeHead(200, {
+              "content-type": "text/plain",
+              "access-control-allow-origin": "*",
+              "access-control-allow-methods": "PUT",
+            });
+            return void response.end(`backend ${request.method}`);
+          }
           // What reached it, for the tests of what is passed on.
           if (path === "/headers") {
             return answer(response, 200, "application/json", JSON.stringify(request.headers));
@@ -207,13 +221,25 @@ serve(
       },
       // Declared with a body of up to 25 MB, and readable across origins. `/uploads` answers
       // how many bytes came, once all have. `/uploads/first` starts its answer as soon as 2 MB
-      // have, saying so, and ends it when the rest has come. `/uploads/file` is a file, with CORS
-      // headers of the backend's own that the platform must drop; a preflight that reached it
-      // would say "backend".
+      // have, saying so, and ends it when the rest has come. `/uploads/stuck` takes the body and
+      // never answers. `/uploads/last` says how many bytes the last upload brought. `/uploads/file`
+      // is a file (`304` to its ETag), with CORS headers of the backend's own that the platform
+      // must drop; a preflight that reached it would say "backend".
       "/uploads": {
         http: (request, response, caller, path) => {
+          if (path === "/last") {
+            return answer(response, 200, "application/json", JSON.stringify({ bytes: lastUpload }));
+          }
           if (path === "/file") {
+            if (request.headers["if-none-match"] === '"f1"') {
+              response.writeHead(304, {
+                etag: '"f1"',
+                "access-control-allow-origin": "https://elsewhere.example",
+              });
+              return void response.end();
+            }
             response.writeHead(200, {
+              etag: '"f1"',
               "content-type": "text/plain",
               "content-length": "16",
               "content-disposition": 'attachment; filename="notes.txt"',
@@ -226,14 +252,17 @@ serve(
           }
           if (request.method === "OPTIONS") return answer(response, 200, "text/plain", "backend");
           let bytes = 0;
+          lastUpload = 0;
           request.on("data", (chunk: Buffer) => {
             const before = bytes;
             bytes += chunk.length;
+            lastUpload = bytes;
             if (path === "/first" && before < 2 * 1024 * 1024 && bytes >= 2 * 1024 * 1024) {
               response.writeHead(200, { "content-type": "text/plain" });
               response.write(`first ${bytes}\n`);
             }
           });
+          if (path === "/stuck") return; // reads it all (above), and never answers
           request.on("end", () =>
             path === "/first"
               ? response.end(`all ${bytes}\n`)

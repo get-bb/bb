@@ -145,8 +145,9 @@ app's id, and keeps nothing of it in the app's folder (`BB_DATA_DIR`). So that f
 copy of it, a backup of one app) does not open what the app sealed. The platform's whole data
 folder does, as it holds every app's data and the key; keeping that safe is the person's, as for
 the signing key. Losing `app-secrets.key` loses every app's secret: what they sealed cannot be
-opened again, and new secrets are made. A file there that is not a key the platform made stops
-the platform at start, with one sentence. An app derives a key for each use from it (HKDF with a
+opened again, and new secrets are made. A malformed key file there (not 32 bytes in base64url)
+stops the platform at start, with one sentence; a well-formed file that is not the one the
+platform made is not detected, and gives every app other secrets. An app derives a key for each use from it (HKDF with a
 label of its own) rather than using it as it is.
 
 **The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at
@@ -252,11 +253,14 @@ digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does
 `GET /bb/members/joined` is the same for those who joined, so that a backend learns of a member
 before their first call (to invite them to something by id, say): it answers
 `{ "joined": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`, read exactly
-as removals are, with a cursor of its own (a removals cursor is not one of these). The record is
-written by the insert of the member's account, in the same step. From `0` it gives everyone who
-ever joined, in order, the owner first, members removed since included (their removal is in the
-other record): members who joined before the record was kept are recorded once, in the order
-they joined, when the platform first opens the data folder. Read `GET /bb/members` for names.
+as removals are, with a cursor of its own (`<16 hex digits>.j<number>`). The two records are
+apart: a removals cursor given here, or a joins cursor given to `/bb/members/removed`, is a
+cursor from elsewhere and reads from the start, never as a position. The record is written by
+the insert of the member's account, in the same step. From `0` it gives, in order, the members
+who were here when the record began (recorded once, in the order they joined, when the
+platform first opened the data folder, the owner first) and everyone who joined since,
+members removed since included (their removal is in the other record). People removed before
+the record began are not in it. Read `GET /bb/members` for names.
 app-kit's `followJoins` follows it.
 
 The platform does not call a backend about a removal: it ends the member's sessions, event

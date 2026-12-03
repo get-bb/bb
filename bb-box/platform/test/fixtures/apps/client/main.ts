@@ -23,6 +23,14 @@ const failed = (error: unknown) =>
 const heard = { events: [] as Array<{ type: string; n: number }>, gone: 0, states: [] as string[] };
 let watching = false;
 
+/** The call `slowStart` began: the rest of its body, and its answer. */
+let slow:
+  | {
+      readonly end: () => void;
+      readonly answer: Promise<{ status: number; name: string; message: string }>;
+    }
+  | undefined;
+
 /** A raw request to the platform with this backend's token, answered with its status and name. */
 const raw = (path: string, headers: Record<string, string>, body: string) =>
   new Promise<{ status: number; name: string }>((resolve, reject) => {
@@ -58,6 +66,51 @@ const raw = (path: string, headers: Record<string, string>, body: string) =>
   });
 
 serve(clientApi, {
+  token: () => ({ token: appToken() }),
+  slowStart: async ({ member }) => {
+    const url = new URL(process.env["BB_PLATFORM_URL"]!);
+    const ws = process.env["BB_WORKSPACE"]!;
+    let answer!: (value: { status: number; name: string; message: string }) => void;
+    const answered = new Promise<{ status: number; name: string; message: string }>(
+      (resolve) => (answer = resolve),
+    );
+    const sent = request(
+      {
+        host: "127.0.0.1",
+        port: Number(url.port),
+        method: "POST",
+        path: `/api/w/${ws}/test.bb.servant/whoami`,
+        headers: {
+          authorization: `Bearer ${appToken()}`,
+          "bb-member": member,
+          "content-type": "application/json",
+          "content-length": "2",
+        },
+      },
+      (response) => {
+        let text = "";
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => {
+          const error = JSON.parse(text).error ?? {};
+          answer({
+            status: response.statusCode!,
+            name: error.name ?? "",
+            message: error.message ?? "",
+          });
+        });
+      },
+    );
+    sent.on("error", (error) => answer({ status: 0, name: "Thrown", message: String(error) }));
+    // The head and the first byte are written, and the platform has them, before this answers.
+    await new Promise<void>((resolve) => sent.write("{", () => resolve()));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    slow = { end: () => sent.end("}"), answer: answered };
+    return {};
+  },
+  slowEnd: async () => {
+    slow!.end();
+    return await slow!.answer;
+  },
   relay: async ({ op, input, as, member }, caller) => {
     try {
       const output = await call(
@@ -82,12 +135,14 @@ serve(clientApi, {
     return { median: times[Math.floor(n / 2)]!, p95: times[Math.floor(n * 0.95)]! };
   },
   together: async ({ n, ms }) => {
-    const started = performance.now();
     const results = await Promise.allSettled(
       Array.from({ length: n }, () => call(servantApi, "wait", { ms })),
     );
     return {
-      elapsed: performance.now() - started,
+      peak: Math.max(
+        0,
+        ...results.map((result) => (result.status === "fulfilled" ? result.value.peak : 0)),
+      ),
       failed: results.filter((result) => result.status === "rejected").length,
     };
   },
@@ -118,6 +173,13 @@ serve(clientApi, {
     if (what === "forwarded") return raw(whoami, { "x-forwarded-for": "198.51.100.1" }, "{}");
     if (what === "events-member")
       return raw(`/api/w/${ws}/events`, { "bb-member": member ?? "" }, "");
+    if (what === "subscribe-member") {
+      return raw(
+        `/api/w/${ws}/subscribe`,
+        { "bb-member": member ?? "", "content-type": "application/json" },
+        JSON.stringify({ connection: "c_none", topic: "test.bb.servant/news" }),
+      );
+    }
     return { status: 0, name: "Unknown probe" };
   },
 });

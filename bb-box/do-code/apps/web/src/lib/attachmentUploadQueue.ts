@@ -23,6 +23,8 @@ import { connectionStateAtom } from "../state/connection";
 import { resolveAssetUrl } from "../assets/resolveAssetUrl";
 import { isPageMissing, pageLink } from "../state/pages";
 import { deleteUpload, placeUpload } from "../state/uploads";
+import { CallError } from "@do-code/client/page";
+import { toastManager } from "../toasts";
 import { readEnvironmentScope, readPreparedConnection } from "../state/session";
 import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
 
@@ -306,11 +308,23 @@ async function runUpload(job: UploadJob): Promise<void> {
     }
     return;
   }
+  // Refused a place (larger than the server takes, say): the backend's words, said at once,
+  // before anything is posted.
+  const refused = result.step === "mint" && result.error instanceof CallError;
+  if (refused) {
+    toastManager.add({
+      type: "error",
+      title: `Could not attach ${job.image.name}`,
+      description: (result.error as CallError).message,
+    });
+  }
   setUploadState(job.image.id, {
     status: "failed",
     reason:
       result.step === "mint"
-        ? "Upload could not start"
+        ? refused
+          ? (result.error as CallError).message
+          : "Upload could not start"
         : result.step === "resolve-url"
           ? readEnvironmentScope(AuthOrchestrationOperateScope)
             ? "Not connected"

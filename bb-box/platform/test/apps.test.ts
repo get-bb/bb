@@ -155,6 +155,8 @@ describe("loading", () => {
       [{ prefix: "/a", timeout: 5 }],
       [{ prefix: "/a", crossOrigin: "yes" }],
       [{ prefix: "/a", crossOrigin: 1 }],
+      [{ prefix: "/a", maxBodyBytes: null }],
+      [{ prefix: "/a", crossOrigin: null }],
     ]) {
       expect(withOpen(open).refused[0], JSON.stringify(open)).toBe(
         'apps/x/app.json: "backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most 67108864>, "crossOrigin": true } (both optional).',

@@ -37,6 +37,11 @@ export interface SettingsShape {
   readonly frameTokenSeconds: number;
   /** How many open-route requests and WebSockets one remote address may hold open at once. */
   readonly openPerAddress: number;
+  /**
+   * How long a request to an open route that takes more than 1 MB has, in all, until the backend
+   * has its body and has begun to answer: ten minutes, shorter only in tests.
+   */
+  readonly largeBodyMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -71,6 +76,10 @@ export const readSettings = (
   if (tokenText && !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)) {
     throw new Error(`BB_BOX_FRAME_TOKEN_SECONDS must be a whole number of seconds.`);
   }
+  const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
+  if (largeText && !(Number.isInteger(Number(largeText)) && Number(largeText) > 0)) {
+    throw new Error(`BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`);
+  }
   const trust = env["BB_BOX_TRUST_PROXY"] ?? "";
   if (!["", "0", "1"].includes(trust)) {
     throw new Error(
@@ -101,6 +110,7 @@ export const readSettings = (
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
     openPerAddress,
+    largeBodyMs: Number(largeText || 600) * 1000,
   };
 };
 

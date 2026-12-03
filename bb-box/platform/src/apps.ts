@@ -210,8 +210,9 @@ const openRouteOf = (entry: unknown): OpenRoute | undefined => {
   }
   if (!isObject(entry) || !isPrefix(entry["prefix"])) return undefined;
   if (Object.keys(entry).some((key) => !openRouteKeys.has(key))) return undefined;
-  const bytes = entry["maxBodyBytes"] ?? defaultOpenBodyBytes;
-  const crossOrigin = entry["crossOrigin"] ?? false;
+  // Given only by being there: `null` is a wrong value like any other.
+  const bytes = "maxBodyBytes" in entry ? entry["maxBodyBytes"] : defaultOpenBodyBytes;
+  const crossOrigin = "crossOrigin" in entry ? entry["crossOrigin"] : false;
   if (
     typeof bytes !== "number" ||
     !Number.isInteger(bytes) ||
