@@ -68,6 +68,7 @@ function signInNotice(
     scope: null,
     bbSignIn: true,
   },
+  server = "exa",
 ): TimelineRow {
   const row = systemRow({
     id: "row-mcp-1",
@@ -79,7 +80,7 @@ function signInNotice(
   if (row.systemKind !== "operation" || row.operationKind === "parent-change") {
     throw new Error("Expected a generic operation row");
   }
-  return { ...row, mcpSignIn: { server: "exa", ...mcpSignIn } };
+  return { ...row, mcpSignIn: { server, ...mcpSignIn } };
 }
 
 function renderNotice(notice: TimelineRow = signInNotice()) {
@@ -274,6 +275,22 @@ describe("MCP sign-in notice", () => {
       server: "exa",
       scope: "production",
     });
+  });
+
+  it("keeps a long drawer title on one line and names the whole registration", async () => {
+    const server =
+      "enterprise_identity_management_and_access_governance_production_environment";
+    const full = `Sign in to ${server} (environment staging)`;
+    startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
+    renderNotice(signInNotice({ scope: "staging", bbSignIn: true }, server));
+
+    fireEvent.click(screen.getByRole("button", { name: full }));
+
+    const heading = await screen.findByRole("heading", { name: full });
+    expect(heading.classList).toContain("truncate");
+    expect(heading.className).not.toMatch(/wrap-anywhere/u);
+    expect(heading.getAttribute("title")).toBe(full);
+    expect(screen.getByRole("dialog", { name: full })).toBeTruthy();
   });
 
   it("shows only the notice when the agent can't sign in from bb", () => {

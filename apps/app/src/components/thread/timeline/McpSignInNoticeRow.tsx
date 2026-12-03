@@ -285,7 +285,10 @@ export function McpSignInNoticeRow({
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="wrap-anywhere">
+            <DialogTitle
+              className="truncate pr-8"
+              title={`Sign in to ${registration}`}
+            >
               Sign in to {registration}
             </DialogTitle>
             <DialogDescription>
