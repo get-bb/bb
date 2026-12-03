@@ -83,7 +83,7 @@ test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...",
   };
   expect(backendEnvironment(source, "do-code", [], {})).toMatchObject({ BB_DO_CODE_MODEL: "m" });
   expect(backendEnvironment(source, "do-code", [], {})["BB_DO_CODEX"]).toBeUndefined();
-  expect(backendEnvironment(source, "next", [], {})["BB_BOX_DATA"]).toBeUndefined();
+  expect(backendEnvironment(source, "box", [], {})["BB_BOX_DATA"]).toBeUndefined();
   // What the platform sets wins over anything of the same name.
   expect(backendEnvironment(source, "app", [], { BB_APP_TOKEN: "own" })["BB_APP_TOKEN"]).toBe(
     "own",
@@ -91,16 +91,16 @@ test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...",
 });
 
 test("the platform's own variables are never given, however a manifest names them", () => {
-  for (const env of [["BB_BOX_DATA"], ["BB_N*"], ["BB_*"], ["B*"], ["BB_BOX_*"]]) {
+  for (const env of [["BB_BOX_DATA"], ["BB_B*"], ["BB_*"], ["B*"], ["BB_BOX_*"]]) {
     expect(envProblem(env), env[0]).toBe(
       `"backend.env" names ${env[0]}, which could take the platform's own BB_BOX_... variables.`,
     );
   }
-  expect(envProblem(["BB_NO*", "DOCODE_*", "BB_OTHER_SETTING"])).toBeUndefined();
+  expect(envProblem(["BB_BE*", "DOCODE_*", "BB_OTHER_SETTING"])).toBeUndefined();
   // And were one named anyway, it is not given.
-  const env = backendEnvironment({ BB_BOX_DATA: "/data", BB_NO: "x" }, "x", ["BB_N*"], {});
+  const env = backendEnvironment({ BB_BOX_DATA: "/data", BB_BE: "x" }, "x", ["BB_B*"], {});
   expect(env["BB_BOX_DATA"]).toBeUndefined();
-  expect(env["BB_NO"]).toBe("x");
+  expect(env["BB_BE"]).toBe("x");
 });
 
 test("one app's own variables are never another installed app's", () => {
@@ -126,7 +126,7 @@ test("an app may not have an id whose variables would be the platform's", async 
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const { tempDir } = await import("./platform.ts");
   const dir = join(tempDir("env-ids"), "apps");
-  for (const id of ["next", "next-door", "nextdoor"]) {
+  for (const id of ["box", "box-office", "boxer"]) {
     mkdirSync(join(dir, id), { recursive: true });
     writeFileSync(
       join(dir, id, "app.json"),
@@ -134,9 +134,9 @@ test("an app may not have an id whose variables would be the platform's", async 
     );
   }
   const { apps, refused } = loadApps(dir);
-  expect(apps.map((app) => app.id)).toEqual(["nextdoor"]);
+  expect(apps.map((app) => app.id)).toEqual(["boxer"]);
   expect(refused).toEqual([
-    'apps/next/app.json: the id "next" would be given the platform\'s own variables (BB_BOX_...): choose another.',
-    'apps/next-door/app.json: the id "next-door" would be given the platform\'s own variables (BB_BOX_...): choose another.',
+    'apps/box/app.json: the id "box" would be given the platform\'s own variables (BB_BOX_...): choose another.',
+    'apps/box-office/app.json: the id "box-office" would be given the platform\'s own variables (BB_BOX_...): choose another.',
   ]);
 });

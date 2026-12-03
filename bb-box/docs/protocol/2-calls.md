@@ -120,7 +120,7 @@ and, from the platform's own environment, only these, when they are set:
   more).
 
 Never the platform's own settings, `BB_BOX_...`: a manifest that names one, or a prefix that
-could match one (`BB_N*`, `BB_*`), is refused when the app is loaded, and none is given
+could match one (`BB_B*`, `BB_*`), is refused when the app is loaded, and none is given
 whatever the manifest says.
 
 That is how a person's settings reach an app on purpose (a model key, say): set it where the
