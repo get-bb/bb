@@ -79,8 +79,9 @@ export interface Client<A extends Api> {
     handler: (event: EventOf<A, T>) => void,
     options?: {
       /**
-       * Events were missed (the platform restarted, or the frame was away too long): read the
-       * current state again. It runs once the subscription is back, so the read misses nothing.
+       * Events were missed (the platform restarted, the backend that serves the topic started
+       * again, or the frame was away too long): read the current state again. It runs once the
+       * subscription is back, so the read misses nothing.
        */
       onGone?: () => void;
       /**
@@ -90,7 +91,19 @@ export interface Client<A extends Api> {
       onRefused?: (error: BbError) => void;
     },
   ): Promise<() => void>;
+  /**
+   * Follows the backend that serves this API, as the platform tells it on the frame's event
+   * connection (open while the frame has a subscription): `stopped` while it is not running
+   * (its calls are refused `BackendUnavailable`), `running` once the platform routes calls to it
+   * again. Called at once with what is known (`running` until told otherwise), then on each
+   * change. When it is back after a start of its own, every subscription to its topics is also
+   * told `onGone`. Returns a function that stops it.
+   */
+  onBackend(listener: (state: BackendState) => void): () => void;
 }
+
+/** Whether the backend that serves an API is running (`Client.onBackend`). */
+export type BackendState = "running" | "stopped";
 
 /** An app's raw routes, called with the frame token (docs/protocol/3-live.md). */
 export interface Raw {
@@ -334,6 +347,7 @@ export const connect = (): Promise<Session> =>
               handler as (event: unknown) => void,
               options,
             ),
+          onBackend: (listener) => live.onBackend(name, listener),
         }),
         raw: (appId = (init["app"] as Session["app"]).id) => {
           const base = `/api/w/${encodeURIComponent(home)}/raw/${appId}`;
@@ -468,6 +482,24 @@ const events = (
   let running = false;
   /** Cuts the wait before the next attempt short. */
   let wake: (() => void) | undefined;
+  /** What the platform last said of the backend serving each API, and the start it named. */
+  const backends = new Map<string, { state: BackendState; start: string | undefined }>();
+  const backendListeners = new Map<string, Set<(state: BackendState) => void>>();
+  /** The platform's word on one backend: listeners told of a change, readers of a new start. */
+  const backendSaid = (api: string, state: BackendState, start: string | undefined) => {
+    const before = backends.get(api);
+    backends.set(api, { state, start: state === "running" ? start : before?.start });
+    if (state === "running" && before?.start !== undefined && before.start !== start) {
+      // A start of its own: what it had not published yet is lost.
+      for (const subscription of subscriptions.values()) {
+        if (!subscription.address.startsWith(`${api}/`)) continue;
+        if (!subscription.established || subscription.mustRead) continue;
+        if (subscription.onGone !== undefined) run(subscription.onGone);
+      }
+    }
+    if ((before?.state ?? "running") === state) return;
+    for (const listener of backendListeners.get(api) ?? []) run(() => listener(state));
+  };
   /** An attempt to open the connection failed since the last one opened. */
   let unreached = false;
 
@@ -650,8 +682,10 @@ const events = (
               // The platform could not be reached since the last connection: it may have
               // started again, and kept nothing of before. Asked from an old position it would
               // refuse it (`PositionGone`, a failed request in the browser's console), so every
-              // subscription is made afresh, and read again (`onGone`).
+              // subscription is made afresh, and read again (`onGone`). The starts its backends
+              // are named by are new too: that is not a second reason to read.
               unreached = false;
+              for (const known of backends.values()) known.start = undefined;
               for (const subscription of subscriptions.values()) {
                 if (!subscription.established) continue;
                 subscription.mustRead = true;
@@ -665,6 +699,12 @@ const events = (
               stopRetry(subscription);
               if (subscription.established) void resume(current, subscription);
             }
+          } else if (message.type === "backend" && typeof message.api === "string") {
+            backendSaid(
+              message.api,
+              message.state === "stopped" ? "stopped" : "running",
+              typeof message.start === "string" ? message.start : undefined,
+            );
           } else if (message.type === "closed") {
             // Access was taken away; the shell is asked once the connection has ended.
             closed = true;
@@ -766,6 +806,14 @@ const events = (
   return {
     /** The platform answered a request: a connection waiting to try again tries now. */
     heard: () => wake?.(),
+    onBackend: (api: string, listener: (state: BackendState) => void) => {
+      let listeners = backendListeners.get(api);
+      if (listeners === undefined) backendListeners.set(api, (listeners = new Set()));
+      const one = (state: BackendState) => listener(state);
+      listeners.add(one);
+      run(() => listener(backends.get(api)?.state ?? "running"));
+      return () => void listeners.delete(one);
+    },
     /** The person is signed out: no more attempts. */
     end: () => {
       signedOut = true;

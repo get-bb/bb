@@ -635,3 +635,38 @@ test("a resume refused as signed out even with a new token goes the sign-in way,
     "open 401",
   ]);
 });
+
+test("word of a backend: told to onBackend as it changes, and a start of its own is onGone for its topics alone", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  const said: string[] = [];
+  // Before any word: running, as far as the frame knows.
+  kit.onBackend((state: string) => said.push(state));
+  expect(said).toEqual(["running"]);
+  await kit.subscribe("counter", undefined, () => undefined, {
+    onGone: () => log.push("onGone kit"),
+  });
+  await bb.api<any>("test.bb.other").subscribe("news", undefined, () => undefined, {
+    onGone: () => log.push("onGone other"),
+  });
+  const backend = (api: string, state: string, start?: string) =>
+    streams[0]!.push(sse({ type: "backend", api, state, ...(start ? { start } : {}) }));
+  // What the platform says after `open`: where each backend stands.
+  backend("test.bb.kit", "running", "s1");
+  backend("test.bb.other", "running", "o1");
+  await settle();
+  expect(said).toEqual(["running"]);
+  backend("test.bb.kit", "stopped");
+  await settle();
+  expect(said).toEqual(["running", "stopped"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual([]);
+  // Back, as a new start: what it had not published is lost, for its own topics only.
+  backend("test.bb.kit", "running", "s2");
+  await settle();
+  expect(said).toEqual(["running", "stopped", "running"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+  // The same start said again is no news.
+  backend("test.bb.kit", "running", "s2");
+  await settle();
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+});

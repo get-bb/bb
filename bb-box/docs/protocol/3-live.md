@@ -42,6 +42,12 @@ Content-Type: application/json
   `UnknownOperation`; a malformed item, one that is not UTF-8, a key where none is taken (or
   none where one is), or an item over 64 KB (in bytes, as sent) is `InvalidInput`.
 - The answer is `200` with `{ "position": "<string>" }`.
+- **A publish waits until the backend is routed.** A backend may publish as soon as it starts:
+  what it publishes before the platform routes calls to it (before its first `200` from
+  `GET /bb/health`, page 2) is held, in order, and published, and answered, once it is. So a
+  frame told by an event to read is never told before it can. If that start of the backend
+  ends first, the publish is answered `503 BackendUnavailable` (the backend is gone; a new start
+  has a new token). It waits for nothing else: a routed backend's publish goes out at once.
 - The body may instead be several such objects, one per line, with
   `Content-Type: application/x-ndjson`, kept open for as long as the backend likes. That is how a
   reply is published as it is written, without one request per piece. Each line is published as
@@ -125,6 +131,28 @@ data: {"topic":"app.bb.docode/thread/th_123","position":"e3:42","event":{"type":
   could not reach the platform, its positions may be gone (a restart), so it subscribes afresh
   and reads again (below); otherwise it subscribes again from its last positions. It stops only
   when the shell says the person is signed out. app-kit does all of this.
+
+## A backend's state
+
+A frame is told on its event connection where each backend it may call stands (one that
+serves an API its app uses, or its own):
+
+```
+data: {"type":"backend","api":"app.bb.docode","state":"running","start":"3f9a2c1e.4"}
+data: {"type":"backend","api":"app.bb.docode","state":"stopped"}
+```
+
+- Right after `open`, one for each such backend, then one each time it changes. `running` is
+  sent when the platform routes calls to it; `stopped` when it exits after that (until it is
+  routed again its calls are refused `503 BackendUnavailable`). Nothing is sent as the platform
+  itself stops: the connection ends.
+- `start` names that start of the backend: a new one each time it is routed again, and after
+  the platform restarts. A frame that sees a new `start` after one it knew knows the backend
+  started again, and what it had not published yet is lost: it reads again what it shows from
+  that API. app-kit does this (`onGone` for each subscription to that API's topics) and tells
+  the app (`onBackend`, in app-kit's README).
+- A backend that is running but does not answer (busy, or stuck) is still `running`: this is the
+  platform's word on its process, not on how well it serves.
 
 ## Positions, and missing nothing
 

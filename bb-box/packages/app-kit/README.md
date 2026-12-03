@@ -213,6 +213,20 @@ bb.onState((state) => {
 `signed-out` arrives before the shell replaces the frame with its sign-in page (the shell waits
 up to a second for the frame to take it).
 
+`onBackend` follows the backend that serves one API, as the platform tells it (page 3, "A
+backend's state"), on the event connection, which is open while the frame has a subscription:
+
+```ts
+hello.onBackend((state) => {
+  // "running" | "stopped"; called at once ("running" until the platform says otherwise)
+  banner.textContent = state === "stopped" ? "Hello is starting again..." : "";
+});
+```
+
+When the backend is back as a new start, every subscription to its topics also runs `onGone`:
+what it had not published when it stopped is lost, so the frontend reads again. A backend may
+publish as soon as it starts: the platform holds what it publishes until it routes calls to it.
+
 `connect` does the handshake of page 4: `ready` with a MessagePort, then everything over it.
 Calls refresh the frame token when it is within a minute of expiring, and once more when a call
 answers `Unauthenticated`. Keep the route in memory:

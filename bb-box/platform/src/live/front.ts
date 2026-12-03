@@ -29,7 +29,7 @@ import { request as httpRequest } from "node:http";
 import { connect, isIP, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { Access } from "../access.ts";
-import { Apps, type RawRoute } from "../apps.ts";
+import { type App, Apps, type RawRoute } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { bearer, type Caller, Callers } from "../callers.ts";
 import {
@@ -466,6 +466,31 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const waiting = new Set<() => void>();
       const publishing = new Set<IncomingMessage>();
 
+      // ---- A backend's life, told to frames (page 3, "A backend's state") ----------------
+
+      /** The APIs an app's frames may call: those it uses, and its own. */
+      const usedApis = (appId: string) => {
+        const app = apps.byId(appId);
+        if (app === undefined) return new Set<string>();
+        return new Set([...app.uses, ...(app.api === undefined ? [] : [app.api.name])]);
+      };
+      /** What a frame is told of the backend that serves one API. */
+      const backendEvent = (server: App) => ({
+        type: "backend",
+        api: server.api!.name,
+        ...backends.state(server.id),
+      });
+      const servers = apps.all.filter((app) => app.api !== undefined && app.backend !== undefined);
+      const unlisten = backends.onChange((appId) => {
+        const server = servers.find((app) => app.id === appId);
+        if (server === undefined) return;
+        hub.tell(
+          (connection) => usedApis(connection.appId).has(server.api!.name),
+          backendEvent(server),
+        );
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(unlisten));
+
       /** Which of these routes a request is for, if any. */
       const route = (request: IncomingMessage) => {
         const path = (request.url ?? "").split("?")[0]!;
@@ -727,6 +752,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       ) => {
         const app = backendCaller(request, "POST", "Publish");
         if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        // Held until the platform routes calls to this start of the backend: a frame told to
+        // read on its word would otherwise read from a backend it cannot reach yet.
+        const routed = backends.whenRouted(bearer(one(request.headers.authorization)) ?? "");
         if (app.api === undefined) {
           return refuseAndDrain(
             request,
@@ -777,6 +805,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         let position: string | undefined;
         let count = 0;
         let failed = false;
+        /** Items taken before the backend was routed, in order; undefined once it is. */
+        let held: Array<{ address: string; event: Record<string, unknown> }> | undefined = [];
         let idle: NodeJS.Timeout | undefined;
         const fail = (error: Refused) => {
           failed = true;
@@ -797,9 +827,26 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           }
           const target = addressOf(item);
           if (target instanceof Refused) return fail(target);
-          position = hub.publish(target.address, target.event);
           count++;
+          if (held !== undefined) held.push(target);
+          else position = hub.publish(target.address, target.event);
         };
+        /** Resolves once what was held is published, or the start ended before it was routed. */
+        const flushed = routed.then(
+          safe((yes: boolean) => {
+            const items = held ?? [];
+            held = undefined;
+            if (failed) return;
+            if (!yes) {
+              return fail(
+                backendUnavailable(
+                  `This start of ${app.name}'s backend ended before the platform routed calls to it.`,
+                ),
+              );
+            }
+            for (const item of items) position = hub.publish(item.address, item.event);
+          }),
+        );
         const keepIdle = () => {
           clearTimeout(idle);
           idle = setTimeout(
@@ -852,9 +899,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             if (failed) return;
             take(Buffer.concat(pending));
             if (failed) return;
-            if (position === undefined)
-              return refuse(response, invalidInput("Nothing was published."));
-            send(response, 200, ndjson ? { position, count } : { position });
+            if (count === 0) return refuse(response, invalidInput("Nothing was published."));
+            void flushed.then(
+              safe(() => {
+                if (failed || position === undefined) return;
+                send(response, 200, ndjson ? { position, count } : { position });
+              }),
+            );
           }),
         );
         request.on("close", () => {
@@ -895,6 +946,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           cors,
         );
         response.on("close", forget);
+        // Where each backend this frame may call stands, after `open`; then each change.
+        const used = usedApis(caller.appId);
+        const opened = connection.id;
+        for (const server of servers) {
+          if (used.has(server.api!.name))
+            hub.tell((other) => other.id === opened, backendEvent(server));
+        }
       };
 
       // ---- Raw routes ----------------------------------------------------------------------

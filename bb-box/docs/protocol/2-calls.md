@@ -139,8 +139,10 @@ stops it being passed on; it does not hide it from a process running as the same
 read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it can read every
 other file the platform's user can (below).
 
-The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
-exits, waiting longer after each quick failure.
+The backend is ready when `GET /bb/health` answers `200`: from then on the platform routes calls
+to it (it is *routed*). What it publishes before then is held until it is (page 3). The
+platform restarts a backend that exits, waiting longer after each quick failure, and tells the
+frames that use it (page 3, "A backend's state").
 
 A call arrives as:
 

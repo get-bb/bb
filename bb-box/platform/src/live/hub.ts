@@ -125,6 +125,11 @@ export interface HubShape {
     headers: Record<string, string>,
   ) => EventConnection;
   readonly connection: (id: string) => EventConnection | undefined;
+  /** Sends one event that is no topic's (a backend's state) to each connection `to` picks. */
+  readonly tell: (
+    to: (connection: EventConnection) => boolean,
+    event: Record<string, unknown>,
+  ) => void;
   readonly subscribe: (connection: EventConnection, address: string, from?: string) => Subscribed;
   readonly unsubscribe: (connection: EventConnection, address: string) => void;
   /** Forgets old events and quiet addresses now (it also happens every minute). */
@@ -403,6 +408,10 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         asking,
         open,
         connection: (id) => connections.get(id),
+        tell: (to, event) => {
+          const frame = sse(event);
+          for (const live of connections.values()) if (to(live)) live.send(frame);
+        },
         subscribe,
         unsubscribe: (connection, address) => {
           const live = connections.get(connection.id);
