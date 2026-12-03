@@ -829,7 +829,7 @@ export async function buildPluginApp(
     const bundle = await esbuild.build({
       entryPoints: { app: appEntry },
       outdir: stageDir,
-      chunkNames: `${PLUGIN_APP_CHUNK_DIRECTORY}/[name]-[hash]`,
+      chunkNames: `${PLUGIN_APP_CHUNK_DIRECTORY}/chunk-[hash]`,
       splitting: true,
       absWorkingDir: rootDir,
       bundle: true,
