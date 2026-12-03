@@ -1157,7 +1157,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/vitest*.ts",
-        "$TURBO_ROOT$/docs/api_to_audit.md"
+        "$TURBO_ROOT$/docs/api_to_audit.md",
+        "$TURBO_ROOT$/plugins/plugin-api-docs/src/surfaces.ts"
       ]
     },
     "@get-bb/plugin-sdk#build:runtime": {

@@ -15,6 +15,13 @@ const APP_DECLARATIONS = fileURLToPath(
 const ROOT_DECLARATIONS = fileURLToPath(
   new URL("../../bundled-types/bb-plugin-sdk.d.ts", import.meta.url),
 );
+const SURFACES_PATH = fileURLToPath(
+  new URL(
+    "../../../../plugins/plugin-api-docs/src/surfaces.ts",
+    import.meta.url,
+  ),
+);
+const GUIDE_EXEMPT_EXPORTS = new Set(["definePluginApp"]);
 const PREFIXED = /^(experimental_|internal_DO_NOT_USE_)/u;
 const RETIRED_SECTION = /^(Retired |Compatibility windows|Scheduled removals)/u;
 
@@ -171,6 +178,21 @@ describe("plugin API audit registry", () => {
     expect(
       prefixed.filter((name) => !registered.has(name)),
       "Add an entry to docs/api_to_audit.md for each of these members: behavior, stabilization criteria, and the core callers that use the same path (for internal_DO_NOT_USE_, its only callers).",
+    ).toEqual([]);
+  });
+
+  it("lists every @get-bb/plugin-sdk/app value export on a Plugin Guide surface", () => {
+    const surfaces = readFileSync(SURFACES_PATH, "utf8");
+    const symbols = new Set<string>();
+    for (const list of surfaces.matchAll(/apiSymbols:\s*\[([^\]]*)\]/gu)) {
+      for (const symbol of list[1].matchAll(/"([^"]+)"/gu))
+        symbols.add(symbol[1]);
+    }
+    expect(
+      surface.appExports.filter(
+        (name) => !symbols.has(name) && !GUIDE_EXEMPT_EXPORTS.has(name),
+      ),
+      "The Plugin Guide is the only plugin API documentation: add these exports to a surface's apiSymbols in plugins/plugin-api-docs/src/surfaces.ts.",
     ).toEqual([]);
   });
 });
