@@ -56,3 +56,16 @@ describe("normalizeAcpLaunchSpec", () => {
     expect(normalizeAcpLaunchSpec(normalized)).toEqual(normalized);
   });
 });
+
+describe("acpLaunchSpecSchema permissionCli", () => {
+  it("rejects a readonly key, because no ACP permission mode reads it", () => {
+    const result = acpLaunchSpecSchema.safeParse({
+      displayName: "Custom ACP",
+      command: "custom-agent",
+      args: [],
+      env: {},
+      permissionCli: { readonly: ["--read-only"] },
+    });
+    expect(result.success).toBe(false);
+  });
+});
