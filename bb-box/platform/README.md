@@ -1,0 +1,125 @@
+# The platform
+
+One Node process, written in Effect: sign-up and sign-in (Better Auth on `node:sqlite`), the one
+workspace and its members, the apps (each app's backend run as a child process, its frontend
+served in a sandboxed frame), the router every call passes through, and the shell page. The
+contract with apps is `../docs/protocol/`.
+
+## Start it
+
+From `bb-box/`:
+
+```
+pnpm install
+pnpm build                 # the shell, and every app's frontend and catalog
+cd platform
+pnpm start                 # http://127.0.0.1:4500
+pnpm start --port 20950    # another port
+```
+
+On a start with no owner it prints a setup address (`/setup/<token>`): open it to make the
+owner's account. After that, people join with an invitation link the owner makes. A bad setting,
+a data directory another platform is using or one it cannot use (a file, not writable, a damaged
+`platform.sqlite`, `signing-key.json` or `auth-secret`), or a port in use is one sentence and
+exit code 1. The same code, built, is in the npm package
+(`../package/`).
+
+## Settings
+
+| Setting | How | Default |
+|---|---|---|
+| Data directory | `BB_BOX_DATA` | `~/.bb-box` |
+| Port | `--port <n>`, else `PORT` | `4500`, on `127.0.0.1` only |
+| Public address | `BB_BOX_URL` | `http://127.0.0.1:<port>` |
+| More host names | `BB_BOX_HOSTS`, comma-separated | none |
+| A proxy in front | `BB_BOX_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts |
+| Apps | `BB_BOX_APPS`, a folder of app folders | `bb-box/apps/`; in the package, its bundled apps |
+
+- The public address is the `iss` of every token, and its scheme decides whether the session
+  cookie is `Secure`. Backends always reach the platform at `http://127.0.0.1:<port>`.
+- The platform answers only to the loopback names on its port, the public address's host and
+  the names in `BB_BOX_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
+  refused, so a page on another name that resolves here gets nothing.
+- A public address on plain http with a name that is not loopback is warned about at start:
+  browsers do not treat it as a secure context, so passwords travel unencrypted and a tab an app
+  opens stays in its sandbox (docs/protocol/4-frames.md).
+- Bounds: 1,000 events, 4 MB or five minutes kept per topic address, quiet addresses forgotten
+  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is closed;
+  100 subscriptions per connection; 20 event connections and 100 raw connections per sign-in; an
+  event at most 64 KB; an operation call's body at most 256 KB (or its own `maxInputBytes`, up to
+  2 MB), any other 64 KB; an open route's body at most 1 MB, 50 open-route requests and WebSockets
+  open at once per remote address (an IPv6 address counts as its /64) and 200 in a burst (20 a
+  second after), 256 open at once from every address together and 10,000 addresses
+  remembered; every body in within 30
+  seconds (an ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10
+  sign-in attempts a minute per address and email.
+- Nothing a request contains may stop the platform: the front door's handlers, and every
+  callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and
+  ends that request.
+- The data directory (0700) holds `platform.sqlite` (people, sessions, invitations),
+  `auth-secret`, `signing-key.json` (the Ed25519 key that signs tokens), the setup token's hash
+  while there is no owner, and `apps/<app-id>/` for each backend's own data.
+- Each backend gets a free port above the platform's own and the environment of page 2: the
+  platform's own variables for it, the few every program needs, and from the platform's
+  environment only its own `BB_<APP>_...` and what its manifest names in `backend.env`. Its
+  output is printed with its id in front. A backend that exits is started again, waiting longer
+  after each quick failure. When the platform stops, each backend gets `SIGTERM` and the time its
+  manifest asks for (`backend.stopSeconds`, 3 seconds unless it asks, at most 60) before
+  `SIGKILL`; the platform says whom it is waiting for, and a second Ctrl-C stops them at once.
+  The supervisor leads the process group its backend runs in, so the platform knows the group
+  before the backend starts: a supervisor that stops answering cannot leave it running (two
+  seconds past its time, the platform kills the group itself), and one that dies takes it along
+  before the backend is started again.
+
+## Addresses
+
+| Address | What |
+|---|---|
+| `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>` | The shell |
+| `/apps/<app-id>/<path>` | An app's frontend files, sandboxed (page 4) |
+| `/icons/<app-id>` | An app's icon, served as its files are (page 1) |
+| `/shell/...` | The shell's own calls, with the session cookie, from the shell's origin only |
+| `/api/w/<workspace>/<api>/<operation>` | The router (page 2), with a frame token |
+| `/api/w/<workspace>/catalog/<api>` | An API's catalog |
+| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3) |
+| `/api/w/<workspace>/raw/<app-id>/<prefix>/...` | A raw route: HTTP or a WebSocket, passed through (page 3) |
+| `/open/<app-id>/<prefix>/...` | An open route: anyone, passed to the backend with no caller, sandboxed (page 3) |
+| `/bb/publish` | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN` |
+| `/bb/revoke` | A backend ends members' subscriptions to a key, the same way |
+| `/bb/members`, `/bb/members/removed` | A backend lists the members, and learns of removals from a cursor, the same way (page 2) |
+| `/.well-known/jwks.json` | The public key backends verify caller tokens with |
+
+## Code
+
+- `src/main.ts` starts it; `src/server.ts` puts the layers together; `src/lock.ts` claims the
+  data directory (`platform.lock`: one platform per directory; a lock whose process is gone is
+  taken over).
+- `src/auth.ts` Better Auth, on a connection of its own; `src/gate.ts` who may make an account,
+  decided inside Better Auth's user creation; `src/members.ts` the workspace, members and
+  invitations; `src/access.ts` the one place that ends everything a member has open.
+- `src/keys.ts`, `src/jwt.ts` the signing key and tokens.
+- `src/apps.ts`, `src/schema.ts` loading and checking apps (page 1); `src/backends.ts`,
+  `src/supervise.ts` running backends so that none outlives the platform, even after `kill -9`
+  or a closed terminal.
+- `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share.
+- `src/live/hub.ts` publish and subscribe, positions and the window of recent events;
+  `src/live/front.ts` the routes that hold a connection open or pass bytes through (publish, the
+  event connection, raw HTTP and WebSockets), served on Node's own events.
+- `src/http/` every other route: `guard.ts` (host, plain paths, body size) runs first; the
+  shell's routes carry their own origin check (`shellRoute` in `common.ts`).
+- `shell/` the shell's page (React, Vite, and Astryx with its neutral theme, set up as Do Code's
+  web app has it): the rail after Do Code's (`Rail.tsx`: the apps and Settings; a row at the
+  foot on a phone), sign-in, the Settings page (Members, at `/settings`), an app's frame and its
+  messages (`AppFrame.tsx`). `test/screenshots.ts` takes pictures of it
+  (`node test/screenshots.ts`, after `pnpm build`).
+- `test/` tests against the real process: sign-in and the guard, the router and backends, app
+  loading, and the browser test in Chromium, Firefox and WebKit. `test/fixtures/` holds the
+  fixture apps, the Python `whoami` backend among them.
+
+## Tests
+
+`pnpm check` in `bb-box/` builds first, then runs them. The browser test needs Playwright's
+Chromium 1255 and Firefox 1572 (`playwright-core install`), and WebKit build 2311, run through
+playwright-core 1.61.1. WebKit on Linux is Playwright's WebKit, not Safari. On an Ubuntu without
+WebKit's libraries, `test/webkit-libs.sh` fetches them into `~/.cache/bb-box-webkit-libs`
+without root.

@@ -1,0 +1,17 @@
+{
+  "name": "@bb-box/hello",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/catalog.ts && vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bb-box/app-kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

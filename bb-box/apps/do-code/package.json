@@ -1,0 +1,24 @@
+{
+  "name": "@bb-box/do-code",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @do-code/daemon run build && node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/catalog.ts && pnpm --filter @do-code/web run build && node scripts/frontend.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bb-box/app-kit": "workspace:*",
+    "@do-code/builtin-plugins": "workspace:*",
+    "@do-code/plugin": "workspace:*",
+    "@do-code/protocol": "workspace:*",
+    "@do-code/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "catalog:backend",
+    "@types/node": "^24",
+    "typebox": "catalog:backend",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,1521 @@
+/**
+ * The routes that hold a connection open or pass bytes straight through, served on Node's own
+ * `request`, `checkContinue` and `upgrade` events before Effect's router sees them
+ * (docs/protocol/3-live.md):
+ *
+ *   POST /bb/publish                                 a backend publishes (loopback only)
+ *   POST /bb/revoke                                  a backend ends subscriptions (loopback only)
+ *   GET  /bb/members, /bb/members/removed            a backend learns the members (loopback only)
+ *   POST /api/w/<ws>/events                          a frame's one event connection
+ *   ANY  /api/w/<ws>/raw/<app-id>/<prefix>/<rest>    a raw route: HTTP, or a WebSocket upgrade
+ *   ANY  /open/<app-id>/<prefix>/<rest>             an open route: no caller, HTTP or WebSocket
+ *
+ * Why not in Effect's router: its upgrade hands over a parsed WebSocket, and a raw route here
+ * passes the upgraded connection's bytes through without reading a frame; and these
+ * connections must close at once when access is taken away (access.ts), toward the browser and
+ * toward the backend, which is plainest with the Node objects in hand. Every check is the same
+ * code the router uses (callers.ts), and the same guard rules apply (http/guard.ts).
+ *
+ * Nothing a request contains may stop the platform: every handler here, and every callback it
+ * leaves behind, runs inside `shield`, which logs what was thrown and ends that one request.
+ *
+ * Every upgrade comes here: one that is not for a raw route is refused, so Effect's router never
+ * sees an upgrade. Every request also gets the body deadline (30 seconds from the headers to the
+ * end of the body), except an ndjson publish, which has an idle limit instead.
+ */
+import { Context, Effect, Layer } from "effect";
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
+import { request as httpRequest } from "node:http";
+import { connect, isIP, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
+import { Access } from "../access.ts";
+import { Apps, type RawRoute } from "../apps.ts";
+import { Backends } from "../backends.ts";
+import { bearer, type Caller, Callers } from "../callers.ts";
+import {
+  backendFailed,
+  backendUnavailable,
+  forbidden,
+  invalidInput,
+  Refused,
+  unauthenticated,
+  unknownOperation,
+} from "../errors.ts";
+import { sandboxPolicy } from "../frame.ts";
+import { isPlainPath } from "../http/guard.ts";
+import { Keys } from "../keys.ts";
+import { originFor, Settings } from "../settings.ts";
+import { Members } from "../members.ts";
+import { type EventConnection, Hub } from "./hub.ts";
+import { openLimits } from "./limits.ts";
+
+export interface FrontDoorShape {
+  /** Serves these routes on `server`, and closes what they hold when the server closes. */
+  readonly install: (server: Server) => void;
+}
+
+/** One published event (a JSON body, or one line of ndjson) may be at most this many bytes. */
+export const maxEventBytes = 64 * 1024;
+/** A request's body must have arrived this long after its headers (Node's own limit is off). */
+export const bodyMs = 30_000;
+/** An ndjson publish with no line (a blank one counts) for this long is ended. */
+export const publishIdleMs = 30_000;
+/** What one sign-in may hold open at once. */
+export const maxEventConnections = 20;
+export const maxRawConnections = 100;
+/** A backend has this long to answer a WebSocket upgrade. */
+const backendHandshakeMs = 10_000;
+/** A refused request body is read and dropped for this long, so the refusal arrives whole. */
+const drainMs = 5000;
+
+/** Open routes (docs/protocol/3-live.md, "Open routes"): what one remote address may do... */
+export const maxOpenPerAddress = 50;
+export const openBurst = 200;
+export const openRefillPerSecond = 20;
+/**
+ * ...and every address together: so many open at once (each takes two of the platform's file
+ * descriptors, and members must always have theirs), and so many addresses remembered.
+ */
+export const maxOpenTotal = 256;
+export const maxOpenAddresses = 10_000;
+/** An open route's request body may be at most this many bytes. */
+export const maxOpenBodyBytes = 1024 * 1024;
+/** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
+export const openSandbox = sandboxPolicy;
+
+/** A topic's key: letters, digits and `._~-`. */
+const keyPattern = /^[A-Za-z0-9._~-]{1,200}$/;
+/** An HTTP token, as a method or a header name is. */
+const tokenPattern = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+const cors = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type",
+  "cache-control": "no-store",
+};
+
+/** Request headers never passed to a backend, beside the hop-by-hop ones. */
+const notPassed = new Set(["authorization", "cookie", "host", "bb-caller", "expect"]);
+/** On an open route `Authorization` does go through: the app checks its own tokens. */
+const notPassedOpen = new Set(["cookie", "host", "bb-caller", "expect"]);
+/**
+ * Answer headers that would change how a browser treats the platform's whole address, never
+ * passed from a backend (on an open route, only `openKept` is passed at all).
+ */
+const originWide = new Set([
+  "set-cookie",
+  "clear-site-data",
+  "strict-transport-security",
+  "alt-svc",
+  "nel",
+  "report-to",
+  "reporting-endpoints",
+  "service-worker-allowed",
+  // Read by a proxy in front of the platform, which would serve a file of its own choosing.
+  "x-accel-redirect",
+  "x-sendfile",
+  "x-lighttpd-send-file",
+]);
+/**
+ * The backend's answer headers an open route passes: what media, caching, a redirect and an
+ * app's own sign-in need. Nothing else, so that a header a browser or a proxy acts on for the
+ * whole address never passes because nobody thought of it (page 3; the list may grow).
+ */
+const openKept = new Set([
+  "content-type",
+  "content-length",
+  "content-encoding",
+  "content-disposition",
+  "content-language",
+  "content-range",
+  "accept-ranges",
+  "cache-control",
+  "etag",
+  "last-modified",
+  "expires",
+  "vary",
+  "location",
+  "retry-after",
+  "www-authenticate",
+  "x-robots-tag",
+  "x-frame-options",
+  "x-request-id",
+]);
+
+/**
+ * Whether a `WWW-Authenticate` is a well-formed list of `Bearer` challenges and nothing else.
+ * Any other scheme (`Basic`, `Digest`, `Negotiate`) makes the browser ask for a password in a
+ * dialog of its own, on the platform's name; anything that is not a list of challenges at all
+ * might be read as one by some browser, so it is dropped too. A challenge is its scheme, then a
+ * token68 or `name=value` parameters (quoted values may hold commas), each after a comma.
+ */
+const onlyBearer = (value: string | string[]) =>
+  (Array.isArray(value) ? value : [value]).every((one) => {
+    const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+    const param = `${token}\\s*=\\s*(?:${token}|"")`;
+    const parts = one
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+      .split(",")
+      .map((part) => part.trim());
+    let inChallenge = false;
+    for (const part of parts) {
+      // An empty element of the list is allowed, and says nothing.
+      if (part === "") continue;
+      const challenge = new RegExp(`^(${token})(?:\\s+(?:[A-Za-z0-9._~+/-]+=*|${param}))?$`).exec(
+        part,
+      );
+      if (challenge !== null) {
+        if (challenge[1]!.toLowerCase() !== "bearer") return false;
+        inChallenge = true;
+      } else if (!inChallenge || !new RegExp(`^${param}$`).test(part)) return false;
+    }
+    return inChallenge;
+  });
+
+/** The headers of an answer on an open route: the backend's that may pass, and the platform's. */
+const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
+  const result: Record<string, string | string[]> = {};
+  // What the backend's `Connection` names is for the hop to the platform only.
+  const hop = hopHeaders(headers.connection);
+  for (const [name, value] of Object.entries(headers)) {
+    if (value === undefined || hop.has(name)) continue;
+    if (name === "www-authenticate" && !onlyBearer(value)) continue;
+    if (openKept.has(name)) result[name] = value;
+  }
+  // A browser applies every policy it is given: the backend's can only make it stricter. (One
+  // its `Connection` names was for the platform only.)
+  const policy = hop.has("content-security-policy")
+    ? undefined
+    : headers["content-security-policy"];
+  result["content-security-policy"] = [
+    ...(policy === undefined ? [] : Array.isArray(policy) ? policy : [policy]),
+    openSandbox,
+  ];
+  result["x-content-type-options"] = "nosniff";
+  if (result["content-type"] === undefined && status !== 204 && status !== 304) {
+    result["content-type"] = "application/octet-stream";
+  }
+  result["cache-control"] ??= "no-store";
+  return result;
+};
+
+/** The platform's own answer on an open route: no CORS, and the open route's headers. */
+const refuseOpen = (
+  response: ServerResponse,
+  error: Refused,
+  headers: Record<string, string> = {},
+) => {
+  if (response.headersSent) return void response.destroy();
+  response.writeHead(error.status, {
+    ...openAnswerHeaders({}, error.status),
+    ...headers,
+    "content-type": "application/json",
+  });
+  response.end(
+    JSON.stringify({ error: { name: error.name, message: error.message, from: "platform" } }),
+  );
+};
+
+const tooManyRequests = () =>
+  new Refused({
+    status: 429,
+    name: "TooManyRequests",
+    message: "Too many requests from this address. Try again in a moment.",
+  });
+const hopByHop = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+/** The hop-by-hop headers of a message: the fixed ones and those its `Connection` names. */
+const hopHeaders = (connection: string | string[] | undefined) => {
+  const names = new Set(hopByHop);
+  for (const value of Array.isArray(connection) ? connection : [connection ?? ""]) {
+    for (const name of value.split(",")) names.add(name.trim().toLowerCase());
+  }
+  return names;
+};
+
+const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+const noop = () => undefined;
+
+/** Whether a request says it has a body. */
+const hasBody = (request: IncomingMessage) =>
+  request.headers["transfer-encoding"] !== undefined ||
+  Number(request.headers["content-length"] ?? "0") !== 0;
+
+const send = (
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => {
+  if (response.headersSent) return void response.destroy();
+  response.writeHead(status, { ...cors, ...headers, "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+};
+const refuse = (response: ServerResponse, error: Refused) =>
+  send(response, error.status, {
+    error: { name: error.name, message: error.message, from: "platform" },
+  });
+
+/**
+ * Refuses a request whose body may still be coming: the rest is read and dropped for a while,
+ * so that the refusal reaches the sender whole, and then the connection is closed.
+ */
+const refuseAndDrain = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  error: Refused,
+  answer: (response: ServerResponse, error: Refused) => void = refuse,
+) => {
+  answer(response, error);
+  request.resume();
+  if (request.complete) return;
+  const stop = setTimeout(() => request.destroy(), drainMs);
+  stop.unref();
+  request.once("close", () => clearTimeout(stop));
+};
+
+/** How long a refused upgrade's socket is given to take the refusal before it is cut. */
+const refusedCloseMs = 1000;
+
+/**
+ * Refuses an upgrade on the raw socket, with the status of page 2, and closes it whole: what
+ * the caller still sends is read and dropped, and the socket is cut if the caller does not close
+ * its side in time. Anything held for the socket is given back on its `close`, which a caller
+ * that never closes would otherwise put off for good.
+ */
+const refuseUpgrade = (
+  socket: Duplex,
+  error: Refused,
+  from: "platform" | "app" = "platform",
+  headers: Record<string, string> = {},
+) => {
+  const body = JSON.stringify({ error: { name: error.name, message: error.message, from } });
+  if (!socket.writable) return void socket.destroy();
+  const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`);
+  socket.resume();
+  const cut = setTimeout(() => socket.destroy(), refusedCloseMs);
+  cut.unref();
+  socket.once("close", () => clearTimeout(cut));
+  socket.end(
+    `HTTP/1.1 ${error.status} ${error.name}\r\nContent-Type: application/json\r\n${lines.join("")}` +
+      `Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+  );
+};
+
+/** Refuses an upgrade on an open route, dressed as every answer there is (page 3). */
+const refuseOpenUpgrade = (socket: Duplex, error: Refused, from: "platform" | "app" = "platform") =>
+  refuseUpgrade(socket, error, from, {
+    "Content-Security-Policy": openSandbox,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    ...(error.status === 429 ? { "Retry-After": "1" } : {}),
+  });
+
+/**
+ * The words of a header's value, any of which a lenient server might take for a token: split at
+ * spaces, commas, semicolons, `=` and quotes. For finding the platform's tokens to strip, never
+ * for signing anyone in (that is `bearer`, in callers.ts, which takes only `Bearer <token>`).
+ */
+const wordsOf = (value: string) => value.split(/[\s,;="']+/).filter((word) => word !== "");
+
+/** Whether a request is for an open route: `/open/...`. */
+const isOpenPath = (request: IncomingMessage) => /^\/open(\/|\?|$)/.test(request.url ?? "");
+
+const tooManyConnections = (what: string) =>
+  new Refused({
+    status: 429,
+    name: "TooManyConnections",
+    message: `This sign-in already holds as many ${what} as it may.`,
+  });
+
+/**
+ * Wraps a callback so that what it throws is logged and handed to `onError`, never to Node,
+ * where it would stop the platform.
+ */
+export const shield =
+  (onError: () => void) =>
+  <A extends unknown[]>(callback: (...args: A) => void) =>
+  (...args: A) => {
+    try {
+      callback(...args);
+    } catch (error) {
+      console.error("A request failed inside the platform:", error);
+      try {
+        onError();
+      } catch {
+        // Ending the request failed too; there is nothing more to do for it.
+      }
+    }
+  };
+
+/**
+ * Ends a request that failed inside the platform: a 500 if nothing was sent (an open route's
+ * own, on an open route), else cut off.
+ */
+const failRequest = (request: IncomingMessage, response: ServerResponse) => {
+  if (response.headersSent) {
+    response.destroy();
+    request.destroy();
+    return;
+  }
+  if (isOpenPath(request)) {
+    refuseOpen(
+      response,
+      new Refused({ status: 500, name: "Failed", message: "Something went wrong here." }),
+      { connection: "close" },
+    );
+    request.resume();
+    return;
+  }
+  send(
+    response,
+    500,
+    { error: { name: "Failed", message: "Something went wrong here.", from: "platform" } },
+    { connection: "close" },
+  );
+  request.resume();
+};
+
+export type Handlers = {
+  /** Answers `request` (or `checkContinue`, with `proceed` sending `100 Continue`). */
+  readonly request: (
+    event: "request" | "checkContinue",
+    request: IncomingMessage,
+    response: ServerResponse,
+    safe: ReturnType<typeof shield>,
+  ) => boolean;
+  readonly upgrade: (
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    safe: ReturnType<typeof shield>,
+  ) => void;
+};
+
+/**
+ * Puts `handlers` in front of `server`'s `request`, `checkContinue` and `upgrade` events, each
+ * inside a boundary. A request handler answers false to pass the request on to the listeners
+ * (Effect's router).
+ */
+export const takeEvents = (server: Server, handlers: Handlers) => {
+  const emit = server.emit.bind(server) as (event: string, ...args: unknown[]) => boolean;
+  // Node answers an `Expect` it cannot meet itself unless someone listens: answered below.
+  server.on("checkExpectation", noop);
+  server.emit = ((event: string, ...args: unknown[]) => {
+    if (event === "checkExpectation") {
+      const request = args[0] as IncomingMessage;
+      const response = args[1] as ServerResponse;
+      request.on("error", noop);
+      response.on("error", noop);
+      const failed = new Refused({
+        status: 417,
+        name: "ExpectationFailed",
+        message: "The platform does not meet the expectation this request has.",
+      });
+      refuseAndDrain(request, response, failed, isOpenPath(request) ? refuseOpen : refuse);
+      return true;
+    }
+    if (event === "request" || event === "checkContinue") {
+      const request = args[0] as IncomingMessage;
+      const response = args[1] as ServerResponse;
+      const safe = shield(() => failRequest(request, response));
+      let handled: boolean;
+      try {
+        handled = handlers.request(event, request, response, safe);
+      } catch (error) {
+        console.error("A request failed inside the platform:", error);
+        failRequest(request, response);
+        handled = true;
+      }
+      return handled || emit(event, ...args);
+    }
+    if (event === "upgrade") {
+      const socket = args[1] as Duplex;
+      socket.on("error", noop);
+      const safe = shield(() => socket.destroy());
+      safe(() => handlers.upgrade(args[0] as IncomingMessage, socket, args[2] as Buffer, safe))();
+      return true;
+    }
+    return emit(event, ...args);
+  }) as typeof server.emit;
+};
+
+export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-box/FrontDoor") {
+  static readonly layer = Layer.effect(
+    FrontDoor,
+    Effect.gen(function* () {
+      const settings = yield* Settings;
+      const callers = yield* Callers;
+      const apps = yield* Apps;
+      const backends = yield* Backends;
+      const hub = yield* Hub;
+      const access = yield* Access;
+      const members = yield* Members;
+      const keys = yield* Keys;
+      /** Backends waiting for a removal (`/bb/members/removed` with `wait`). */
+      const waiting = new Set<() => void>();
+      const publishing = new Set<IncomingMessage>();
+
+      /** Which of these routes a request is for, if any. */
+      const route = (request: IncomingMessage) => {
+        const path = (request.url ?? "").split("?")[0]!;
+        if (path === "/bb/publish") return { kind: "publish" as const };
+        if (path === "/bb/revoke") return { kind: "revoke" as const };
+        if (path === "/bb/members") return { kind: "members" as const };
+        if (path === "/bb/members/removed") return { kind: "removed" as const };
+        const open = /^\/open(\/.*)$/.exec(path);
+        if (open !== null) return { kind: "open" as const, rest: open[1]! };
+        const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
+        if (match === null) return undefined;
+        if (match[2] === "events")
+          return match[3] === undefined ? { kind: "events" as const, ws: match[1]! } : undefined;
+        return { kind: "raw" as const, ws: match[1]!, rest: match[3] ?? "" };
+      };
+
+      /** The guard's rules: a host the platform answers to, and a path in plain form. */
+      const guard = (request: IncomingMessage) =>
+        originFor(settings, one(request.headers.host)) === undefined
+          ? forbidden("The platform does not answer to this address.")
+          : !isPlainPath(request.url ?? "")
+            ? invalidInput("This address is not in plain form.")
+            : undefined;
+
+      /**
+       * Registers something a caller opens, then checks access again: whichever order a
+       * removal runs in, either it sees this or this sees it (access.ts).
+       */
+      const register = (
+        caller: Caller,
+        kind: "events" | "raw",
+        close: (why: "ended" | "stopping") => void,
+      ) => {
+        const forget = access.track({
+          memberId: caller.member.id,
+          sessionId: caller.sessionId,
+          kind,
+          close,
+        });
+        if (callers.sessionAlive(caller.sessionId, caller.member.id)) return forget;
+        forget();
+        return unauthenticated("The sign-in this token came from has ended.");
+      };
+
+      /**
+       * The body deadline: a request whose body has not all arrived in time is cut off, with a
+       * 408 if nothing of its answer has gone yet (an open route's own, on an open route), and
+       * without one if it has: never a second status on an answer already started.
+       */
+      const deadline = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        if (request.complete) return;
+        const timer = setTimeout(
+          safe(() => {
+            if (request.complete || request.socket.destroyed) return;
+            if (response.headersSent) {
+              response.destroy();
+              request.destroy();
+              return;
+            }
+            if (isOpenPath(request)) {
+              refuseOpen(
+                response,
+                new Refused({
+                  status: 408,
+                  name: "TimedOut",
+                  message: "The body did not arrive in time.",
+                }),
+                { connection: "close" },
+              );
+              request.socket.destroySoon();
+              return;
+            }
+            request.socket.end(
+              "HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+            );
+            request.socket.destroySoon();
+          }),
+          bodyMs,
+        );
+        timer.unref();
+        request.once("end", () => clearTimeout(timer));
+        request.once("close", () => clearTimeout(timer));
+      };
+
+      // ---- Publishing -------------------------------------------------------------------
+
+      /**
+       * The app whose backend is calling the platform (`/bb/...`): only on the address backends
+       * are given, never through a proxy or another name, and with its `BB_APP_TOKEN`.
+       */
+      const backendCaller = (request: IncomingMessage, method: string, what: string) => {
+        const loopback = `127.0.0.1:${settings.port}`;
+        if (
+          request.method !== method ||
+          request.headers.host !== loopback ||
+          request.headers["x-forwarded-for"] !== undefined ||
+          request.headers["forwarded"] !== undefined
+        ) {
+          return forbidden(`${what} only with ${method} on http://${loopback}.`);
+        }
+        const app = backends.appForToken(bearer(one(request.headers.authorization)) ?? "");
+        if (app === undefined) return unauthenticated(`${what} with this backend's BB_APP_TOKEN.`);
+        return app;
+      };
+
+      /** A backend's small JSON body (64 KB at most), or the refusal that answers it. */
+      const smallJson = (
+        request: IncomingMessage,
+        safe: ReturnType<typeof shield>,
+        then: (body: Record<string, unknown> | Refused) => void,
+      ) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let over = false;
+        request.on(
+          "data",
+          safe((chunk: Buffer) => {
+            size += chunk.length;
+            if (size > maxEventBytes) over = true;
+            else chunks.push(chunk);
+          }),
+        );
+        request.on(
+          "end",
+          safe(() => {
+            if (over) return then(invalidInput("The body is larger than 64 KB."));
+            let body: unknown;
+            try {
+              body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            } catch {
+              return then(invalidInput("The body must be JSON."));
+            }
+            if (typeof body !== "object" || body === null || Array.isArray(body)) {
+              return then(invalidInput("The body must be a JSON object."));
+            }
+            then(body as Record<string, unknown>);
+          }),
+        );
+      };
+
+      // ---- The members, for backends --------------------------------------------------------
+
+      const membersList = (request: IncomingMessage, response: ServerResponse) => {
+        const app = backendCaller(request, "GET", "Ask for the members");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        request.resume();
+        send(response, 200, {
+          members: members.list().map(({ id, name, email, role }) => ({ id, name, email, role })),
+        });
+      };
+
+      /** Removals after a cursor, waiting up to `wait` seconds (25 at most) for one. */
+      const removedMembers = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const app = backendCaller(request, "GET", "Ask for removals");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        request.resume();
+        const query = new URL(request.url ?? "/", "http://platform").searchParams;
+        const after = query.get("after") ?? "0";
+        const wait = query.get("wait") ?? "0";
+        // Read once: a page now, or, if there is none and the backend will wait, after the next.
+        const now = members.removedSince(after);
+        if (now === undefined || !/^\d{1,3}$/.test(wait)) {
+          return refuse(
+            response,
+            invalidInput("`after` must be a cursor the platform gave, and `wait` seconds."),
+          );
+        }
+        const answer = (page = members.removedSince(after)) => send(response, 200, page);
+        if (now.removed.length > 0 || wait === "0") return answer(now);
+        let done = false;
+        const finish = (answered: boolean) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          stop();
+          waiting.delete(end);
+          if (answered) answer();
+          else response.destroy();
+        };
+        const end = () => finish(false);
+        const stop = members.onRemoved(safe(() => finish(true)));
+        const timer = setTimeout(
+          safe(() => finish(true)),
+          Math.min(Number(wait), 25) * 1000,
+        );
+        waiting.add(end);
+        response.on("close", () => finish(false));
+      };
+
+      // ---- Ending subscriptions ------------------------------------------------------------
+
+      const revoke = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const app = backendCaller(request, "POST", "End subscriptions");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        proceed();
+        smallJson(request, safe, (body) => {
+          if (body instanceof Refused) return refuse(response, body);
+          const { topic, key, member, message } = body;
+          const api = app.api;
+          const declared =
+            api !== undefined && typeof topic === "string" && Object.hasOwn(api.topics, topic)
+              ? api.topics[topic]!
+              : undefined;
+          if (api === undefined || declared === undefined) {
+            return refuse(
+              response,
+              unknownOperation(`${app.name}'s API has no topic named ${JSON.stringify(topic)}.`),
+            );
+          }
+          if (
+            declared.keyed ? typeof key !== "string" || !keyPattern.test(key) : key !== undefined
+          ) {
+            return refuse(
+              response,
+              invalidInput(
+                declared.keyed
+                  ? `${topic} needs a key of letters, digits and ._~-.`
+                  : `${topic} takes no key.`,
+              ),
+            );
+          }
+          if (member !== undefined && (typeof member !== "string" || member === "")) {
+            return refuse(response, invalidInput("`member` must be a member's id, if given."));
+          }
+          if (message !== undefined && (typeof message !== "string" || message.length > 200)) {
+            return refuse(
+              response,
+              invalidInput("`message` must be a sentence of at most 200 characters."),
+            );
+          }
+          const ended = hub.end(`${api.name}/${topic}${declared.keyed ? `/${key}` : ""}`, member, {
+            name: "Forbidden",
+            message: (message as string | undefined) || "Your access to this has ended.",
+          });
+          send(response, 200, { ended });
+        });
+      };
+
+      // ---- Publishing -------------------------------------------------------------------
+
+      const publish = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const app = backendCaller(request, "POST", "Publish");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        if (app.api === undefined) {
+          return refuseAndDrain(
+            request,
+            response,
+            unknownOperation(`${app.name} serves no API, so it has no topics.`),
+          );
+        }
+        const api = app.api;
+        /** The address of one published item, or a refusal. */
+        const addressOf = (
+          item: unknown,
+        ): { address: string; event: Record<string, unknown> } | Refused => {
+          if (typeof item !== "object" || item === null || Array.isArray(item))
+            return invalidInput("Each item must be an object.");
+          const { topic, key, event } = item as Record<string, unknown>;
+          if (typeof topic !== "string") return invalidInput("An item's topic must be a string.");
+          const declared = Object.hasOwn(api.topics, topic) ? api.topics[topic]! : undefined;
+          if (declared === undefined) {
+            return unknownOperation(`${api.name} has no topic named ${JSON.stringify(topic)}.`);
+          }
+          if (
+            declared.keyed ? typeof key !== "string" || !keyPattern.test(key) : key !== undefined
+          ) {
+            return invalidInput(
+              declared.keyed
+                ? `${topic} needs a key of letters, digits and ._~-.`
+                : `${topic} takes no key.`,
+            );
+          }
+          if (
+            typeof event !== "object" ||
+            event === null ||
+            Array.isArray(event) ||
+            typeof (event as { type?: unknown }).type !== "string"
+          ) {
+            return invalidInput("An event is an object with a string `type`.");
+          }
+          return {
+            address: `${api.name}/${topic}${declared.keyed ? `/${key}` : ""}`,
+            event: event as Record<string, unknown>,
+          };
+        };
+        const ndjson = (request.headers["content-type"] ?? "").startsWith("application/x-ndjson");
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        /** Bytes of the item not ended yet. */
+        let pending: Buffer[] = [];
+        let pendingBytes = 0;
+        let position: string | undefined;
+        let count = 0;
+        let failed = false;
+        let idle: NodeJS.Timeout | undefined;
+        const fail = (error: Refused) => {
+          failed = true;
+          clearTimeout(idle);
+          pending = [];
+          refuseAndDrain(request, response, error);
+        };
+        const tooLarge = () => fail(invalidInput("An event is larger than 64 KB."));
+        const take = (bytes: Buffer) => {
+          let line: string;
+          let item: unknown;
+          try {
+            line = decoder.decode(bytes);
+            if (line.trim() === "") return;
+            item = JSON.parse(line);
+          } catch {
+            return fail(invalidInput("Each item must be JSON in UTF-8."));
+          }
+          const target = addressOf(item);
+          if (target instanceof Refused) return fail(target);
+          position = hub.publish(target.address, target.event);
+          count++;
+        };
+        const keepIdle = () => {
+          clearTimeout(idle);
+          idle = setTimeout(
+            safe(() =>
+              fail(
+                new Refused({
+                  status: 408,
+                  name: "TimedOut",
+                  message: `Nothing arrived for ${publishIdleMs / 1000} seconds.`,
+                }),
+              ),
+            ),
+            publishIdleMs,
+          );
+          idle.unref();
+        };
+        proceed();
+        publishing.add(request);
+        if (ndjson) keepIdle();
+        request.on(
+          "data",
+          safe((chunk: Buffer) => {
+            if (failed) return;
+            let start = 0;
+            if (ndjson) {
+              // Each line is published as soon as it has arrived. Only a whole line (a blank one
+              // counts) keeps the request open: bytes of a line that never ends do not.
+              let end: number;
+              while (!failed && (end = chunk.indexOf(0x0a, start)) >= 0) {
+                if (pendingBytes + end - start > maxEventBytes) return tooLarge();
+                const line = Buffer.concat([...pending, chunk.subarray(start, end)]);
+                pending = [];
+                pendingBytes = 0;
+                start = end + 1;
+                keepIdle();
+                take(line);
+              }
+              if (failed) return;
+            }
+            pendingBytes += chunk.length - start;
+            if (pendingBytes > maxEventBytes) return tooLarge();
+            if (start < chunk.length) pending.push(chunk.subarray(start));
+          }),
+        );
+        request.on(
+          "end",
+          safe(() => {
+            publishing.delete(request);
+            clearTimeout(idle);
+            if (failed) return;
+            take(Buffer.concat(pending));
+            if (failed) return;
+            if (position === undefined)
+              return refuse(response, invalidInput("Nothing was published."));
+            send(response, 200, ndjson ? { position, count } : { position });
+          }),
+        );
+        request.on("close", () => {
+          publishing.delete(request);
+          clearTimeout(idle);
+        });
+      };
+
+      // ---- The event connection ----------------------------------------------------------
+
+      const events = (request: IncomingMessage, response: ServerResponse, ws: string) => {
+        request.resume();
+        if (request.method !== "POST")
+          return refuse(response, unknownOperation("Open events with POST."));
+        if (hasBody(request))
+          return refuse(response, invalidInput("The event connection takes no body."));
+        const caller = callers.fromToken(bearer(one(request.headers.authorization)));
+        if (caller instanceof Refused) return refuse(response, caller);
+        const wrongWorkspace = callers.workspace(ws);
+        if (wrongWorkspace !== undefined) return refuse(response, wrongWorkspace);
+        if (access.count(caller.sessionId, "events") >= maxEventConnections) {
+          return refuse(response, tooManyConnections("event connections"));
+        }
+        let connection: EventConnection | undefined;
+        const forget = register(caller, "events", (why) =>
+          // Stopping: no `closed`, so the frame opens a new connection once the platform is back.
+          why === "stopping"
+            ? connection?.close()
+            : connection?.close({
+                name: "Unauthenticated",
+                message: "Your access here has ended.",
+              }),
+        );
+        if (forget instanceof Refused) return refuse(response, forget);
+        connection = hub.open(
+          response,
+          { memberId: caller.member.id, sessionId: caller.sessionId, appId: caller.appId },
+          cors,
+        );
+        response.on("close", forget);
+      };
+
+      // ---- Raw routes ----------------------------------------------------------------------
+
+      /** Checks 1, 2, 3, 4, 5 and 7 of page 2 for a raw route; there is no input check. */
+      const rawTarget = (token: string | undefined, ws: string, rest: string) => {
+        const caller = callers.fromToken(token);
+        if (caller instanceof Refused) return caller;
+        const wrongWorkspace = callers.workspace(ws);
+        if (wrongWorkspace !== undefined) return wrongWorkspace;
+        const match = /^\/([a-z0-9-]+)(\/.*)?$/.exec(rest);
+        const server = match === null ? undefined : apps.byId(match[1]!);
+        const path = match?.[2] ?? "";
+        // 3: the route, by app id and the longest matching prefix.
+        const found = (server?.api?.raw ?? [])
+          .filter((r: RawRoute) => path === r.prefix || path.startsWith(`${r.prefix}/`))
+          .sort((a, b) => b.prefix.length - a.prefix.length)[0];
+        if (server === undefined || found === undefined) {
+          return unknownOperation("No app here has that raw route.");
+        }
+        const allowed = callers.mayUse(caller, server, found, `${server.id} raw ${found.prefix}`);
+        if (allowed instanceof Refused) return allowed;
+        const port = backends.port(server.id);
+        if (port === undefined)
+          return backendUnavailable(`${server.name} is not running right now.`);
+        if (access.count(caller.sessionId, "raw") >= maxRawConnections) {
+          return tooManyConnections("raw connections");
+        }
+        return {
+          caller,
+          port,
+          path: `/bb/raw${found.prefix}${path.slice(found.prefix.length)}`,
+          token: callers.callerToken(server, caller, `raw:${found.prefix}`),
+        };
+      };
+
+      /** Headers passed on: none that is hop-by-hop for this message, and none of `drop`. */
+      const passHeaders = (headers: IncomingHttpHeaders, drop: ReadonlySet<string>) => {
+        const hop = hopHeaders(headers.connection);
+        const result: Record<string, string | string[]> = {};
+        for (const [name, value] of Object.entries(headers)) {
+          if (value === undefined || drop.has(name) || hop.has(name)) continue;
+          // Who `tailscale serve` says the person is: forgeable from this machine, and never
+          // how a backend learns who is calling.
+          if (name.startsWith("tailscale-")) continue;
+          result[name] = value;
+        }
+        return result;
+      };
+
+      const queryOf = (request: IncomingMessage) =>
+        (request.url ?? "").includes("?")
+          ? `?${(request.url ?? "").split("?").slice(1).join("?")}`
+          : "";
+
+      const rawHttp = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        ws: string,
+        rest: string,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const target = rawTarget(bearer(one(request.headers.authorization)), ws, rest);
+        if (target instanceof Refused) {
+          request.resume();
+          return refuse(response, target);
+        }
+        let upstream: ReturnType<typeof httpRequest> | undefined;
+        const close = () => {
+          upstream?.destroy();
+          response.destroy();
+        };
+        const forget = register(target.caller, "raw", close);
+        if (forget instanceof Refused) {
+          request.resume();
+          return refuse(response, forget);
+        }
+        response.on("close", () => {
+          forget();
+          if (!response.writableFinished) upstream?.destroy();
+        });
+        proceed();
+        upstream = httpRequest({
+          host: "127.0.0.1",
+          port: target.port,
+          method: request.method,
+          path: target.path + queryOf(request),
+          headers: {
+            ...passHeaders(request.headers, notPassed),
+            host: `127.0.0.1:${target.port}`,
+            "bb-caller": target.token,
+          },
+        });
+        upstream.on(
+          "response",
+          safe((answer: IncomingMessage) => {
+            answer.on("error", close);
+            // A backend cannot set cookies, or anything else for the platform's whole address.
+            const headers = passHeaders(answer.headers, originWide);
+            response.writeHead(answer.statusCode ?? 502, {
+              ...headers,
+              "access-control-allow-origin": "*",
+            });
+            response.flushHeaders();
+            // Streamed as it comes: nothing is buffered here.
+            answer.pipe(response);
+          }),
+        );
+        upstream.on(
+          "error",
+          safe(() =>
+            response.headersSent
+              ? close()
+              : refuse(response, backendUnavailable("The app's backend did not answer.")),
+          ),
+        );
+        request.pipe(upstream);
+      };
+
+      /** A WebSocket handshake as RFC 6455 has it: GET, a key, version 13, no body. */
+      const handshakeProblem = (request: IncomingMessage) =>
+        request.method !== "GET" ||
+        (request.headers.upgrade ?? "").toLowerCase() !== "websocket" ||
+        !/^[A-Za-z0-9+/]{22}==$/.test(one(request.headers["sec-websocket-key"]) ?? "") ||
+        one(request.headers["sec-websocket-version"]) !== "13" ||
+        hasBody(request);
+
+      const rawUpgrade = (
+        request: IncomingMessage,
+        socket: Duplex,
+        head: Buffer,
+        ws: string,
+        rest: string,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const offered = (one(request.headers["sec-websocket-protocol"]) ?? "")
+          .split(",")
+          .map((p) => p.trim());
+        if (handshakeProblem(request) || !offered.includes("bb.v1")) {
+          return refuseUpgrade(
+            socket,
+            invalidInput(
+              'Open a WebSocket (GET, version 13) with the subprotocols "bb.v1" and "bb.token.<token>".',
+            ),
+          );
+        }
+        const token = offered.find((p) => p.startsWith("bb.token."))?.slice("bb.token.".length);
+        const target = rawTarget(token, ws, rest);
+        if (target instanceof Refused) return refuseUpgrade(socket, target);
+        let backend: Socket | undefined;
+        const close = () => {
+          backend?.destroy();
+          socket.destroy();
+        };
+        const forget = register(target.caller, "raw", close);
+        if (forget instanceof Refused) return refuseUpgrade(socket, forget);
+        socket.on("close", () => {
+          forget();
+          backend?.destroy();
+        });
+        const lines = [
+          `GET ${target.path}${queryOf(request)} HTTP/1.1`,
+          `Host: 127.0.0.1:${target.port}`,
+          "Connection: Upgrade",
+          "Upgrade: websocket",
+          "Sec-WebSocket-Protocol: bb.v1",
+          `BB-Caller: ${target.token}`,
+        ];
+        for (const [name, value] of Object.entries(
+          passHeaders(request.headers, new Set([...notPassed, "sec-websocket-protocol"])),
+        )) {
+          for (const one of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${one}`);
+        }
+        backend = bridge(socket, head, safe, target.port, lines, (answer) =>
+          acceptedHandshake(answer, (protocol) => protocol === "bb.v1"),
+        );
+      };
+
+      /**
+       * Sends an upgrade on to a backend and, once it accepts, passes the bytes both ways
+       * unread. `accept` reads the backend's answer (without its blank line): the
+       * `Sec-WebSocket-*` lines to send on in a 101 of the platform's making, or a refusal.
+       */
+      const bridge = (
+        socket: Duplex,
+        head: Buffer,
+        safe: ReturnType<typeof shield>,
+        port: number,
+        lines: ReadonlyArray<string>,
+        accept: (answer: string) => string[] | { refused: Refused; from: "app" } | undefined,
+        refuseWith: typeof refuseUpgrade = refuseUpgrade,
+      ) => {
+        // Nothing from the caller goes on until the backend has accepted.
+        socket.pause();
+        const opened = connect(port, "127.0.0.1");
+        /** Until the backend has accepted, a failure is answered; after, both sides close. */
+        let piping = false;
+        let settled = false;
+        const refused = (
+          error = backendFailed("The app's backend did not accept the WebSocket."),
+          from: "platform" | "app" = "platform",
+        ) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          opened.destroy();
+          refuseWith(socket, error, from);
+        };
+        const timer = setTimeout(
+          safe(() => refused()),
+          backendHandshakeMs,
+        );
+        timer.unref();
+        let answer = Buffer.alloc(0);
+        const onData = safe((chunk: Buffer) => {
+          answer = Buffer.concat([answer, chunk]);
+          const end = answer.indexOf("\r\n\r\n");
+          if (end < 0) {
+            if (answer.length > 16 * 1024) refused();
+            return;
+          }
+          opened.off("data", onData);
+          const accepted = accept(answer.subarray(0, end).toString("latin1"));
+          if (accepted === undefined) return refused();
+          if (!Array.isArray(accepted)) return refused(accepted.refused, accepted.from);
+          settled = true;
+          piping = true;
+          clearTimeout(timer);
+          // The caller gets a 101 of the platform's making, with the backend's accept key.
+          socket.write(
+            [
+              "HTTP/1.1 101 Switching Protocols",
+              "Upgrade: websocket",
+              "Connection: Upgrade",
+              ...accepted,
+            ].join("\r\n") + "\r\n\r\n",
+          );
+          const after = answer.subarray(end + 4);
+          if (after.length > 0) socket.write(after);
+          if (head.length > 0) opened.write(head);
+          // From here the bytes pass through both ways, frames unread.
+          opened.pipe(socket);
+          socket.pipe(opened);
+          socket.resume();
+        });
+        opened.on(
+          "connect",
+          safe(() => opened.write(`${lines.join("\r\n")}\r\n\r\n`)),
+        );
+        opened.on("data", onData);
+        opened.on("error", () => (piping ? socket.destroy() : refused()));
+        opened.on("close", () => (piping ? socket.destroy() : refused()));
+        return opened;
+      };
+
+      // ---- Open routes -----------------------------------------------------------------------
+
+      /** Per remote address and in all: what is open, and each address's allowance. */
+      const limits = openLimits({
+        perAddress: maxOpenPerAddress,
+        burst: openBurst,
+        refillPerSecond: openRefillPerSecond,
+        total: maxOpenTotal,
+        addresses: maxOpenAddresses,
+      });
+      /** Everything open routes hold open, ended when the platform stops. */
+      const openHeld = new Set<{ destroy: () => void }>();
+      const forgetQuiet = setInterval(limits.sweep, 60_000);
+      forgetQuiet.unref();
+
+      /**
+       * The address a request comes from: the connection's; or, when a proxy on this machine is
+       * in front and says so (`BB_BOX_TRUST_PROXY`), the last address of `X-Forwarded-For` on
+       * a request from this machine, which is the one that proxy saw.
+       */
+      const remoteOf = (request: IncomingMessage) => {
+        const peer = request.socket.remoteAddress ?? "unknown";
+        const forwarded = one(request.headers["x-forwarded-for"]);
+        if (
+          !settings.trustProxy ||
+          !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer) ||
+          forwarded === undefined
+        ) {
+          return peer;
+        }
+        const last = forwarded.split(",").at(-1)!.trim();
+        return isIP(last) === 0 ? peer : last;
+      };
+
+      /** Takes one request from the address's allowance; the function it returns gives back its place. */
+      const admitOpen = (address: string): Refused | (() => void) =>
+        limits.admit(address) ?? tooManyRequests();
+
+      /**
+       * Whether a token is the platform's, never an app's own: one this platform signed (a
+       * frame's or a call's, expired or not) or a backend's `BB_APP_TOKEN`.
+       */
+      const platformToken = (token: string) =>
+        keys.signedHere(token) || backends.appForToken(token) !== undefined;
+
+      /**
+       * What of a request's headers an open route passes on: as any route's, less the cookie,
+       * an `Authorization` that holds a platform token however it is written, and on a request
+       * that is not an upgrade any WebSocket header. (An upgrade's offer is filtered in
+       * `openUpgrade`.)
+       */
+      const openRequestHeaders = (request: IncomingMessage, upgrade: boolean) => {
+        const headers = passHeaders(request.headers, notPassedOpen);
+        if (wordsOf(one(headers["authorization"]) ?? "").some(platformToken)) {
+          delete headers["authorization"];
+        }
+        if (!upgrade) {
+          for (const name of Object.keys(headers)) {
+            if (name.startsWith("sec-websocket-")) delete headers[name];
+          }
+        }
+        return headers;
+      };
+
+      /** A path an open route refuses: an escaped `/`, `\\` or NUL, which a backend could decode. */
+      const ambiguousPath = (request: IncomingMessage) =>
+        /%(2f|5c|00)/i.test((request.url ?? "").split("?")[0]!)
+          ? invalidInput("An open route's path may not hold an escaped /, \\ or NUL.")
+          : undefined;
+
+      /** The backend and its path for `/open/<app-id>/<prefix>/<rest>`: no caller, no checks. */
+      const openTarget = (rest: string) => {
+        const match = /^\/([a-z0-9-]+)(\/.*)?$/.exec(rest);
+        const app = match === null ? undefined : apps.byId(match[1]!);
+        const path = match?.[2] ?? "";
+        const prefix = (app?.backend?.open ?? [])
+          .filter((p) => path === p || path.startsWith(`${p}/`))
+          .sort((a, b) => b.length - a.length)[0];
+        if (app === undefined || prefix === undefined) {
+          return unknownOperation("No app here has that open route.");
+        }
+        const port = backends.port(app.id);
+        if (port === undefined) return backendUnavailable(`${app.name} is not running right now.`);
+        return { port, path: `/bb/open${prefix}${path.slice(prefix.length)}` };
+      };
+
+      const openHttp = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        rest: string,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const target = ambiguousPath(request) ?? openTarget(rest);
+        if (target instanceof Refused) return refuseAndDrain(request, response, target, refuseOpen);
+        if (Number(request.headers["content-length"] ?? "0") > maxOpenBodyBytes) {
+          return refuseAndDrain(
+            request,
+            response,
+            invalidInput(`The body of a request to an open route may be at most 1 MB.`),
+            refuseOpen,
+          );
+        }
+        const release = admitOpen(remoteOf(request));
+        if (release instanceof Refused) {
+          return refuseAndDrain(request, response, release, (to, error) =>
+            refuseOpen(to, error, { "retry-after": "1" }),
+          );
+        }
+        let upstream: ReturnType<typeof httpRequest> | undefined;
+        const held = {
+          destroy: () => {
+            upstream?.destroy();
+            response.destroy();
+          },
+        };
+        openHeld.add(held);
+        // The place is held until both ways are done: the answer, and the upload, which is done
+        // once it is all written to the backend (not merely read from the caller) or cut.
+        let uploadDone = false;
+        let responseDone = false;
+        const settle = () => {
+          if (!uploadDone || !responseDone) return;
+          openHeld.delete(held);
+          release();
+        };
+        const uploaded = () => {
+          uploadDone = true;
+          settle();
+        };
+        response.on("close", () => {
+          responseDone = true;
+          if (!response.writableFinished) upstream?.destroy();
+          // The answer is over with an upload still coming or still being written: it is stopped.
+          if (!request.complete) request.destroy();
+          if (!request.complete || upstream?.writableFinished !== true) upstream?.destroy();
+          settle();
+        });
+        proceed();
+        upstream = httpRequest({
+          host: "127.0.0.1",
+          port: target.port,
+          method: request.method,
+          path: target.path + queryOf(request),
+          // No cookie, nothing that says who is signed in; `Authorization` is the app's own.
+          headers: { ...openRequestHeaders(request, false), host: `127.0.0.1:${target.port}` },
+        });
+        upstream.once("finish", uploaded);
+        upstream.once("close", uploaded);
+        upstream.on(
+          "response",
+          safe((answer: IncomingMessage) => {
+            answer.on("error", held.destroy);
+            const status = answer.statusCode ?? 502;
+            response.writeHead(status, openAnswerHeaders(answer.headers, status));
+            response.flushHeaders();
+            answer.pipe(response);
+          }),
+        );
+        upstream.on(
+          "error",
+          safe(() =>
+            response.headersSent
+              ? held.destroy()
+              : refuseOpen(response, backendUnavailable("The app's backend did not answer.")),
+          ),
+        );
+        // A body that passes the limit as it streams is cut off.
+        let bytes = 0;
+        request.on(
+          "data",
+          safe((chunk: Buffer) => {
+            bytes += chunk.length;
+            if (bytes > maxOpenBodyBytes) held.destroy();
+          }),
+        );
+        request.pipe(upstream);
+      };
+
+      const openUpgrade = (
+        request: IncomingMessage,
+        socket: Duplex,
+        head: Buffer,
+        rest: string,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        if (handshakeProblem(request)) {
+          return refuseOpenUpgrade(socket, invalidInput("Open a WebSocket (GET, version 13)."));
+        }
+        const target = ambiguousPath(request) ?? openTarget(rest);
+        if (target instanceof Refused) return refuseOpenUpgrade(socket, target);
+        const release = admitOpen(remoteOf(request));
+        if (release instanceof Refused) return refuseOpenUpgrade(socket, release);
+        const passed = openRequestHeaders(request, true);
+        // The platform's credential subprotocols (`bb.token.` is reserved) and any offer that is
+        // a platform token itself are never offered on.
+        const offered = (one(passed["sec-websocket-protocol"]) ?? "")
+          .split(",")
+          .map((p) => p.trim())
+          .filter((p) => p !== "" && !p.startsWith("bb.token.") && !platformToken(p));
+        delete passed["sec-websocket-protocol"];
+        let backend: Socket | undefined;
+        const held = { destroy: () => socket.destroy() };
+        openHeld.add(held);
+        socket.on("close", () => {
+          openHeld.delete(held);
+          release();
+          backend?.destroy();
+        });
+        const lines = [
+          `GET ${target.path}${queryOf(request)} HTTP/1.1`,
+          `Host: 127.0.0.1:${target.port}`,
+          "Connection: Upgrade",
+          "Upgrade: websocket",
+        ];
+        if (offered.length > 0) lines.push(`Sec-WebSocket-Protocol: ${offered.join(", ")}`);
+        for (const [name, value] of Object.entries(passed)) {
+          for (const one of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${one}`);
+        }
+        backend = bridge(
+          socket,
+          head,
+          safe,
+          target.port,
+          lines,
+          (answer) => {
+            // A 4xx is the app refusing the caller (a wrong token, say): it is told so.
+            const status = /^HTTP\/1\.1 (4\d\d)(?: |$)/.exec(answer)?.[1];
+            if (status !== undefined) {
+              return {
+                refused: new Refused({
+                  status: Number(status),
+                  name: "Refused",
+                  message: "The app refused this connection.",
+                }),
+                from: "app",
+              };
+            }
+            return acceptedHandshake(answer, (protocol) =>
+              protocol === undefined ? true : offered.includes(protocol),
+            );
+          },
+          refuseOpenUpgrade,
+        );
+      };
+
+      const install = (server: Server) => {
+        takeEvents(server, {
+          request: (event, request, response, safe) => {
+            request.on("error", noop);
+            response.on("error", noop);
+            const target = route(request);
+            const ndjsonPublish =
+              target?.kind === "publish" &&
+              (request.headers["content-type"] ?? "").startsWith("application/x-ndjson");
+            if (!ndjsonPublish) deadline(request, response, safe);
+            // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
+            // to its backend like any request.
+            if (target === undefined || (request.method === "OPTIONS" && target.kind !== "open")) {
+              return false;
+            }
+            const proceed =
+              event === "checkContinue" ? () => response.writeContinue() : () => undefined;
+            if (target.kind === "publish") {
+              publish(request, response, proceed, safe);
+              return true;
+            }
+            if (target.kind === "revoke") {
+              revoke(request, response, proceed, safe);
+              return true;
+            }
+            if (target.kind === "members") {
+              membersList(request, response);
+              return true;
+            }
+            if (target.kind === "removed") {
+              removedMembers(request, response, safe);
+              return true;
+            }
+            const refused = guard(request);
+            if (refused !== undefined) {
+              request.resume();
+              if (target.kind === "open") refuseOpen(response, refused);
+              else refuse(response, refused);
+            } else if (target.kind === "open") {
+              openHttp(request, response, target.rest, proceed, safe);
+            } else if (target.kind === "events") {
+              events(request, response, target.ws);
+            } else {
+              rawHttp(request, response, target.ws, target.rest, proceed, safe);
+            }
+            return true;
+          },
+          upgrade: (request, socket, head, safe) => {
+            const target = route(request);
+            const refused = guard(request);
+            if (refused !== undefined) {
+              return target?.kind === "open"
+                ? refuseOpenUpgrade(socket, refused)
+                : refuseUpgrade(socket, refused);
+            }
+            if (target?.kind === "open")
+              return openUpgrade(request, socket, head, target.rest, safe);
+            // Nothing else here takes an upgrade, so Effect's router never sees one.
+            if (target?.kind !== "raw") {
+              return refuseUpgrade(socket, unknownOperation("Nothing to upgrade here."));
+            }
+            rawUpgrade(request, socket, head, target.ws, target.rest, safe);
+          },
+        });
+        // Effect closes the server when the platform stops; what is held open here goes first,
+        // or closing would wait for it.
+        const close = server.close.bind(server);
+        server.close = ((callback?: (error?: Error) => void) => {
+          access.closeAll();
+          for (const request of publishing) request.destroy();
+          for (const held of openHeld) held.destroy();
+          for (const end of waiting) end();
+          clearInterval(forgetQuiet);
+          return close(callback);
+        }) as typeof server.close;
+      };
+
+      return FrontDoor.of({ install });
+    }),
+  );
+}
+
+/**
+ * The `Sec-WebSocket-*` headers to send the browser if `head` (a backend's answer to the
+ * upgrade, without its blank line) accepts the WebSocket with a subprotocol `protocolOk` takes
+ * (none is `undefined`), or undefined. The platform
+ * writes `Upgrade` and `Connection` itself; nothing else of the backend's answer goes on.
+ */
+const acceptedHandshake = (head: string, protocolOk: (protocol: string | undefined) => boolean) => {
+  const [status = "", ...rest] = head.split("\r\n");
+  if (!/^HTTP\/1\.1 101(?: |$)/.test(status)) return undefined;
+  const headers = new Map<string, string[]>();
+  for (const line of rest) {
+    const colon = line.indexOf(":");
+    if (colon <= 0) return undefined;
+    const name = line.slice(0, colon).trim().toLowerCase();
+    if (!tokenPattern.test(name)) return undefined;
+    headers.set(name, [...(headers.get(name) ?? []), line.slice(colon + 1).trim()]);
+  }
+  const single = (name: string) => {
+    const values = headers.get(name) ?? [];
+    return values.length === 1 ? values[0] : undefined;
+  };
+  const protocols = headers.get("sec-websocket-protocol") ?? [];
+  if (
+    single("upgrade")?.toLowerCase() !== "websocket" ||
+    protocols.length > 1 ||
+    !protocolOk(protocols[0]) ||
+    single("sec-websocket-accept") === undefined
+  ) {
+    return undefined;
+  }
+  // Only what the handshake needs goes on: no cookie, nothing else of the backend's, and nothing
+  // its `Connection` names, which was for the platform only.
+  const hop = hopHeaders(headers.get("connection"));
+  const lines: string[] = [];
+  for (const [name, values] of headers) {
+    if (!name.startsWith("sec-websocket-") || hop.has(name)) continue;
+    for (const value of values) lines.push(`${name}: ${value}`);
+  }
+  return lines;
+};
