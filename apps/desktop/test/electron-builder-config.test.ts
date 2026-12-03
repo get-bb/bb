@@ -8,6 +8,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -616,12 +617,12 @@ describe("electron-builder signing config", () => {
       const stderr = stderrChunks.join("");
 
       expect(stderr).not.toContain(missingElectronDist);
-      expect(resolve(await readFile(sqliteMarkerPath, "utf8"))).toBe(
-        resolve(appBinary),
+      expect(await realpath(await readFile(sqliteMarkerPath, "utf8"))).toBe(
+        await realpath(appBinary),
       );
       if (watcherMarkerPath !== undefined) {
-        expect(resolve(await readFile(watcherMarkerPath, "utf8"))).toBe(
-          resolve(appBinary),
+        expect(await realpath(await readFile(watcherMarkerPath, "utf8"))).toBe(
+          await realpath(appBinary),
         );
       }
     } finally {
