@@ -52,11 +52,6 @@ export interface TrustedServerApi extends ServerApi {
   readonly actor: TrustedActor | null;
   /** The deployment's settings, as its environment gave them. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /**
-   * The links to people's own computers: one actor per paired computer, named by the computer's
-   * id, holding its daemon's socket. Null in a deployment that has none.
-   */
-  readonly computers: { get(name: string): { fetch(request: Request): Promise<Response> } } | null;
 }
 
 export type TrustedServerPart = (bb: TrustedServerApi) => void | Promise<void>;

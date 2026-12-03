@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/platform.node.ts",
-    "./testing": "./src/testing.ts",
-    "./daemon-bundle": "./src/daemon-bundle.generated.ts"
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "test": "vitest run",

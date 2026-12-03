@@ -6,8 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
-    "./daytona": "./src/daytona/index.ts",
-    "./modal": "./src/modal/index.ts",
     "./node-shell": "./src/node-shell.ts"
   },
   "scripts": {
@@ -15,12 +13,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@daytona/sdk": "^0.234.0",
     "@do-code/protocol": "workspace:*",
     "@do-code/runtime": "workspace:*",
     "@earendil-works/chord": "catalog:backend",
-    "@earendil-works/pi-durable": "catalog:backend",
-    "modal": "^0.11.2"
+    "@earendil-works/pi-durable": "catalog:backend"
   },
   "devDependencies": {
     "@types/node": "catalog:backend",

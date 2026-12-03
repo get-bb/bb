@@ -35,7 +35,7 @@ import {
   type Topic,
 } from "@bb-box/app-kit";
 import { createModelAccessPlugin } from "@do-code/builtin-plugins/model-access/server.ts";
-import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
+import { builtinPlugins } from "@do-code/builtin-plugins";
 import { OpError } from "@do-code/plugin";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
@@ -76,24 +76,6 @@ const api = {
 } satisfies Api;
 
 /**
- * The daemon people run on their own computers, as `pnpm --filter @do-code/daemon build` made
- * it. Where that has not been run there is nothing to hand out.
- */
-const daemon = async () => {
-  try {
-    // @ts-ignore The file is made by the daemon's build, which a checkout may not have run.
-    const built = await import("@do-code/server/daemon-bundle");
-    return {
-      version: built.DAEMON_VERSION as string,
-      sha256: built.DAEMON_SHA256 as string,
-      bundle: built.DAEMON_BUNDLE as string,
-    };
-  } catch {
-    return undefined;
-  }
-};
-
-/**
  * For a test of a platform that is slow to end a subscription, or refuses to for a while: while
  * the file `DOCODE_REVOKE_FAULT` names is there, each revoke adds a line to `<file>.tries`, and
  * then fails (the file says `refuse`) or waits until the file is gone (anything else).
@@ -120,12 +102,12 @@ const revokeFaulted = async () => {
 const testProviders = process.env["DOCODE_TEST_MODEL_PROVIDERS"];
 const builtin =
   testProviders === undefined || testProviders === ""
-    ? nodeBuiltinPlugins
+    ? builtinPlugins
     : await (async () => {
         const { providers } = (await import(testProviders)) as {
           providers: NonNullable<Parameters<typeof createModelAccessPlugin>[0]>["providers"];
         };
-        return nodeBuiltinPlugins.map((plugin) =>
+        return builtinPlugins.map((plugin) =>
           plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
         );
       })();
@@ -134,9 +116,9 @@ const plugins = [...builtin, machinesAppPlugin];
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
-  // Links the app hands out (a page, a file, the daemon's installer) are on its open routes.
-  // What Do Code keeps in folders of its own (the opt-in machines on this computer) is kept in
-  // the app's data folder, as its databases are: not under the folder it was started in.
+  // Links the app hands out (a page, a file) are on its open routes. What Do Code keeps in
+  // folders of its own is kept in the app's data folder, as its databases are: not under the
+  // folder it was started in.
   env: {
     DOCODE_BASE_URL: process.env["BB_OPEN_URL"],
     ...process.env,
@@ -152,7 +134,6 @@ const deployment = createNodeDeployment({
     DOCODE_SANDBOX: process.env["DOCODE_SANDBOX"] || "machines",
   },
   plugins,
-  daemon,
   // A visual or a panel is served with Do Code's own few lines in it, as Do Code's server served
   // them: the page's theme, its links opened by the app, and its height posted to the frame
   // that shows it, which fits it (the frame cannot measure a page of another origin).
@@ -296,7 +277,7 @@ const server = serve(api, handlers as never, {
 });
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */
 const DRAIN_MS = 6000;
-/** How long closing (actors, computers) may take after the drain, before the process exits. */
+/** How long closing (the actors) may take after the drain, before the process exits. */
 const CLOSE_MS = 2500;
 const stop = () => {
   if (stopping) return;

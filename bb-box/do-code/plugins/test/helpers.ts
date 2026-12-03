@@ -1,7 +1,7 @@
 import type { PluginDefinition } from "@do-code/plugin";
 import type { ThreadState, ThreadSummary, ToolPart } from "@do-code/protocol";
 import { createTestDeployment, type TestDeployment } from "@do-code/server/testing";
-import { nodeBuiltinPlugins } from "../node.ts";
+import { builtinPlugins } from "../index.ts";
 import { STAND_IN, standInComputerPlugin } from "./stand-in-computer.ts";
 
 export type Bb = TestDeployment;
@@ -20,9 +20,9 @@ export async function deployment(
   // One given here stands in for the built-in one of the same id, in its place in the order:
   // a test hands in a plugin built with what it needs to watch (a judge, a fetch).
   const given = new Map(extra.map((plugin) => [plugin.manifest.id, plugin]));
-  const listed = new Set(nodeBuiltinPlugins.map((plugin) => plugin.manifest.id));
+  const listed = new Set(builtinPlugins.map((plugin) => plugin.manifest.id));
   const plugins = [
-    ...nodeBuiltinPlugins.map((plugin) => given.get(plugin.manifest.id) ?? plugin),
+    ...builtinPlugins.map((plugin) => given.get(plugin.manifest.id) ?? plugin),
     standInComputerPlugin,
     ...extra.filter((plugin) => !listed.has(plugin.manifest.id)),
   ];

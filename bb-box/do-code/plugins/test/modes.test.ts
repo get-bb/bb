@@ -93,7 +93,7 @@ describe("a thread's modes", () => {
       expect(refused.state.requests).toEqual([]);
     }
     // A tool that is offered for its reading is refused by the guard where it would change things.
-    const made0 = await callTool(bb, thread.id, "machines", { action: "add", name: "planned" });
+    const made0 = await callTool(bb, thread.id, "machines", { action: "use", name: "machine" });
     expect(made0.call.output).toContain("plan mode");
     const listed = await callTool(bb, thread.id, "machines", { action: "list" });
     expect(listed.call.output).not.toContain("plan mode");

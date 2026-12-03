@@ -4,7 +4,7 @@ import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import type { ActorHost } from "@do-code/runtime";
 import { createTestDeployment, type TestDeployment } from "@do-code/server/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nodeBuiltinPlugins } from "../node.ts";
+import { builtinPlugins } from "../index.ts";
 import { standInComputerPlugin } from "./stand-in-computer.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -80,7 +80,7 @@ afterEach(async () => {
 
 async function deployment(): Promise<TestDeployment> {
   bb = await createTestDeployment({
-    plugins: [...nodeBuiltinPlugins, standInComputerPlugin, plugin],
+    plugins: [...builtinPlugins, standInComputerPlugin, plugin],
     env: { DOCODE_SANDBOX: "stand-in" },
     threadHost: (host) => {
       hosts.set(host.name, host);

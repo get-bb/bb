@@ -1,21 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { PluginDefinition } from "@do-code/plugin";
-import { createComputerLinkActor } from "@do-code/computers";
 import { PING_FRAME, PONG_FRAME } from "@do-code/protocol";
-import {
-  fileBlobs,
-  NodeActorNamespace,
-  openNodeAppDatabase,
-  type SocketLike,
-} from "@do-code/runtime/node";
+import { fileBlobs, NodeActorNamespace, openNodeAppDatabase } from "@do-code/runtime/node";
 import { migrateAppDatabase } from "./app/schema.ts";
 import { readConfig } from "./config.ts";
 import { createDeployment, type Deployment } from "./deployment.ts";
 import { Drain, type DrainReport } from "./drain.ts";
 import { createDeploymentModels, type DeploymentModels } from "./models.ts";
 import { tellJobsEnded } from "./rpc.ts";
-import type { DaemonBundle, Live, Platform } from "./platform.ts";
+import type { Live, Platform } from "./platform.ts";
 
 export type NodeDeploymentOptions = {
   /** Where everything is kept: the app's SQLite file, and one for each thread and store actor. */
@@ -29,8 +23,6 @@ export type NodeDeploymentOptions = {
   readonly onReport?: (error: unknown) => void;
   /** What a page under its link is served as: see `Platform.decoratePage`. */
   readonly decoratePage?: (html: string) => string;
-  /** The daemon to hand out at `/daemon.js`, where one was built. */
-  readonly daemon?: () => Promise<DaemonBundle | undefined>;
   /**
    * Unload a thread or a store that has had nothing to do for this long. Default: `DOCODE_IDLE_MS` from the environment, else ten minutes.
    */
@@ -47,8 +39,6 @@ export type NodeDeploymentOptions = {
 const DEFAULT_IDLE_MS = 10 * 60_000;
 
 export type NodeDeployment = Deployment & {
-  /** Attach a daemon's accepted WebSocket to its computer's link, after `admitDaemon`. */
-  connectComputer(computerId: string, socket: SocketLike, request: Request): Promise<void>;
   /**
    * Unload every thread and store that is not in the middle of something, as a runtime may
    * at any moment. What they were doing carries on from their databases at their next use.
@@ -65,8 +55,8 @@ export type NodeDeployment = Deployment & {
   /** For tests: wake one thread now, as its alarm would. */
   wakeThread(threadId: string): Promise<void>;
   /**
-   * Tell a thread that commands it left running ended, so that it looks at them now: what a
-   * daemon's link does here, for a computer reached another way (bb box's Machines app).
+   * Tell a thread that commands it left running ended, so that it looks at them now: for a
+   * computer in bb box's Machines app, which says so.
    */
   jobsEnded(threadId: string, jobs: readonly string[]): Promise<void>;
   /**
@@ -109,7 +99,6 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
   const fromEnv_ = Number(options.env.DOCODE_IDLE_MS);
   const idleMs =
     options.idleMs ?? (Number.isFinite(fromEnv_) && fromEnv_ > 0 ? fromEnv_ : DEFAULT_IDLE_MS);
-  const reconnectMs = Number(options.env.DOCODE_LINK_RECONNECT_MS) || 0;
   // The actors' factories need the deployment, which needs their namespaces: it is set below.
   let deployment: Deployment | undefined;
   const threads = new NodeActorNamespace({
@@ -127,22 +116,6 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     socketAutoResponse: { request: PING_FRAME, response: PONG_FRAME },
     onError: (error, name) => report(new Error(`[store ${name}] alarm failed`, { cause: error })),
   });
-  // A link keeps almost nothing: whether its computer was removed, and what its daemon said of
-  // itself. It is never unloaded for being idle, because the daemon's socket lives in it.
-  const computers = new NodeActorNamespace({
-    directory: join(directory, "computers"),
-    blobs: (name) => blobsOf("computers", name),
-    factory: (host) =>
-      createComputerLinkActor(host, {
-        daemonVersion: async () => (await options.daemon?.())?.version,
-        onJobEnded: (scope, jobs) => tellJobsEnded(threads, scope, jobs),
-        // For tests: how long a request about a job waits for a dropped connection to return.
-        ...(reconnectMs > 0 ? { reconnectMs } : {}),
-      }),
-    socketAutoResponse: { request: PING_FRAME, response: PONG_FRAME },
-    onError: (error, name) =>
-      report(new Error(`[computer ${name}] alarm failed`, { cause: error })),
-  });
   const models = options.models ?? createDeploymentModels(config);
   const drain = new Drain();
   const platform: Platform = {
@@ -152,9 +125,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     db: app,
     threads,
     stores,
-    computers,
     uploads: blobsOf("uploads"),
-    ...(options.daemon === undefined ? {} : { daemon: options.daemon }),
     models,
     plugins: options.plugins,
     drain,
@@ -171,12 +142,9 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     .then(() => {
       threads.start();
       stores.start();
-      computers.start();
     });
   return {
     ...deployment,
-    connectComputer: (computerId, socket, request) =>
-      computers.connect(computerId, socket, request),
     async evict() {
       await threads.evict();
       await stores.evict();
@@ -189,7 +157,6 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
       await woken;
       await threads.close();
       await stores.close();
-      await computers.close();
       // After the actors, which may still call into it, and before its database goes.
       await deployment.dispose().catch(report);
       database.close();

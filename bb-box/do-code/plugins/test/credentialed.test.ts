@@ -1,5 +1,4 @@
-import { linkStatus } from "@do-code/computers";
-import { DeadlineError, type ActorStub } from "@do-code/runtime";
+import { DeadlineError } from "@do-code/runtime";
 import type { Sandbox } from "@do-code/sandbox";
 import { describe, expect, it } from "vitest";
 import { withCredentials } from "../machines/credentialed.ts";
@@ -56,12 +55,5 @@ describe("a command on a machine, when the thread's stored credentials are not a
     });
     await expect(dressed.exec("echo one")).rejects.toThrow(/What to hide .* was not answered/);
     expect(ran).toEqual([]);
-  });
-});
-
-describe("a machine's link asked whether its daemon is connected", () => {
-  it("is given up on when it never answers", async () => {
-    const silent = { fetch: () => never<Response>() } as unknown as ActorStub;
-    await expect(linkStatus(silent, 50)).rejects.toBeInstanceOf(DeadlineError);
   });
 });

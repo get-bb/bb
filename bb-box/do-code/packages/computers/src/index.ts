@@ -15,12 +15,6 @@ export {
   TerminalError,
 } from "./terminals.ts";
 export {
-  createComputerLinkActor,
-  eventLines,
-  type LinkActorOptions,
-  type LinkStatus,
-} from "./link-actor.ts";
-export {
   LinkCore,
   type LinkCoreOptions,
   RemoteError,
@@ -29,9 +23,3 @@ export {
   type TunnelSocketAnswer,
   type TunnelSocketEvent,
 } from "./link-core.ts";
-export {
-  computerSandbox,
-  type ComputerSandboxOptions,
-  ComputerUnavailable,
-  linkStatus,
-} from "./sandbox.ts";

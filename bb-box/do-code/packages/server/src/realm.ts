@@ -22,7 +22,6 @@ import {
   type StoreApi,
 } from "@do-code/plugin";
 import type { TrustedDatabase, TrustedServerApi } from "@do-code/plugin/trusted";
-import type { ActorNamespace } from "@do-code/runtime";
 import type { Extension, Harness } from "@earendil-works/pi-durable";
 
 type MaybePromise<T> = T | Promise<T>;
@@ -53,8 +52,6 @@ export type RealmOptions = {
   readonly db?: TrustedDatabase;
   harness?(): Promise<Harness>;
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** The links to paired computers, for the trusted plugin that owns them. */
-  readonly computers?: ActorNamespace;
   /** The actor this place is, for a trusted plugin that keeps something with it. */
   readonly actor?: {
     readonly name: string;
@@ -267,7 +264,6 @@ export function createRealm(options: RealmOptions): RealmHost {
       db: options.db ?? null,
       harness: () => options.harness?.() ?? null,
       env: options.env ?? {},
-      computers: options.computers ?? null,
       actor: options.actor ?? null,
     };
     await (definition.server as (bb: TrustedServerApi) => void | Promise<void>)(bb);

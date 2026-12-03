@@ -6,7 +6,7 @@ import { type CredentialItem, homePath } from "../credentials/contract.ts";
 import { newSalt, open, seal, storeKey } from "../credentials/crypto.ts";
 import { fileSecrets, masker, streamMasker } from "../credentials/mask.ts";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
-import { pairedComputer } from "./paired.ts";
+import { ownComputer } from "./stand-in-computer.ts";
 
 describe("how a stored value is kept", () => {
   it("opens what it sealed, with the same key and what it was bound to", async () => {
@@ -408,7 +408,7 @@ describe("stored credentials on a sandbox", () => {
   });
 
   it("puts nothing on a person's own computer, whatever the item says", async () => {
-    const desk = await pairedComputer(bb, "desk");
+    const desk = await ownComputer(bb, "desk");
     closing.push(desk.close);
     const thread = await newThread(bb);
     const there = await bash(thread.id, 'echo "npm=${NPM_TOKEN:-none}"; ls -a', "sawyer", "desk");

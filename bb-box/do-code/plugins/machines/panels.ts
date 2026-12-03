@@ -1,11 +1,7 @@
 import { doc, fail, OpError } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
-import type { Json, Resource } from "@do-code/protocol";
 import type { Sandbox, SandboxTerminals } from "@do-code/sandbox";
-import { previewAddress } from "@do-code/server";
-import { resources } from "../resources/contract.ts";
 import { subthreads } from "../subthreads/contract.ts";
-import { rules } from "./connector.ts";
 import {
   type DirEntry,
   type Machine,
@@ -14,14 +10,12 @@ import {
   MAX_READ_BYTES,
   mediaTypeOf,
   machines,
-  type PreviewData,
   type Terminal,
   type TerminalOutput,
 } from "./contract.ts";
 import type { Masker } from "../credentials/mask.ts";
 import { isAbsolute, pictureKey, picturesNamedIn } from "./pictures.ts";
 import type { MachineTarget } from "./env.ts";
-import { isOnline } from "./pairing.ts";
 import { readMasked } from "./terminal-mask.ts";
 
 type Usable = Machine & { machineKey: string; home: string | null };
@@ -49,14 +43,6 @@ const TerminalsDoc = doc<{ terminals: Record<string, { machineId: string; machin
   "machines.terminals",
   () => ({ terminals: {} }),
 );
-/**
- * When each sandbox of the thread's own was last used, and when a settle stopped it. A sandbox
- * with neither is stopped already, or was never used.
- */
-const LifeDoc = doc<{ used: Record<string, number>; settled: Record<string, number> }>(
-  "machines.life",
-  () => ({ used: {}, settled: {} }),
-);
 
 /**
  * The homes of the machines a reply's pictures were kept from. A picture named from where the
@@ -72,56 +58,19 @@ const PicturesDoc = doc<{ homes: string[]; named?: string[] }>("machines.picture
 /** How many named machines a reply's pictures are looked for on. */
 const MAX_NAMED = 4;
 
-const DEFAULT_IDLE_MS = 15 * 60_000;
-const DEFAULT_KEEP_DAYS = 7;
-const DAY_MS = 24 * 60 * 60_000;
-/** A use is written down at most this often: the alarm is only as exact as this. */
-const NOTE_EVERY_MS = 30_000;
-/**
- * A machine's provider is told that the machine is in use at most this often. Short beside any
- * time a provider stops an idle machine after, and long enough to cost a call or two an hour
- * of work, not one a command.
- */
-const DEFAULT_TELL_EVERY_MS = 5 * 60_000;
-/** How long a machine that could not be stopped or deleted waits before it is tried again. */
-const RETRY_MS = 5 * 60_000;
 const q = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 const randomId = () =>
   `term_${[...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 
-/** What stopping or deleting a sandbox would lose in one working directory. */
-export type Lost = { path: string; uncommitted: number; unpushed: number | null };
-
-/** Read `git status --porcelain=v2 --branch`: files not committed, and commits not pushed. */
-export function parseLost(path: string, output: string): Lost | null {
-  const lines = output.split("\n").filter((line) => line !== "");
-  if (!lines.some((line) => line.startsWith("# branch.oid"))) return null;
-  const ahead = lines.map((line) => /^# branch\.ab \+(\d+) -\d+$/.exec(line)).find(Boolean);
-  return {
-    path,
-    uncommitted: lines.filter((line) => !line.startsWith("#")).length,
-    // No upstream: nothing says how much of the branch is anywhere else.
-    unpushed: ahead ? Number(ahead[1]) : null,
-  };
-}
-
-/** What is said, to an agent and to a person, where the deployment has no host for previews. */
-export const NO_PREVIEWS =
-  "Previews are not available on this deployment: it has no preview host (whoever runs it sets DOCODE_PREVIEW_HOST to one).";
-
 /**
- * What the app's panels need of a thread's machines: terminals, ports, directory listings and
- * file search, and the stopping and deleting of the thread's own sandboxes. Everything here is
- * commands and frames over a machine's link.
+ * What the app's panels need of a thread's machines: terminals, directory listings, file search
+ * and reading files, and the pictures a reply shows.
  */
 export function implementPanels(
   bb: TrustedServerApi,
   deps: PanelDeps,
 ): {
-  touch(id: string): Promise<void>;
-  /** Count the machine as used until what is returned is called: work is going on there. */
-  hold(id: string): () => void;
-  /** Ends once what the uses so far set going is done: each written down, the provider told. */
+  /** Ends once what was set going so far is written down. */
   written(): Promise<void>;
   releaseTerminals(id: string): Promise<void>;
   /** Keep the pictures a reply's Markdown shows among the thread's own files. */
@@ -131,50 +80,16 @@ export function implementPanels(
 } {
   const { threadId, need } = deps;
   const thread = bb.thread!;
-  const links = bb.computers;
   const terminals = thread.doc(TerminalsDoc);
-  const life = thread.doc(LifeDoc);
-  const idleMs = Number(bb.env.DOCODE_SANDBOX_IDLE_MS ?? DEFAULT_IDLE_MS) || DEFAULT_IDLE_MS;
-  const tellEveryMs =
-    Number(bb.env.DOCODE_SANDBOX_IN_USE_MS ?? DEFAULT_TELL_EVERY_MS) || DEFAULT_TELL_EVERY_MS;
-  const keepMs =
-    (Number(bb.env.DOCODE_SANDBOX_KEEP_DAYS ?? DEFAULT_KEEP_DAYS) || DEFAULT_KEEP_DAYS) * DAY_MS;
-
-  /** Ask a machine's link for something, in the app's own words when it cannot. */
-  const linkCall = async <T>(machineId: string, path: string, body: unknown): Promise<T> => {
-    if (links === null)
-      return fail("unavailable", "This deployment reaches no machine by a daemon");
-    const response = await links.get(machineId).fetch(
-      new Request(`http://computer${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-    );
-    const answer = (await response.json().catch(() => ({}))) as { value?: T; error?: string };
-    if (!response.ok) {
-      const code =
-        response.status === 404
-          ? "not_found"
-          : response.status === 403
-            ? "conflict"
-            : "unavailable";
-      return fail(code, answer.error ?? "The machine did not answer");
-    }
-    return answer.value as T;
-  };
-  /**
-   * The thread's terminals on a machine whose sandbox has terminals of its own (a computer in
-   * bb box's Machines app); undefined where they are its daemon's link's.
-   */
+  /** The thread's terminals on a machine whose sandbox has terminals (a computer in Machines). */
   const ownTerminals = async (machineId: string): Promise<SandboxTerminals | undefined> => {
     const machine = (await deps.usable()).find((one) => one.id === machineId);
     return machine === undefined ? undefined : deps.sandboxOf(machine)?.terminals?.(threadId);
   };
-  /** Ask the machine's terminals, as a daemon's link is asked (`TermFrame`). */
+  /** Ask the machine's terminals (`TermFrame`). */
   const term = async <T>(machineId: string, body: Record<string, unknown>): Promise<T> => {
     const own = await ownTerminals(machineId);
-    if (own === undefined) return linkCall<T>(machineId, "/term", { scope: threadId, ...body });
+    if (own === undefined) return fail("unavailable", "That machine has no terminals");
     const id = body.term as string;
     const answer: unknown =
       body.op === "open"
@@ -192,268 +107,8 @@ export function implementPanels(
                   : await own.release();
     return answer as T;
   };
-  /** Whether a machine's terminals can be asked now: one with its own is asked, and says. */
-  const reachable = async (machineId: string) =>
-    (await ownTerminals(machineId)) !== undefined || (await isOnline(links, machineId));
-
-  // --- When each sandbox was last used.
-
-  const noted = new Map<string, number>();
-  /** Uses being written down, one after another: a sweep waits for them. */
-  let writing: Promise<void> = Promise.resolve();
-  let own: Set<string> | undefined;
-  const ownIds = async (fresh = false) =>
-    (own = new Set(
-      (await deps.usable(fresh))
-        .filter((one) => rules.endsWithThread(one, threadId) && rules.switchable(one.traits))
-        .map((one) => one.id),
-    ));
-  const machineResource = async (machineId: string): Promise<Resource | undefined> =>
-    (await bb.call(resources.list, { threadId })).resources.find(
-      (one) =>
-        one.kind === "machine" &&
-        (one.data as { machineId?: unknown } | null)?.machineId === machineId,
-    );
-  const say = async (machineId: string, state: Json, detail?: string) => {
-    const resource = await machineResource(machineId);
-    if (resource === undefined) return;
-    await bb.call(resources.update, {
-      threadId,
-      resourceId: resource.id,
-      state,
-      ...(detail === undefined ? {} : { detail }),
-    });
-  };
-  /** When each machine's provider was last told it is in use. */
-  const told = new Map<string, number>();
-  /**
-   * A sandbox the app starts and stops was used: its provider is told, where the provider stops
-   * what it takes to be idle and cannot see work that goes over the daemon's link. Only use
-   * comes here (a tool call, a terminal, a look at a running command), never a page's look.
-   */
-  const tell = (machineId: string, now: number): boolean => {
-    if (now - (told.get(machineId) ?? 0) < tellEveryMs) return false;
-    told.set(machineId, now);
-    writing = writing
-      .then(async () => {
-        const machine = (await deps.usable()).find((one) => one.id === machineId);
-        if (machine === undefined || !rules.switchable(machine.traits)) return;
-        // Where there is nobody to tell it answers so, and is asked again no sooner.
-        await bb.call(machines.inUse, { machineId });
-      })
-      .catch(() => {
-        // Not heard: told again at a use half a minute on, not five minutes on.
-        if (told.get(machineId) === now) told.set(machineId, now - tellEveryMs + NOTE_EVERY_MS);
-      });
-    return true;
-  };
-  /**
-   * A sandbox of the thread's own was used: it is not idle, and no longer waiting to be deleted.
-   * The answer ends at once, unless this use is one the provider is told of: then it ends when
-   * the provider has been, for an operation to wait for before it answers.
-   */
-  const touch = (machineId: string): Promise<void> => {
-    const now = bb.now();
-    const telling = tell(machineId, now);
-    const written = () => (telling ? writing : Promise.resolve());
-    if (now - (noted.get(machineId) ?? 0) < NOTE_EVERY_MS) return written();
-    noted.set(machineId, now);
-    writing = writing
-      .then(async () => {
-        if (!(own ?? (await ownIds())).has(machineId) && !(await ownIds(true)).has(machineId))
-          return;
-        const before = await life.get();
-        const wasSettled = before.settled[machineId] !== undefined;
-        await life.update((kept) => {
-          kept.used[machineId] = now;
-          delete kept.settled[machineId];
-        });
-        if (wasSettled || before.used[machineId] === undefined) {
-          await say(machineId, { power: "running" });
-        }
-      })
-      .catch(() => {});
-    return written();
-  };
-
-  /** How many pieces of work are going on on each machine right now. */
-  const held = new Map<string, number>();
-  /**
-   * Work is going on on a machine until the answer is called: a command a tool call waits for,
-   * say. All the while the machine is in use, however long ago the work began: it is not
-   * stopped as idle, and its provider goes on being told. Its idle time starts at the end, as
-   * exactly as a use is written down.
-   */
-  const hold = (machineId: string): (() => void) => {
-    held.set(machineId, (held.get(machineId) ?? 0) + 1);
-    void touch(machineId);
-    const again = setInterval(() => void touch(machineId), Math.min(NOTE_EVERY_MS, tellEveryMs));
-    let over = false;
-    return () => {
-      if (over) return;
-      over = true;
-      clearInterval(again);
-      const left = (held.get(machineId) ?? 1) - 1;
-      if (left > 0) held.set(machineId, left);
-      else held.delete(machineId);
-      // Used until now, which is written down as any use is: not twice in half a minute.
-      void touch(machineId);
-    };
-  };
-
-  /** What stopping a sandbox for good would lose, by one `git status` in each tracked directory. */
-  const lostOn = async (machine: Usable): Promise<Lost[]> => {
-    const sandbox = deps.sandboxOf(machine);
-    if (sandbox === undefined || !(await isOnline(links, machine.id))) return [];
-    const lost: Lost[] = [];
-    const { resources: list } = await bb.call(resources.list, { threadId });
-    for (const resource of list) {
-      const data = resource.data as { machine?: unknown; path?: unknown } | null;
-      if (resource.kind !== "worktree" && resource.kind !== "repository") continue;
-      if (data?.machine !== machine.name || typeof data.path !== "string") continue;
-      try {
-        const { output } = await sandbox.exec("git status --porcelain=v2 --branch 2>/dev/null", {
-          cwd: data.path,
-          timeoutMs: 15_000,
-        });
-        const found = parseLost(data.path, output);
-        if (found !== null && (found.uncommitted > 0 || found.unpushed !== 0)) lost.push(found);
-      } catch {
-        // It cannot be told cheaply, so it is not told.
-      }
-    }
-    return lost;
-  };
-
-  const stop = async (machine: Usable, by: "idle" | "settle", now: number): Promise<boolean> => {
-    const lost = by === "settle" ? await lostOn(machine) : undefined;
-    try {
-      await bb.call(machines.power, { machineId: machine.id, to: "stopped" });
-    } catch {
-      return false;
-    }
-    deps.forget(machine.id, false);
-    noted.delete(machine.id);
-    await life.update((kept) => {
-      delete kept.used[machine.id];
-      if (by === "settle") kept.settled[machine.id] = now;
-    });
-    await say(machine.id, {
-      power: "stopped",
-      stoppedAt: now,
-      by,
-      ...(by === "settle" ? { deleteAt: now + keepMs, lost: lost as unknown as Json } : {}),
-    });
-    return true;
-  };
-
-  const ownMachines = async () => {
-    await writing;
-    const ids = await ownIds(true);
-    return (await deps.usable()).filter((one) => ids.has(one.id));
-  };
-
-  const settle = async (now: number): Promise<string[]> => {
-    const stopped: string[] = [];
-    for (const machine of await ownMachines()) {
-      if ((await life.get()).settled[machine.id] !== undefined) continue;
-      if (await stop(machine, "settle", now)) stopped.push(machine.name);
-    }
-    return stopped;
-  };
-
-  /**
-   * When a machine whose stop or deletion failed is tried again. Its time stays where it was,
-   * already passed, so without this the wake-up it asks for would be due again at once.
-   */
-  const retryAt = new Map<string, number>();
-
-  const sweep = async (now: number) => {
-    const stopped: string[] = [];
-    const deleted: string[] = [];
-    const kept = await life.get();
-    const mine = await ownMachines();
-    // A machine that is no longer the thread's own (removed, or kept for the workspace) is not
-    // this thread's to stop or delete, and its times are forgotten. Kept, they asked for a
-    // wake-up that was always due and that no sweep could clear: the thread was woken again the
-    // moment it went to sleep, several times a second, for as long as it existed.
-    const ids = new Set(mine.map((machine) => machine.id));
-    const gone = [...Object.keys(kept.used), ...Object.keys(kept.settled)].filter(
-      (id) => !ids.has(id),
-    );
-    if (gone.length > 0) {
-      await life.update((doc) => {
-        for (const id of gone) {
-          delete doc.used[id];
-          delete doc.settled[id];
-        }
-      });
-      for (const id of gone) retryAt.delete(id);
-    }
-    for (const machine of mine) {
-      if ((retryAt.get(machine.id) ?? 0) > now) continue;
-      retryAt.delete(machine.id);
-      const settledAt = kept.settled[machine.id];
-      if (settledAt !== undefined) {
-        if (now - settledAt < keepMs) continue;
-        const before = (await machineResource(machine.id))?.state as { lost?: Json } | undefined;
-        try {
-          await bb.call(machines.delete, { machineId: machine.id });
-        } catch (error) {
-          // Already gone is what was wanted; anything else is tried again at the next sweep.
-          if (!(error instanceof OpError) || error.code !== "not_found") {
-            retryAt.set(machine.id, now + RETRY_MS);
-            continue;
-          }
-        }
-        deps.forget(machine.id, true);
-        await life.update((doc) => {
-          delete doc.settled[machine.id];
-          delete doc.used[machine.id];
-        });
-        await say(
-          machine.id,
-          { power: "deleted", deletedAt: now, lost: before?.lost ?? [] },
-          `Deleted ${Math.round(keepMs / DAY_MS)} days after its thread was settled`,
-        );
-        deleted.push(machine.name);
-        continue;
-      }
-      // Work going on there is use, whenever it began.
-      if (held.has(machine.id)) continue;
-      const usedAt = Math.max(kept.used[machine.id] ?? 0, noted.get(machine.id) ?? 0);
-      if (usedAt === 0 || now - usedAt < idleMs) continue;
-      if (!(await isOnline(links, machine.id))) {
-        await life.update((doc) => void delete doc.used[machine.id]);
-        continue;
-      }
-      if (await stop(machine, "idle", now)) stopped.push(machine.name);
-      else retryAt.set(machine.id, now + RETRY_MS);
-    }
-    return { stopped, deleted };
-  };
-
-  bb.implement(machines.noteUse, async ({ machineId }) => {
-    void touch(machineId);
-    await writing;
-    return { usedAt: (await life.get()).used[machineId] ?? null };
-  });
-  bb.implement(machines.settleThread, async () => ({ stopped: await settle(bb.now()) }));
-  bb.implement(machines.sweep, async ({ now }) => sweep(now ?? bb.now()));
-  bb.wake({
-    tick: async () => void (await sweep(bb.now())),
-    next: async () => {
-      const kept = await life.get();
-      const later = (id: string, at: number) => Math.max(at, retryAt.get(id) ?? 0);
-      const times = [
-        ...Object.entries(kept.used).map(([id, at]) =>
-          later(id, Math.max(at, noted.get(id) ?? 0) + idleMs),
-        ),
-        ...Object.entries(kept.settled).map(([id, at]) => later(id, at + keepMs)),
-      ];
-      return times.length === 0 ? null : Math.min(...times) + 1000;
-    },
-  });
+  /** Whether a machine's terminals can be asked now. */
+  const reachable = async (machineId: string) => (await ownTerminals(machineId)) !== undefined;
 
   // --- Terminals.
 
@@ -472,14 +127,8 @@ export function implementPanels(
   bb.implement(machines.terminalOpen, async (input) => {
     const target = await need(input.machine);
     if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
-    if (
-      target.machine.traits.transport !== "link" &&
-      deps.sandboxOf(target.machine)?.terminals === undefined
-    ) {
-      fail(
-        "unavailable",
-        `${target.machine.name} has no terminal: it is not reached through a daemon`,
-      );
+    if (deps.sandboxOf(target.machine)?.terminals === undefined) {
+      fail("unavailable", `${target.machine.name} has no terminals`);
     }
     const terminalId = input.terminalId ?? randomId();
     const info = await term<Info>(target.machine.id, {
@@ -501,7 +150,6 @@ export function implementPanels(
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
     await term(machineId, { op: "write", term: terminalId, data: btoa(binary) });
-    await touch(machineId);
     return { ok: true as const };
   });
   bb.implement(machines.terminalResize, async ({ terminalId, cols, rows }) => {
@@ -534,8 +182,6 @@ export function implementPanels(
       mask === undefined || mask.count === 0
         ? await raw(after ?? 0, waitMs ?? 0)
         : await readMasked(raw, mask, after ?? 0, waitMs ?? 0);
-    // Something being printed is something being done there.
-    if (read.data !== "") await touch(machineId);
     return read;
   });
   bb.implement(machines.terminalList, async () => {
@@ -568,94 +214,6 @@ export function implementPanels(
       }
     });
   };
-
-  // --- Ports.
-
-  bb.implement(machines.portTarget, async ({ machine }) => {
-    const target = await need(machine);
-    if (target.machine.traits.transport !== "link") {
-      fail(
-        "unavailable",
-        `${target.machine.name} has no ports to reach: it is not reached through a daemon`,
-      );
-    }
-    return { machineId: target.machine.id, machine: target.machine.name };
-  });
-  bb.implement(machines.previewOpen, async ({ machine, port, ttlMs }) => {
-    // Said before anything about the machine: no machine's port can be opened here.
-    if (previewAddress(bb.env) === null) fail("unavailable", NO_PREVIEWS);
-    const target = await need(machine);
-    if (target.machine.traits.transport !== "link") {
-      fail(
-        "unavailable",
-        `${target.machine.name} has no ports to reach: it is not reached through a daemon`,
-      );
-    }
-    const { previews } = await bb.call(machines.previewBook, {
-      threadId,
-      open: {
-        machineId: target.machine.id,
-        machine: target.machine.name,
-        port,
-        ...(ttlMs === undefined ? {} : { ttlMs }),
-      },
-    });
-    await touch(target.machine.id);
-    return previews[0]!;
-  });
-  bb.implement(machines.previewClose, async ({ previewId }) => {
-    await bb.call(machines.previewBook, { threadId, close: previewId });
-    return { ok: true as const };
-  });
-  bb.implement(machines.previewList, () => bb.call(machines.previewBook, { threadId }));
-  bb.add(resources.kind, {
-    kind: "preview",
-    label: "Preview",
-    derive: async (resource): Promise<Json | undefined> => {
-      const data = resource.data as Partial<PreviewData> | null;
-      if (typeof data?.machine !== "string" || typeof data.port !== "number") return undefined;
-      // `url` is the port under the thread's own path, for a client with the app's session.
-      // `previewUrl` is its own origin, there once somebody has opened it.
-      const path = `/api/v1/threads/${encodeURIComponent(threadId)}/ports/${data.port}/`;
-      const open = (
-        await bb.call(machines.previewBook, { threadId }).catch(() => undefined)
-      )?.previews.find((one) => one.machine === data.machine && one.port === data.port);
-      const url: Record<string, Json> = {
-        url: path,
-        ...(open === undefined
-          ? {}
-          : { previewUrl: open.url, previewId: open.previewId, expiresAt: open.expiresAt }),
-      };
-      const machine = (await deps.usable()).find((one) => one.name === data.machine);
-      if (machine === undefined || links === null || !(await isOnline(links, machine.id))) {
-        return {
-          answers: false,
-          ...url,
-          why: machine === undefined ? "no such machine" : "stopped",
-        };
-      }
-      // Any answer at all is a server on the port, whatever it thinks of the question.
-      const response = await links.get(machine.id).fetch(
-        new Request("http://computer/http", {
-          method: "POST",
-          headers: {
-            "x-tunnel": encodeURIComponent(
-              JSON.stringify({ port: data.port, method: "GET", path: "/", headers: [] }),
-            ),
-          },
-        }),
-      );
-      await response.body?.cancel().catch(() => {});
-      const said = response.headers.get("x-tunnel");
-      if (!response.ok || said === null)
-        return { answers: false, ...url, why: "nothing listening" };
-      return {
-        answers: true,
-        ...url,
-        status: (JSON.parse(decodeURIComponent(said)) as { status: number }).status,
-      };
-    },
-  });
 
   // --- Files.
 
@@ -906,6 +464,8 @@ export function implementPanels(
     }
   };
 
+  /** What `named` set going, one after another. */
+  let writing: Promise<void> = Promise.resolve();
   /** Machines a call named, as `PicturesDoc` keeps them; written once each time the first changes. */
   let lastNamed: string | undefined;
   const named = (machineId: string): void => {
@@ -926,5 +486,5 @@ export function implementPanels(
       );
   };
 
-  return { touch, hold, written: () => writing, releaseTerminals, keepPictures, named };
+  return { written: () => writing, releaseTerminals, keepPictures, named };
 }

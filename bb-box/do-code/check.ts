@@ -1,27 +1,23 @@
 /**
- * Do Code's own check, run from bb-box/ as `pnpm check:do-code`: builds the daemon, type-checks
- * every carried package, and runs their tests, several packages at a time.
+ * Do Code's own check, run from bb-box/ as `pnpm check:do-code`: type-checks every carried
+ * package, and runs their tests, several packages at a time.
  *
- * The daemon is built first and alone: the build writes `packages/server/src/
- * daemon-bundle.generated.ts`, which the server's types and tests read. Then every package's
- * types at once (`tsc` with `noEmit`: nothing written). Then the tests, at most `AT_ONCE`
+ * First every package's types at once (`tsc` with `noEmit`: nothing written). Then the tests, at most `AT_ONCE`
  * packages at a time, the longest first. What one step prints is held and printed whole when it
  * ends, under its line saying how it went, so that steps running side by side do not interleave.
  * A step that fails stops new ones from starting; those running are let finish, and the check
  * exits with the first failure's code.
  *
  * What the test steps could share, and how they are kept apart: ports (every test listens on
- * port 0, except `apps/server`'s previews and panels tests, on 20391 and 20392, both in one
- * package and so never two at once); the system's temporary folder (each test makes its own
+ * port 0); the system's temporary folder (each test makes its own
  * folder there); and HOME, which each step is given empty and its own. A machine that is "this
  * computer" looks for worktrees under `$HOME/worktrees/*` (plugins/git/shell.ts, `surveyScript`),
  * and on a person's own computer that is their work, which a test must not read or touch. That
- * HOME has a git config that only names who commits, and the Chromium the previews test uses is
- * looked up in the real HOME first.
+ * HOME has a git config that only names who commits.
  */
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const here = import.meta.dirname;
@@ -30,7 +26,6 @@ const AT_ONCE = 4;
 /** The packages, their tests' longest first (about 55, 48 and 29 s; the rest under 10). */
 const packages = [
   "packages/server",
-  "apps/server",
   "plugins",
   "packages/computers",
   "packages/sandbox",
@@ -39,18 +34,6 @@ const packages = [
   "packages/plugin",
   "packages/protocol",
 ].filter((dir) => existsSync(join(here, dir, "package.json")));
-
-const chromium = (() => {
-  const cache = join(homedir(), ".cache", "ms-playwright");
-  const found = (existsSync(cache) ? readdirSync(cache) : [])
-    .filter((name) => /^chromium-\d+$/.test(name))
-    .sort()
-    .flatMap((name) =>
-      ["chrome-linux64", "chrome-linux"].map((dir) => join(cache, name, dir, "chrome")),
-    )
-    .filter((path) => existsSync(path));
-  return process.env["PLAYWRIGHT_CHROMIUM_PATH"] ?? found.at(-1);
-})();
 
 const said = (what: string, status: number | null, started: number) =>
   console.log(
@@ -110,17 +93,8 @@ const ownHome = () => {
 
 let status = 0;
 try {
-  const started = Date.now();
-  const build = spawnSync("pnpm", ["run", "build"], {
-    cwd: join(here, "apps/daemon"),
-    stdio: "inherit",
-  });
-  said("daemon build", build.status, started);
-  status = build.status ?? 1;
-  if (status === 0) {
-    const types = packages.map((dir) => ({ what: `${dir} types`, dir, script: "typecheck" }));
-    status = await runSteps(types, types.length);
-  }
+  const types = packages.map((dir) => ({ what: `${dir} types`, dir, script: "typecheck" }));
+  status = await runSteps(types, types.length);
   if (status === 0) {
     const tests = packages.map((dir) => ({
       what: `${dir} tests`,
@@ -129,7 +103,6 @@ try {
       env: {
         ...process.env,
         HOME: ownHome(),
-        ...(chromium === undefined ? {} : { PLAYWRIGHT_CHROMIUM_PATH: chromium }),
       },
     }));
     status = await runSteps(tests, AT_ONCE);
