@@ -20,7 +20,7 @@ function randomId(): string {
 
 /** Who put something on the list, from who made the call. */
 function addedBy(caller: Caller): Resource["addedBy"] {
-  // A plugin's tool that made the thing is what tracked it, whoever the agent was answering.
+  // A plugin's tool that made the thing is what tracked it.
   const plugin = caller.via.findLast((id) => !id.startsWith("app:"));
   if (plugin !== undefined && plugin !== "resources") return { type: "tool", id: plugin };
   if (caller.door === "agent" || caller.user === null) return { type: "agent" };

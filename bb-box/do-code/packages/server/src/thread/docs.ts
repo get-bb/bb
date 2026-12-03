@@ -8,10 +8,12 @@ export const DEFAULT_THREAD_TITLE = "New thread";
 export type ThreadRecord = {
   kind: ThreadKind;
   title: string;
-  /** The person who started it. Null for one a schedule or another thread started. */
+  /**
+   * The person who created it, and the only one who writes in it: the thread acts as them. A
+   * thread another thread started, or a schedule's run, is its parent's creator's. Null only
+   * for a thread the host started with no thread above it.
+   */
   createdBy: string | null;
-  /** The person it is answering: whoever wrote last. */
-  answering: string | null;
   parentId: string | null;
   private: boolean;
   /** `provider/modelId` it runs on. */
@@ -48,7 +50,6 @@ export const ThreadDoc = defineDoc<ThreadRecord>({
     kind: "chat",
     title: DEFAULT_THREAD_TITLE,
     createdBy: null,
-    answering: null,
     parentId: null,
     private: false,
     model: "",

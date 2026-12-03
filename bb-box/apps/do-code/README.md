@@ -18,9 +18,9 @@ and calls it with a caller token; Do Code decides the rest as it always has.
   Code's caller; a thread's events go out on the `thread` topic, keyed by its id, and what one
   member's open pages are told about the threads on the `member` topic, keyed by their id. Who
   may follow a thread is asked of Do Code each time (`keys: "ask"`). It publishes at once: the
-  platform holds what is published before it routes calls to the backend. It follows who joins
-  and who is removed from cursors kept in its data folder (`joins-cursor`, `removals-cursor`), so
-  someone who joined can be asked into a private thread at once. Sign-ins are sealed, and links
+  platform holds what is published before it routes calls to the backend. It follows who is
+  removed from a cursor kept in its data folder (`removals-cursor`), and stops their work and
+  their sessions at once. Sign-ins are sealed, and links
   signed, under a key derived from the app's own secret (`appSecret()`), which the platform keeps
   apart from the data folder.
 - `dist/`: the page, Do Code's web app (`../../do-code/apps/web`), built by `pnpm build` for
@@ -88,16 +88,20 @@ other file, SVG and HTML included, is a download.
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
 two members and one thread, an event too large to publish, the backend killed in the middle of a
-reply, a collaborator taken out of a private thread, the three refusals, model sign-ins, a thread
-renamed, titled again, pinned, archived, restored, deleted, made private and shared again, each
-member's own row, older messages, the queue, a thread that settles by itself, what a page
-keeps across a reload, uploads and links on the open routes, and what an agent makes (a visual,
-a panel), a picture and a file of a message read by their links, until the reader is taken out
-of the thread or the workspace, or the link runs out; a person's own memory and skills and the
-server's, the agent asking for a skill only the owner may make everyone's, usage and the limits
-only the owner sets, sub-threads listed and stopped, the search of what was said, stored
-credentials and GitHub (whose own serve only their own requests in a shared thread), schedules
-(whose prompt and check only their maker changes) and one that comes due while the backend is
-down, the answers to the agent's questions and requests for secrets, and what keep-going has
-spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
+reply; threads single player (`single-player.test.ts`): every operation that changes a thread or
+makes it act refused to a reader in words that name its creator, every operation on a private
+thread answered to anyone else as if it were not there, a reader's own marks, and a reader who
+loses a thread when it is made private, however slow the platform is to end her subscription;
+the three refusals, model sign-ins (in a member's own thread her own, never another's), a
+thread renamed, titled again, pinned, archived, restored, deleted, made private and shared
+again, each member's own row, older messages, the queue (held, nothing in it is sent now), a
+thread that settles by itself, what a page keeps across a reload, uploads (a place takes one
+file, of the type signed) and links on the open routes, and what an agent makes (a visual, a
+panel), a picture and a file of a message read by their links, until the reader loses the
+thread or the workspace, or the link runs out; a person's own memory and skills and the
+server's, the agent asking for a skill only the owner may make everyone's, usage (a member's own
+threads, the owner's all of it) and the limits only the owner sets, sub-threads listed and
+stopped, the search of what was said, stored credentials and GitHub, schedules and one that
+comes due while the backend is down, the answers to the agent's questions and requests for
+secrets, and what keep-going has spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
 three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.

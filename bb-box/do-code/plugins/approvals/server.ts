@@ -591,7 +591,7 @@ export const approvalsPlugin = definePlugin({
         // thread started for a person does ask: its request is listed on the thread that started
         // it (plugins/subthreads), and whoever may answer there answers it here.
         const info = await thread.info();
-        if (info.createdBy === null && info.answering === null) {
+        if (info.createdBy === null) {
           return {
             block: `This thread cannot do this (${what}): it needs approval, and only a conversation with a person can ask for that. Say in your answer what you would have done.`,
           };

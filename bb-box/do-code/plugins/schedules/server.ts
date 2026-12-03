@@ -225,17 +225,58 @@ function scheduler(bb: ServerApi) {
     if (!(await shownTo(record, caller))) fail("not_found", `There is no schedule "${id}".`);
     return record;
   };
+  /**
+   * A schedule the caller may change, pause, run or remove: one of a thread they created, as
+   * the thread's tasks are its creator's like everything in it, or one they made whose thread
+   * is gone. The host, and the thread's own agent, may too.
+   */
+  const control = async (id: string, caller: Caller) => {
+    const record = await reach(id, caller);
+    if (caller.role === "system" || caller.thread === record.threadId) return record;
+    const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null);
+    const creator = thread === null ? record.createdBy : thread.ownerId;
+    if (caller.user !== null && caller.user === creator) return record;
+    const name = (creator === null ? null : await bb.person(creator))?.name;
+    return deny(
+      name === undefined
+        ? "Nobody can change this task."
+        : `Only ${name}, who created this thread, can change its tasks.`,
+    );
+  };
+  /**
+   * Why a schedule may not run now, or null when it may: it runs in its thread, as that
+   * thread's creator, so the thread must be there and its creator still a member here.
+   */
+  const unable = async (record: ScheduleRecord): Promise<string | null> => {
+    const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null);
+    if (thread === null) {
+      return "The thread that asked for this task is gone, and a task runs as part of its thread. Make the task again from a thread that is staying.";
+    }
+    const creator = thread.ownerId === null ? null : await bb.person(thread.ownerId);
+    if (creator === null || creator.member === false) {
+      return `${creator?.name ?? "The person who created its thread"} created the thread that asked for this task and is no longer a member here, so it does not run.`;
+    }
+    return null;
+  };
+  /** Pause a schedule that cannot run, with why, in place of the run it was to have. */
+  const pauseFor = (id: string, firedAt: number, reason: string) =>
+    change(id, (stored) => {
+      if (stored.pending?.firedAt !== firedAt) return;
+      stored.pending = null;
+      stored.enabled = false;
+      stored.lastRun = {
+        at: firedAt,
+        threadId: null,
+        outcome: "failed",
+        reason: `${reason}\nPaused.`,
+      };
+    });
   /** Change one schedule, if it is still there. */
   const change = (id: string, edit: (record: ScheduleRecord) => void) =>
     list.update((state) => {
       const record = own(state.schedules, id);
       if (record !== undefined) edit(record);
     });
-  const exists = (threadId: string) =>
-    bb.call(threads.get, { threadId }).then(
-      () => true,
-      () => false,
-    );
 
   /** Mark a run pending and, for a schedule firing on its own, move it to its next time. */
   async function fire(id: string, advance: boolean): Promise<void> {
@@ -266,13 +307,9 @@ function scheduler(bb: ServerApi) {
 
   /** Run a check in the thread that asked, and say what it came to instead of throwing. */
   async function runCheck(record: ScheduleRecord, check: ScheduleCheck): Promise<CheckResult> {
-    if (!(await exists(record.threadId))) {
-      return {
-        ok: false,
-        error:
-          "The thread that asked for this task is gone, and a check runs on that thread's computer. Make the task again from a thread that is staying.",
-      };
-    }
+    // It runs on the thread's computer, as the thread's creator: only while they may.
+    const reason = await unable(record);
+    if (reason !== null) return { ok: false, error: reason };
     try {
       const result = await bb.call(machines.exec, {
         threadId: record.threadId,
@@ -306,6 +343,12 @@ function scheduler(bb: ServerApi) {
       stored.pending.threadId === null &&
       stored.pending.ready !== true;
     if (record === undefined || !waiting(record)) return;
+    // Nothing runs, not even its check, as a creator who is gone or for a thread that is.
+    const reason = await unable(record);
+    if (reason !== null) {
+      await pauseFor(id, firedAt, reason);
+      return;
+    }
     const check = record.check;
     // Its check was taken away while it waited: it runs as a schedule without one does.
     const verdict: Verdict =
@@ -361,19 +404,21 @@ function scheduler(bb: ServerApi) {
     ].join("\n\n");
     const ours = (stored: ScheduleRecord) =>
       stored.pending?.firedAt === pending.firedAt && stored.pending.threadId === null;
+    const reason = await unable(record);
+    if (reason !== null) {
+      await pauseFor(id, pending.firedAt, reason);
+      return;
+    }
     let runThreadId: string;
     try {
       // Made by the plugin itself, it is a thread of kind `schedule`: nobody writes in it, and
-      // the host sends its first message. It is listed under the thread that asked, if that is
-      // still there.
-      const parent = (await exists(record.threadId)) ? { parentId: record.threadId } : {};
+      // the host sends its first message. It is under the thread that asked, whose creator's
+      // it is and as whom it runs, and is as private as that thread.
       runThreadId = (
         await bb.call(threads.create, {
           text,
           kind: "schedule",
-          ...parent,
-          // Its run is the person's who made the schedule, where no thread is left to say whose.
-          ...(record.createdBy === null ? {} : { ownerId: record.createdBy }),
+          parentId: record.threadId,
         })
       ).id;
     } catch (error) {
@@ -560,25 +605,7 @@ function scheduler(bb: ServerApi) {
 
   bb.implement(schedules.update, async ({ id, ...input }, { caller }) => {
     const now = bb.now();
-    const reached = await reach(id, caller);
-    // A run is its maker's: it runs on their own sign-in and with their own credentials. So
-    // what it does is theirs alone to change, or another member's words would run as them.
-    const changesWhat =
-      (input.prompt !== undefined && input.prompt.trim() !== "") ||
-      input.check !== undefined ||
-      input.wakeOn !== undefined ||
-      input.computer !== undefined;
-    if (
-      changesWhat &&
-      reached.createdBy !== null &&
-      caller.role !== "system" &&
-      caller.user !== reached.createdBy
-    ) {
-      const name = (await bb.person(reached.createdBy))?.name ?? "the person who made it";
-      deny(
-        `This task runs as ${name}, who made it, with what is theirs: only ${name} changes what it does. You can pause it, resume it, run it now or remove it.`,
-      );
-    }
+    const reached = await control(id, caller);
     const check = checkOf(input, reached.check);
     await list.update((state) => {
       const record = own(state.schedules, id);
@@ -633,14 +660,14 @@ function scheduler(bb: ServerApi) {
   });
 
   bb.implement(schedules.remove, async ({ id }, { caller }) => {
-    await reach(id, caller);
+    await control(id, caller);
     await list.update((state) => void delete state.schedules[id]);
     bb.changed(schedules.list);
     return { ok: true };
   });
 
   bb.implement(schedules.run, async ({ id }, { caller }) => {
-    if ((await reach(id, caller)).pending !== null)
+    if ((await control(id, caller)).pending !== null)
       fail("conflict", "That schedule is already running.");
     await fire(id, false);
     // Its check is waited for, so that whoever asked hears at once of a time that was skipped.
@@ -651,7 +678,7 @@ function scheduler(bb: ServerApi) {
   });
 
   bb.implement(schedules.tryCheck, async ({ id }, { caller }) => {
-    const record = await reach(id, caller);
+    const record = await control(id, caller);
     const check = record.check;
     if (check === undefined) {
       fail("invalid", "That task has no check: you are started every time it runs.");

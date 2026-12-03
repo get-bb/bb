@@ -173,8 +173,10 @@ export const secretsPlugin = definePlugin({
 
     /**
      * Save what a person typed and tell the agent which names were saved, in the thread it asked
-     * from. Anyone who may write in the thread may answer, and the agent and the others are told who
-     * did. Every refusal here names a field or a file and never repeats a value.
+     * from. Only the thread's creator answers (the gateway holds the call to them), and the agent
+     * is told who did. The request is taken before anything is written, so that of two answers
+     * (two tabs, say) one wins whole. Every refusal here names a field or a file and never
+     * repeats a value.
      */
     bb.implement(secrets.answer, async ({ requestId, action, values, keep }, { caller }) => {
       // The agent does not answer what it asked, least of all this.
@@ -226,31 +228,41 @@ export const secretsPlugin = definePlugin({
         given[field] = value!;
       }
 
+      // Taken first: an answer that comes second finds it closed, and writes nothing.
+      if (!(await settle(requestId))) fail("conflict", "That request is no longer open.");
+      /** Taken and not saved: the agent hears so, as it would of a decline, and may ask again. */
+      const unsaved = async (said: string): Promise<never> => {
+        const data: Answered = { names, file, machine, saved: false, by: who, requestId };
+        await thread.report({
+          kind: "secrets.answered",
+          data,
+          note: `${who} gave ${names.join(", ")}, but ${said} Nothing was saved. Ask again if ${names.length === 1 ? "it is" : "they are"} still needed.`,
+          key: requestId,
+        });
+        return fail("unavailable", said);
+      };
       // An error from the machine is not passed on: only what this plugin wrote itself is said.
-      const read = await bb.call(machines.readFile, { threadId, machine, path: file }).catch(() => {
-        fail("unavailable", `Could not read ${file} on ${machine}.`);
-        throw new Error("unreachable");
-      });
+      const read = await bb
+        .call(machines.readFile, { threadId, machine, path: file })
+        .catch(() => unsaved(`${file} on ${machine} could not be read.`));
       let change: ReturnType<typeof reconcileDotenv>;
       try {
         change = reconcileDotenv(read.text ?? "", given);
       } catch (error) {
         // Its messages name a variable or the file's shape, never a value.
-        if (error instanceof DotenvError) fail("invalid", error.message);
-        fail("unavailable", `Could not change ${file}.`);
-        throw new Error("unreachable");
+        return unsaved(
+          error instanceof DotenvError ? error.message : `${file} could not be changed.`,
+        );
       }
       await bb
         .call(machines.writeFile, { threadId, machine, path: file, text: change.content })
-        .catch(() => fail("unavailable", `Could not write ${file} on ${machine}.`));
+        .catch(() => unsaved(`${file} on ${machine} could not be written.`));
       // Only its owner should read it. A shell without chmod has no other users to keep out.
       if (request.chmod) {
         await bb
           .call(machines.exec, { threadId, machine, command: `chmod 600 ${quote(file)}` })
           .catch(() => undefined);
       }
-      // Saved, so it is answered, whoever else was answering it at the same time.
-      await settle(requestId);
 
       // Kept for next time as well, unless they said not to: so that the next sandbox has it
       // without being asked. The file above is written either way.
@@ -337,7 +349,7 @@ export const secretsPlugin = definePlugin({
           execute: async (args) => {
             // There has to be someone to type it.
             const info = await thread.info();
-            if (info.parentId !== null || (info.createdBy === null && info.answering === null)) {
+            if (info.parentId !== null || info.createdBy === null) {
               return refuse(
                 "Only a conversation with a person can ask for a secret: there has to be someone to type it. Say in your answer what you needed and could not get.",
               );

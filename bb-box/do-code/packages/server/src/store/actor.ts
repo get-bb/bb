@@ -80,7 +80,9 @@ export type StoreActorOptions = {
   readonly readers: (threadId: string) => Promise<{ only: readonly string[] | null } | undefined>;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Looks a person up by id, for a plugin that names who did something. */
-  readonly person?: (userId: string) => Promise<{ id: string; name: string } | undefined>;
+  readonly person?: (
+    userId: string,
+  ) => Promise<{ id: string; name: string; member?: boolean } | undefined>;
   readonly onReport?: (error: unknown) => void;
   /**
    * Tell one member something, on their `member` topic (bb box), whatever page of theirs is
@@ -661,8 +663,7 @@ export class StoreActor implements Actor {
         this.#send({ type: "thread.deleted", threadId }, { userId: only ?? undefined });
         return Response.json({ ok: true });
       }
-      // Who may read a thread changed: it was made private or open, someone was invited to
-      // it or taken out, or it is gone. Who is shown to be in which thread is said again.
+      // Who may read a thread changed: it was made private or open, or it is gone. Who is shown to be in which thread is said again.
       case "readers": {
         this.#readers.clear();
         await this.#announcePresence();

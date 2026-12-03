@@ -787,7 +787,9 @@ export const machines = contract("machines", {
   /** The machine a thread is working on, and where on it. */
   current: op({
     scope: "thread",
-    // Asked by the app's files panel as the person, who must be able to read the thread.
+    // Asked by the app's files panel as the person: the thread's creator, whose machine it is.
+    // Whoever else reads the thread does not reach its machine.
+    thread: "write",
     description: "The machine a thread works on, and where",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({

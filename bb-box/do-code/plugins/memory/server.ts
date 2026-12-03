@@ -296,15 +296,6 @@ export const memoryPlugin = definePlugin({
             : 'No person started this thread, so there is no personal memory here. Use scope "workspace".',
         };
       }
-      // A person's memory is theirs: someone else writing in their thread cannot have it changed,
-      // or they could name that person's computer as a place and so have it used.
-      if (info.answering !== null && info.answering !== person) {
-        return {
-          error: shared
-            ? `${kept}The personal memory here belongs to the person who started this thread, and someone else is asking. Nothing was saved.`
-            : 'The personal memory here belongs to the person who started this thread, and someone else is asking. Use scope "workspace", or leave it.',
-        };
-      }
       return {
         scope: "person",
         label: "the person's memory",

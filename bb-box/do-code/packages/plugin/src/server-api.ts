@@ -69,10 +69,12 @@ export type AgentExtension = Omit<Extension, "name">;
 export interface ThreadInfo {
   readonly id: string;
   readonly title: string;
-  /** The person who started it. Null for one a schedule or another thread started. */
+  /**
+   * The person who created it: the only one who writes in it, and the one it acts as, whatever
+   * it does (a sub-thread and a schedule's run are their parent's creator's). Null only for a
+   * thread the host started with no thread above it.
+   */
   readonly createdBy: string | null;
-  /** The person it is answering: whoever wrote last. */
-  readonly answering: string | null;
   /** The thread that started this one, for a sub-thread. */
   readonly parentId: string | null;
   readonly private: boolean;
@@ -159,9 +161,12 @@ export interface ServerApi extends PluginBase {
   background(work: () => Promise<void>): void;
   /**
    * A person by id: their name, for what is said to people and to the model about who did
-   * something. Null for nobody the deployment knows.
+   * something, and whether they are a member here now (`member` false: the platform removed
+   * them). Null for nobody the deployment knows.
    */
-  person(userId: string): Promise<{ id: string; name: string; email?: string } | null>;
+  person(
+    userId: string,
+  ): Promise<{ id: string; name: string; email?: string; member?: boolean } | null>;
   /**
    * Ask to be called again: at a time, and for as long as `working` says something is in flight.
    * The host has one alarm per actor and this is a plugin's share of it.

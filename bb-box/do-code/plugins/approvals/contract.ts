@@ -131,7 +131,7 @@ export const approvals = contract("approvals", {
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description:
-      "Answer something the agent asked to do. Whoever writes in the thread may: every member in a shared thread, its owner and the people they invited in a private one. Others who can see it see who answered.",
+      "Answer something the agent asked to do. Only the thread's creator may. Others who can see it see the answer.",
     doors: { http: { method: "POST", path: "/approvals/:threadId/requests/:requestId" } },
   }),
   /** A person's own rules, as kept in their own store: for the threads they own. */

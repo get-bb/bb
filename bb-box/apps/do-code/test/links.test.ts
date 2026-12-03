@@ -2,8 +2,9 @@
  * Links and pages, through a real platform (bb box's slice 3): what an agent makes in a thread (a
  * visual in its timeline, a panel pinned beside it), a picture of a message and a file it keeps,
  * each read by a link Do Code signed for one member, on its open route, with no session. A link
- * is read as its member each time: taken out of the thread, or out of the workspace, the same
- * link is refused; so is one past its time, and one changed to name anything else.
+ * is read as its member each time: when the thread is made private, or they are taken out of the
+ * workspace, the same link is refused; so is one past its time, and one changed to name anything
+ * else.
  */
 import { fileAttachmentId, imageAttachmentId, type ThreadState } from "@do-code/protocol";
 import { signPageLink } from "@do-code/server";
@@ -125,8 +126,9 @@ describe("links and pages", () => {
       ).html,
     ).toContain("pinned");
     expect(await bea.ok("panels.list", { threadId })).toMatchObject({ panels: [{ id: "notes" }] });
-    // Closed by a member, for everyone.
-    await bea.ok("panels.close", { threadId, panelId: "notes" });
+    // Closed by its creator, for everyone; a reader cannot.
+    expect((await bea.call("panels.close", { threadId, panelId: "notes" })).status).toBe(422);
+    await ada.ok("panels.close", { threadId, panelId: "notes" });
     expect(await ada.ok("pages.panels", { threadId })).toEqual({ panels: [] });
 
     // A picture and a file of one message.
@@ -209,23 +211,19 @@ describe("links and pages", () => {
     }
   });
 
-  test("a member taken out of a thread, and then out of the workspace, is refused by the same link", async () => {
-    // Taken out of a private thread.
-    const thread = (await ada.ok("threads.create", {
-      private: true,
-      requestId: requestId(),
-    })) as { id: string };
-    await ada.ok("threads.addCollaborator", { threadId: thread.id, userId: beaId });
-    await said(thread.id, visualTool("Private plan", "only for us"));
-    const { visuals } = (await bea.ok("visuals.list", { threadId: thread.id })) as {
+  test("a member who loses a thread, and then the workspace, is refused by the same link", async () => {
+    // A shared thread made private.
+    const thread = await sharedThread();
+    await said(thread, visualTool("Plan", "for now everyone's"));
+    const { visuals } = (await bea.ok("visuals.list", { threadId: thread })) as {
       visuals: { id: string }[];
     };
-    const inPrivate = await link(bea, { kind: "visual", threadId: thread.id, id: visuals[0]!.id });
+    const inPrivate = await link(bea, { kind: "visual", threadId: thread, id: visuals[0]!.id });
     expect((await read(inPrivate.url)).status).toBe(200);
-    await ada.ok("threads.removeCollaborator", { threadId: thread.id, userId: beaId });
+    await ada.ok("threads.update", { threadId: thread, private: true });
     expect(await answer(inPrivate.url)).toBe(NOTHING);
     // Ada's own link to it still opens.
-    const hers = await link(ada, { kind: "visual", threadId: thread.id, id: visuals[0]!.id });
+    const hers = await link(ada, { kind: "visual", threadId: thread, id: visuals[0]!.id });
     expect((await read(hers.url)).status).toBe(200);
 
     // Out of the workspace: a shared thread's visual and an upload of her own.

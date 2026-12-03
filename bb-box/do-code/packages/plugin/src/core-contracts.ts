@@ -7,7 +7,6 @@ import type {
   Presence,
   StoredPlan,
   ThreadPanel,
-  ThreadPart,
   ThreadStateAt,
   ServerSettings,
   ThreadSummary,
@@ -245,12 +244,6 @@ export const threads = contract("threads", {
       parentId: Type.Optional(Type.String()),
       /** For the host alone: a run that an automation started, which nobody writes in. */
       kind: Type.Optional(Type.Literal("schedule")),
-      /**
-       * For the host alone: whose thread it is, where nobody is calling, and whose sign-in it
-       * runs on. A schedule's run is the person's who made the schedule, under the thread that
-       * asked for it too. Any other thread with a parent is its parent's owner's.
-       */
-      ownerId: Type.Optional(Type.String()),
     }),
     output: shaped<ThreadSummary>(),
     description:
@@ -329,7 +322,6 @@ export const threads = contract("threads", {
   archive: op({
     scope: "app",
     kind: "write",
-    thread: "manage",
     input: ThreadId,
     output: shaped<ThreadSummary>(),
     doors: { http: { method: "POST", path: "/threads/:threadId/archive" } },
@@ -337,7 +329,6 @@ export const threads = contract("threads", {
   unarchive: op({
     scope: "app",
     kind: "write",
-    thread: "manage",
     input: ThreadId,
     output: shaped<ThreadSummary>(),
     doors: { http: { method: "POST", path: "/threads/:threadId/unarchive" } },
@@ -446,35 +437,6 @@ export const threads = contract("threads", {
     output: shaped<ThreadSummary>(),
     description: "Whether the thread may settle by itself",
     doors: { http: { method: "POST", path: "/threads/:threadId/auto-settle" } },
-  }),
-  collaborators: op({
-    scope: "app",
-    input: ThreadId,
-    output: shaped<{
-      people: { userId: string; name: string; role: Exclude<ThreadPart, "watcher"> }[];
-    }>(),
-    description:
-      "The thread's owner and the people invited to it. Invitations matter in a private thread: everyone writes in a shared one",
-    doors: { http: { method: "GET", path: "/threads/:threadId/collaborators" } },
-  }),
-  // The owner alone invites, which the implementation checks: a collaborator reads and writes in
-  // the private thread, and does not decide who else does. A shared thread is everyone's, and
-  // nobody is invited to it (`Conflict`).
-  addCollaborator: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ threadId: Type.String(), userId: Type.String() }),
-    output: Ok,
-    description:
-      "Invite a member to a private thread, to read it and write in it. Refused for a shared thread, where everyone writes",
-    doors: { http: { method: "POST", path: "/threads/:threadId/collaborators" } },
-  }),
-  removeCollaborator: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ threadId: Type.String(), userId: Type.String() }),
-    output: Ok,
-    doors: { http: { method: "DELETE", path: "/threads/:threadId/collaborators/:userId" } },
   }),
   /**
    * Told by a thread when a person wrote in it themselves: their row and the thread come back
@@ -590,8 +552,6 @@ export const threads = contract("threads", {
   stop: op({
     scope: "thread",
     kind: "write",
-    // Who writes in it, or the owner of the server, who can end any run.
-    thread: "manage",
     input: Type.Object({
       threadId: Type.String(),
       /** Hold what waits in the queue, so that stopping does not start the next message. */

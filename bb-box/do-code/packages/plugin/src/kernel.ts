@@ -34,7 +34,10 @@ export type FailureCode = "not_found" | "conflict" | "unavailable" | "invalid";
 
 /** Who a call is from. Set by the gateway from the session and the app database, never by a client. */
 export interface Caller {
-  /** The person acting, or the person a thread is answering. Null for work nobody asked for. */
+  /**
+   * The person acting: for a call from a thread (its agent, its plugins' own work), the thread's
+   * creator, as whom it acts. Null for work nobody asked for.
+   */
   user: string | null;
   role: CallerRole;
   door: Door;

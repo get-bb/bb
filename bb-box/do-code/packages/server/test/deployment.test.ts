@@ -91,7 +91,7 @@ describe("a deployment", () => {
     });
     await bb.follow("sawyer", shared.id, settled);
 
-    // Maya is in the team: she reads the shared thread, and writes in it once she is invited.
+    // Maya is a member: she reads the shared thread, and keeps her own marks on it.
     const hers = await bb.api<{ threads: ThreadSummary[] }>(
       "maya",
       "GET",
@@ -125,28 +125,19 @@ describe("a deployment", () => {
     expect(await unreadOfHers()).toBe(true);
     await bb.api("maya", "POST", `/api/v1/threads/${shared.id}/read`);
     expect(await unreadOfHers()).toBe(false);
-    // A shared thread is every member's: she writes in it as he does, uninvited, and there is
-    // nobody to invite to it.
-    const invite = await bb.request(
-      "sawyer",
-      "POST",
-      `/api/v1/threads/${shared.id}/collaborators`,
-      {
-        userId: "maya",
-      },
-    );
-    expect(invite.status).toBe(409);
-    await bb.api("maya", "POST", `/api/v1/threads/${shared.id}/messages`, {
+    // She reads it, and writes nothing in it: only the person who created it does, and it
+    // answers as him.
+    const refused = await bb.request("maya", "POST", `/api/v1/threads/${shared.id}/messages`, {
       text: "and from me",
       requestId: "maya-1",
     });
-    const state = await bb.follow(
-      "maya",
-      shared.id,
-      (next) => settled(next) && next.messages.length === 4,
-    );
-    expect(state.messages[2]!.author).toEqual({ id: "maya", name: "Maya" });
-    expect(state.info.answering).toBe("maya");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({
+      error: "Only Sawyer, who created this thread, can write in it.",
+    });
+    const state = await bb.follow("maya", shared.id, settled);
+    expect(state.messages).toHaveLength(2);
+    expect(state.info.answering).toBe("sawyer");
 
     // The private one is not hers to see, list or follow, and nobody who is not a member sees
     // either.
@@ -365,7 +356,7 @@ describe("a deployment", () => {
     });
   });
 
-  it("stops what runs in a removed member's name, and lets the owner stop any run", async () => {
+  it("stops what runs in a removed member's name; nobody else stops a run, the owner included", async () => {
     // While this file is there, a reply to a `/stall` message holds after its first words.
     const folder = mkdtempSync(join(tmpdir(), "docode-removed-"));
     const stall = join(folder, "stall");
@@ -384,9 +375,14 @@ describe("a deployment", () => {
       const stoppedBy = (thread: ThreadSummary) =>
         own.follow("ada", thread.id, (state) => !state.busy && state.status === "idle");
 
-      // Cy's run, in a thread Ada did not join: the owner may stop it.
+      // Cy's run: Ada, the server's owner, reads it and does not stop it. Cy does.
       const first = await going("One");
-      await expect(own.op("ada", "threads.stop", { threadId: first.id })).resolves.toEqual({
+      await expect(own.op("ada", "threads.stop", { threadId: first.id })).rejects.toMatchObject({
+        code: "forbidden",
+        message: "Only Cy, who created this thread, can write in it.",
+      });
+      expect((await own.follow("ada", first.id, () => true)).busy).toBe(true);
+      await expect(own.op("cy", "threads.stop", { threadId: first.id })).resolves.toEqual({
         ok: true,
       });
       await stoppedBy(first);

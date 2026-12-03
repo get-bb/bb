@@ -106,7 +106,7 @@ describe("usage", () => {
     expect((await summaryOf(bb, "sawyer")).total).toEqual(second.total);
   });
 
-  it("counts two people apart", async () => {
+  it("counts two people apart, shows the owner both and a member only what is hers", async () => {
     await bb.person("maya");
     // What the thread before this one spent, all of it Sawyer's.
     const earlier = tokens((await summaryOf(bb, "sawyer")).total);
@@ -117,30 +117,28 @@ describe("usage", () => {
 
     const counted = (next: Summary) =>
       [hers.id, his.id].every((id) => next.threads.some((row) => row.threadId === id));
-    const summary = await summaryWhen(bb, "maya", counted, [hers.id, his.id]);
+    const summary = await summaryWhen(bb, "sawyer", counted, [hers.id, his.id]);
     const of = (userId: string) => summary.members.find((member) => member.userId === userId)!;
     expect(tokens(of("maya"))).toBeGreaterThan(0);
     expect(tokens(of("sawyer"))).toBeGreaterThan(earlier);
     expect(tokens(of("maya")) + tokens(of("sawyer"))).toBe(tokens(summary.total));
-    expect(summary.threads.map((row) => row.threadId)).toEqual(
-      expect.arrayContaining([hers.id, his.id]),
-    );
     const row = (threadId: string) => summary.threads.find((item) => item.threadId === threadId)!;
     expect(tokens(row(hers.id))).toBe(tokens(of("maya")));
     expect(tokens(row(his.id))).toBe(tokens(of("sawyer")) - earlier);
 
-    // The spend is the person's who wrote, not the person's who started the thread: she writes
-    // in his shared thread as any member does.
-    await say(bb, "maya", his.id, "me too");
-    const after = await summaryWhen(
-      bb,
-      "maya",
-      (next) => tokens(next.total) > tokens(summary.total),
-      [his.id],
-    );
-    const maya = after.members.find((member) => member.userId === "maya")!;
-    expect(tokens(maya)).toBeGreaterThan(tokens(of("maya")));
-    expect(after.members.find((member) => member.userId === "sawyer")).toEqual(of("sawyer"));
+    // Maya, a member, sees what she spent, in her own thread, and the server's budget and
+    // limits: not his, though she reads his thread, nor what the server spent in all.
+    const mine = await summaryOf(bb, "maya");
+    expect(mine.members).toEqual([of("maya")]);
+    expect(mine.threads.map((one) => one.threadId)).toEqual([hers.id]);
+    expect(mine.total).toEqual({
+      input: of("maya").input,
+      output: of("maya").output,
+      cost: of("maya").cost,
+    });
+    expect(mine.models).toEqual([]);
+    expect(mine).toHaveProperty("budget");
+    expect(mine).toHaveProperty("limits");
   });
 
   it("lets the owner set the budget, and not a member", async () => {

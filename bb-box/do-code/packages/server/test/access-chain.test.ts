@@ -14,8 +14,9 @@ import {
   threadAccess,
 } from "../src/app/access.ts";
 
-// What \`threadAccess\` and \`readersOfThread\` were when they read the chain a query a thread:
-// the one-query versions must decide everything as they did.
+// \`threadAccess\` and \`readersOfThread\` as they would be reading the chain a query a thread:
+// the one-query versions must decide everything as these do. A row left over from when people
+// were invited (a "collaborator") makes nobody more than a reader.
 
 async function legacy_roleOf(db: AppDatabase, userId: string): Promise<Role | undefined> {
   if (await db.get("SELECT 1 AS removed FROM docode_removed_people WHERE id = ?", userId)) {
@@ -51,38 +52,31 @@ async function legacy_threadAccess(
   if (row === undefined) return undefined;
   const role = await legacy_roleOf(db, userId);
   if (role === undefined) return undefined;
-  let part: ThreadPart | null = row.owner_id === userId ? "owner" : row.part;
-  // A thread another thread started keeps no people of its own, and is no more open than the
-  // thread that started it: under a private thread it is private, whatever its own row says.
+  const owns = row.owner_id === userId;
+  // A thread another thread started is no more open than the thread that started it: under a
+  // private thread it is private, whatever its own row says.
   let hidden = row.private === 1;
   let parentId = row.parent_id;
-  const writer = (one: ThreadPart | null) => one === "owner" || one === "collaborator";
   for (let level = 0; parentId !== null && level < MAX_PARENTS; level++) {
     const parent = await read(parentId);
     if (parent === undefined) {
       parentId = null;
       break;
     }
-    // Whoever writes in a thread above writes here, however far up, and whatever else they are
-    // in between: someone invited to the first thread who watches one under it is still invited.
-    const theirs = parent.owner_id === userId ? "owner" : parent.part;
-    if (!writer(part) && (part === null || writer(theirs))) part = theirs;
     if (parent.private === 1) hidden = true;
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
-  // A shared thread is everyone's: every member writes there.
-  const invited = writer(part);
-  if (hidden && !invited) return undefined;
-  const writes = invited || !hidden;
+  // Its creator alone writes; a private thread is theirs alone to read too.
+  if (hidden && !owns) return undefined;
   return {
     id: row.id,
     createdBy: row.created_by,
     ownerId: row.owner_id,
     private: hidden,
     role,
-    part,
-    writes,
+    part: owns ? "owner" : row.part === "watcher" ? "watcher" : null,
+    writes: owns,
   };
 }
 
@@ -99,7 +93,6 @@ async function legacy_readersOfThread(
     db.get<Row>("SELECT owner_id, private, parent_id FROM docode_threads WHERE id = ?", id);
   const row = await read(threadId);
   if (row === undefined) return undefined;
-  const chain: { id: string; ownerId: string | null }[] = [{ id: threadId, ownerId: row.owner_id }];
   let hidden = row.private === 1;
   let parentId = row.parent_id;
   for (let level = 0; parentId !== null && level < MAX_PARENTS; level++) {
@@ -108,29 +101,12 @@ async function legacy_readersOfThread(
       parentId = null;
       break;
     }
-    chain.push({ id: parentId, ownerId: parent.owner_id });
     if (parent.private === 1) hidden = true;
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
   if (!hidden) return { only: null };
-  const only = new Set<string>();
-  for (const one of chain) {
-    for (const userId of await legacy_writersOfThread(db, one.id, one.ownerId)) only.add(userId);
-  }
-  return { only: [...only] };
-}
-
-async function legacy_writersOfThread(
-  db: AppDatabase,
-  threadId: string,
-  ownerId: string | null,
-): Promise<string[]> {
-  const rows = await db.all<{ user_id: string }>(
-    "SELECT user_id FROM docode_thread_users WHERE thread_id = ? AND role IN ('owner', 'collaborator')",
-    threadId,
-  );
-  return [...new Set([...(ownerId === null ? [] : [ownerId]), ...rows.map((row) => row.user_id)])];
+  return { only: row.owner_id === null ? [] : [row.owner_id] };
 }
 
 /** A small deterministic random number generator, so that a failure can be run again. */

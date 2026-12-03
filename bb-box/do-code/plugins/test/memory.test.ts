@@ -140,20 +140,16 @@ describe("memory and places", () => {
       "sketches",
     );
 
-    // And in the thread Sawyer started, which she writes in as a member, Maya asking does not
-    // change what is his.
-    const refused = await callTool(
-      bb,
-      sawyers.id,
-      "places",
-      { action: "save", scope: "person", name: "trap", machine: "sawyers-laptop", path: "/" },
-      "maya",
-    );
-    expect(refused.call.status).toBe("error");
-    expect(refused.call.output).toContain("belongs to the person who started this thread");
-    expect((await read("sawyer", "person")).places.map((place) => place.name)).not.toContain(
-      "trap",
-    );
+    // And in the thread Sawyer started, which she reads, Maya asks nothing: only he writes in
+    // it, so nothing of his is written at her asking.
+    const refused = await bb.request("maya", "POST", `/api/v1/threads/${sawyers.id}/messages`, {
+      text: "/tool places {}",
+      requestId: "maya-in-his",
+    });
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
+      403,
+      "Only Sawyer, who created this thread, can write in it.",
+    ]);
   });
 
   it("takes the one memory a write can mean when no scope is given, and asks where there are two", async () => {

@@ -44,7 +44,7 @@ export const historyPlugin = definePlugin({
         const listed = await bb.call(threads.list, { scope: "all" });
         // A thread's agent writes what it finds into its thread, for everyone who reads that
         // thread. So it is not shown a private thread that some of them may not read, even when
-        // the person it is answering may.
+        // the person it acts as may.
         const from = caller.thread;
         const db = bb.db;
         const shown: typeof listed.threads = [];
@@ -153,7 +153,7 @@ export const historyPlugin = definePlugin({
           execute: async (args) => {
             let found: Search;
             try {
-              // Runs as the person this thread is answering, so it finds what they may see.
+              // Runs as the thread's creator, so it finds what they may see.
               found = await bb.call(history.search, { query: args.query });
             } catch (error) {
               return {

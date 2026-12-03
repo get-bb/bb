@@ -50,7 +50,8 @@ export const PAGES_PREFIX = "/api/v1/pages/";
  * file a thread keeps, by its upload's id. `upload`: a file its uploader has not sent yet, by the
  * same id; no thread has it, and `threadId` is `UPLOAD_LINK_THREAD`. `media`: a picture on a
  * machine the thread works on, which a reply shows; the id is its path as the client wrote it
- * (`mediaPlaceOf`).
+ * (`mediaPlaceOf`). A reader of the thread is served what the thread kept of it when the reply
+ * was made; its creator, the file as it is now.
  */
 export type PageKind = "visual" | "panel" | "image" | "file" | "upload" | "media";
 const KINDS: readonly string[] = ["visual", "panel", "image", "file", "upload", "media"];
@@ -524,10 +525,11 @@ type Call = (caller: Caller, op: Op | string, input: Record<string, unknown>) =>
  */
 export function deploymentPageReads(deps: PagesDeps): PageReads {
   const { platform } = deps;
-  const readerOf = async (link: PageLink): Promise<Caller | undefined> => {
+  /** The person a link names, as a caller, with what they may do in its thread. */
+  const asReader = async (link: PageLink) => {
     const access = await threadAccess(platform.db, link.userId, link.threadId);
     if (access === undefined) return undefined;
-    return {
+    const caller: Caller = {
       user: link.userId,
       role: access.role,
       door: "app",
@@ -535,7 +537,10 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
       person: true,
       via: ["link"],
     };
+    return { caller, writes: access.writes };
   };
+  const readerOf = async (link: PageLink): Promise<Caller | undefined> =>
+    (await asReader(link))?.caller;
   const call: Call = async (caller, op, input) => {
     const host = await deps.realm();
     const found = typeof op === "string" ? opNamed(host, op) : op;
@@ -607,12 +612,16 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
     },
     media: async (link) => {
       const place = mediaPlaceOf(link.threadId, link.id);
-      const caller = place === undefined ? undefined : await readerOf(link);
-      if (place === undefined || caller === undefined) return undefined;
+      const reader = place === undefined ? undefined : await asReader(link);
+      if (place === undefined || reader === undefined) return undefined;
       try {
-        const read = (await call(caller, "machines.readMedia", {
+        // A picture a reply showed is kept with the thread when the reply is made, and that is
+        // what whoever reads the thread is served. Only its creator, whose machine it is, has a
+        // path on it read as it is now.
+        const read = (await call(reader.caller, "machines.readMedia", {
           threadId: link.threadId,
           ...place,
+          ...(reader.writes ? {} : { kept: true }),
         })) as { data: string | null; mimeType?: string };
         if (read.data === null || read.mimeType === undefined) return undefined;
         const name = place.path.split(/[\\/]/).pop();

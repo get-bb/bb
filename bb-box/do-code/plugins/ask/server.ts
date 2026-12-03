@@ -251,7 +251,7 @@ export const askPlugin = definePlugin({
             // another thread started for a person does ask: its question is listed on the thread
             // that started it (plugins/subthreads), and is answered here.
             const info = await thread.info();
-            if (info.createdBy === null && info.answering === null) {
+            if (info.createdBy === null) {
               return refuse(
                 "This thread cannot ask a question: there is nobody here to answer it. Decide for yourself and say what you assumed, or put the question in your answer for whoever reads it.",
               );

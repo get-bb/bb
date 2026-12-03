@@ -177,9 +177,13 @@ export const github = contract("github", {
     output: Type.Object({ sealed: Type.Union([Type.String(), Type.Null()]), store: Type.String() }),
   }),
 
-  /** Whether the thread's owner is connected: what its pushes and pull requests would be as. */
+  /**
+   * Whether the thread's creator is connected: what its pushes and pull requests would be as.
+   * Theirs alone to ask, as the thread acts as them.
+   */
   status: op({
     scope: "thread",
+    thread: "write",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ connected: Type.Boolean(), login: Type.Optional(Type.String()) }),
     description: "Whether a thread's owner has connected GitHub, by login only",
@@ -245,7 +249,6 @@ export const github = contract("github", {
   /** Read every tracked pull request that is not over again. What the thread's alarm does. */
   refresh: op({
     scope: "thread",
-    thread: "read",
     kind: "write",
     audit: false,
     input: Type.Object({ threadId: Type.String() }),

@@ -132,11 +132,10 @@ export const skills = contract("skills", {
   answer: op({
     scope: "thread",
     kind: "write",
-    // What every thread is offered is a person's to decide, and never the agent's.
+    // What every thread is offered is a person's to decide, and never the agent's: the
+    // thread's creator, who alone answers in it, and only if they are the server's owner, which
+    // the implementation checks. In a member's thread such a request can only be declined.
     person: true,
-    // And the owner's, which the implementation checks, whoever's thread the request came up in:
-    // so reading the thread is all it asks of them here.
-    thread: "read",
     input: Type.Object({
       threadId: Type.String(),
       requestId: Type.String(),
