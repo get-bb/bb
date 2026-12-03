@@ -146,14 +146,22 @@ Stopping a desktop session hands its tabs to the user. A session stops through
 deadline, or a run timeout or cancellation. A lease that ends at the deadline
 closes the session instead. A stop runs in a fixed order:
 
-1. While control is still held, list the tabs. If listing fails, nothing is
-   released and `stop` fails with control still held, so it can be retried.
-2. Close the session's plugin-created tab if it is still `about:blank`. If that
-   close fails, the tab is kept and left out of the list; it is not retried.
+1. List the tabs. An agent `stop` runs this while control is still held. If
+   listing fails, nothing is released and `stop` fails with control still
+   held; run `stop` again. A stop the plugin starts itself (a run timeout or
+   error, or a lost subscription) retries after 1, 2, 4, 8 and 16 seconds;
+   the last attempt releases control even without a list, keeping every tab
+   the session tracked.
+2. Close the session's plugin-created tab if it is still `about:blank`, but
+   only while the list shows a tab still under the session's lease. After
+   Take over or an early lease loss, control is already the user's, so no tab
+   is closed. If the close fails, the tab is kept and left out of the list; it
+   is not retried.
 3. Save the handoff: the released tab IDs and their labels.
 4. Release control. If the release fails, `stop` says control is not released
-   yet, and the next `stop` retries only the release.
+   yet; run `stop` again, which retries only the release.
 
+The host worker closes in parallel, so releasing control does not wait for it.
 After that, nothing lists or relabels the tabs again, including after a restart.
 
 **Behavior change:** `close` after `stop` no longer closes tabs the session
@@ -213,11 +221,13 @@ child owns a process group. Closing the worker pipe also stops those groups, so
 a worker crash does not leave browsers running. Stop sends TERM then KILL after
 1.5 seconds. The plugin does not discover or kill processes from PID files.
 `stop` and `close` retire the session before cleanup starts, so it accepts no
-more commands and an `open` still starting is aborted. They succeed only once
-the host has released the browser processes and session directory and the
-desktop lease and tabs are released. Otherwise they fail with the reason,
-including a host that does not answer within 10 seconds. Concurrent closes
-share one outcome, and closing again retries cleanup. A host worker repeats a
+more commands and an `open` still starting is aborted. `close`, and `stop` on a
+local session, succeed only once the host has released the browser processes
+and session directory and the desktop lease and tabs are released. Otherwise
+they fail with the reason, including a host that does not answer within 10
+seconds; run the same command again to retry. A desktop `stop` succeeds once
+control is released: a worker cleanup failure is logged and retried by the next
+`close`. Concurrent closes share one outcome. A host worker repeats a
 session's close outcome until that worker exits, and refuses to reopen a
 session it already closed.
 Server metadata persists ownership and cleanup needs; restart reconciles active

@@ -98,9 +98,9 @@ preserving a `--tab` tab. After a stop, close keeps the stopped session's tabs
 open, and so do its expiry and cleanup.
 A foreground tab a controlled desktop page opens joins the session as a new
 page and keeps `window.opener`; a tab closing itself does not end the session.
-Close sessions after use. When `close` or `stop` fails, the session still
-accepts no more commands, but its browser may still be running; run `close`
-again to retry cleanup. `run`, `pages`, and `screenshot` renew expiry at their start and completion to
+Close sessions after use. When `stop` or `close` fails, the session still
+accepts no more commands, but its browser may still be running; run the same
+command again to retry. `run`, `pages`, and `screenshot` renew expiry at their start and completion to
 30 minutes later, capped at eight hours from creation. Active scripts are not idle;
 the hard deadline still stops running work. `list` and live preview do not renew
 expiry. Desktop leases and connections cannot be renewed through the current API,
@@ -123,13 +123,14 @@ for capture limits) while the same message stays on stderr.
 When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
 
 1. Run `bb browser-automation stop <session-id> --json` before asking. `tabs`
-   lists each released tab's `tabId`, a neutral `label` (`Tab 1`, `Tab 2`),
-   and `origin` (the site only). Tell the user the tab is free only after stop
-   succeeds. If stop fails, the tab is not handed over yet: if the error says
-   control is not released, tell the user so, then run stop again.
-2. Ask the user to act, naming the tab by its site, plus its label when several
-   tabs were released. Never paste the page's URL or title into chat: either can
-   carry one-time codes.
+   lists each released tab's `tabId`, `label` (`Tab 1`, `Tab 2`: your own
+   reference, which the user does not see), and `origin` (the site only).
+   Tell the user the tab is free only after stop succeeds. If stop fails, the
+   tab is not handed over yet: run stop again.
+2. Ask the user to act, naming the tab by its site. When several released tabs
+   share a site, or `origin` is empty (`data:`, `file:`, `about:` pages),
+   describe the tab by what it shows on screen instead. Never paste the page's
+   URL or title into chat: either can carry one-time codes.
 3. After the user replies, resume with `open --backend desktop --machine <host-id>
 --desktop <instance-id> --tab <tabId> --json`.
 4. Run `pages` on the new session before any `getPage`. The attached tab is the
