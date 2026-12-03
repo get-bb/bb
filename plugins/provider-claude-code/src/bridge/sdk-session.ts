@@ -16,6 +16,7 @@ import {
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  experimental_compareVersions as compareVersions,
   experimental_isProviderBridgeRecording,
   experimental_recordProviderChildIo,
 } from "@get-bb/plugin-sdk/provider-bridge";
@@ -183,6 +184,20 @@ const claudeMcpAuthenticateReplySchema = z
   })
   .passthrough();
 
+export const CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION = "2.1.63";
+
+function claudeCodeVersionSupportsMcpSignIn(version: string | null): boolean {
+  return (
+    version !== null &&
+    /^\d+\.\d+\.\d+/u.test(version) &&
+    compareVersions(version, CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION) >= 0
+  );
+}
+
+const claudeInitializeVersionSchema = z
+  .object({ claude_code_version: z.string().optional() })
+  .passthrough();
+
 function hasMcpAuthControls(
   query: Query,
 ): query is Query & ClaudeMcpAuthControls {
@@ -206,6 +221,7 @@ export class SdkSession {
   private readonly completion: Promise<void>;
   private complete: (() => void) | null = null;
   private stderrTail = "";
+  private claudeCodeVersion: string | null = null;
 
   constructor(
     private readonly options: SdkSessionOptions,
@@ -259,7 +275,35 @@ export class SdkSession {
   }
 
   supportsMcpSignIn(): boolean {
-    return this.query !== undefined && hasMcpAuthControls(this.query);
+    return (
+      this.query !== undefined &&
+      hasMcpAuthControls(this.query) &&
+      claudeCodeVersionSupportsMcpSignIn(this.claudeCodeVersion)
+    );
+  }
+
+  async resolveMcpSignInSupport(): Promise<
+    "supported" | "unsupported" | "version-unknown"
+  > {
+    const query = this.query;
+    if (query === undefined || !hasMcpAuthControls(query)) {
+      return "unsupported";
+    }
+    if (this.claudeCodeVersion === null) {
+      const initialized = claudeInitializeVersionSchema.safeParse(
+        await query.initializationResult().catch(() => null),
+      );
+      if (
+        initialized.success &&
+        initialized.data.claude_code_version !== undefined
+      ) {
+        this.claudeCodeVersion = initialized.data.claude_code_version;
+      }
+    }
+    if (this.claudeCodeVersion === null) return "version-unknown";
+    return claudeCodeVersionSupportsMcpSignIn(this.claudeCodeVersion)
+      ? "supported"
+      : "unsupported";
   }
 
   async authenticateMcpServer(
@@ -565,6 +609,7 @@ export class SdkSession {
       for await (const message of q) {
         if (message.type === "system" && message.subtype === "init") {
           sessionAnnounced = true;
+          this.claudeCodeVersion = message.claude_code_version ?? null;
         }
         if (sessionAnnounced) this.captureSessionId(message);
         this.onMessage(message);

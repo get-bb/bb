@@ -687,10 +687,13 @@ content.
    sign-in. A bridge that can't learn the provider's outcome bounds the wait and
    answers a status check with an error once it gives up, after checking the
    provider's state once more. Never log or persist `callbackUrl`. The bridge
-   recorder replaces the whole field in `thread/mcpSignIn/complete` requests
-   and Claude Code's `mcp_oauth_callback_url` control requests, and removes
-   the submitted value from the replies to them; other lines are recorded as
-   sent.
+   recorder decides by method, not by content: it records every
+   `thread/mcpSignIn/*` request and reply, Codex's `mcpServer/oauth/login`
+   and its reply and `mcpServer/oauthLogin/completed`, and Claude Code's
+   `mcp_authenticate` and `mcp_oauth_callback_url` control requests and
+   replies as a stub of the method or subtype, the id, ok or error, and a
+   numeric error code; a reply's stub names the request it answers. The payload is never recorded. Other lines are
+   recorded as sent.
 
 ## Ordering guarantees
 

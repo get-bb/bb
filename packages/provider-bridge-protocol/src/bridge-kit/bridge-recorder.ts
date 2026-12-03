@@ -108,43 +108,17 @@ function safeScopeSegment(threadId: string | null): string {
     : sanitized;
 }
 
-interface ParsedRuntimeLine {
-  id: string | number | undefined;
-  method: string | undefined;
-  threadId: string | undefined;
-}
+type JsonObject = Record<string, unknown>;
 
-function parseRuntimeLine(line: string): ParsedRuntimeLine | null {
+function parseJsonObjectLine(line: string): JsonObject | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(line);
   } catch {
     return null;
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
-  const record = parsed as Record<string, unknown>;
-  const id =
-    typeof record.id === "string" || typeof record.id === "number"
-      ? record.id
-      : undefined;
-  const method = typeof record.method === "string" ? record.method : undefined;
-  const params = record.params;
-  const threadId =
-    typeof params === "object" &&
-    params !== null &&
-    typeof (params as Record<string, unknown>).threadId === "string"
-      ? ((params as Record<string, unknown>).threadId as string)
-      : undefined;
-  return { id, method, threadId };
+  return asJsonObject(parsed);
 }
-
-const REDACTED_CALLBACK_URL = "[callback address not recorded]";
-const MCP_SIGN_IN_COMPLETE_METHOD = "thread/mcpSignIn/complete";
-const CLAUDE_MCP_CALLBACK_SUBTYPE = "mcp_oauth_callback_url";
-
-type JsonObject = Record<string, unknown>;
 
 function asJsonObject(value: unknown): JsonObject | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -152,89 +126,130 @@ function asJsonObject(value: unknown): JsonObject | null {
     : null;
 }
 
-function parseJsonObjectLine(line: string): JsonObject | null {
-  try {
-    return asJsonObject(JSON.parse(line));
-  } catch {
-    return null;
-  }
-}
-
-function replaceEvery(line: string, secret: string): string {
-  const escaped = JSON.stringify(secret).slice(1, -1);
-  return escaped.length === 0
-    ? line
-    : line.split(escaped).join(REDACTED_CALLBACK_URL);
-}
-
-function createCallbackUrlScrubber(): (
-  direction: BridgeRecordingDirection,
-  line: string,
-) => string {
-  const submitted = new Map<string, string>();
-  const takeSubmitted = (key: string, line: string): string => {
-    const secret = submitted.get(key);
-    if (secret === undefined) return line;
-    submitted.delete(key);
-    return replaceEvery(line, secret);
-  };
-  return (direction, line) => {
-    const message = parseJsonObjectLine(line);
-    if (message === null) return line;
-    const id =
-      typeof message.id === "string" || typeof message.id === "number"
-        ? pendingKey(message.id)
-        : null;
-    if (direction === "runtime→bridge") {
-      const params = asJsonObject(message.params);
-      if (
-        message.method !== MCP_SIGN_IN_COMPLETE_METHOD ||
-        params === null ||
-        params.callbackUrl === undefined
-      ) {
-        return line;
-      }
-      if (id !== null && typeof params.callbackUrl === "string") {
-        submitted.set(`runtime:${id}`, params.callbackUrl);
-      }
-      params.callbackUrl = REDACTED_CALLBACK_URL;
-      return JSON.stringify(message);
-    }
-    if (direction === "bridge→runtime") {
-      return id === null || message.method !== undefined
-        ? line
-        : takeSubmitted(`runtime:${id}`, line);
-    }
-    if (direction === "bridge→provider") {
-      const request = asJsonObject(message.request);
-      if (
-        message.type !== "control_request" ||
-        request === null ||
-        request.subtype !== CLAUDE_MCP_CALLBACK_SUBTYPE ||
-        request.callbackUrl === undefined
-      ) {
-        return line;
-      }
-      if (
-        typeof message.request_id === "string" &&
-        typeof request.callbackUrl === "string"
-      ) {
-        submitted.set(`provider:${message.request_id}`, request.callbackUrl);
-      }
-      request.callbackUrl = REDACTED_CALLBACK_URL;
-      return JSON.stringify(message);
-    }
-    const response = asJsonObject(message.response);
-    return message.type === "control_response" &&
-      response !== null &&
-      typeof response.request_id === "string"
-      ? takeSubmitted(`provider:${response.request_id}`, line)
-      : line;
-  };
+function jsonRpcId(message: JsonObject): string | number | undefined {
+  return typeof message.id === "string" || typeof message.id === "number"
+    ? message.id
+    : undefined;
 }
 
 function pendingKey(id: string | number): string {
   return `${typeof id}:${String(id)}`;
+}
+
+const MCP_SIGN_IN_METHODS: ReadonlySet<string> = new Set([
+  "thread/mcpSignIn/start",
+  "thread/mcpSignIn/complete",
+  "mcpServer/oauth/login",
+  "mcpServer/oauthLogin/completed",
+]);
+
+const CLAUDE_MCP_SIGN_IN_SUBTYPES: ReadonlySet<string> = new Set([
+  "mcp_authenticate",
+  "mcp_oauth_callback_url",
+]);
+
+const MCP_SIGN_IN_PAYLOAD_NOT_RECORDED = "MCP sign-in payload not recorded";
+
+const ANSWERING_DIRECTION: Record<
+  BridgeRecordingDirection,
+  BridgeRecordingDirection
+> = {
+  "runtime→bridge": "bridge→runtime",
+  "bridge→runtime": "runtime→bridge",
+  "bridge→provider": "provider→bridge",
+  "provider→bridge": "bridge→provider",
+};
+
+function createMcpSignInFrameStubber(): (args: {
+  direction: BridgeRecordingDirection;
+  message: JsonObject;
+  scope: string;
+}) => string | null {
+  const signInRequests = new Map<string, string>();
+  const requestKey = (
+    direction: BridgeRecordingDirection,
+    scope: string,
+    id: string | number,
+  ) => `${direction}\u0000${scope}\u0000${pendingKey(id)}`;
+  return ({ direction, message, scope }) => {
+    const id = jsonRpcId(message);
+    if (typeof message.method === "string") {
+      if (!MCP_SIGN_IN_METHODS.has(message.method)) return null;
+      if (id !== undefined) {
+        signInRequests.set(requestKey(direction, scope, id), message.method);
+      }
+      return JSON.stringify({
+        ...(message.jsonrpc === undefined ? {} : { jsonrpc: message.jsonrpc }),
+        ...(id === undefined ? {} : { id }),
+        method: message.method,
+        payload: MCP_SIGN_IN_PAYLOAD_NOT_RECORDED,
+      });
+    }
+    if (id !== undefined) {
+      const key = requestKey(ANSWERING_DIRECTION[direction], scope, id);
+      const answers = signInRequests.get(key);
+      if (answers === undefined) return null;
+      signInRequests.delete(key);
+      const error = asJsonObject(message.error);
+      return JSON.stringify({
+        ...(message.jsonrpc === undefined ? {} : { jsonrpc: message.jsonrpc }),
+        id,
+        answers,
+        ok: error === null,
+        ...(error !== null && typeof error.code === "number"
+          ? { error: { code: error.code } }
+          : {}),
+        payload: MCP_SIGN_IN_PAYLOAD_NOT_RECORDED,
+      });
+    }
+    if (message.type === "control_request") {
+      const request = asJsonObject(message.request);
+      if (
+        request === null ||
+        typeof request.subtype !== "string" ||
+        !CLAUDE_MCP_SIGN_IN_SUBTYPES.has(request.subtype)
+      ) {
+        return null;
+      }
+      if (typeof message.request_id === "string") {
+        signInRequests.set(
+          requestKey(direction, scope, message.request_id),
+          request.subtype,
+        );
+      }
+      return JSON.stringify({
+        type: message.type,
+        request_id: message.request_id,
+        request: { subtype: request.subtype },
+        payload: MCP_SIGN_IN_PAYLOAD_NOT_RECORDED,
+      });
+    }
+    if (message.type === "control_response") {
+      const response = asJsonObject(message.response);
+      if (response === null || typeof response.request_id !== "string") {
+        return null;
+      }
+      const key = requestKey(
+        ANSWERING_DIRECTION[direction],
+        scope,
+        response.request_id,
+      );
+      const answers = signInRequests.get(key);
+      if (answers === undefined) return null;
+      signInRequests.delete(key);
+      return JSON.stringify({
+        type: message.type,
+        response: {
+          subtype: response.subtype,
+          request_id: response.request_id,
+        },
+        answers,
+        ok: response.subtype === "success",
+        payload: MCP_SIGN_IN_PAYLOAD_NOT_RECORDED,
+      });
+    }
+    return null;
+  };
 }
 
 export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
@@ -243,7 +258,7 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
   const runtimeRequestThreads = new Map<string, string | null>();
   const bridgeRequestThreads = new Map<string, string | null>();
   const run = Date.now();
-  const scrubCallbackUrls = createCallbackUrlScrubber();
+  const stubMcpSignInFrame = createMcpSignInFrameStubber();
   let seq = 0;
   let closed = false;
 
@@ -263,17 +278,29 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
     return fd;
   }
 
-  function record(recordArgs: RecordBridgeLineArgs): void {
+  function write(
+    recordArgs: RecordBridgeLineArgs,
+    message: JsonObject | null,
+    stubScope: string,
+  ): void {
     if (closed) {
       return;
     }
     seq += 1;
+    const stub =
+      message === null
+        ? null
+        : stubMcpSignInFrame({
+            direction: recordArgs.direction,
+            message,
+            scope: stubScope,
+          });
     const entry: BridgeRecordingEntry = {
       ts: Date.now(),
       run,
       seq,
       dir: recordArgs.direction,
-      line: scrubCallbackUrls(recordArgs.direction, recordArgs.line),
+      line: stub ?? recordArgs.line,
     };
     try {
       writeSync(
@@ -289,15 +316,32 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
     }
   }
 
+  function record(recordArgs: RecordBridgeLineArgs): void {
+    if (closed) {
+      return;
+    }
+    write(
+      recordArgs,
+      parseJsonObjectLine(recordArgs.line),
+      recordArgs.threadId ?? "",
+    );
+  }
+
   function recordRuntimeLine(
     direction: BridgeRecordingRuntimeDirection,
     line: string,
   ): void {
-    const parsed = parseRuntimeLine(line);
-    let threadId: string | null = parsed?.threadId ?? null;
-    if (parsed !== null && parsed.id !== undefined) {
-      const key = pendingKey(parsed.id);
-      if (parsed.method !== undefined) {
+    if (closed) {
+      return;
+    }
+    const message = parseJsonObjectLine(line);
+    const params = message === null ? null : asJsonObject(message.params);
+    let threadId: string | null =
+      typeof params?.threadId === "string" ? params.threadId : null;
+    const id = message === null ? undefined : jsonRpcId(message);
+    if (message !== null && id !== undefined) {
+      const key = pendingKey(id);
+      if (typeof message.method === "string") {
         (direction === "runtime→bridge"
           ? runtimeRequestThreads
           : bridgeRequestThreads
@@ -314,7 +358,7 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
         }
       }
     }
-    record({ direction, line, threadId });
+    write({ direction, line, threadId }, message, "");
   }
 
   function recordChildIo(
