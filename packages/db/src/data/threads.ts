@@ -2775,49 +2775,6 @@ export function isThreadAwaitingTurnStartPastDeadline(
         and(
           eq(threads.id, args.threadId),
           awaitingTurnStartPastDeadline(args.deadline),
-          sql`NOT EXISTS (
-            SELECT 1
-            FROM (
-              SELECT sequence, json_extract(data, '$.requestId') AS request_id
-              FROM events INDEXED BY events_thread_type_sequence_idx
-              WHERE thread_id = ${args.threadId} AND type = 'client/turn/requested'
-              ORDER BY sequence DESC
-              LIMIT 1
-            ) AS request
-            CROSS JOIN (
-              SELECT sequence, turn_id, json_extract(data, '$.clientRequestId') AS request_id
-              FROM events INDEXED BY events_thread_type_sequence_idx
-              WHERE thread_id = ${args.threadId} AND type = 'turn/input/accepted'
-              ORDER BY sequence DESC
-              LIMIT 1
-            ) AS accepted
-            WHERE accepted.sequence > request.sequence
-              AND accepted.request_id = request.request_id
-              AND accepted.turn_id IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM events AS started
-                WHERE started.thread_id = ${args.threadId}
-                  AND started.turn_id = accepted.turn_id
-                  AND started.type = 'turn/started'
-                  AND started.parent_tool_call_id IS NULL
-                  AND started.sequence < accepted.sequence
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM events AS completed
-                WHERE completed.thread_id = ${args.threadId}
-                  AND completed.turn_id = accepted.turn_id
-                  AND completed.type = 'turn/completed'
-              )
-              AND EXISTS (
-                SELECT 1 FROM events AS progress INDEXED BY events_thread_type_sequence_idx
-                WHERE progress.thread_id = ${args.threadId}
-                  AND progress.type = 'item/completed'
-                  AND progress.sequence > accepted.sequence
-                  AND progress.turn_id = accepted.turn_id
-                  AND progress.parent_tool_call_id IS NULL
-                  AND progress.created_at > ${args.deadline}
-              )
-          )`,
         ),
       )
       .get() !== undefined
