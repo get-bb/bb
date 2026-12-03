@@ -66,7 +66,10 @@ const EXPO_TOO_MANY_EXPERIENCE_IDS_CODE = "PUSH_TOO_MANY_EXPERIENCE_IDS";
 const expoPushErrorSchema = z.object({
   code: z.string().optional(),
   message: z.string().optional(),
-  details: z.unknown().optional(),
+  details: z
+    .record(z.string(), z.array(z.string()))
+    .optional()
+    .catch(undefined),
 });
 const expoPushResponseSchema = z.object({
   data: z.array(expoPushTicketSchema).optional(),
@@ -317,20 +320,8 @@ function splitBatchByExperience(
   const experienceIds = new Map<string, string>();
   for (const error of errors) {
     if (error.code !== EXPO_TOO_MANY_EXPERIENCE_IDS_CODE) continue;
-    if (
-      typeof error.details !== "object" ||
-      error.details === null ||
-      Array.isArray(error.details)
-    ) {
-      continue;
-    }
-    for (const [experienceId, tokens] of Object.entries(error.details)) {
-      if (!Array.isArray(tokens)) continue;
-      for (const token of tokens) {
-        if (typeof token === "string") {
-          experienceIds.set(token, experienceId);
-        }
-      }
+    for (const [experienceId, tokens] of Object.entries(error.details ?? {})) {
+      for (const token of tokens) experienceIds.set(token, experienceId);
     }
   }
   const grouped = new Map<string, Delivery[]>();
