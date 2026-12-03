@@ -116,6 +116,13 @@ export const events = (
   let running = false;
   /** Cuts the wait before the next attempt short. */
   let wake: (() => void) | undefined;
+  /** With no subscription left and nobody waiting, the connection is ended: nothing needs it. */
+  const unneeded = () => {
+    if (subscriptions.size === 0 && waiting.length === 0) {
+      cut?.();
+      wake?.();
+    }
+  };
   /** What the platform last said of the backend serving each API, and the start it named. */
   const backends = new Map<string, { state: BackendState; start: string | undefined }>();
   const backendListeners = new Map<string, Set<(state: BackendState) => void>>();
@@ -254,6 +261,7 @@ export const events = (
         subscriptions.delete(subscription.address);
         const onRefused = subscription.onRefused;
         if (onRefused !== undefined) run(() => onRefused(error));
+        unneeded();
       } else if (
         error instanceof BbError &&
         (error.name === "UnknownConnection" || error.status === 401)
@@ -356,6 +364,7 @@ export const events = (
               "platform",
             );
             if (subscription.onRefused !== undefined) run(() => subscription.onRefused!(error));
+            unneeded();
           } else if (typeof message.topic === "string") {
             const subscription = subscriptions.get(message.topic);
             if (subscription === undefined) continue;
@@ -446,7 +455,12 @@ export const events = (
       const one = (state: BackendState) => listener(state);
       listeners.add(one);
       run(() => listener(backends.get(api)?.state ?? "running"));
-      return () => void listeners.delete(one);
+      return () => {
+        listeners.delete(one);
+        if (listeners.size === 0 && backendListeners.get(api) === listeners) {
+          backendListeners.delete(api);
+        }
+      };
     },
     /** The person is signed out: no more attempts. */
     end: () => {
@@ -477,12 +491,15 @@ export const events = (
         await add(await connection(), subscription);
       } catch (error) {
         if (subscriptions.get(address) === subscription) subscriptions.delete(address);
+        unneeded();
         throw error;
       }
       return () => {
         if (subscriptions.get(address) !== subscription) return;
         subscriptions.delete(address);
         stopRetry(subscription);
+        // The last one ends the connection, and its subscriptions with it.
+        if (subscriptions.size === 0 && waiting.length === 0) return unneeded();
         if (current !== undefined) {
           void post("unsubscribe", { connection: current, topic: address }).catch(() => undefined);
         }

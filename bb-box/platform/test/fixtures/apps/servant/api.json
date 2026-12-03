@@ -63,8 +63,12 @@
       },
       "output": {
         "type": "object",
-        "properties": {},
-        "required": []
+        "properties": {
+          "peak": {
+            "type": "integer"
+          }
+        },
+        "required": ["peak"]
       },
       "errors": []
     },
@@ -83,12 +87,32 @@
       },
       "output": {
         "type": "object",
+        "properties": {
+          "position": {
+            "type": "string"
+          }
+        },
+        "required": ["position"]
+      },
+      "errors": []
+    },
+    "exit": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
         "properties": {},
         "required": []
       },
       "errors": []
     },
-    "exit": {
+    "say": {
       "kind": "mutation",
       "visibility": "public",
       "permission": "use",
@@ -208,6 +232,25 @@
         ]
       }
     },
+    "mine": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "own",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "noted"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
     "news": {
       "visibility": "public",
       "permission": "people",
@@ -219,9 +262,12 @@
             "properties": {
               "type": {
                 "const": "said"
+              },
+              "n": {
+                "type": "integer"
               }
             },
-            "required": ["type"]
+            "required": ["type", "n"]
           }
         ]
       }
