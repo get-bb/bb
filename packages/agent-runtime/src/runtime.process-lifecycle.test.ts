@@ -19,6 +19,7 @@ import {
   vi,
 } from "vitest";
 import type { ThreadEvent } from "@bb/domain";
+import { workloadOomScoreAdj } from "@bb/process-utils";
 import {
   createProcessLifeline,
   hasExited,
@@ -296,7 +297,7 @@ describe("createAgentRuntime process lifecycle", () => {
       child.stdin.write("go\n");
       const [score] = await output;
       const ownScore = Number(readFileSync("/proc/self/oom_score_adj", "utf8"));
-      expect(Number(score)).toBe(Math.min(1_000, ownScore + 500));
+      expect(Number(score)).toBe(workloadOomScoreAdj(ownScore));
     },
   );
 
