@@ -12,6 +12,7 @@ import {
   type SourceFrame,
 } from "./query-plan-guard.js";
 import { QUERY_PLAN_ALLOWLIST } from "./query-plan-allowlist.js";
+import { isExplainableStatement } from "./query-plan-audit.js";
 import { createMigratedConnection } from "./testing.js";
 
 export type QueryPlanReportRow =
@@ -34,8 +35,7 @@ export interface InstallTestQueryPlanGuardOptions {
 }
 
 const DATA_FILE = /^packages\/db\/src\/data\//;
-const DEFAULT_STACK_DEPTH = 10;
-const REPORT_STACK_DEPTH = 40;
+const STACK_DEPTH = 40;
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const INSTALLED = Symbol.for("bb.queryPlanTestGuard");
 
@@ -86,8 +86,11 @@ export function installTestQueryPlanGuard(
 
   const originalPrepare = BetterSqlite.prototype.prepare;
   const auditDatabase = createMigratedConnection().$client;
-  const stackDepth =
-    executedFunctionsPath === null ? DEFAULT_STACK_DEPTH : REPORT_STACK_DEPTH;
+  Object.defineProperty(auditDatabase, "prepare", {
+    configurable: true,
+    writable: true,
+    value: originalPrepare,
+  });
   const auditor = createQueryPlanAuditor({
     auditDatabase,
     bundle: null,
@@ -102,28 +105,30 @@ export function installTestQueryPlanGuard(
     onQueued() {},
   });
 
+  const captureCallSite = () =>
+    captureQueryCallSite(STACK_DEPTH, { root: REPO_ROOT, bundle: null });
+
   function guardedPrepare(
     this: Database.Database,
     source: string,
   ): Database.Statement {
     const statement = originalPrepare.call(this, source);
-    if (this === auditDatabase) return statement;
-    const { caller, frames } = captureQueryCallSite(stackDepth, {
-      root: REPO_ROOT,
-      bundle: null,
-    });
-    if (executedFunctionsPath !== null) recordExecutedFunctions(frames);
-    if (caller === null) return statement;
+    if (executedFunctionsPath !== null) {
+      recordExecutedFunctions(captureCallSite().frames);
+    }
+    if (!isExplainableStatement(source)) return statement;
+    const prototype: Database.Statement = Object.getPrototypeOf(statement);
     for (const method of ["run", "get", "all", "iterate"] as const) {
-      const original = statement[method].bind(statement) as (
-        ...params: unknown[]
-      ) => unknown;
       Object.defineProperty(statement, method, {
         configurable: true,
         writable: true,
         value: (...params: unknown[]) => {
-          auditor.observe(source, params, caller);
-          return original(...params);
+          auditor.observeLazy(source, params, () => captureCallSite().caller);
+          const execute = prototype[method] as (
+            this: Database.Statement,
+            ...params: unknown[]
+          ) => unknown;
+          return execute.apply(statement, params);
         },
       });
     }

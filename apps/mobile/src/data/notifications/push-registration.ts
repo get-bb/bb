@@ -54,6 +54,24 @@ export interface PushSyncProfile {
 
 export const PUSH_REGISTRATION_REFRESH_MS = 24 * 60 * 60 * 1000;
 
+export const PUSH_TOKEN_TIMEOUT_MS = 20_000;
+
+async function settleWithin<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 export function isPushRegistrationAllowed(profile: PushSyncProfile): boolean {
@@ -139,8 +157,10 @@ export async function syncPushRegistration(
 
   let expoPushToken: string;
   try {
-    expoPushToken = await notifications.getExpoPushToken(
-      notifications.projectId ?? "",
+    expoPushToken = await settleWithin(
+      notifications.getExpoPushToken(notifications.projectId ?? ""),
+      PUSH_TOKEN_TIMEOUT_MS,
+      `No push token from Apple or Expo after ${PUSH_TOKEN_TIMEOUT_MS / 1000} s`,
     );
   } catch (error) {
     return { action: "failed", step: "token", error: describeError(error) };

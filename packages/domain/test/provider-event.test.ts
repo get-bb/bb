@@ -13,6 +13,27 @@ expectTypeOf<
 const CLIENT_REQUEST_ID = "creq_23456789ab";
 
 describe("provider event schema", () => {
+  it("validates a system event's scope once", () => {
+    let scopeReads = 0;
+    const parsed = threadEventSchema.parse({
+      type: "system/error",
+      threadId: "thr_123",
+      message: "Fixture error",
+      get scope() {
+        scopeReads += 1;
+        return { kind: "thread" };
+      },
+    });
+
+    expect(parsed).toEqual({
+      type: "system/error",
+      threadId: "thr_123",
+      message: "Fixture error",
+      scope: { kind: "thread" },
+    });
+    expect(scopeReads).toBe(1);
+  });
+
   it("models context clears as turn-scoped provider events", () => {
     expect(
       threadEventSchema.parse({

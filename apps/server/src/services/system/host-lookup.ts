@@ -1,14 +1,15 @@
-import type { SystemProvidersQuery } from "@bb/server-contract";
+import type { SystemExecutionOptionsQuery } from "@bb/server-contract";
 import type { WorkSessionDeps } from "../../types.js";
 import { requireEnvironment } from "../lib/entity-lookup.js";
 import {
   assertUsableHostId,
   requireConnectedPrimaryHostId,
 } from "../hosts/primary-host.js";
+import { findProjectDefaultSourceHostId } from "../projects/project-workspace.js";
 
 type SystemHostLookupQuery = Pick<
-  SystemProvidersQuery,
-  "environmentId" | "hostId"
+  SystemExecutionOptionsQuery,
+  "environmentId" | "hostId" | "projectId"
 >;
 
 export function resolveSystemLookupHostId(
@@ -23,6 +24,14 @@ export function resolveSystemLookupHostId(
   if (query.hostId) {
     assertUsableHostId(deps, { hostId: query.hostId });
     return query.hostId;
+  }
+  const projectHostId =
+    query.projectId === undefined
+      ? null
+      : findProjectDefaultSourceHostId(deps, query.projectId);
+  if (projectHostId !== null) {
+    assertUsableHostId(deps, { hostId: projectHostId });
+    return projectHostId;
   }
   return requireConnectedPrimaryHostId(deps);
 }

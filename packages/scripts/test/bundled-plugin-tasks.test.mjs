@@ -41,4 +41,31 @@ describe("bundled plugin task graph", () => {
       plugin.inputs.some((input) => input.includes("$TURBO_ROOT$/plugins/")),
     ).toBe(false);
   });
+
+  it("keeps @bb/server#build inputs free of generated bb-guide API index files", () => {
+    const serverBuild = turbo.tasks["@bb/server#build"];
+    expect(serverBuild.dependsOn).toContain(
+      "bb-plugin-bb-guide#generate:api-index",
+    );
+    expect(serverBuild.inputs).toContain(
+      "!$TURBO_ROOT$/plugins/bb-guide/skills/bb-plugin-authoring/references/*-api-index.md",
+    );
+  });
+
+  it("relies on Turbo task dependencies instead of nested builds in desktop package scripts", () => {
+    const desktopManifest = JSON.parse(
+      readFileSync(resolve(root, "apps/desktop/package.json"), "utf8"),
+    );
+    for (const scriptName of ["package", "package:linux", "package:win"]) {
+      const task = turbo.tasks[`@bb/desktop#${scriptName}`];
+      expect(task.dependsOn).toEqual(["bb-app#build", "@bb/desktop#build"]);
+      const script = desktopManifest.scripts[scriptName];
+      expect(script).not.toContain("prepare-runtime");
+      expect(script).not.toContain("pnpm run build");
+    }
+    expect(turbo.tasks["@bb/desktop#start"].dependsOn).toEqual([
+      "bb-app#build",
+      "@bb/desktop#build",
+    ]);
+  });
 });

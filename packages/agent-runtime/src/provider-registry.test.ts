@@ -27,9 +27,9 @@ const ACP_BRIDGE_LAUNCH: AgentRuntimeBridgeLaunch = {
   },
   providerOptions: {
     acpLaunchSpec: {
-      displayName: "Cursor",
-      command: "cursor-agent",
-      args: ["acp"],
+      displayName: "Grok Build",
+      command: "grok",
+      args: ["agent", "stdio"],
       env: {},
     },
   },
@@ -185,6 +185,7 @@ describe("provider registry", () => {
         approvalReviewer: null,
         permissionEscalation: null,
         envVars: { BB_THREAD_ID: "thread-1" },
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: ["/extra-root"],
       },
       instructionMode: "append",
@@ -242,6 +243,7 @@ describe("provider registry", () => {
         permissionScope: "full",
         approvalReviewer: null,
         permissionEscalation: null,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: ["/extra-root"],
       },
       instructionMode: "append",

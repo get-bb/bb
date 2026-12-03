@@ -95,7 +95,7 @@ export function ensureClaudeSkillPlugin(args: {
   }
   if (current !== args.root.path) {
     rmSync(skillsLink, { recursive: true, force: true });
-    symlinkSync(args.root.path, skillsLink, "dir");
+    symlinkSync(args.root.path, skillsLink, "junction");
   }
   return pluginPath;
 }
@@ -174,7 +174,7 @@ export async function filterClaudeSkillRoots(args: {
     for (const file of retained) {
       const linkPath = join(filteredPath, file.name);
       try {
-        symlinkSync(dirname(file.realPath), linkPath, "dir");
+        symlinkSync(dirname(file.realPath), linkPath, "junction");
       } catch (error) {
         if (
           !(

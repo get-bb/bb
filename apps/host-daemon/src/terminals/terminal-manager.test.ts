@@ -930,6 +930,28 @@ describe("TerminalManager", () => {
     expect(env?.NODE_ENV).toBeUndefined();
   });
 
+  it.each([
+    {
+      shell: "/opt/homebrew/bin/fish",
+      expectedShellEnv: "/opt/homebrew/bin/fish",
+    },
+    {
+      shell: "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      expectedShellEnv: "/missing/inherited-shell",
+    },
+  ])(
+    "exports the POSIX shell it launched as SHELL ($shell)",
+    async ({ shell, expectedShellEnv }) => {
+      vi.stubEnv("SHELL", "/missing/inherited-shell");
+      const harness = createHarnessWithShell({
+        resolveShell: async () => shell,
+      });
+      await openTerminal(harness);
+
+      expect(harness.adapter.spawned[0]?.args.env.SHELL).toBe(expectedShellEnv);
+    },
+  );
+
   it("makes every available node-pty spawn-helper executable", async () => {
     const logger = createFakeLogger();
     const packageDirectory = await makeTempDir("bb-node-pty-package-");

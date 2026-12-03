@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,7 +13,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import setup, { experimental_sandboxTempDir } from "../vitest-global-setup.js";
 
-const TEMP_DIR_ENV_KEYS = ["TMPDIR", "TEMP", "TMP"] as const;
+const SANDBOX_ENV_KEYS = [
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "GIT_CONFIG_GLOBAL",
+] as const;
 const fixtureDir = fileURLToPath(
   new URL("./fixtures/vitest-sandbox/", import.meta.url),
 );
@@ -20,7 +31,7 @@ const vitestBin = join(
 );
 
 const tempDirs: string[] = [];
-const savedEnv = TEMP_DIR_ENV_KEYS.map((key) => [key, process.env[key]]);
+const savedEnv = SANDBOX_ENV_KEYS.map((key) => [key, process.env[key]]);
 
 afterEach(() => {
   for (const [key, value] of savedEnv) {
@@ -39,7 +50,7 @@ function freshTmp(): string {
 }
 
 function pointTempEnvAt(dir: string): void {
-  for (const key of TEMP_DIR_ENV_KEYS) process.env[key] = dir;
+  for (const key of ["TMPDIR", "TEMP", "TMP"] as const) process.env[key] = dir;
 }
 
 function runFixture(
@@ -121,6 +132,23 @@ describe("experimental_sandboxTempDir", { timeout: 30_000 }, () => {
     expect(process.env.TEMP).toBe(outer);
     expect(process.env.TMP).toBeUndefined();
     expect(readdirSync(outer)).toEqual([]);
+  });
+
+  it("gives Git an empty global config inside the sandbox, then restores the outer one", async () => {
+    const outer = freshTmp();
+    pointTempEnvAt(outer);
+    const outerConfig = join(outer, "signing.gitconfig");
+    writeFileSync(outerConfig, "[commit]\n gpgsign = true\n");
+    process.env.GIT_CONFIG_GLOBAL = outerConfig;
+
+    const teardown = experimental_sandboxTempDir();
+    const sandbox = process.env.TMPDIR!;
+    expect(process.env.GIT_CONFIG_GLOBAL).toBe(join(sandbox, "gitconfig"));
+    expect(readFileSync(process.env.GIT_CONFIG_GLOBAL!, "utf8")).toBe("");
+
+    await teardown();
+    expect(process.env.GIT_CONFIG_GLOBAL).toBe(outerConfig);
+    expect(readdirSync(outer)).toEqual(["signing.gitconfig"]);
   });
 
   it("runs every beforeRemove and removes the sandbox when a callback throws", async () => {
@@ -245,7 +273,7 @@ describe("experimental_sandboxTempDir", { timeout: 30_000 }, () => {
     expect(readdirSync(outer)).toEqual([]);
   });
 
-  it("removes a fake host root that a Vitest worker leaves when it is stopped", async () => {
+  it("removes fake host storage that a stopped Vitest worker leaves behind", async () => {
     const withoutSetup = freshTmp();
     const control = await runFixture(withoutSetup, null);
     expect(control.code, control.output).toBe(0);

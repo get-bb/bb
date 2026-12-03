@@ -33,11 +33,15 @@ describe("buildCommandListResponse", () => {
     });
 
     expect(
-      response.commands.map((command) => [command.name, command.description]),
+      response.commands.map((command) => [
+        command.name,
+        command.description,
+        command.submitOnSelect,
+      ]),
     ).toEqual([
-      ["clear", "Start fresh context in this thread"],
-      ["simplify", "Simplify the changed code"],
-      ["grilling", null],
+      ["grilling", null, false],
+      ["clear", "Start fresh context in this thread", true],
+      ["simplify", "Simplify the changed code", false],
     ]);
     expect(
       response.commands.find((command) => command.name === "simplify"),
@@ -74,6 +78,7 @@ describe("buildCommandListResponse", () => {
         origin: "builtin",
         description: "Start fresh context in this thread",
         argumentHint: null,
+        submitOnSelect: true,
       },
       {
         name: "compact",
@@ -81,6 +86,7 @@ describe("buildCommandListResponse", () => {
         origin: "builtin",
         description: "Compact context",
         argumentHint: null,
+        submitOnSelect: true,
       },
     ]);
   });
@@ -111,6 +117,7 @@ describe("buildCommandListResponse", () => {
       origin: "user",
       description: "Review the current change",
       argumentHint: null,
+      submitOnSelect: false,
       pluginId: "ottonomous",
     });
   });
@@ -135,6 +142,7 @@ describe("buildCommandListResponse", () => {
         origin: "user",
         description: "Data-dir override",
         argumentHint: null,
+        submitOnSelect: false,
       },
     ]);
   });
@@ -154,6 +162,7 @@ describe("buildCommandListResponse", () => {
         origin: "builtin",
         description: "Start fresh context in this thread",
         argumentHint: null,
+        submitOnSelect: true,
       },
     ]);
   });

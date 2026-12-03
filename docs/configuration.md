@@ -126,7 +126,7 @@ These entries are startup-only:
 - `BB_HOST_DAEMON_PORT` and `BB_INHERITED_SKILLS_ROOTS`
 - `BB_LOG_LEVEL`,
   `BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD`, `BB_MARKETPLACE_URL`,
-  `BB_PERF_DIAGNOSTICS`, `BB_POSTHOG_API_KEY`, `BB_QUERY_PLAN_AUDIT`, and
+  `BB_PERF_DIAGNOSTICS`, `BB_TELEMETRY_URL`, `BB_QUERY_PLAN_AUDIT`, and
   `BB_TELEMETRY`
 - `BB_SERVER_BIND_HOST`, `BB_SERVER_PORT`, and all `BB_FF_*` feature flags
 
@@ -250,23 +250,23 @@ change the host-daemon protocol.
 
 ## Common Keys
 
-| Key                            | Set with                                           | When to set             | Used for                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------ | -------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BB_APP_URL`                   | `bb-app config`                                    | Optional for remote use | Human-facing app URL used for generated links, allowed browser origins, and the allowed DNS hostname for requests. Leave empty for local-only use. Live when set with `bb-app config`.                                                                                                                                              |
-| `BB_EXTERNAL_URL`              | `bb-app env`, or environment                       | Startup-only            | Internet-facing HTTPS base URL for generated public links; the fallback for `machineServerUrl`.                                                                                                                                                                                                                                     |
-| `BB_MARKETPLACE_URL`           | `bb-app env`, or environment                       | Startup-only testing    | Manifest URL of the reserved `bb-community` marketplace. Default `https://getbb.app/marketplace/v2/marketplace.json` (falls back to v1 on 404); a custom URL is requested without fallback. Changes only `bb-community`.                                                                                                            |
-| `BB_SERVER_URL`                | `bb-app config`                                    | Remote CLI/host use     | Server targeted by the standalone `bb` CLI and `host-daemon` commands on this machine. Defaults to `http://127.0.0.1:38886`. It does not change where `npx bb-app` binds.                                                                                                                                                           |
-| `BB_SERVER_BIND_HOST`          | `bb-app env`, environment, or `--server-bind-host` | Startup-only            | Server listener host: `127.0.0.1` (default) or `0.0.0.0`. Not a `bb-app config` key. See [Startup Flags](#startup-flags).                                                                                                                                                                                                           |
-| `BB_SERVER_PORT`               | `bb-app env`, environment, or `--server-port`      | Startup-only            | HTTP listener port. Defaults to `38886`.                                                                                                                                                                                                                                                                                            |
-| `BB_HOST_DAEMON_PORT`          | `bb-app env`, environment, or `--host-daemon-port` | Startup-only            | Local host-daemon API port. Defaults to `38887`.                                                                                                                                                                                                                                                                                    |
-| `BB_LOG_LEVEL`                 | `bb-app config`                                    | Startup-only debugging  | `trace`, `debug`, `info`, `warn`, `error`, or `fatal`.                                                                                                                                                                                                                                                                              |
-| `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                       |
-| `BB_SKIP_ONBOARDING`           | Environment                                        | Startup-only            | Default false. `1` marks first-run setup completed at startup when it is not yet, so the setup screen is skipped. Settings → General can still replay it. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`; an explicit `0` retains setup.                                                          |
-| `BB_PERF_DIAGNOSTICS`          | `bb-app env`, environment, or `--perf-diagnostics` | Startup-only            | Default false. Permits the `performanceDiagnostics` experiment; see [Experiments](#experiments).                                                                                                                                                                                                                                    |
-| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index; see [diagnostics](debugging-and-qa.md#slow-sqlite-query-plans). `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on. |
-| `BB_CLI_ERROR_LOG`             | Environment of the `bb` process                    | Optional                | `0` stops the CLI recording failed invocations (command path, error code, no argument values) to `<dataDir>/logs/cli-errors.jsonl`. See `bb guide overview`.                                                                                                                                                                        |
-| `BB_ACCOUNT_POOL_PARENT_URL`   | Set automatically by a parent bb server            | Nested bb servers       | Account Pooler hub of the bb server whose thread launched this one. When present the Account Pooler plugin is enabled on first run and proxies to that parent; `bb pool parent isolate` opts out. Not a `bb-app config` key.                                                                                                        |
-| `BB_ACCOUNT_POOL_PARENT_TOKEN` | Set automatically by a parent bb server            | Nested bb servers       | Machine token this nested server presents to the parent hub. Both parent variables must be well formed or proxying stays off.                                                                                                                                                                                                       |
+| Key                            | Set with                                           | When to set             | Used for                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | -------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BB_APP_URL`                   | `bb-app config`                                    | Optional for remote use | Human-facing app URL used for generated links, allowed browser origins, and the allowed DNS hostname for requests. Leave empty for local-only use. Live when set with `bb-app config`.                                                                                                                                                                                           |
+| `BB_EXTERNAL_URL`              | `bb-app env`, or environment                       | Startup-only            | Internet-facing HTTPS base URL for generated public links; the fallback for `machineServerUrl`.                                                                                                                                                                                                                                                                                  |
+| `BB_MARKETPLACE_URL`           | `bb-app env`, or environment                       | Startup-only testing    | Manifest URL of the reserved `bb-community` marketplace. Default `https://getbb.app/marketplace/v2/marketplace.json` (falls back to v1 on 404); a custom URL is requested without fallback. Changes only `bb-community`.                                                                                                                                                         |
+| `BB_SERVER_URL`                | `bb-app config`                                    | Remote CLI/host use     | Server targeted by the standalone `bb` CLI and `host-daemon` commands on this machine. Defaults to `http://127.0.0.1:38886`. It does not change where `npx bb-app` binds. Inside bb terminals, agent shells, and automation scripts (where `BB_CLI` is set), the standalone `bb` launcher hands off to `BB_CLI` with that shell's own environment and ignores this stored value. |
+| `BB_SERVER_BIND_HOST`          | `bb-app env`, environment, or `--server-bind-host` | Startup-only            | Server listener host: `127.0.0.1` (default) or `0.0.0.0`. Not a `bb-app config` key. See [Startup Flags](#startup-flags).                                                                                                                                                                                                                                                        |
+| `BB_SERVER_PORT`               | `bb-app env`, environment, or `--server-port`      | Startup-only            | HTTP listener port. Defaults to `38886`.                                                                                                                                                                                                                                                                                                                                         |
+| `BB_HOST_DAEMON_PORT`          | `bb-app env`, environment, or `--host-daemon-port` | Startup-only            | Local host-daemon API port. Defaults to `38887`.                                                                                                                                                                                                                                                                                                                                 |
+| `BB_LOG_LEVEL`                 | `bb-app config`                                    | Startup-only debugging  | `trace`, `debug`, `info`, `warn`, `error`, or `fatal`.                                                                                                                                                                                                                                                                                                                           |
+| `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                                                                    |
+| `BB_SKIP_ONBOARDING`           | Environment                                        | Startup-only            | Default false. `1` marks first-run setup completed at startup when it is not yet, so the setup screen is skipped. Settings → General can still replay it. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`; an explicit `0` retains setup.                                                                                                       |
+| `BB_PERF_DIAGNOSTICS`          | `bb-app env`, environment, or `--perf-diagnostics` | Startup-only            | Default false. Permits the `performanceDiagnostics` experiment; see [Experiments](#experiments).                                                                                                                                                                                                                                                                                 |
+| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index; see [diagnostics](debugging-and-qa.md#slow-sqlite-query-plans). `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on.                                              |
+| `BB_CLI_ERROR_LOG`             | Environment of the `bb` process                    | Optional                | `0` stops the CLI recording failed invocations (command path, error code, no argument values) to `<dataDir>/logs/cli-errors.jsonl`. See `bb guide overview`.                                                                                                                                                                                                                     |
+| `BB_ACCOUNT_POOL_PARENT_URL`   | Set automatically by a parent bb server            | Nested bb servers       | Account Pooler hub of the bb server whose thread launched this one. When present the Account Pooler plugin is enabled on first run and proxies to that parent; `bb pool parent isolate` opts out. Not a `bb-app config` key.                                                                                                                                                     |
+| `BB_ACCOUNT_POOL_PARENT_TOKEN` | Set automatically by a parent bb server            | Nested bb servers       | Machine token this nested server presents to the parent hub. Both parent variables must be well formed or proxying stays off.                                                                                                                                                                                                                                                    |
 
 BB accepts request hosts that are `localhost`, IP addresses (including LAN and
 Tailscale IPs), the address of an available machine access provider (such as
@@ -355,18 +355,37 @@ lists what `bb project discover` and
 Every install gets the same guide. `GET /api/v1/system/setup-guide` stays for
 older apps and always returns `{ "variant": "new" }`.
 
-**Anonymous usage telemetry.** PostHog events carry a random install id, app
-version, install kind, platform, OS release, architecture, and Node version.
-Every event sets `$process_person_profile: false`, so PostHog keeps no person
-profile for an install.
-The server sends events such as `app_started`, `telemetry_disabled`, `thread_created`,
-`user_message_sent`, and `plugin_installed`. The app reports setup-guide and
+**Anonymous usage telemetry.** The server batches events to
+`BB_TELEMETRY_URL` (default `https://getbb.app/api/telemetry/v1/batch`, bb's
+telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
+Worker checks each batch, adds approximate location (country, region, city)
+from Cloudflare without passing on the IP address, and forwards it to PostHog
+with `$process_person_profile: false`, so PostHog keeps no person profile for
+an install. It also writes every event to bb's own ClickHouse database
+(`apps/telemetry/db`). Batches carry a random install id, app version, install kind,
+platform, OS release, architecture, and Node version. The id lives in
+`telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
+read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
+(not `bb.db`) and is sent on the next start; opting out deletes it.
+Threads and messages are recorded twice. They are counted, and the counts go
+out as `usage_counts` events, one per period, provider, and initiator, with
+`threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
+`period_start` (UTC). A period is sent once it is over, or at shutdown for the
+period so far. Each one is also sent with the next batch as its own
+`thread_created` or `user_message_sent` event, with `provider`, `initiator`,
+`is_child_thread`, and for a message `message_source` (`thread_create`,
+`thread_send`, or `queued_message`): no thread id, title, or content. The
+Worker keeps these two events out of PostHog, which gets only the counts, and
+writes them to ClickHouse. When more than 1,000 events are waiting to be sent,
+the oldest of these two is dropped first; the counts still include it.
+The server sends events such as `app_started`, `telemetry_disabled`, and
+`plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
 (`sdk.system.experimental_recordTelemetryEvent`), such as `onboarding_started`,
 `onboarding_step_reached`, `onboarding_step_completed`,
 `onboarding_step_skipped`, `onboarding_finished`, `onboarding_agent_state`,
-`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (started,
-accepted, or failed),
+`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (failed
+submits only),
 `plugin_creation_started` (no properties; sent when you choose New plugin in
 the app or run `bb plugin new`, so it records intent, not a finished plugin),
 and `release_notes_opened` from Settings → Updates (`view` `inline` when the
@@ -472,9 +491,8 @@ route accepts only allow-listed events and values, plus a
 `release_version` of digits and dots (such as `0.47.0`): no custom provider ids,
 account details, prompts, release-note text, project or file names, terminal
 output, error messages, or session ids. Sign-in `exited` means the command exited before
-readiness was observed, not that authentication succeeded; `new_thread_submit`
-`accepted` means the thread was created, not that the provider answered.
-By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `thread_created` and `user_message_sent` also carry
+readiness was observed, not that authentication succeeded.
+By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `usage_counts` events are also split by
 `initiator`: `user`, `agent`, `automation` (started by the automations
 plugin), `plugin` (any other plugin), or `system` (bb's own retries and follow-ups). Sends from a plugin carry its ID (the plugin SDK adds `originPluginId`), so automation
 runs into an existing thread report `automation`. `bb thread spawn` run inside a thread
@@ -762,22 +780,55 @@ bb plugin config provider-acp set customAgents '[
 
 Each entry needs `id` (lowercase letters, digits, and dashes), `displayName`,
 and `command`. bb derives the provider id `acp-<id>`, which never changes once
-a thread has used it. `cursor` is reserved; an entry with an id bb lists only
-where the agent is installed (`opencode`, `omp`, `grok`, `hermes-agent`)
+a thread has used it. `grok` is reserved; an entry with an id bb lists only
+where the agent is installed (`opencode`, `omp`, `hermes-agent`,
+`antigravity`, `fx`)
 replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
 own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
 selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (ACP `session/set_config_option` reasoning), `nativeSkillRoots`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
-(permission-mode launch flags), `supportsManualCompaction` (bb hides
-`/compact` otherwise), `providerUsage`, and `dialect` (`cursor`, `opencode`,
-`omp`, or `grok`).
+(permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
+`/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
+`omp`, or `fx`).
+
+`permissionCli` sets the launch flags for each permission mode: `full` for the
+`full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
+for the thread's mode after the first `insertAfterArgs` entries of `args`. The
+default is `0`, which puts the flags before all `args`. When `command` is a
+shell that runs a script, the flags must come after the script. Set
+`insertAfterArgs` to the length of `args`, so that the flags arrive in `"$@"`:
+
+```json
+{
+  "id": "my-agent",
+  "displayName": "My agent",
+  "command": "/bin/sh",
+  "args": ["-c", "exec my-agent acp \"$@\"", "my-agent"],
+  "permissionCli": {
+    "full": ["--dangerously-skip-permissions"],
+    "insertAfterArgs": 3
+  }
+}
+```
+
+If `insertAfterArgs` is `0` here, the shell reads the flag as its own option,
+rejects it, and exits before the agent starts.
+
+`insertAfterArgs` moves only the `permissionCli` flags. bb puts the
+`modelCli` and `reasoningCli` flags before all `args`, so do not set them on a
+shell wrapper. A value larger than the length of `args` puts the flags after
+all `args`.
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
 key in `config.json` is no longer read. Known agents, OpenCode launch settings,
 and OpenCode Go usage are covered by the `acp-provider` skill.
+
+Every ACP agent, shipped or custom, also receives the MCP servers declared in
+the workspace's `.mcp.json` at session start, next to bb's own `bb-bridge`
+server; see the `acp-provider` skill for expansion and transport rules.
 
 Agents from the official ACP registry can be added in the same settings
 section or with `bb acp registry`, `bb acp add <agent-id>`, and
@@ -804,8 +855,8 @@ restart bb. `bb-app config list` prints the entries.
 }
 ```
 
-`providerId` accepts `codex`, `claude-code`, `pi`, `acp-cursor`, or any
-`acp-*` provider id. `displayName` is optional. bb skips an invalid entry with
+`providerId` accepts `codex`, `claude-code`, `pi`, or any `acp-*` provider
+id. `displayName` is optional. bb skips an invalid entry with
 a warning. Entries appear after the provider's own catalog in the model picker
 and `bb provider models`; the provider catalog wins on an id collision, and
 `streamerMode` hides them. An entry only makes the id selectable:
@@ -865,20 +916,21 @@ bb also indexes each provider's native skill roots for that provider's `/`
 menu, the Skills page, and `bb skill list`. The shipped provider plugins
 declare:
 
-| Provider     | User roots                                                                                               | Project roots                                                                                                |
-| ------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                 | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                     |
-| Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                            | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills               |
-| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                 | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory            |
-| Cursor       | `~/.cursor/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`                            | The same four roots in the workspace                                                                         |
-| OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                      | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory |
-| omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots          | `.omp/skills` and the supported compatibility roots from the repository root to the current directory        |
-| Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | The same four roots from the repository root to the current directory                                        |
-| Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                              | None                                                                                                         |
+| Provider     | User roots                                                                                                                                    | Project roots                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                                                      | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                                                                                                         |
+| Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                                                                 | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills                                                                                                   |
+| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                                                      | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory                                                                                                |
+| OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                                                           | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory                                                                                     |
+| omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots                                               | `.omp/skills` and the supported compatibility roots from the repository root to the current directory                                                                                            |
+| Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`                                      | The same four roots from the repository root to the current directory                                                                                                                            |
+| Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                                                                   | None                                                                                                                                                                                             |
+| Antigravity  | `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.agents/skills`                                                                             | `.agents/skills` and `.agent/skills` from the repository root to the current directory                                                                                                           |
+| fx           | `$FX_HOME/skills` or `~/.fx/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.claw/skills`, `~/.codex/skills`, `~/.config/opencode/skills` | `.fx/skills`, `skills`, `.agents/skills`, `.claude/skills`, `.claw/skills`, `.codex/skills`, `.opencode/skills` in every folder from the current directory up to home, or up to `/` outside home |
 
 OpenCode also uses `$OPENCODE_CONFIG_DIR/skills`. Pi and omp use
 `$PI_CODING_AGENT_DIR`; omp selects its profile with `$OMP_PROFILE` or
-`$PI_PROFILE`. Cursor and Hermes roots are scanned recursively, and Pi finds
+`$PI_PROFILE`. Grok Build and Hermes roots are scanned recursively, and Pi finds
 skills at any depth under its roots. Pi settings
 and packages, omp's `skills.customDirectories`, Hermes' `skills.external_dirs`,
 and Grok's `[skills].paths` in `config.toml` add paths; Grok also reads enabled
@@ -1154,8 +1206,9 @@ A header button opens the card or pins it: a pinned card sits beside the
 transcript in a wide pane and moves the transcript aside in a medium one,
 and a narrow pane or window keeps the context row above the composer and
 opens the card over the transcript. Phones keep the context row above the
-composer and show no card. Plugins read how a pane
-shows thread context with `experimental_useThreadContextKind()`.
+composer and show no card. Plugins register thread context with
+`app.slots.experimental_threadContextItem` and bb places it in the context row,
+the card, or both.
 
 ## CPU priority, plugin styles, and database checkpoints
 
@@ -1176,8 +1229,13 @@ plugin's rules. The app adds the attribute to every element labeled
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
-each database and runs `wal_checkpoint(PASSIVE)` every 100 ms, and right away again while the WAL holds 4,096 frames or more
-and is still growing; the server's own connections set
+each database. Every 100 ms it asks that connection for the WAL's size with
+`wal_checkpoint(NOOP)`, which copies nothing, and runs
+`wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
+lacks, the same point SQLite's default autocheckpoint would; it checkpoints
+right away again while the WAL holds 4,096 frames or more and is still
+growing. Small commits therefore cost no fsync until 1,000 frames accumulate.
+The server's own connections set
 `wal_autocheckpoint=0`, so a commit no longer copies the WAL into the
 database file and fsyncs it. If sustained writes grow the WAL past 16,384
 frames across two worker passes, the server checkpoints the small remaining
@@ -1197,8 +1255,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, and `serverRoutes`) turn
-on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
+`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1243,6 +1301,13 @@ either way.
   `routes: []`, `local-network` is unavailable, and machines use only the URL
   they were installed with. It applies when each machine next opens a session
   or receives `server-routes.replace`.
+- `inlineVisEmbedAssets` (on for early adopters) makes the inline-vis plugin
+  embed the relative images, media, scripts, stylesheets and stylesheet
+  references of an HTML file it shows as `data:` URLs, up to 16 MiB per page,
+  in the message and in its expanded sidebar page. The page's sandboxed frame
+  never sends the bb connect session cookie, so without embedding those files
+  fail to load remotely. While it is off, they load from the file routes as
+  before.
 
 ## Thread Timeline Window
 
@@ -1373,11 +1438,12 @@ enables it. Account tokens and per-machine hub tokens are 0600 files under
 `<dataDir>/plugins/account-pool/files/accounts/`. A pool from an earlier bb
 keeps them in `secrets/accounts/`; the plugin moves them on its next load.
 
-| Setting                    | Default                                 | Effect                                                                                                                                             |
-| -------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it |
-| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                            |
-| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                             |
+| Setting                    | Default                                 | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it                                                                                                                                                                                                                                                                                                                                                                                 |
+| `accountSelection`         | `stay`                                  | `stay` keeps the current account until it passes the threshold or fails, then advances in priority order; `first` always picks the first eligible account in priority order; `spread` picks the eligible account with the fewest recent conversations, then the most weekly quota left for the time until its reset; `expiring-first` picks the eligible account whose longest limit window resets soonest. Except with `stay`, an account that just failed with HTTP 408, 5xx, 529 or a connection error goes last for one minute |
+| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Inspect and change them with `bb pool config` and
 `bb pool config set <key> <value>`. Values stored through `bb.settings` by
@@ -1436,7 +1502,10 @@ all-or-selected host list, set on its autosaving plugin page or with
 
 The builtin Push notifications plugin's `mobileEnabled`, `webEnabled`, and
 `desktopEnabled` booleans default to `true`. `expoPushUrl` (default
-`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send.
+`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send;
+delivery receipts are read from `getReceipts` next to it, 15 to 20 minutes after
+a send and also after a server restart, and devices they report as unregistered
+are removed.
 `defaultLevel` (default `all`) and `childLevel` (default `input-only`) set
 top-level and child thread levels. `activeDeviceFirst` (default `false`) sends
 thread notifications first to the kind of device (phone, browser, or desktop
@@ -1764,9 +1833,10 @@ provider child. Recordings can contain secrets; redact them with
 [provider-bridge-protocol.md](provider-bridge-protocol.md) and
 [debugging-and-qa.md](debugging-and-qa.md).
 
-App production builds cache React Compiler output at
+App builds, the app dev server, and app tests cache React Compiler output at
 `<git-common-dir>/bb-cache/react-compiler`; it has no configuration and can be
-deleted while no build runs.
+deleted while none of them runs. At most once a day, the first of them to start
+removes entries written more than 30 days ago, in a background process.
 
 Desktop Settings → Server → **Show This Mac** (or **Show This Computer** off macOS)
 defaults to checked and is disabled while This Mac/Computer is selected.

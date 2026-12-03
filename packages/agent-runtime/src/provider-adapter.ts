@@ -32,6 +32,7 @@ export type ProviderExecutionContext = {
   instructions?: string;
   envVars?: Record<string, string>;
   additionalWorkspaceWriteRoots: readonly string[];
+  additionalDirectories: readonly string[];
 } & RuntimePermissionPolicy;
 
 export type AdapterCommand =
@@ -78,6 +79,7 @@ export type AdapterCommand =
       threadId: string;
       cwd: string;
       providerThreadId: string;
+      providerThreadPrompted: boolean;
       options: ProviderExecutionContext;
       dynamicTools?: DynamicTool[];
       instructionMode: InstructionMode;

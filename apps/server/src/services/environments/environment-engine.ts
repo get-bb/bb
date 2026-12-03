@@ -16,6 +16,7 @@ import {
 import {
   TEARDOWN_RETRY_DELAYS_MS,
   needsRecoveryMessage,
+  teardownNeedsRecovery,
 } from "../lib/persisted-retry.js";
 import {
   assertEnvironmentPathAvailable,
@@ -1136,6 +1137,42 @@ export function requestEnvironmentRemoval(
   return true;
 }
 
+function recordEnvironmentRemoved(
+  deps: Deps,
+  environmentId: string,
+  row: EnvironmentRow,
+): void {
+  deps.db.transaction(() => {
+    writeEnvironment(deps, environmentId, {
+      teardownStatus: "removed",
+      teardownMessage: null,
+      claimPath: null,
+      resource: null,
+      retireAt: null,
+    });
+    applyLoggedEnvironmentLifecycleEvent(deps, {
+      environmentId,
+      event: { type: "destroy.recorded" },
+    });
+  });
+  emitPluginEnvironmentRemoved({
+    environmentId,
+    removedAt: Date.now(),
+    hostId: row.hostId,
+    path: row.path,
+    providerOwnedPath: row.providerOwnsPath,
+  });
+}
+
+function forgetEnvironmentOnRemovedMachine(
+  deps: Deps,
+  row: EnvironmentRow,
+): boolean {
+  if (!getHost(deps.db, row.hostId)?.destroyedAt) return false;
+  recordEnvironmentRemoved(deps, row.id, row);
+  return true;
+}
+
 async function runRemove(
   deps: Deps,
   environmentId: string,
@@ -1221,26 +1258,7 @@ async function runRemove(
         writeEnvironmentTeardownFailure(deps, environmentId, result.message);
         return;
       }
-      deps.db.transaction(() => {
-        writeEnvironment(deps, environmentId, {
-          teardownStatus: "removed",
-          teardownMessage: null,
-          claimPath: null,
-          resource: null,
-          retireAt: null,
-        });
-        applyLoggedEnvironmentLifecycleEvent(deps, {
-          environmentId,
-          event: { type: "destroy.recorded" },
-        });
-      });
-      emitPluginEnvironmentRemoved({
-        environmentId,
-        removedAt: Date.now(),
-        hostId: row.hostId,
-        path: row.path,
-        providerOwnedPath: row.providerOwnsPath,
-      });
+      recordEnvironmentRemoved(deps, environmentId, row);
     } catch (error) {
       writeEnvironmentTeardownFailure(deps, environmentId, errorMessage(error));
     }
@@ -1322,6 +1340,11 @@ async function sweepProviderEnvironmentInSlot(
     row.teardownStatus === "removed"
   )
     return;
+  if (
+    row.teardownStatus !== null &&
+    forgetEnvironmentOnRemovedMachine(deps, row)
+  )
+    return;
   const environmentProviderId = row.environmentProviderId;
   const machineRemoving = getHost(deps.db, row.hostId)?.phase === "removing";
   const shared =
@@ -1398,6 +1421,7 @@ async function sweepProviderEnvironmentInSlot(
   if (!requestEnvironmentRemoval(deps, environmentId)) return;
   row = getEnvironment(deps.db, environmentId);
   if (row === null || row.teardownStatus === "removed") return;
+  if (forgetEnvironmentOnRemovedMachine(deps, row)) return;
   if (
     row.teardownStatus === "failed" &&
     row.retireAt !== null &&
@@ -1480,9 +1504,21 @@ export function readEnvironmentRemovalProgress(
   environmentId: string,
 ): OperationResponse {
   const row = getEnvironment(deps.db, environmentId);
-  return row === null || row.teardownStatus === "removed"
-    ? operationComplete()
-    : operationInProgress();
+  if (row === null || row.teardownStatus === "removed") {
+    return operationComplete();
+  }
+  if (teardownNeedsRecovery(row)) {
+    throw environmentNeedsRecoveryError(environmentId);
+  }
+  return operationInProgress();
+}
+
+function environmentNeedsRecoveryError(environmentId: string): ApiError {
+  return new ApiError(
+    409,
+    "environment_needs_recovery",
+    `Needs recovery. Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
+  );
 }
 
 export function cleanupEnvironment(deps: Deps, environmentId: string): boolean {
@@ -1496,11 +1532,7 @@ export function cleanupEnvironment(deps: Deps, environmentId: string): boolean {
     return false;
   if (row.teardownStatus === "removed") return true;
   if (persistedRetryExhausted(TEARDOWN_RETRY_DELAYS_MS, row.teardownAttempt))
-    throw new ApiError(
-      409,
-      "environment_needs_recovery",
-      `Needs recovery. Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
-    );
+    throw environmentNeedsRecoveryError(environmentId);
   writeEnvironment(deps, environmentId, { retireAt: Date.now() });
   void sweepProviderEnvironment(deps, environmentId).catch((error) => {
     deps.logger.warn(

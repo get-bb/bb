@@ -36,6 +36,7 @@ const appSettingsKeys = appSettingsKeySchema.options;
 const KEYBINDING_OVERRIDES_KEY = "keybindingOverrides";
 const AI_SERVICE_SELECTIONS_KEY = "aiServiceSelections";
 const PLUGIN_SAFE_MODE_KEY = "pluginSafeMode";
+const REQUIRE_SIGN_IN_KEY = "requireSignIn";
 const DISABLED_PROVIDER_IDS_KEY = "disabledProviderIds";
 const LEGACY_DIAGNOSTIC_EVENTS_KEY = "showUnhandledProviderEvents";
 const APP_UPDATE_SEND_HOLD_KEY = "appUpdateSendHold";
@@ -209,7 +210,9 @@ export function getAiServiceSelections(db: DbConnection): AiServiceSelections {
   const selections: AiServiceSelections = { ...defaultAiServiceSelections };
   if (typeof stored !== "object" || stored === null) return selections;
   for (const task of AI_TASKS) {
-    const parsed = aiServiceSelectionSchema.safeParse(Reflect.get(stored, task));
+    const parsed = aiServiceSelectionSchema.safeParse(
+      Reflect.get(stored, task),
+    );
     if (parsed.success) selections[task] = parsed.data;
   }
   return selections;
@@ -236,6 +239,22 @@ export function getPluginSafeMode(db: DbConnection): boolean {
 
 export function setPluginSafeMode(db: DbConnection, enabled: boolean): void {
   writeValue(db, PLUGIN_SAFE_MODE_KEY, enabled, Date.now());
+}
+
+const prepareRequireSignInRow = (db: DbQueryConnection) =>
+  db
+    .select({ value: appSettingsValues.value })
+    .from(appSettingsValues)
+    .where(eq(appSettingsValues.key, REQUIRE_SIGN_IN_KEY))
+    .prepare();
+
+export function getRequireSignIn(db: DbConnection): boolean {
+  const row = prepareCachedQuery(db, prepareRequireSignInRow).get();
+  return row !== undefined && parseStoredValue(row.value) === true;
+}
+
+export function setRequireSignIn(db: DbConnection, enabled: boolean): void {
+  writeValue(db, REQUIRE_SIGN_IN_KEY, enabled, Date.now());
 }
 
 export function getOrCreateServerId(db: DbConnection): string {
@@ -354,7 +373,12 @@ export function setPluginRecommendationId(
   pluginId: string,
   recommendationId: string,
 ): void {
-  writeValue(db, pluginRecommendationKey(pluginId), recommendationId, Date.now());
+  writeValue(
+    db,
+    pluginRecommendationKey(pluginId),
+    recommendationId,
+    Date.now(),
+  );
 }
 
 export function deletePluginRecommendationId(
@@ -415,7 +439,10 @@ export function getAutoAppUpdate(db: DbQueryConnection): boolean {
   return row !== undefined && parseStoredValue(row.value) === true;
 }
 
-export function setAutoAppUpdate(db: DbQueryConnection, enabled: boolean): void {
+export function setAutoAppUpdate(
+  db: DbQueryConnection,
+  enabled: boolean,
+): void {
   writeValue(db, AUTO_APP_UPDATE_KEY, enabled, Date.now());
 }
 

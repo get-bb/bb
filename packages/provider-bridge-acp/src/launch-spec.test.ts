@@ -38,21 +38,34 @@ describe("normalizeAcpLaunchSpec", () => {
 
   it("keeps every part that carries something, and is idempotent over a parsed spec", () => {
     const spec = acpLaunchSpecSchema.parse({
-      displayName: "Cursor",
-      command: "cursor-agent",
-      args: ["acp"],
-      env: { CURSOR_API_KEY: "k" },
+      displayName: "Grok Build",
+      command: "grok",
+      args: ["agent", "stdio"],
+      env: { GROK_HOME: "/grok" },
       cwd: "/repo",
       modelCli: {
         listArgs: ["models"],
         selectFlag: "--model",
         primaryModels: ["composer"],
       },
-      permissionCli: { full: ["--force"] },
-      nativeSkillRoots: { user: [".cursor/skills"], project: [] },
+      permissionCli: { full: ["--always-approve"] },
+      nativeSkillRoots: { user: [".grok/skills"], project: [] },
     });
     const normalized = normalizeAcpLaunchSpec(spec);
     expect(normalized).toEqual(spec);
     expect(normalizeAcpLaunchSpec(normalized)).toEqual(normalized);
+  });
+});
+
+describe("acpLaunchSpecSchema permissionCli", () => {
+  it("rejects a readonly key, because no ACP permission mode reads it", () => {
+    const result = acpLaunchSpecSchema.safeParse({
+      displayName: "Custom ACP",
+      command: "custom-agent",
+      args: [],
+      env: {},
+      permissionCli: { readonly: ["--read-only"] },
+    });
+    expect(result.success).toBe(false);
   });
 });

@@ -1,10 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const TEMP_DIR_ENV_KEYS = ["TMPDIR", "TEMP", "TMP"] as const;
+const SANDBOX_ENV_KEYS = [
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "GIT_CONFIG_GLOBAL",
+] as const;
 
-type TempDirEnvKey = (typeof TEMP_DIR_ENV_KEYS)[number];
+type SandboxEnvKey = (typeof SANDBOX_ENV_KEYS)[number];
 
 /**
  * Options for {@link experimental_sandboxTempDir}.
@@ -14,7 +19,7 @@ type TempDirEnvKey = (typeof TEMP_DIR_ENV_KEYS)[number];
 export interface ExperimentalSandboxTempDirOptions {
   /**
    * Runs with the sandbox path after the last setup tears down and the
-   * temp dir variables are restored, before the sandbox is deleted. Use it
+   * environment variables are restored, before the sandbox is deleted. Use it
    * to stop processes that still hold files inside the sandbox.
    */
   beforeRemove?: (sandboxPath: string) => unknown;
@@ -22,7 +27,7 @@ export interface ExperimentalSandboxTempDirOptions {
 
 interface TempDirSandbox {
   root: string;
-  previous: Record<TempDirEnvKey, string | undefined>;
+  previous: Record<SandboxEnvKey, string | undefined>;
   references: number;
   beforeRemove: Set<(sandboxPath: string) => unknown>;
 }
@@ -33,8 +38,11 @@ type SandboxHolder = { [SANDBOX_KEY]?: TempDirSandbox };
 
 /**
  * Points `TMPDIR`, `TEMP` and `TMP` at a fresh `bb-vt-*` directory under
- * `os.tmpdir()` and returns a teardown that restores them and deletes that
- * directory with everything in it.
+ * `os.tmpdir()`, points `GIT_CONFIG_GLOBAL` at an empty `gitconfig` file in
+ * it, and returns a teardown that restores all four and deletes that
+ * directory with everything in it. The empty global Git config keeps a
+ * developer's settings, such as commit or tag signing, out of Git commands
+ * that tests run.
  *
  * The module's default export calls it with no options, so it works as a
  * Vitest `globalSetup`:
@@ -59,18 +67,24 @@ export function experimental_sandboxTempDir(
   let sandbox = holder[SANDBOX_KEY];
   if (sandbox === undefined) {
     const root = mkdtempSync(join(resolve(tmpdir()), "bb-vt-"));
+    const gitConfig = join(root, "gitconfig");
+    writeFileSync(gitConfig, "");
     sandbox = {
       root,
       previous: {
         TMPDIR: process.env.TMPDIR,
         TEMP: process.env.TEMP,
         TMP: process.env.TMP,
+        GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
       },
       references: 0,
       beforeRemove: new Set(),
     };
     holder[SANDBOX_KEY] = sandbox;
-    for (const key of TEMP_DIR_ENV_KEYS) process.env[key] = root;
+    process.env.TMPDIR = root;
+    process.env.TEMP = root;
+    process.env.TMP = root;
+    process.env.GIT_CONFIG_GLOBAL = gitConfig;
   }
   if (options.beforeRemove !== undefined) {
     sandbox.beforeRemove.add(options.beforeRemove);
@@ -84,7 +98,7 @@ export function experimental_sandboxTempDir(
     owned.references -= 1;
     if (owned.references > 0) return;
     if (holder[SANDBOX_KEY] === owned) delete holder[SANDBOX_KEY];
-    for (const key of TEMP_DIR_ENV_KEYS) {
+    for (const key of SANDBOX_ENV_KEYS) {
       const previous = owned.previous[key];
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;

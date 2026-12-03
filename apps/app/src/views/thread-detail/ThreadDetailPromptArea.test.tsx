@@ -927,6 +927,43 @@ describe("ThreadDetailPromptArea", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["active", "stopping"] as const)(
+    "submits a sent-message edit while the thread is %s",
+    (status) => {
+      const hostElement = document.createElement("div");
+      hostElement.dataset.sentMessageEditorTestHost = "";
+      document.body.append(hostElement);
+      const onSubmit = vi.fn();
+
+      renderPromptArea({
+        thread: makeThread({
+          runtime: { displayStatus: status, failure: null },
+          status,
+        }),
+        sentMessageEdit: {
+          draft: { text: "Edited request", mentions: [], attachments: [] },
+          hostElement,
+          isSubmitting: false,
+          operationId: "edit-operation-1",
+          onCancel: vi.fn(),
+          onSubmit,
+          updateDraft: vi.fn(),
+        },
+      });
+
+      fireEvent.click(
+        within(hostElement).getByRole("button", { name: "Submit composer" }),
+      );
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: [{ type: "text", text: "Edited request", mentions: [] }],
+        }),
+      );
+      expect(mocks.sendMessageMutateAsync).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the queued drawer adjacent to the bottom composer", () => {
     mocks.queuedMessages = [makeQueuedMessage()];
 

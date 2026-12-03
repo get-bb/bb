@@ -250,6 +250,7 @@ function setCompactViewport(compact: boolean) {
 }
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  startThreadOpenReads: () => {},
   useThread: (id: string) => {
     const entry = threadStore.get(id);
     if (entry === undefined) {
@@ -1792,6 +1793,14 @@ describe("SplitThreadArea", () => {
     });
 
     const toggle = await screen.findByTestId("split-workspace-panel-toggle");
+    expect(
+      toggle.parentElement?.style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
+    expect(
+      screen
+        .getByTestId("workspace-panel-group")
+        .style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
     expect(
       screen.getByTestId("workspace-panel-group").dataset.splitResizeGridRoot,
     ).toBe("");

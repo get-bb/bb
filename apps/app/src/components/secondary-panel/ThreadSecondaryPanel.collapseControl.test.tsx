@@ -13,6 +13,7 @@ import {
   useAppCommandRunner,
 } from "@/components/commands/AppCommandProvider";
 import type { AppShortcutPresentation } from "@/lib/app-keybindings";
+import { PanelCollapseTransitionsReadyContext } from "./panelTransitionTokens";
 import { SecondaryPanelHostLayoutContext } from "./SecondaryPanelHostLayoutContext";
 import { Panel, PanelGroup } from "react-resizable-panels";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
@@ -101,32 +102,37 @@ function createTestRenderableTab(
   };
 }
 
-function renderPanel(args: {
-  isConversationCollapsed: boolean;
-  onToggleConversationCollapse: () => void;
-  renderAsDrawer?: boolean;
-  showFullScreenShortcut?: boolean;
-  splitPanelStateId?: string;
-}) {
+function renderPanel(
+  args: {
+    isConversationCollapsed: boolean;
+    onToggleConversationCollapse: () => void;
+    renderAsDrawer?: boolean;
+    showFullScreenShortcut?: boolean;
+    splitPanelStateId?: string;
+  },
+  transitionsReady = true,
+) {
   const { wrapper: Wrapper } = createQueryClientTestHarness();
   return render(
     <Wrapper>
       <TooltipProvider>
-        <PanelGroup direction="horizontal">
-          <ThreadSecondaryPanel
-            activeTab={createThreadInfoFixedPanelTab()}
-            fixedTabs={infoFixedTabs}
-            tabs={[]}
-            isOpen
-            onClose={noop}
-            onCollapse={noop}
-            onTabReorder={noop}
-            onOpenNewTab={noop}
-            onPanelFocus={noop}
-            renderAsDrawer={false}
-            {...args}
-          />
-        </PanelGroup>
+        <PanelCollapseTransitionsReadyContext.Provider value={transitionsReady}>
+          <PanelGroup direction="horizontal">
+            <ThreadSecondaryPanel
+              activeTab={createThreadInfoFixedPanelTab()}
+              fixedTabs={infoFixedTabs}
+              tabs={[]}
+              isOpen
+              onClose={noop}
+              onCollapse={noop}
+              onTabReorder={noop}
+              onOpenNewTab={noop}
+              onPanelFocus={noop}
+              renderAsDrawer={false}
+              {...args}
+            />
+          </PanelGroup>
+        </PanelCollapseTransitionsReadyContext.Provider>
       </TooltipProvider>
     </Wrapper>,
   );
@@ -770,6 +776,28 @@ describe("ThreadSecondaryPanel hide control glyph", () => {
 });
 
 describe("ThreadSecondaryPanel resize boundary", () => {
+  it.each([false, true])(
+    "sets the local transition durations when ready is %s",
+    (ready) => {
+      renderPanel(
+        { isConversationCollapsed: false, onToggleConversationCollapse: noop },
+        ready,
+      );
+      const toolbar = screen.getByRole("toolbar", {
+        name: "Right panel views",
+      });
+      const handle = screen.getByRole("separator", {
+        name: "Resize thread and right panel",
+      });
+      const panel = toolbar.closest("[data-panel]");
+      for (const element of [toolbar, handle, panel]) {
+        expect(element?.classList).toContain(
+          ready ? "duration-[220ms]" : "duration-0",
+        );
+      }
+    },
+  );
+
   it("keeps the panel seam visible while the clipped panel surface moves", () => {
     const view = renderPanel({
       isConversationCollapsed: false,

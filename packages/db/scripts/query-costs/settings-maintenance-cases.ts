@@ -12,6 +12,7 @@ import {
   getDisabledProviderIds,
   getPluginRecommendationId,
   getPluginSafeMode,
+  getRequireSignIn,
   getServerAccessOrigins,
   getSkippedAppUpdate,
   isAppUpdateSendHoldSet,
@@ -24,6 +25,7 @@ import {
   setDisabledProviderIds,
   setPluginRecommendationId,
   setPluginSafeMode,
+  setRequireSignIn,
   setServerAccessOrigins,
   setSkippedAppUpdate,
 } from "../../src/data/app-settings.js";
@@ -333,6 +335,10 @@ const SETTINGS_CASES: readonly Case[] = [
     run: (db) => setPluginSafeMode(db, true),
   },
   {
+    name: `${APP_SETTINGS}#setRequireSignIn`,
+    run: (db) => setRequireSignIn(db, true),
+  },
+  {
     name: `${APP_SETTINGS}#setDisabledProviderIds`,
     run: (db) =>
       setDisabledProviderIds(db, [
@@ -395,6 +401,10 @@ const SETTINGS_CASES: readonly Case[] = [
   {
     name: `${APP_SETTINGS}#getPluginSafeMode`,
     run: (db) => getPluginSafeMode(db),
+  },
+  {
+    name: `${APP_SETTINGS}#getRequireSignIn`,
+    run: (db) => getRequireSignIn(db),
   },
   {
     name: `${APP_SETTINGS}#getServerAccessOrigins`,

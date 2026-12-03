@@ -8,7 +8,8 @@ import { CORE_PLUGIN_ID } from "@bb/domain";
 type CoreContributionKind =
   | "tabs"
   | "messageMetadata"
-  | "threadContextSegments"
+  | "threadContextItems"
+  | "messageActions"
   | "threadActions"
   | "threadRailOutlines"
   | "threadInfoRows"

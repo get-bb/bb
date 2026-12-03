@@ -19,15 +19,20 @@ Providers are agent backends (e.g., codex, claude-code). Each supports different
 Use these before spawning threads if you are unsure which provider or model to use.
 `--host` is an alias for `--machine`. Machine and environment selectors are
 mutually exclusive because an environment already selects its machine. When no
-selector is supplied, both commands intentionally inspect the server machine.
+selector is supplied, both commands intentionally inspect the server machine,
+except that `bb provider models --project` inspects the machine new threads in
+that project default to.
 `bb guide threads` describes how `bb thread spawn` picks a default provider and
 model.
 
 Some providers read their models and options from the directory they run in
 (Pi, and opencode's project-level agents, for example). `--environment` lists
 what the provider reports in that environment's directory. `--project` lists
-what it reports in the project's checkout on the chosen machine, which is what
-a new thread in that project is offered; it cannot be combined with
+what it reports in the project's checkout on the chosen machine (without
+`--machine`, the machine new threads in the project default to: the server
+machine when it has a checkout, otherwise a persistent machine that does),
+which is what a new thread in that project is offered; it cannot be combined
+with
 `--environment`. Other providers answer the same for every directory.
 
 When a provider's models declare options (a mode, an on/off switch), `bb provider
@@ -109,14 +114,15 @@ subscription-window limits come from the bundled Provider retry plugin
 (`bb provider-retry status`); see `bb guide plugins`. For a manual retry of a
 failed turn, use `bb thread retry`.
 
-Known ACP agents can appear automatically when their CLI is installed on the
-host. For example, opencode, omp, Grok Build's grok CLI, or Hermes' hermes CLI
-on PATH appears as provider acp-opencode, acp-omp, acp-grok, or
-acp-hermes-agent. The acp-provider skill covers OpenCode launch settings,
+Grok Build (provider acp-grok, the grok CLI) is always listed. Other known ACP
+agents appear automatically when their CLI is installed on the host. For
+example, opencode, omp, Hermes' hermes CLI, the Antigravity CLI's agy, or fx on
+PATH appears as provider acp-opencode, acp-omp, acp-hermes-agent,
+acp-antigravity, or acp-fx. The acp-provider skill covers OpenCode launch settings,
 OpenCode Go usage, and per-agent compaction support.
 
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
-Cursor, OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
+OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
 roots such as .agents/skills and .claude/skills when the provider supports them.
 It also includes project ancestor roots for providers that search to the Git
 repository root. Configured Pi, omp, Grok, and Hermes directories are included.
@@ -146,8 +152,9 @@ user and project paths use the same relative-path rules. bb indexes these roots
 as read-only sources. It then injects the selected skills into all providers.
 The bb user and project roots keep higher precedence than matching shared roots.
 
-Use --selected-model to discover an unprobed model's reasoning choices and
-include a selected-only model; ACP probes only that model and caches the result.
+`bb provider models` lists both primary and selected-only models reported by
+the provider. Use --selected-model to discover an unprobed model's reasoning
+choices; ACP probes only that model and caches the result.
 Each model reports reasoningDiscovery: unknown means its choices have not been
 discovered yet, and known with an empty supportedReasoningEfforts list means it
 has no selectable reasoning levels. Sending never waits for discovery. When the

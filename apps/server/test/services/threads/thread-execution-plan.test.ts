@@ -373,7 +373,7 @@ describe("machine permission ceiling", () => {
       const thread = await seedCappedThread(harness, {
         id: "host-ceiling-acp",
         maxPermissionMode: "auto",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
       });
 
       const plan = await resolveExistingThreadExecutionPlan(harness.deps, {

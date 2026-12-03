@@ -317,6 +317,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
       envPassthrough: command.bridgeLaunch.envPassthrough,
     };
     await runtimeInstance.startThread({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       bridgeLaunch,
       environmentId: environment.id,
@@ -472,6 +473,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
 
     const before = rows.length;
     await runtimeInstance.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       threadId: thread.id,
       clientRequestId: encodeClientTurnRequestIdNumber({ value: 2 }),
@@ -662,6 +664,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
     });
     runtime = runtimeInstance;
     await runtimeInstance.startThread({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       bridgeLaunch: {
         pluginId: command.bridgeLaunch.pluginId,

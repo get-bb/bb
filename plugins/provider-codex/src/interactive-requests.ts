@@ -24,13 +24,12 @@ import type { FileChangeRequestApprovalResponse } from "./generated/codex-app-se
 import type { PermissionsRequestApprovalResponse } from "./generated/codex-app-server/schema/v2/PermissionsRequestApprovalResponse.js";
 import {
   CODEX_MCP_ELICITATION_CANCEL_RESPONSE,
-  CODEX_MCP_ELICITATION_KIND,
   normalizeCodexMcpElicitation,
-  codexMcpElicitationSchema,
-  codexMcpElicitationResponseSchema,
+  parseCodexMcpElicitation,
   buildCodexMcpElicitationResponse,
   type CodexNativeMcpElicitationResponse,
 } from "./mcp-elicitation.js";
+import { CODEX_MCP_ELICITATION_KIND } from "./mcp-elicitation-permission.js";
 import { codexMcpElicitationTitle } from "./mcp-elicitation-title.js";
 import {
   codexCommandExecutionRequestApprovalParamsSchema,
@@ -442,11 +441,10 @@ export function buildCodexInteractiveResponse(
       return CODEX_MCP_ELICITATION_CANCEL_RESPONSE;
     }
     try {
-      const elicitation = codexMcpElicitationSchema.parse(args.payload.data);
-      const response = codexMcpElicitationResponseSchema.parse(
+      return buildCodexMcpElicitationResponse(
+        parseCodexMcpElicitation(args.payload.data),
         args.resolution.value,
       );
-      return buildCodexMcpElicitationResponse(elicitation, response);
     } catch (error) {
       throw new ProviderResponseEncodeError(
         `Invalid Codex MCP elicitation response: ${error instanceof Error ? error.message : String(error)}`,

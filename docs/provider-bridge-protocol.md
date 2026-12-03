@@ -583,7 +583,12 @@ content.
    restores its own conversation does not send them again: the ACP bridge
    skips them after a successful `session/resume` or `session/load`, because
    the agent already holds them, and sends them when it had to fall back to
-   a fresh agent session.
+   a fresh agent session. `thread/resume` carries `providerThreadPrompted`:
+   `false` when bb has recorded no accepted input on that provider session,
+   so a session that was started but never prompted still has no
+   instructions. The ACP bridge then sends them with the first prompt
+   unless they went in as the agent's system prompt. An absent value comes
+   from a runtime that predates the field and is treated as `true`.
 4. Fork: absent `sourceProviderCheckpointId` means fork at the tip. A
    `fork: "tip"` bridge rejects checkpoint forks with
    `FORK_CHECKPOINT_UNSUPPORTED` rather than cloning history the bb timeline
@@ -781,8 +786,8 @@ where the provider died in `provider-exit`, and replaces those cells under
 
 The recorder keeps each CLI's own config and state out of the user's real
 directories (`scripts/provider-recordings/isolate-agent-state.mjs`). Codex runs
-with `CODEX_HOME`, Pi with `PI_CODING_AGENT_DIR`, Cursor with
-`CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR`, and OpenCode with all four `XDG_*`
+with `CODEX_HOME`, Pi with `PI_CODING_AGENT_DIR`, Grok Build with
+`GROK_HOME`, and OpenCode with all four `XDG_*`
 directories pointed at a temporary directory seeded with copies of the files
 the CLI needs to sign in and pick models (OpenCode also gets its own service
 port and a copy of its active credentials); a refreshed `auth.json` is copied

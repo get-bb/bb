@@ -63,17 +63,8 @@ export function acpProviderDeclaration(
     ...(agent.nativeRootsResolver === undefined
       ? {}
       : { experimental_resolvesNativeRoots: true }),
-    ...(agent.guidedSignIn === true
-      ? { internal_DO_NOT_USE_guidedSignIn: true }
-      : {}),
     experimental_bridgeOptions: {
       ...(agent.dialect === undefined ? {} : { acpDialect: agent.dialect }),
-      ...(agent.parameterizedModelPicker === true
-        ? { parameterizedModelPicker: true }
-        : {}),
-      ...(agent.primaryModels === undefined
-        ? {}
-        : { primaryModels: [...agent.primaryModels] }),
       acpLaunchSpec: { ...agent.launch },
     },
     models: { scope: agent.modelCatalogScope ?? "host" },

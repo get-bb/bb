@@ -12,6 +12,7 @@ import {
 } from "./api.js";
 import { waitForEnvironmentStatus, waitForThreadStatus } from "./assertions.js";
 import type { IntegrationHarness } from "./harness.js";
+import { scaleTimeoutMs } from "./time.js";
 
 export interface CreateProjectFixtureOptions {
   name: string;
@@ -52,7 +53,7 @@ export interface ReadyThreadFixture {
   thread: Thread;
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = scaleTimeoutMs(10_000);
 
 export async function createProjectFixture(
   harness: IntegrationHarness,

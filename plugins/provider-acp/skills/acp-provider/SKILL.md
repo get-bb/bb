@@ -5,9 +5,10 @@ description: "Configure or troubleshoot ACP agent discovery, custom models, skil
 
 # ACP providers
 
-Known agents can be discovered automatically when their CLI is installed on the
-host: `opencode`, `omp`, `grok`, and `hermes` appear as `acp-opencode`, `acp-omp`,
-`acp-grok`, and `acp-hermes-agent`. Inspect the target host's catalog with
+Grok Build (`acp-grok`, the `grok` CLI) is always listed. Other known agents
+are discovered automatically when their CLI is installed on the host: `opencode`,
+`omp`, `hermes`, `agy`, and `fx` appear as `acp-opencode`, `acp-omp`,
+`acp-hermes-agent`, `acp-antigravity`, and `acp-fx`. Inspect the target host's catalog with
 `bb provider list` and `bb provider models <provider-id>` using its environment
 or machine selector.
 
@@ -27,9 +28,6 @@ To hide a detected ACP agent, use `bb provider disable acp-opencode`, or Disable
 on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
 This leaves other ACP agents and the host CLI intact. Disabled agents skip
 background capability probing. `bb provider list --all` includes disabled agents.
-
-Cursor project skills come from `.cursor/skills`, which can link to
-`.agents/skills`. BB lists these linked skills as read-only under `cursor-project`.
 
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
@@ -70,8 +68,13 @@ Every file in that folder must be a valid OpenCode agent file; OpenCode refuses
 to start on one it cannot parse, such as `tools` written as a comma-separated
 list.
 
-Grok Build advertises models and `thought_level` options over ACP, so the
-picker follows the connected agent (including `xhigh` on grok-4.6).
+Grok Build advertises its models (Grok, Composer, Claude, GPT, Gemini and open
+models) with each model's reasoning levels and Fast option, so the picker lists
+every model in one searchable list, each with its own ladder (for example `max`
+on Claude Opus), without switching models. Sign in with `grok login`; Settings → Provider usage shows the plan
+limit and pay-as-you-go spend from `grok usage`. Cursor CLI users switch with
+`cursor-agent update --channel grok`, which points `cursor-agent`, `agent` and
+`grok` at Grok Build.
 
 BB launches OpenCode sessions with `OPENCODE_CLIENT=acp` and
 `OPENCODE_ENABLE_QUESTION_TOOL=false`, overriding inherited and custom launch
@@ -94,18 +97,53 @@ end in `acp` or OpenCode 2.x rejects the rules, the session fails to start
 instead of running without them. In `full` there is nothing to enforce, so a
 launch command that does not end in `acp` only logs a warning once.
 
+In `accept-edits`, when any ACP agent asks before a file edit or delete
+inside the thread's writable folders, BB approves it itself. Edits elsewhere,
+commands and other tools still show as approvals. Grok Build asks before
+every file edit and runs commands it considers safe without asking. When you deny an
+approval, Grok Build ends the turn and waits for your next message. Its own
+question tool appears as a BB question.
+
+BB's own tools (the `bb-bridge` MCP server, for example `check_ui`) run
+without asking in every permission mode when the agent's permission request
+names one of them in its tool `name` field (`mcp_bb-bridge_<tool>` or
+`mcp__bb-bridge__<tool>`) with no tool kind or kind `other`. A request that
+names the tool only in its title still asks, because titles can carry text
+the model chose.
+
 Approving a request "for session" is remembered by BB for that thread's ACP
 session: the agent is answered with its allow-once option, and later requests
 with the same subject (the same command, write scope, or tool) are approved
 without asking. BB sends an agent's allow-always option only when the agent
-offers no allow-once option, so agents such as Cursor do not write the grant to
+offers no allow-once option, so agents do not write the grant to
 their global config, and a new thread asks again.
 
-OpenCode and Grok ACP support the core `bb thread compact` command; Cursor ACP
-does not expose compatible compaction. Check the actual agent's capabilities
+Every ACP thread also gets the MCP servers in the workspace's `.mcp.json`, the
+file Claude Code reads. bb reads it from the thread's directory when the session
+starts, resumes, or forks and passes its servers to the agent in `session/new`,
+`session/load`, `session/resume`, or `session/fork` next to `bb-bridge`.
+`${VAR}` and `${VAR:-default}` in a server's command, args, env, URL, and headers
+expand from the agent's environment; a server that references an unset
+variable without a default is skipped. A relative command is resolved against
+the workspace and `PATH`. Stdio servers are always passed; `http` and `sse`
+servers only when the agent advertises that MCP transport. A server named
+`bb-bridge` is skipped. Each skipped server, and a file bb cannot read or
+parse, shows as a provider warning in the thread. Edits apply when the next ACP
+session starts.
+
+OpenCode, Grok Build, and Antigravity ACP support the core `bb thread compact`
+command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
 before attempting provider-specific recovery.
 
-OpenCode 2.x also reports compaction through its `opencode/compaction` session metadata. bb maps those notifications to the same compaction row.
+Some agents report compaction through a vendor extension instead: a
+`<namespace>/compaction` key in session update `_meta` (OpenCode 2.x's
+`opencode/compaction`) or a top-level `_<namespace>/compaction` notification
+(Devin's `_cognition.ai/compaction`). bb shows any such extension with a
+`status` of `started`, `in_progress`, `completed`, `failed`, or `cancelled` as
+the same compaction row. When the extension carries no compaction ID, bb
+treats each run from start to a final status as one compaction. A report that
+arrives after bb's own `/compact` has finished counts as part of that
+compaction, not as a second one.
 
 bb sends `clientCapabilities.session.compaction: {}` at `initialize`. An agent
 that reports its own compaction with the ACP `compaction_update` session update
@@ -129,7 +167,8 @@ loading, or after failure or an unrecognized response, BB shows no reasoning
 selector. Sending never waits for discovery: when a model's catalog entry does
 not list the thread's reasoning level, BB leaves reasoning out of the request and
 the agent keeps its own setting. CLI and SDK reasoning preferences stay stored.
-Failed probes have a 30-second server retry cooldown; a probe the agent answers
+Failed probes, including an agent that errors or times out while switching
+models, have a 30-second server retry cooldown; a probe the agent answers
 without levels is not repeated until the catalog is refreshed. Discovered levels
 survive later catalog refreshes. In `bb provider models
 <provider-id> --json`, `reasoningDiscovery: "unknown"` means BB has not
@@ -178,15 +217,25 @@ The plugin re-registers its providers as soon as the setting changes; no
 restart is needed.
 
 - Required: `id` (lowercase letters, digits, and dashes; permanent),
-  `displayName`, and `command`. The provider id is `acp-<id>`. `cursor` is
-  reserved; an entry with id `opencode`, `omp`, `grok`, or `hermes-agent`
-  replaces the shipped agent.
+  `displayName`, and `command`. The provider id is `acp-<id>`. `grok` is
+  reserved; an entry with id `opencode`, `omp`, `hermes-agent`,
+  `antigravity`, or `fx` replaces the shipped agent.
 - Launch: `args`, `env`, and `cwd`.
 - `modelCli` for CLI model listing and selection, `reasoningCli` for
   launch-time reasoning flags, `nativeReasoning` for ACP
   `session/set_config_option` reasoning, and `permissionCli` for
   permission-mode launch flags.
-- `dialect` (`cursor`, `opencode`, `omp`, or `grok`) selects the vendor side
+- `permissionCli`: `full` holds the flags for the `full` mode and
+  `workspaceWrite` the flags for the `accept-edits` mode. bb puts them after
+  the first `insertAfterArgs` entries of `args` (default `0`: before all
+  `args`). For a shell wrapper such as
+  `"command": "/bin/sh", "args": ["-c", "exec agent acp \"$@\"", "agent"]`,
+  set `insertAfterArgs` to the length of `args` (here `3`) so that the flags
+  arrive in `"$@"`. With `0`, the shell reads the flag as its own option,
+  rejects it, and exits before the agent starts.
+  `insertAfterArgs` moves only the `permissionCli` flags; bb puts `modelCli`
+  and `reasoningCli` flags before all `args`.
+- `dialect` (`grok`, `opencode`, `omp`, or `fx`) selects the vendor side
   channels bb reads.
 - `nativeSkillRoots` adds native skills to the composer: a `user` list resolved
   from the target host's home directory and a `project` list resolved from the

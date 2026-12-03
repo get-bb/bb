@@ -8,7 +8,7 @@
 - `pnpm desktop` packages the Electron app and launches it against the installed data directory, ports and Electron user-data directory, the same targets a released build uses. It shares the single-instance lock with an installed bb: quit that first, or the launch focuses it instead of starting your build.
 - `pnpm desktop:worktree` packages and launches it against this checkout's data directory and deterministic ports, the same instance `pnpm start:worktree` uses, with Electron's user-data directory at `$BB_DATA_DIR/desktop` (override with `BB_DESKTOP_USER_DATA_DIR`). Like `pnpm start:worktree`, it skips first-run setup unless `BB_SKIP_ONBOARDING=0`. It refuses to start when the server or host-daemon port is busy, so a stale server cannot answer for your build. It shows the dev Dock icon while running (`BB_DESKTOP_DEV_ICON=1`). Set `BB_DESKTOP_OPEN_DEVTOOLS=1` to open DevTools. Both desktop commands always repackage first; machines without a Developer ID identity produce unsigned artifacts.
 - The packaged app defaults to server/frontend `:38886`, host daemon `:38887`, data dir `~/.bb/`, and logs under `~/.bb/logs/`.
-- `bb-app` (including `pnpm start`), `bb-server`, and `bb-host-daemon` capture service stdout and stderr in `logs/server-stdio.log` and `logs/host-daemon-stdio.log` under the selected data directory. These append across restarts; a file over 10 MB is renamed to `<name>-stdio.1.log` (replacing the previous one) when its service starts. They hold early startup errors, crashes, and other output that bypasses the logger. Application log lines go only to the rotating `<component>.N.log` files, which keep the five newest per component; the logger skips its pretty console copy when stdout is a plain file, so `pnpm dev` terminals still show it. Service output is not forwarded to the launcher's terminal.
+- `bb-app` (including `pnpm start`), `bb-server`, and `bb-host-daemon` capture service stdout and stderr in `logs/server-stdio.log` and `logs/host-daemon-stdio.log` under the selected data directory. These append across restarts; a file over 10 MB is renamed to `<name>-stdio.1.log` (replacing the previous one) when its service starts, and that file keeps only its last 10 MB. They hold early startup errors, crashes, and other output that bypasses the logger. Application log lines go only to the rotating `<component>.N.log` files, which keep the five newest per component; the logger skips its pretty console copy when stdout is a plain file, so `pnpm dev` terminals still show it. Service output is not forwarded to the launcher's terminal.
 - Entity IDs in URLs (`proj_*`, `thr_*`) are primary keys. Query them directly against the active data dir: `sqlite3 <data>/bb.db "SELECT * FROM threads WHERE id = 'thr_xxx';"`.
 - API routes are under `/api/v1/`, for example `GET /api/v1/threads/:id`. Use `curl` against the server API to isolate frontend issues from server behavior.
 - Use the CLI to inspect state: `pnpm bb thread show <id>`, `pnpm bb project list`, `pnpm bb status`. From source, use `pnpm bb:dev`.
@@ -704,7 +704,14 @@ work after the restart. The host daemon intentionally rejects remote origins
 that are not configured; otherwise any webpage could drive its local editor
 API.
 
-For CLI QA, `pnpm bb:dev` derives this checkout's server and daemon endpoints.
+The dev server trusts no browser for its address. Sign the dev browser in once
+with `pnpm bb:dev access pair --url http://localhost:<app port> --open`; it opens
+a one-time sign-in link and the browser keeps a 30-day cookie. Scripts and
+`curl` against the dev server send `Authorization: Bearer bbl_<contents of
+<data dir>/local-access-token>`.
+
+For CLI QA, `pnpm bb:dev` derives this checkout's server and daemon endpoints
+and data directory (`BB_DATA_DIR`, where the CLI reads the local token).
 In the test shell, clear inherited endpoint and thread context overrides first
 so commands target the dev instance. Keep these changes inside that shell.
 
@@ -1024,7 +1031,8 @@ browser profile.
 
 `node scripts/check-provider-literal-ratchet.mjs` counts provider-id literals
 (`"codex"`, `"claude-code"`, `"acp-…"`, `providerId === "…"`, `isAcpProviderId`, …)
-in core (everything outside `plugins/provider-*` and `examples/`) and compares a
+in the git-tracked files of core (everything outside `plugins/provider-*` and
+`examples/`), so a new file counts only after `git add`. It compares a
 per-file count against `scripts/provider-literal-baseline.json`. The count may
 only go down, so adding a provider-id branch to core fails CI. After removing
 literals, regenerate the baseline with `--write` and commit it. `--list` prints
@@ -1128,9 +1136,12 @@ build. Built source servers load bundled plugins from
 adding a bundled plugin. The launcher sets `BB_BUILD_TOOLCHAIN` (Node, OS, and
 architecture) to partition Turbo cache entries; do not set it yourself.
 
-App production builds cache React Compiler transforms under
-`<git-common-dir>/bb-cache/react-compiler`, shared across worktrees; delete it
-while no build runs to clear it. `BABEL_SHOW_CONFIG_FOR` and
+App builds, the app dev server, and app tests cache React Compiler transforms
+under `<git-common-dir>/bb-cache/react-compiler`, shared across worktrees;
+delete it while none of them runs to clear it. A detached
+`apps/app/react-compiler-cache-prune.ts` process removes entries older than 30
+days at most once a day; `pruned-at` in the cache directory records the last
+run. `BABEL_SHOW_CONFIG_FOR` and
 `ENABLE_REACT_COMPILER_TIMINGS=1` bypass that cache. Use
 `pnpm exec turbo run build --filter=@bb/app --force` to rebuild without Turbo's
 whole-task cache.

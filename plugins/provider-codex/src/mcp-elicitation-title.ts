@@ -1,8 +1,6 @@
 import { PLUGIN_INTERACTION_MAX_TITLE_LENGTH } from "@get-bb/plugin-sdk/provider-bridge";
-import {
-  truncateCodePoints,
-  type CodexMcpElicitation,
-} from "./mcp-elicitation.js";
+import type { CodexMcpElicitation } from "./mcp-elicitation.js";
+import { truncateCodePoints } from "./mcp-elicitation-permission.js";
 
 export function codexMcpElicitationTitle(
   elicitation: CodexMcpElicitation,

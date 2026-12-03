@@ -206,6 +206,7 @@ const liveCommandSuggestions: ProviderCommandSuggestion[] = [
     origin: "user",
     description: "Run a hardening review for Moss persistence paths",
     argumentHint: "[branch | staged] [base=<ref>]",
+    submitOnSelect: false,
   },
   {
     kind: "command",
@@ -214,6 +215,7 @@ const liveCommandSuggestions: ProviderCommandSuggestion[] = [
     origin: "user",
     description: "Debug failing GitHub Actions checks",
     argumentHint: null,
+    submitOnSelect: false,
   },
   {
     kind: "command",
@@ -222,6 +224,7 @@ const liveCommandSuggestions: ProviderCommandSuggestion[] = [
     origin: "user",
     description: "Open and inspect local web targets",
     argumentHint: null,
+    submitOnSelect: false,
   },
   {
     kind: "command",
@@ -230,6 +233,7 @@ const liveCommandSuggestions: ProviderCommandSuggestion[] = [
     origin: "project",
     description: "Create or update a project component",
     argumentHint: "$ARGUMENTS",
+    submitOnSelect: false,
   },
   {
     kind: "command",
@@ -238,6 +242,7 @@ const liveCommandSuggestions: ProviderCommandSuggestion[] = [
     origin: "user",
     description: "Review local changes",
     argumentHint: "[target]",
+    submitOnSelect: false,
   },
 ];
 

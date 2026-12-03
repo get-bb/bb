@@ -105,10 +105,10 @@ function providerStatus(args: {
       needsUpdate: false,
       installAction: null,
     },
-    "acp-cursor": {
+    "acp-grok": {
       ...base,
-      displayName: "Cursor",
-      executableName: "agent",
+      displayName: "Grok Build",
+      executableName: "grok",
       currentVersion: null,
       latestVersion: null,
       installed: false,

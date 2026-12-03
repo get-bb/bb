@@ -32,7 +32,9 @@ import {
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { installFakeGitWorktreeProvider } from "../helpers/environment-provider.js";
 import { runEnvironmentProvisioningSweep } from "../../src/services/system/periodic-sweeps.js";
+import { storeAttachment } from "../../src/services/projects/attachments.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
+import { threadTitleSettled } from "../../src/services/threads/thread-metadata-inference.js";
 import { requestThreadStopForCurrentState } from "../../src/services/threads/thread-lifecycle.js";
 import {
   advanceThreadProvisioning,
@@ -384,9 +386,18 @@ describe("generated thread titles", () => {
       installFakeGitWorktreeProvider(
         () => ({
           action: "ready",
-          environment: { type: "host", hostId: host.id, path: "/tmp/generated-title-rename-workspace" },
+          environment: {
+            type: "host",
+            hostId: host.id,
+            path: "/tmp/generated-title-rename-workspace",
+          },
         }),
-        { locate: () => ({ path: "/tmp/generated-title-rename-workspace", reuse: true }) },
+        {
+          locate: () => ({
+            path: "/tmp/generated-title-rename-workspace",
+            reuse: true,
+          }),
+        },
       );
 
       const thread = await createManagedWorktreeThread(harness, {
@@ -495,6 +506,79 @@ describe("generated thread titles", () => {
       });
     });
   });
+  it.each([
+    {
+      file: new File(
+        [
+          "Fix how the Burn plugin counts Cursor tokens\n\nMatch the billed usage.",
+        ],
+        "Pasted text.txt",
+        { type: "text/plain" },
+      ),
+      titleFallback:
+        "Fix how the Burn plugin counts Cursor tokens Match the billed usage.",
+      title: "Fix Burn Cursor token counts",
+    },
+    {
+      file: new File(
+        ['{"task": "Fix how the Burn plugin counts Cursor tokens"}'],
+        "usage.json",
+        { type: "application/json" },
+      ),
+      titleFallback: null,
+      title: null,
+    },
+  ])(
+    "titles a thread whose prompt is only the attachment $file.name",
+    async ({ file, titleFallback, title }) => {
+      mockThreadMetadata({ title: "Fix Burn Cursor token counts" });
+      await withTestHarness(async (harness) => {
+        const { host } = seedHostSession(harness.deps, {
+          id: "host-text-attachment-title",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+          path: "/tmp/text-attachment-title-project",
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+          path: "/tmp/text-attachment-title-project",
+          status: "ready",
+        });
+        const attachment = await storeAttachment(
+          harness.deps.db,
+          harness.deps.config.dataDir,
+          project.id,
+          file,
+        );
+
+        const thread = await createThreadFromRequest(harness.deps, {
+          environment: { type: "reuse", environmentId: environment.id },
+          input: [attachment],
+          model: "gpt-5",
+          origin: "app",
+          projectId: project.id,
+          providerId: "codex",
+          startedOnBehalfOf: null,
+        });
+
+        expect(getThread(harness.db, thread.id)?.titleFallback).toBe(
+          titleFallback,
+        );
+        await threadTitleSettled(harness.deps, thread.id);
+        expect(getThread(harness.db, thread.id)?.title).toBe(title);
+        if (title === null) {
+          expect(completeTitle).not.toHaveBeenCalled();
+        } else {
+          expect(sentPrompt()).toContain(
+            "Task:\nFix how the Burn plugin counts Cursor tokens Match the billed usage.",
+          );
+        }
+      });
+    },
+  );
+
   it("does not queue a daemon rename for user-supplied titles", async () => {
     mockThreadMetadata({ title: "Generated Title" });
     await withTestHarness(async (harness) => {
@@ -514,9 +598,18 @@ describe("generated thread titles", () => {
       installFakeGitWorktreeProvider(
         () => ({
           action: "ready",
-          environment: { type: "host", hostId: host.id, path: "/tmp/user-title-no-rename-workspace" },
+          environment: {
+            type: "host",
+            hostId: host.id,
+            path: "/tmp/user-title-no-rename-workspace",
+          },
         }),
-        { locate: () => ({ path: "/tmp/user-title-no-rename-workspace", reuse: true }) },
+        {
+          locate: () => ({
+            path: "/tmp/user-title-no-rename-workspace",
+            reuse: true,
+          }),
+        },
       );
 
       const thread = await createManagedWorktreeThread(harness, {

@@ -22,6 +22,11 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./App";
+import { settleLazyModules } from "./test/lazy-modules";
+import {
+  LazyMarkdownHtml,
+  markdownHtmlSupport,
+} from "./components/ui/lazy-markdown-html";
 
 const downloads = await vi.hoisted(async () => {
   const { createDeferredPromise } = await import("@bb/test-helpers");
@@ -54,7 +59,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("starts destination code before the workspace settles and keeps thread code off new-thread startup", async () => {
+it("starts destination code, with the html renderer for threads, before the workspace settles and keeps thread code off new-thread startup", async () => {
   const environments = vi
     .spyOn(sdk.environments, "listProviders")
     .mockResolvedValue([]);
@@ -86,6 +91,7 @@ it("starts destination code before the workspace settles and keeps thread code o
   );
   await vi.waitFor(() => expect(downloads.compose).toHaveBeenCalledTimes(1));
   expect(downloads.thread).not.toHaveBeenCalled();
+  expect(LazyMarkdownHtml.isLoaded()).toBe(false);
   await vi.waitFor(() => expect(environments).toHaveBeenCalledTimes(1));
   expect(machines).toHaveBeenCalledTimes(1);
   await appQueryClient.ensureQueryData(environmentProvidersQueryOptions({}));
@@ -109,6 +115,9 @@ it("starts destination code before the workspace settles and keeps thread code o
 
   fireEvent.click(screen.getByRole("button", { name: "Open personal thread" }));
   await vi.waitFor(() => expect(downloads.thread).toHaveBeenCalledTimes(1));
+  await settleLazyModules();
+  expect(LazyMarkdownHtml.isLoaded()).toBe(true);
+  expect(markdownHtmlSupport()).not.toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Open project thread" }));
   expect(downloads.thread).toHaveBeenCalledTimes(1);

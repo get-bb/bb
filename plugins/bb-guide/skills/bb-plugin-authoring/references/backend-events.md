@@ -349,9 +349,9 @@ wildcards. The handler is a Hono handler:
 `(context) => Response | Promise<Response>`.
 Auth modes:
 
-- `"local"` (default) — accepts no `Origin` header or a trusted BB app origin.
-  A non-GET mutation must use `application/json`. Use this mode for the BB
-  frontend.
+- `"local"` (default) — a signed-in caller (anyone while Require sign-in is
+  off) with no `Origin` or a BB app origin; non-GET must be `application/json`.
+  `experimental_oauthScope: "<scope>"` also admits gate OAuth clients with it.
 - `"token"` — requires the per-plugin token (`bb plugin token <id>`;
   `--rotate` generates a new one, invalidating the old) via the
   `x-bb-plugin-token` header or `?token=`. Right for external scripts

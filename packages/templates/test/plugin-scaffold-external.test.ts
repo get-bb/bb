@@ -25,6 +25,7 @@ import {
   it,
 } from "vitest";
 import { PLUGIN_SDK_VERSION } from "@bb/domain";
+import { omitNpmScriptPolicyEnv } from "@bb/process-utils";
 import { scaffoldPlugin } from "../src/plugin-scaffold.js";
 
 const execFileAsync = promisify(execFile);
@@ -319,7 +320,7 @@ async function installPackedSdk(
       tarball,
       ...Object.keys(manifest.dependencies).map(packageRoot),
     ],
-    { cwd: targetDir },
+    { cwd: targetDir, env: omitNpmScriptPolicyEnv(process.env) },
   );
 }
 

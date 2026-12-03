@@ -210,7 +210,7 @@ export function SidebarUpdateButton({
   onSkip,
 }: SidebarUpdateButtonProps) {
   const { supportsHover } = useResponsiveOverlayBehavior();
-  const [tapOpen, setTapOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const label = sidebarUpdateButtonLabel(model);
   const icon = (
     <Icon
@@ -224,13 +224,13 @@ export function SidebarUpdateButton({
       providers={providers}
       restartPending={restartPending}
       onDetails={() => {
-        setTapOpen(false);
+        setOpen(false);
         onNavigate?.();
       }}
       onUpdateAll={onUpdateAll}
       onRestartBb={onRestartBb}
       onSkip={() => {
-        setTapOpen(false);
+        setOpen(false);
         onSkip();
       }}
     />
@@ -238,7 +238,7 @@ export function SidebarUpdateButton({
 
   if (!supportsHover) {
     return (
-      <Popover open={tapOpen} onOpenChange={setTapOpen}>
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <SidebarMenuButton
             aria-label={label}
@@ -264,7 +264,12 @@ export function SidebarUpdateButton({
   }
 
   return (
-    <HoverCard openDelay={150} closeDelay={200}>
+    <HoverCard
+      open={open}
+      onOpenChange={setOpen}
+      openDelay={150}
+      closeDelay={200}
+    >
       <HoverCardTrigger asChild>
         <SidebarMenuButton asChild className={UPDATE_BUTTON_CLASS}>
           <Link
@@ -282,6 +287,7 @@ export function SidebarUpdateButton({
         side="top"
         align="end"
         sideOffset={8}
+        hideWhenDetached
         data-testid="sidebar-update-card"
         className={UPDATE_CARD_CLASS}
       >

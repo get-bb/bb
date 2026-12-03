@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull patch releases of the bb telemetry database images
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/bb-telemetry-db
+ExecStart=/usr/bin/docker compose pull --quiet
+ExecStart=/usr/bin/docker compose up -d --remove-orphans --wait
+ExecStart=/usr/bin/docker image prune -f

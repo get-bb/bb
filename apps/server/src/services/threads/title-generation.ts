@@ -5,6 +5,7 @@ import {
   updateThread,
 } from "@bb/db";
 import {
+  pathLooksRuntimeReadable,
   removeCommandMentionsFromPromptInput,
   type PromptInput,
   type PromptMentionCommandTrigger,
@@ -19,6 +20,7 @@ import {
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { runTextAiTask, type AiTaskFailureReason } from "../ai/ai-tasks.js";
+import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
 import { listLatestTurnFinalAgentReplies } from "./thread-data.js";
@@ -35,6 +37,7 @@ const MAX_TITLE_FOLLOW_UP_WIDTH = 600;
 const TITLE_FOLLOW_UP_LIMIT = 8;
 const MAX_TITLE_AGENT_REPLY_WIDTH = 125;
 const TITLE_AGENT_REPLY_LIMIT = 32;
+const MAX_TITLE_ATTACHMENT_BYTES = MAX_TITLE_PROMPT_WIDTH * 4;
 
 interface ApplyGeneratedThreadTitleArgs {
   threadId: string;
@@ -70,6 +73,41 @@ function cleanPromptText(input: PromptInput[]): string {
     .join(" ")
     .replace(/\s+/gu, " ")
     .trim();
+}
+
+interface ReadTitleInputArgs {
+  input: PromptInput[];
+  projectId: string;
+}
+
+export async function readTitleInput(
+  deps: Pick<AppDeps, "config">,
+  args: ReadTitleInputArgs,
+): Promise<PromptInput[]> {
+  return Promise.all(
+    args.input.map(async (part): Promise<PromptInput> => {
+      if (part.type !== "localFile" || pathLooksRuntimeReadable(part.path)) {
+        return part;
+      }
+      const text = await readTextAttachmentPrefix(
+        deps.config.dataDir,
+        args.projectId,
+        part.path,
+        MAX_TITLE_ATTACHMENT_BYTES,
+      );
+      if (text === null) {
+        return part;
+      }
+      return {
+        type: "text",
+        text,
+        mentions: [],
+        ...(part.visibility === undefined
+          ? {}
+          : { visibility: part.visibility }),
+      };
+    }),
+  );
 }
 
 function clampToWidth(text: string, maxWidth: number): string {
@@ -340,10 +378,10 @@ function visiblePromptInput(input: PromptInput[]): PromptInput[] {
   return input.filter((part) => part.visibility !== "agent-only");
 }
 
-function loadThreadTitleRegenerationContext(
-  deps: Pick<AppDeps, "db">,
+async function loadThreadTitleRegenerationContext(
+  deps: Pick<AppDeps, "config" | "db">,
   thread: Thread,
-): ThreadTitleRegenerationContext | null {
+): Promise<ThreadTitleRegenerationContext | null> {
   const [taskRow] = listStoredTaskTurnRequestEvents(deps.db, {
     threadId: thread.id,
     order: "oldest",
@@ -352,14 +390,21 @@ function loadThreadTitleRegenerationContext(
   if (taskRow === undefined) {
     return null;
   }
-  const followUps = listStoredTaskTurnRequestEvents(deps.db, {
-    threadId: thread.id,
-    order: "newest",
-    limit: TITLE_FOLLOW_UP_LIMIT,
-  })
-    .filter((row) => row.sequence !== taskRow.sequence)
-    .reverse()
-    .map((row) => visiblePromptInput(parseStoredTurnRequestEvent(row).input));
+  const titleInput = (input: PromptInput[]) =>
+    readTitleInput(deps, {
+      input: visiblePromptInput(input),
+      projectId: thread.projectId,
+    });
+  const followUps = await Promise.all(
+    listStoredTaskTurnRequestEvents(deps.db, {
+      threadId: thread.id,
+      order: "newest",
+      limit: TITLE_FOLLOW_UP_LIMIT,
+    })
+      .filter((row) => row.sequence !== taskRow.sequence)
+      .reverse()
+      .map((row) => titleInput(parseStoredTurnRequestEvent(row).input)),
+  );
   const agentReplies = listLatestTurnFinalAgentReplies(deps.db, {
     threadId: thread.id,
     limit: TITLE_AGENT_REPLY_LIMIT,
@@ -368,7 +413,7 @@ function loadThreadTitleRegenerationContext(
     agentReplies,
     currentTitle: thread.title,
     followUps,
-    task: visiblePromptInput(parseStoredTurnRequestEvent(taskRow).input),
+    task: await titleInput(parseStoredTurnRequestEvent(taskRow).input),
   };
 }
 
@@ -394,7 +439,7 @@ export async function regenerateThreadTitle(
   deps: CommandResultSideEffectsDeps,
   args: RegenerateThreadTitleArgs,
 ): Promise<Thread> {
-  const context = loadThreadTitleRegenerationContext(deps, args.thread);
+  const context = await loadThreadTitleRegenerationContext(deps, args.thread);
   const prompt =
     context === null ? null : buildThreadTitleRegenerationPrompt(context);
   if (prompt === null) {

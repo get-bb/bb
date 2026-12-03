@@ -1,0 +1,17 @@
+{
+  "provider": "acp-grok",
+  "cell": "user-question",
+  "threadId": "thr_9n4n8ibyac",
+  "scope": "thread",
+  "cliVersion": "grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]",
+  "recordedAt": "2026-11-30",
+  "description": "The agent asks the user a question and continues with the answer.",
+  "note": "",
+  "bridgeRuns": 1,
+  "lines": {
+    "runtime→bridge": 3,
+    "bridge→runtime": 55,
+    "provider→bridge": 74,
+    "bridge→provider": 7
+  }
+}

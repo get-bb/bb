@@ -6,6 +6,17 @@ This index lists every command path that the core CLI registers, including alias
 
 - `bb status`
 
+## access
+
+- `bb access`
+- `bb access pair`
+- `bb access login`
+- `bb access logout`
+- `bb access status`
+- `bb access require-sign-in`
+- `bb access list`
+- `bb access revoke`
+
 ## settings
 
 - `bb settings`
@@ -81,7 +92,7 @@ This index lists every command path that the core CLI registers, including alias
 - `bb provider disable`
 - `bb provider models`
 
-Use `--selected-model <model-id>` to discover its reasoning choices and include selected-only entries.
+It lists primary and selected-only models. Use `--selected-model <model-id>` to discover a model's reasoning choices.
 
 ## machine
 

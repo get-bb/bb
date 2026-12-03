@@ -106,6 +106,38 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     await harness.cleanup();
   });
 
+  it.each(["worker", "worker.browser"])(
+    "serves a path-installed plugin's lazy app chunk from %s.ts",
+    async (moduleName) => {
+      const rootDir = join(
+        harness.config.dataDir,
+        "fixtures",
+        "bb-plugin-lazy",
+      );
+      await writeAppPluginFixture(rootDir, {
+        name: "bb-plugin-lazy",
+        appSource: `export default () => import("./${moduleName}");`,
+      });
+      await writeFile(
+        join(rootDir, `${moduleName}.ts`),
+        'export const message = "work completed";',
+      );
+
+      const entry = await harness.pluginService.installPath(rootDir);
+      expect(entry.status).toBe("running");
+      expect(entry.app.hasApp).toBe(true);
+      const bundle = entry.app.bundle;
+      expect(bundle).not.toBeNull();
+      if (bundle === null) throw new Error("unreachable");
+      expect(bundle.lazyChunkUrls).toHaveLength(1);
+
+      const [chunkUrl] = bundle.lazyChunkUrls;
+      const chunk = await harness.app.request(`${BASE}${chunkUrl}`);
+      expect(chunk.status).toBe(200);
+      expect(await chunk.text()).toContain("work completed");
+    },
+  );
+
   it("builds path installs at install time and serves hash-cached assets", async () => {
     const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-appy");
     await writeAppPluginFixture(rootDir, {

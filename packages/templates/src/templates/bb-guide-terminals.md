@@ -31,9 +31,10 @@ List and create require exactly one explicit scope:
 Machine names are resolved to an explicit machine ID. No scope defaults to the
 server machine, and --cwd is valid only with --machine or --host.
 
-A terminal runs the machine's own shell: $SHELL (then zsh, bash, sh) on macOS
-and Linux; on Windows, PowerShell 7 when `pwsh` is on PATH, otherwise Windows
-PowerShell, otherwise cmd. Write --command in that shell's syntax. To run a
+A terminal runs the machine's own shell: on macOS and Linux, $SHELL, then the
+account's login shell, then zsh, bash, sh; on Windows, PowerShell 7 when `pwsh`
+is on PATH, otherwise Windows PowerShell, otherwise cmd. POSIX terminals export
+the chosen shell as $SHELL. Write --command in that shell's syntax. To run a
 program with arguments without knowing the shell, pass them after `--`
 (`bb terminal create --thread <id> -- pnpm test "my file.ts"`): the machine
 quotes each argument for its own shell. `send --enter` presses Enter (a carriage

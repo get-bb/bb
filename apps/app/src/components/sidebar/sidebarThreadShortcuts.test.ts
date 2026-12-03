@@ -70,20 +70,17 @@ describe("sidebar thread shortcuts", () => {
   it("assigns 1 through 9 in rendered row order", () => {
     const root = document.createElement("aside");
     appendShortcutTarget(root);
-    const elements = Array.from({ length: 10 }, (_, index) =>
-      appendShortcutTarget(root, `thr_${index + 1}`),
-    );
+    for (let index = 0; index < 10; index += 1) {
+      appendShortcutTarget(root, `thr_${index + 1}`);
+    }
 
     const targets = getSidebarThreadShortcutTargets(root);
 
-    expect(targets).toHaveLength(9);
-    expect(
-      targets.map(({ element, key, threadId }) => ({ element, key, threadId })),
-    ).toEqual(
-      elements.slice(0, 9).map((element, index) => ({
-        element,
+    expect(targets).toEqual(
+      Array.from({ length: 9 }, (_, index) => ({
         key: String(index + 1),
         threadId: `thr_${index + 1}`,
+        projectId: null,
       })),
     );
     expect(getSidebarThreadNavigationTargets(root)).toHaveLength(10);
@@ -102,16 +99,12 @@ describe("sidebar thread shortcuts", () => {
 
     const navigation = getSidebarThreadNavigationTargets(root);
     expect(
-      navigation.map(({ threadId, projectId, element }) => ({
-        threadId,
-        projectId,
-        mounted: element !== null,
-      })),
+      navigation.map(({ threadId, projectId }) => ({ threadId, projectId })),
     ).toEqual([
-      { threadId: "thr_a", projectId: null, mounted: true },
-      { threadId: "thr_b", projectId: "proj_1", mounted: false },
-      { threadId: "thr_c", projectId: "proj_2", mounted: false },
-      { threadId: "thr_d", projectId: null, mounted: true },
+      { threadId: "thr_a", projectId: null },
+      { threadId: "thr_b", projectId: "proj_1" },
+      { threadId: "thr_c", projectId: "proj_2" },
+      { threadId: "thr_d", projectId: null },
     ]);
 
     expect(

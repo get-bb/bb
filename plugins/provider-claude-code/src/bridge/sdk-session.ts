@@ -3,6 +3,8 @@ import {
   query,
   type CanUseTool,
   type McpSdkServerConfigWithInstance,
+  type McpServerStatus,
+  type OnElicitation,
   type Options,
   type Query,
   type Settings,
@@ -38,6 +40,7 @@ export interface SdkSessionOptions {
   allowedTools?: string[];
   disallowedTools?: string[];
   canUseTool?: CanUseTool;
+  onElicitation?: OnElicitation;
   env?: NodeJS.ProcessEnv;
   pathToClaudeCodeExecutable?: Options["pathToClaudeCodeExecutable"];
   plugins?: Options["plugins"];
@@ -206,6 +209,10 @@ export class SdkSession {
     return this.query ? this.query.supportedCommands() : [];
   }
 
+  async mcpServerStatus(): Promise<McpServerStatus[]> {
+    return this.query ? this.query.mcpServerStatus() : [];
+  }
+
   async stopTask(taskId: string): Promise<void> {
     if (!this.query) {
       throw new Error("Claude SDK session is not running");
@@ -283,6 +290,9 @@ export class SdkSession {
         : {}),
       ...(this.options.canUseTool
         ? { canUseTool: this.options.canUseTool }
+        : {}),
+      ...(this.options.onElicitation
+        ? { onElicitation: this.options.onElicitation }
         : {}),
       ...(this.options.sandbox ? { sandbox: this.options.sandbox } : {}),
       ...(this.options.hooks ? { hooks: this.options.hooks } : {}),

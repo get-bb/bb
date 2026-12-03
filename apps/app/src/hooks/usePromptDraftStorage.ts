@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { PromptTextMention } from "@bb/domain";
 import type { PromptDraftAttachment, PromptDraftState } from "@bb/client-core";
 import {
@@ -482,7 +482,7 @@ function createPromptDraftPresenceStore(
 export function usePromptDraftInputThreadIds(
   threads: readonly PromptDraftThreadRef[],
 ): ReadonlySet<string> {
-  const subscriptions = useMemo<PromptDraftThreadSubscription[]>(() => {
+  const nextSubscriptions = useMemo<PromptDraftThreadSubscription[]>(() => {
     const seenStorageKeys = new Set<string>();
     const next: PromptDraftThreadSubscription[] = [];
     for (const thread of threads) {
@@ -498,6 +498,17 @@ export function usePromptDraftInputThreadIds(
     }
     return next;
   }, [threads]);
+  const [subscriptions, setSubscriptions] = useState(nextSubscriptions);
+  if (
+    subscriptions.length !== nextSubscriptions.length ||
+    subscriptions.some(
+      (subscription, index) =>
+        subscription.storageKey !== nextSubscriptions[index]?.storageKey ||
+        subscription.threadId !== nextSubscriptions[index]?.threadId,
+    )
+  ) {
+    setSubscriptions(nextSubscriptions);
+  }
 
   const presenceStore = useMemo(
     () => createPromptDraftPresenceStore(subscriptions),

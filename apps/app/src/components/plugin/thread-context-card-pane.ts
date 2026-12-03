@@ -1,5 +1,4 @@
 import { createContext, useContext } from "react";
-import type { ExperimentalThreadContextKind } from "@get-bb/plugin-sdk";
 import type { ThreadContextCardPaneState } from "./PluginThreadContextCard";
 
 export const ThreadContextCardPaneContext =
@@ -12,7 +11,9 @@ export function usePaneState(): ThreadContextCardPaneState | null {
     : null;
 }
 
-export function useThreadContextKind(): ExperimentalThreadContextKind {
+type ThreadContextKind = "banner" | "card";
+
+export function useThreadContextKind(): ThreadContextKind {
   const state = usePaneState();
   return state === null || state.layout === "banner" ? "banner" : "card";
 }

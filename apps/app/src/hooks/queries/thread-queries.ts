@@ -772,6 +772,17 @@ export function threadDetailBootstrapQueryOptions(
   });
 }
 
+export function startThreadOpenReads(
+  queryClient: QueryClient,
+  threadId: string,
+): void {
+  void queryClient.prefetchQuery(
+    threadDetailBootstrapQueryOptions(queryClient, threadId, {
+      timelinePrefetch: true,
+    }),
+  );
+}
+
 export function useThreadDetailBootstrap(
   id: string,
   options?: ThreadDetailBootstrapQueryOptions,

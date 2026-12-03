@@ -12,6 +12,7 @@ import {
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
+import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalThreadRailProps } from "@get-bb/plugin-sdk";
 import type { ThreadConversationOutlineItem } from "@bb/server-contract";
@@ -32,10 +33,8 @@ import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
-import {
-  TimelineViewportProvider,
-  TimelineViewportScrollSource,
-} from "@/lib/timeline-viewport";
+import { TimelineViewportProvider } from "@/lib/timeline-viewport";
+import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   makeThreadResponse,
@@ -102,7 +101,6 @@ class ResizeObserverMock implements ResizeObserver {
   unobserve: ResizeObserver["unobserve"] = vi.fn();
   disconnect: ResizeObserver["disconnect"] = vi.fn();
 }
-
 
 for (const { component } of collectCoreContributionSlots(
   coreThreadOutline,
@@ -229,26 +227,28 @@ function renderRail({
     <QueryClientProvider client={queryClient}>
       <JotaiProvider store={store}>
         <MemoryRouter initialEntries={[`/threads/${THREAD_ID}`]}>
-          <LocationProbe />
-          <TimelineViewportProvider
-            messageIds={messageIds}
-            threadId={THREAD_ID}
-          >
-            <AnchorHost>
-              <div
-                ref={(node) => {
-                  if (!node) return;
-                  Object.defineProperty(node, "clientWidth", {
-                    configurable: true,
-                    value: hostWidth,
-                  });
-                }}
-                data-scroll-overlay=""
-              >
-                {children}
-              </div>
-            </AnchorHost>
-          </TimelineViewportProvider>
+          <RouteNavigationProvider>
+            <LocationProbe />
+            <TimelineViewportProvider
+              messageIds={messageIds}
+              threadId={THREAD_ID}
+            >
+              <AnchorHost>
+                <div
+                  ref={(node) => {
+                    if (!node) return;
+                    Object.defineProperty(node, "clientWidth", {
+                      configurable: true,
+                      value: hostWidth,
+                    });
+                  }}
+                  data-scroll-overlay=""
+                >
+                  {children}
+                </div>
+              </AnchorHost>
+            </TimelineViewportProvider>
+          </RouteNavigationProvider>
         </MemoryRouter>
       </JotaiProvider>
     </QueryClientProvider>

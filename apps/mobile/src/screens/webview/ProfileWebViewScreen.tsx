@@ -15,6 +15,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -25,7 +26,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebViewKeyboardFrame } from "./WebViewKeyboardFrame";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { revealApp, useProfiles } from "@/app-shell";
-import { nativeSessionCache } from "@/lib/native";
+import {
+  getDeviceAccessStore,
+  getDeviceAuthRegistry,
+  nativeDeviceCrypto,
+  nativeSessionCache,
+} from "@/lib/native";
+import { adoptDirectDevice } from "@/lib/profiles";
+import { describeThisDevice } from "@/lib/device-label";
+import { createMobileFetch } from "@/lib/sdk/mobile-fetch";
 import {
   allowsSubframeLoad,
   bridgeServersForProfiles,
@@ -35,6 +44,7 @@ import {
   isShellNavigation,
   resolveOpenWindowAction,
   resolveShellLoadPath,
+  resolveShellOpen,
   resolveShellScreenState,
   revealsShellFailure,
   SHELL_ORIGIN_WHITELIST,
@@ -43,12 +53,17 @@ import {
   subscribeToShellCommands,
   type ShellLoadPhase,
 } from "@/lib/shell";
-import { firstParam, settingsSectionHref } from "@/screens/shell/hrefs";
+import {
+  addServerHref,
+  firstParam,
+  settingsSectionHref,
+} from "@/screens/shell/hrefs";
 import { useTheme } from "@/theme";
 import { Button, EmptyStatePanel, Spinner, Text, toast } from "@/ui";
 import { describeError } from "@/lib/describe-error";
 import { Linking } from "react-native";
 import { useShellBridge } from "./useShellBridge";
+import { getActiveProfileConnector } from "@/app-shell/connector";
 import {
   SHELL_NATIVE_DOWNLOADS_SUPPORTED,
   useShellFileSaver,
@@ -60,42 +75,44 @@ const ANDROID_VERSION_CODE = Number(nativeBuildVersion);
 
 const IDLE_SESSION = { status: "idle" } as const;
 
+const adoptionFetch = createMobileFetch((input, init) => fetch(input, init));
+
 export function ProfileWebViewScreen() {
   const { tokens } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ profileId?: string; path?: string }>();
-  const { status, profiles, activeProfile, connection, setActiveProfile } =
-    useProfiles();
+  const {
+    status,
+    profiles,
+    activeProfile,
+    connection,
+    setActiveProfile,
+    updateProfile,
+  } = useProfiles();
 
   const requestedProfileId = firstParam(params.profileId);
   const requestedPath = firstParam(params.path);
-
-  useEffect(() => {
-    if (requestedProfileId === undefined) return;
-    if (activeProfile?.id === requestedProfileId) return;
-    if (!profiles.some((profile) => profile.id === requestedProfileId)) return;
-    void setActiveProfile(requestedProfileId);
-  }, [activeProfile?.id, profiles, requestedProfileId, setActiveProfile]);
 
   const profile = activeProfile;
   const session = connection?.session ?? IDLE_SESSION;
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
+  const pageNavigates = useRef(false);
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
+  const [openPath, setOpenPath] = useState<string | null>(null);
   const [visited, setVisited] = useState<{
     scope: string;
     path: string;
   } | null>(null);
 
   const loadScope =
-    profile === null
-      ? null
-      : `${profile.id}#${profile.serverUrl}#${requestedPath ?? ""}`;
+    profile === null ? null : `${profile.id}#${profile.serverUrl}`;
 
   useEffect(() => {
     canGoBack.current = false;
+    pageNavigates.current = false;
   }, [loadScope, reloadKey]);
 
   useFocusEffect(
@@ -116,12 +133,12 @@ export function ProfileWebViewScreen() {
   const sourceUrl = useMemo(() => {
     if (profile === null) return null;
     const path = resolveShellLoadPath({
+      openPath,
       visitedPath:
         visited !== null && visited.scope === loadScope ? visited.path : null,
-      requestedPath,
     });
     return buildShellUrl(profile.serverUrl, path);
-  }, [loadScope, profile, requestedPath, visited]);
+  }, [loadScope, openPath, profile, visited]);
 
   const rememberPath = useCallback(
     (path: string) => {
@@ -146,13 +163,34 @@ export function ProfileWebViewScreen() {
   const bridge = useShellBridge(webViewRef, {
     onReady: (path) => {
       setLoad({ kind: "ready" });
+      setOpenPath(null);
       revealApp();
       rememberPath(path);
     },
     onPath: rememberPath,
+    onCapabilities: (capabilities) => {
+      pageNavigates.current = capabilities.includes("navigate");
+    },
     onOpenNative: (screen) => {
       if (screen === "device-settings") openDeviceSettings();
       if (screen === "add-server") router.push("/settings/servers/add");
+    },
+    onRenewSession: () => getActiveProfileConnector().renewBrowserSession(),
+    onAdoptDevice: async (code) => {
+      if (profile?.mode !== "direct" || profile.access !== null) return false;
+      const device = await adoptDirectDevice({
+        serverUrl: profile.serverUrl,
+        code,
+        label: `bb mobile on ${describeThisDevice()}`,
+        crypto: nativeDeviceCrypto,
+        fetchImpl: adoptionFetch,
+        store: getDeviceAccessStore(),
+      });
+      if (device === null) return false;
+      const access = { credentialId: device.credentialId };
+      await getDeviceAuthRegistry().forProfile({ ...profile, access });
+      await updateProfile(profile.id, { access });
+      return true;
     },
     onSwitchServer: (id) => {
       if (!canSwitchToProfile(profiles, activeProfile?.id ?? null, id)) return;
@@ -164,6 +202,40 @@ export function ProfileWebViewScreen() {
       });
     },
   });
+
+  const openRequest = useEffectEvent(
+    (profileId: string | undefined, path: string | undefined) => {
+      const switchingProfile =
+        profileId !== undefined &&
+        profileId !== activeProfile?.id &&
+        profiles.some((candidate) => candidate.id === profileId);
+      if (switchingProfile) void setActiveProfile(profileId);
+      if (path === undefined || path.length === 0) return;
+      const action = resolveShellOpen({
+        switchingProfile,
+        load,
+        pageNavigates: pageNavigates.current,
+      });
+      if (action === "navigate") {
+        bridge.send({ type: "navigate", path });
+        rememberPath(path);
+        return;
+      }
+      setOpenPath(path);
+      if (switchingProfile) return;
+      setLoad({ kind: "loading" });
+      setReloadKey((value) => value + 1);
+    },
+  );
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (requestedProfileId === undefined && requestedPath === undefined) {
+      return;
+    }
+    router.setParams({ profileId: undefined, path: undefined });
+    openRequest(requestedProfileId, requestedPath);
+  }, [requestedPath, requestedProfileId, router, status]);
 
   const servers = useMemo(
     () => bridgeServersForProfiles(profiles, activeProfile?.id ?? null),
@@ -254,6 +326,9 @@ export function ProfileWebViewScreen() {
         "safe-area",
         "open-native",
       ],
+      ...(profile.mode === "direct"
+        ? { deviceAccess: profile.access === null ? "adopt" : "sign-in" }
+        : {}),
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),
@@ -318,7 +393,9 @@ export function ProfileWebViewScreen() {
                   router.push(
                     profile === null
                       ? "/settings/servers"
-                      : `/connect?profileId=${encodeURIComponent(profile.id)}`,
+                      : profile.mode === "direct"
+                        ? addServerHref({ profileId: profile.id })
+                        : `/connect?profileId=${encodeURIComponent(profile.id)}`,
                   )
                 }
               >
@@ -428,6 +505,9 @@ export function ProfileWebViewScreen() {
                 }
               }
         }
+        onLoadStart={() => {
+          pageNavigates.current = false;
+        }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;
           const path = shellPathFromUrl(state.url, profile.serverUrl);

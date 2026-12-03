@@ -83,6 +83,7 @@ function mockPluginSlotSnapshot() {
       },
     ],
     fileOpeners: [],
+    messageActions: [],
     navPanels: [
       {
         pluginId: "helm-wiki",

@@ -151,7 +151,7 @@ export function Requirements() {
         <ResponsiveStage>
           <ProviderCliBanner
             installed
-            displayName="Cursor"
+            displayName="Grok Build"
             currentVersion={null}
             minimumSupportedVersion="0.49.0"
             canRunAction
@@ -167,7 +167,7 @@ export function Requirements() {
         <ResponsiveStage>
           <ProviderCliBanner
             installed
-            displayName="Cursor"
+            displayName="Grok Build"
             currentVersion="0.48.2"
             minimumSupportedVersion={null}
             canRunAction
@@ -183,7 +183,7 @@ export function Requirements() {
         <ResponsiveStage>
           <ProviderCliBanner
             installed
-            displayName="Cursor"
+            displayName="Grok Build"
             currentVersion={null}
             minimumSupportedVersion={null}
             canRunAction

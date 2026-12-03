@@ -11,9 +11,9 @@ import {
   readTimelineViewport,
   TIMELINE_VIEWPORT_SETTLE_MS,
   TimelineViewportProvider,
-  TimelineViewportScrollSource,
   useTimelineViewport,
 } from "./timeline-viewport";
+import { TimelineViewportScrollSource } from "./timeline-viewport-scroll-source";
 
 interface RowPosition {
   id: string;

@@ -39,7 +39,25 @@ const message = {
   text: "whole message text",
   sourceSeqEnd: 42,
   experimental_messageSeq: 42,
+  experimental_settled: true,
+  experimental_attachments: [],
+  experimental_imageUrls: [],
 };
+
+function itemInput(panel: ReturnType<typeof panelStub>) {
+  return {
+    ...experimental_makeActionContext({ panel }),
+    composer: null,
+    message,
+    requestEdit: null,
+    data: undefined,
+  };
+}
+
+function reply(panel: ReturnType<typeof panelStub>) {
+  const action = app.messageActions[0]!.experimental_item!(itemInput(panel));
+  return action!.run({ invokedFrom: "button", confirm: () => {} });
+}
 
 describe("parsePanelParams", () => {
   it("narrows persisted params and rejects malformed values", () => {
@@ -79,12 +97,7 @@ describe("reply-in-side-chat message action", () => {
     });
     const panel = panelStub();
 
-    await app.messageActions[0]!.run({
-      ...experimental_makeActionContext({ panel }),
-      threadId: "thr_src",
-      message,
-      composer: null,
-    });
+    await reply(panel);
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/v1/plugins/side-chat/rpc/createSideChat",
@@ -124,15 +137,8 @@ describe("reply-in-side-chat message action", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const panel = panelStub();
-    const context = {
-      ...experimental_makeActionContext({ panel }),
-      threadId: "thr_src",
-      message,
-      composer: null,
-    };
-
-    const first = app.messageActions[0]!.run(context);
-    const second = app.messageActions[0]!.run(context);
+    const first = reply(panel);
+    const second = reply(panel);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     resolveRpc();
@@ -141,7 +147,7 @@ describe("reply-in-side-chat message action", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(panel.openTab).toHaveBeenCalledTimes(1);
 
-    await app.messageActions[0]!.run(context);
+    await reply(panel);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -149,13 +155,11 @@ describe("reply-in-side-chat message action", () => {
     stubRpcFetch(() => ({ threadId: "thr_fork" }));
     const panel = panelStub();
 
-    await app.messageActions[0]!.run({
-      ...experimental_makeActionContext({ panel }),
-      threadId: "thr_src",
-      message,
-      selectedText: "just this part",
-      composer: null,
+    const action = app.messageActions[0]!.experimental_selectionItem!({
+      ...itemInput(panel),
+      selection: { text: "just this part", markdown: "just *this* part" },
     });
+    await action!.run({ invokedFrom: "selection", confirm: () => {} });
 
     expect(panel.openTab).toHaveBeenCalledWith(
       expect.objectContaining({

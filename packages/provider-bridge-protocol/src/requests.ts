@@ -69,6 +69,7 @@ export const threadResumeParamsSchema = z
   .object({
     ...sessionConstructionFields,
     providerThreadId: z.string().min(1),
+    providerThreadPrompted: z.boolean().optional(),
   })
   .passthrough();
 

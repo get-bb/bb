@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { ExperimentalTimelineViewport } from "@get-bb/plugin-sdk";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
-import { useBottomAnchoredScroll } from "@/components/ui/bottom-anchored-scroll-body.js";
 
 export const TIMELINE_VIEWPORT_SETTLE_MS = 120;
 const AT_LATEST_THRESHOLD_PX = 4;
@@ -188,22 +187,15 @@ export function useTimelinePaneThreadId(): string | null {
   return useContext(TimelineViewportContext)?.threadId ?? null;
 }
 
-export function TimelineViewportScrollSource(): null {
-  const store = useContext(TimelineViewportContext)?.store ?? null;
-  const getScrollElement = useBottomAnchoredScroll()?.getScrollElement ?? null;
-  useEffect(() => {
-    if (store === null) return;
-    store.setScrollSource(getScrollElement);
-    return () => store.setScrollSource(null);
-  }, [getScrollElement, store]);
-  return null;
+export function useTimelineViewportStore(): TimelineViewportStore | null {
+  return useContext(TimelineViewportContext)?.store ?? null;
 }
 
 const NO_SUBSCRIPTION = () => () => {};
 const NO_VIEWPORT = () => null;
 
 export function useTimelineViewport(): ExperimentalTimelineViewport | null {
-  const store = useContext(TimelineViewportContext)?.store ?? null;
+  const store = useTimelineViewportStore();
   return useSyncExternalStore(
     store === null ? NO_SUBSCRIPTION : store.subscribe,
     store === null ? NO_VIEWPORT : store.get,

@@ -201,6 +201,28 @@ export function ThreadBackgroundCommandsCard({
   onToggle,
   onStop,
 }: ThreadBackgroundCommandsCardProps) {
+  const newest = commands[0];
+  if (!newest) {
+    return null;
+  }
+  return (
+    <BackgroundCommandsCard
+      commands={commands}
+      newest={newest}
+      isExpanded={isExpanded}
+      onToggle={onToggle}
+      onStop={onStop}
+    />
+  );
+}
+
+function BackgroundCommandsCard({
+  commands,
+  newest,
+  isExpanded,
+  onToggle,
+  onStop,
+}: ThreadBackgroundCommandsCardProps & { newest: TimelineWorkflowWorkRow }) {
   const isCompactViewport = useIsCompactViewport();
   const cardRef = useRef<HTMLElement>(null);
   const [isCompactCard, setIsCompactCard] = useState<boolean | null>(null);
@@ -219,10 +241,6 @@ export function ThreadBackgroundCommandsCard({
   }, []);
   const { triggerRef, collapseRef, onTriggerClick, onCollapseClick } =
     useDisclosureFocusHandoff(isExpanded, onToggle);
-  const newest = commands[0];
-  if (!newest) {
-    return null;
-  }
   const isCompact = isCompactCard ?? isCompactViewport;
   const canExpand = commands.length > 1 || isCompact;
   const summaryLabel = compactBackgroundActivityLabel(commands);

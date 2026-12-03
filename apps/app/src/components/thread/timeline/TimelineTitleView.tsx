@@ -49,6 +49,8 @@ function emToneClass(tone: TimelineTitleTone): string {
       return "font-medium text-foreground opacity-70";
     case "summary":
       return "text-subtle-foreground";
+    case "warning":
+      return "font-medium text-foreground";
     default:
       return assertNever(tone);
   }
@@ -76,6 +78,8 @@ function plainToneClass(tone: TimelineTitleTone): string {
       return "text-muted-foreground";
     case "summary":
       return "text-subtle-foreground";
+    case "warning":
+      return "text-foreground";
     default:
       return assertNever(tone);
   }

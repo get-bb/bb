@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CURSOR_ACP_DIALECT,
+  ANTIGRAVITY_ACP_DIALECT,
   GENERIC_ACP_DIALECT,
   GROK_ACP_DIALECT,
   OMP_ACP_DIALECT,
@@ -17,9 +17,6 @@ describe("resolveAcpDialect", () => {
     expect(
       resolveAcpDialect({ dialectId: "grok", command: "/opt/wrappers/agent" }),
     ).toBe(GROK_ACP_DIALECT);
-    expect(resolveAcpDialect({ dialectId: "cursor", command: "node" })).toBe(
-      CURSOR_ACP_DIALECT,
-    );
     expect(resolveAcpDialect({ dialectId: "opencode", command: "node" })).toBe(
       OPENCODE_ACP_DIALECT,
     );
@@ -31,7 +28,7 @@ describe("resolveAcpDialect", () => {
       GROK_ACP_DIALECT,
     );
     expect(resolveAcpDialect({ command: "cursor-agent" })).toBe(
-      CURSOR_ACP_DIALECT,
+      GENERIC_ACP_DIALECT,
     );
     expect(resolveAcpDialect({ command: "/opt/homebrew/bin/omp" })).toBe(
       OMP_ACP_DIALECT,
@@ -39,12 +36,15 @@ describe("resolveAcpDialect", () => {
     expect(resolveAcpDialect({ command: "/usr/local/bin/opencode" })).toBe(
       OPENCODE_ACP_DIALECT,
     );
+    expect(resolveAcpDialect({ command: "/Users/me/.local/bin/agy" })).toBe(
+      ANTIGRAVITY_ACP_DIALECT,
+    );
   });
 
   it("is generic for a dialect id it does not ship", () => {
-    expect(
-      resolveAcpDialect({ dialectId: "amp", command: "cursor-agent" }),
-    ).toBe(GENERIC_ACP_DIALECT);
+    expect(resolveAcpDialect({ dialectId: "amp", command: "grok" })).toBe(
+      GENERIC_ACP_DIALECT,
+    );
     expect(resolveAcpDialect({ command: "amp" })).toBe(GENERIC_ACP_DIALECT);
   });
 });
@@ -70,7 +70,7 @@ describe("registerAcpDialect", () => {
 
   it("refuses an empty id and every id the bridge ships", () => {
     expect(() => registerAcpDialect({ id: " " })).toThrow("non-empty id");
-    for (const id of ["acp", "cursor", "grok", "omp", "opencode"]) {
+    for (const id of ["acp", "grok", "omp", "opencode", "fx"]) {
       expect(() => registerAcpDialect({ id })).toThrow(
         `ACP dialect id "${id}" is reserved by a built-in dialect.`,
       );
@@ -257,36 +257,77 @@ describe("grok sub-agents", () => {
   });
 });
 
-describe("cursor sub-agents", () => {
-  it("acknowledges cursor/task and reports the sub-agent it names", () => {
-    expect(
-      CURSOR_ACP_DIALECT.handleClientRequest?.("cursor/task", {
-        toolCallId: "call-1",
-        description: "Read README first line",
-        prompt: "Read the file README.md…",
-        subagentType: { custom: { unspecified: {} } },
-        model: "default",
-        agentId: "78d1cd3b-94d2-4c87-82a2-c83fe54712f1",
-        durationMs: 4764,
-      }),
-    ).toEqual({
-      result: {},
-      delegation: {
-        toolCallId: "call-1",
-        childRef: "78d1cd3b-94d2-4c87-82a2-c83fe54712f1",
-        label: "Read README first line",
-        detail: "model default",
-      },
+describe("grok model support", () => {
+  const support = (models: unknown) =>
+    GROK_ACP_DIALECT.modelSupportFromSessionModels?.(models);
+
+  it("reads every model's reasoning ladder and speed option from session/new", () => {
+    const byModel = support({
+      currentModelId: "grok-4.7",
+      availableModels: [
+        { modelId: "default", name: "Auto", _meta: { totalContextTokens: 1 } },
+        {
+          modelId: "grok-4.7",
+          _meta: {
+            supportsReasoningEffort: true,
+            reasoningEfforts: [
+              { id: "low", value: "low", label: "Low", default: false },
+              { id: "high", value: "high", label: "High", default: true },
+              { id: "xhigh", value: "xhigh", label: "Extra High" },
+            ],
+            reasoningEffort: "high",
+            modelOptions: [
+              {
+                id: "fast",
+                kind: "boolean",
+                values: [{ value: "false" }, { value: "true" }],
+              },
+            ],
+          },
+        },
+        {
+          modelId: "claude-opus-5-5",
+          _meta: {
+            supportsReasoningEffort: true,
+            reasoningEfforts: [
+              { value: "medium", label: "Medium", default: true },
+              { value: "max", label: "Max" },
+            ],
+          },
+        },
+        { modelId: "no-meta" },
+      ],
     });
+    expect(byModel?.get("default")).toEqual({
+      reasoningDiscovery: "known",
+      supportedReasoningEfforts: [],
+      defaultReasoningEffort: "medium",
+      supportedServiceTiers: [],
+    });
+    expect(byModel?.get("grok-4.7")).toEqual({
+      reasoningDiscovery: "known",
+      supportedReasoningEfforts: [
+        { reasoningEffort: "low", label: "Low", description: "Low" },
+        { reasoningEffort: "high", label: "High", description: "High" },
+        {
+          reasoningEffort: "xhigh",
+          label: "Extra High",
+          description: "Extra High",
+        },
+      ],
+      defaultReasoningEffort: "high",
+      supportedServiceTiers: [{ id: "fast" }],
+    });
+    expect(byModel?.get("claude-opus-5-5")).toMatchObject({
+      defaultReasoningEffort: "medium",
+      supportedServiceTiers: [],
+    });
+    expect(byModel?.has("no-meta")).toBe(false);
   });
 
-  it("still acknowledges a cursor/task it cannot read, and claims nothing else", () => {
-    expect(
-      CURSOR_ACP_DIALECT.handleClientRequest?.("cursor/task", { nope: true }),
-    ).toEqual({ result: {} });
-    expect(
-      CURSOR_ACP_DIALECT.handleClientRequest?.("cursor/other", {}),
-    ).toBeUndefined();
+  it("knows nothing from a models block it cannot read", () => {
+    expect(support(undefined)?.size).toBe(0);
+    expect(support({ availableModels: "nope" })?.size).toBe(0);
   });
 });
 
@@ -309,6 +350,15 @@ describe("grok dialect", () => {
         },
       }),
     ).toEqual({ name: "run_terminal_command", kind: "execute" });
+  });
+
+  it("reads Grok Build's own web and tool-search kinds as ACP kinds", () => {
+    expect(
+      identity({ "x.ai/tool": { name: "web_fetch", kind: "web_fetch" } }),
+    ).toEqual({ name: "web_fetch", kind: "fetch" });
+    expect(
+      identity({ "x.ai/tool": { name: "web_search", kind: "web_search" } }),
+    ).toEqual({ name: "web_search", kind: "search" });
   });
 
   it("ignores a kind outside the ACP vocabulary and a missing _meta", () => {

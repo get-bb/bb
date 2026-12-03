@@ -92,6 +92,8 @@ and timeout stop the session too; open a new session to resume. A run whose
 output passes 512 KB fails with exit code 1 but keeps the session open; return
 or print less and run again. Close disposes
 owned Chrome and desktop tabs the session opened while preserving a `--tab` tab.
+A foreground tab a controlled desktop page opens joins the session as a new
+page and keeps `window.opener`; a tab closing itself does not end the session.
 Close sessions after use. When `close` or `stop` fails, the session still
 accepts no more commands, but its browser may still be running; run `close`
 again to retry cleanup. `run`, `pages`, and `screenshot` renew expiry at their start and completion to

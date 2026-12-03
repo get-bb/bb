@@ -613,6 +613,9 @@ export function createPushNotificationsPlugin(
     bb.events.on("thread.unarchived", ({ thread }) =>
       preferences.publishSubtree(thread.id),
     );
+    bb.background.schedule("expo-receipts", "*/5 * * * *", () =>
+      sender.checkExpoReceipts(),
+    );
     bb.background.service("push-sender", {
       async start(signal) {
         await sender.start();

@@ -644,6 +644,58 @@ describe("ScrollPositionKeeper", () => {
     expect(timeline.keeper.isAttached()).toBe(true);
   });
 
+  it("keeps the end in view in the same task as rows are added, before any resize is observed", async () => {
+    const timeline = createTimeline(rowsOf(10), { attached: true });
+    const before = timeline.layout.scrollTop;
+
+    timeline.setRows([...rowsOf(10), { id: "streamed", height: 300 }]);
+    await Promise.resolve();
+
+    expect(timeline.layout.scrollTop).toBe(before + 300);
+    expect(timeline.layout.scrollTop).toBe(timeline.layout.maxScrollTop());
+    expect(timeline.keeper.isAttached()).toBe(true);
+  });
+
+  it("skips remeasuring for content changes that leave the content height alone", async () => {
+    const timeline = createTimeline(rowsOf(10), { attached: true });
+    const remeasure = vi.spyOn(timeline.keeper, "remeasure");
+
+    timeline.element("row-3").textContent = "edited in place";
+    await Promise.resolve();
+    expect(remeasure).not.toHaveBeenCalled();
+
+    timeline.setRows([...rowsOf(10), { id: "streamed", height: 120 }]);
+    await Promise.resolve();
+    expect(remeasure).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the end in view after every height change of a burst, before any frame runs", async () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    const timeline = createTimeline(rowsOf(10), { attached: true });
+    const rows = rowsOf(10);
+    for (let index = 0; index < 5; index += 1) {
+      rows.push({ id: `streamed-${index}`, height: 40 });
+      timeline.setRows([...rows]);
+      await Promise.resolve();
+      expect(timeline.layout.scrollTop).toBe(timeline.layout.maxScrollTop());
+    }
+  });
+
+  it("holds a reader who scrolled up on their row in the same task as a row mounts above it", async () => {
+    const timeline = createTimeline(rowsOf(10), { attached: true });
+    timeline.userScrollTo(800);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    const readingTop = timeline.topOf("row-5");
+
+    timeline.setRows([{ id: "older", height: 240 }, ...rowsOf(10)]);
+    await Promise.resolve();
+
+    expect(timeline.topOf("row-5")).toBe(readingTop);
+    expect(timeline.keeper.isAttached()).toBe(false);
+  });
+
   it("stays attached when a navigation target clamps to the end, so content that grows afterwards stays in view", () => {
     const timeline = createTimeline(rowsOf(10), { attached: true });
 

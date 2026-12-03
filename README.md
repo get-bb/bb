@@ -104,6 +104,16 @@ path, a private git or npm source, or a third-party marketplace report no name. 
 
 ## Development
 
+A source checkout needs Node.js 22.19 or newer and pnpm 9.15.0 on your `PATH`.
+The repository's scripts and Turbo call `pnpm` directly, so running
+`corepack pnpm` without `corepack enable` fails with Turbo's "Unable to find
+package manager binary" error. Install dependencies once per checkout:
+
+```bash
+corepack enable
+pnpm install
+```
+
 Use the development loop when working on bb itself:
 
 ```bash

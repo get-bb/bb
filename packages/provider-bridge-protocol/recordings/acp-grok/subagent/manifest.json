@@ -1,0 +1,17 @@
+{
+  "provider": "acp-grok",
+  "cell": "subagent",
+  "threadId": "thr_ywp9mhn27b",
+  "scope": "thread",
+  "cliVersion": "grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]",
+  "recordedAt": "2026-11-30",
+  "description": "The agent delegates one task to a subagent (where the provider has one).",
+  "note": "",
+  "bridgeRuns": 1,
+  "lines": {
+    "runtime→bridge": 2,
+    "bridge→runtime": 100,
+    "provider→bridge": 140,
+    "bridge→provider": 6
+  }
+}

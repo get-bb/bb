@@ -1,18 +1,22 @@
-import { useEffect, useState, type CSSProperties, type Key } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type Key,
+} from "react";
 
-type PanelCollapseTransitionStyle = CSSProperties & {
-  "--panel-collapse-duration": string;
-};
+export const PanelCollapseTransitionsReadyContext = createContext(true);
 
-export const PANEL_COLLAPSE_TRANSITION_CLASS =
-  "duration-[var(--panel-collapse-duration,220ms)] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
+export function usePanelCollapseTransitionsReadyContext(): boolean {
+  return useContext(PanelCollapseTransitionsReadyContext);
+}
 
-export function getPanelCollapseTransitionStyle(
+export function getPanelCollapseTransitionClass(
   transitionsReady: boolean,
-): PanelCollapseTransitionStyle {
-  return {
-    "--panel-collapse-duration": transitionsReady ? "220ms" : "0ms",
-  };
+): string {
+  const duration = transitionsReady ? "duration-[220ms]" : "duration-0";
+  return `${duration} ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none`;
 }
 
 export function usePanelCollapseTransitionsReady(

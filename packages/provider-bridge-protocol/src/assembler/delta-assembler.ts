@@ -1994,6 +1994,9 @@ export function createDeltaAssembler(
           category: delta.category ?? "general",
           ...(delta.summary === undefined ? {} : { summary: delta.summary }),
           ...(delta.details === undefined ? {} : { details: delta.details }),
+          ...(delta.mcpSignIn === undefined
+            ? {}
+            : { mcpSignIn: delta.mcpSignIn }),
         });
         return;
       }

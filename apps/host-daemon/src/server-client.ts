@@ -294,10 +294,10 @@ function validateProjectAttachmentContentLength(
   }
 }
 
-async function* emptyBody(): AsyncGenerator<Uint8Array> {}
-
-function responseContent(response: Response): AsyncIterable<Uint8Array> {
-  return response.body ?? emptyBody();
+export async function* responseContent(
+  response: Response,
+): AsyncGenerator<Uint8Array> {
+  if (response.body) yield* response.body;
 }
 
 function assertHostArtifactContentLength(
@@ -461,7 +461,14 @@ export function createServerClient(
         }
       }
 
-      return { content: responseContent(response) };
+      const encoding = response.headers.get("content-encoding")?.toLowerCase();
+      return {
+        content: responseContent(response),
+        sizeBytes:
+          encoding === undefined || encoding === "identity"
+            ? contentLength
+            : null,
+      };
     },
 
     async fetchSkillTreeManifest(

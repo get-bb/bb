@@ -118,6 +118,8 @@ if (pluginDirs.length === 0) {
   console.log("No changed forkable plugins.");
   process.exit(0);
 }
+const { omitNpmScriptPolicyEnv } =
+  await import("../packages/process-utils/src/environment.ts");
 
 async function step(log, label, command, commandArgs, options = {}) {
   const startedAt = Date.now();
@@ -286,14 +288,14 @@ async function checkPlugin(pluginDir, workDir, sdkTarball, log) {
       "--no-fund",
       "--legacy-peer-deps",
     ],
-    { cwd: target },
+    { cwd: target, env: omitNpmScriptPolicyEnv(process.env) },
   );
   await step(
     log,
     "locked dependency install",
     "npm",
     ["ci", "--no-audit", "--no-fund", "--legacy-peer-deps"],
-    { cwd: target },
+    { cwd: target, env: omitNpmScriptPolicyEnv(process.env) },
   );
   await step(log, "typecheck", "npm", ["run", "typecheck"], { cwd: target });
   await step(log, "test", "npm", ["test"], { cwd: target });
@@ -345,15 +347,20 @@ try {
     ],
     { cwd: repoRoot },
   );
-  const packed = JSON.parse(
-    await step(
-      printLog,
-      "Pack @get-bb/plugin-sdk",
-      "npm",
-      ["pack", "--json", "--ignore-scripts", "--pack-destination", workDir],
-      { cwd: join(repoRoot, "packages", "plugin-sdk") },
+  const packed = Object.values(
+    JSON.parse(
+      await step(
+        printLog,
+        "Pack @get-bb/plugin-sdk",
+        "npm",
+        ["pack", "--json", "--ignore-scripts", "--pack-destination", workDir],
+        { cwd: join(repoRoot, "packages", "plugin-sdk") },
+      ),
     ),
   );
+  if (packed.length !== 1) {
+    throw new Error(`Unexpected npm pack output: ${JSON.stringify(packed)}`);
+  }
   const sdkTarball = join(workDir, packed[0].filename);
   if (evidenceDir !== null) {
     await mkdir(evidenceDir, { recursive: true });
