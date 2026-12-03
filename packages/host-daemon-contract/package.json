@@ -35,7 +35,8 @@
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
-    "test": "vitest run --config vitest.config.ts"
+    "test": "vitest run --config vitest.config.ts",
+    "protocol:record": "node --conditions=source --import tsx scripts/record-protocol-fingerprint.ts"
   },
   "dependencies": {
     "@bb/domain": "workspace:*",
