@@ -10,7 +10,13 @@ import {
   type JsonObject,
 } from "@bb/domain";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import * as contract from "../src/index.js";
+import {
+  WIRE_CONTRACT_BASELINE,
+  computeWireContractHash,
+  createDefaultWireContractInput,
+} from "./wire-contract-hash.js";
 import {
   HOST_ARTIFACT_MAX_BYTES,
   HOST_DAEMON_PROTOCOL_VERSION,
@@ -1115,7 +1121,7 @@ describe("host-daemon command schemas", () => {
   });
 
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(288);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(289);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1163,9 +1169,60 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(285)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(286)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(287)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
+  });
+
+  it("matches the checked-in wire contract baseline hash and version", () => {
+    expect(WIRE_CONTRACT_BASELINE.version).toBe(HOST_DAEMON_PROTOCOL_VERSION);
+    const actualHash = computeWireContractHash();
+    if (actualHash !== WIRE_CONTRACT_BASELINE.hash) {
+      throw new Error(
+        `Host daemon wire contract changed without updating baseline.\n` +
+          `Expected hash: ${WIRE_CONTRACT_BASELINE.hash}\n` +
+          `Computed hash: ${actualHash}\n` +
+          `Bump HOST_DAEMON_PROTOCOL_VERSION in packages/host-daemon-contract/src/protocol.ts ` +
+          `and update WIRE_CONTRACT_BASELINE in packages/host-daemon-contract/test/wire-contract-hash.ts.`,
+      );
+    }
+  });
+
+  it("changes the wire contract hash when schemas, constants, or command metadata mutate", () => {
+    const baseHash = computeWireContractHash();
+
+    const renamedFieldInput = createDefaultWireContractInput();
+    const firstCommandKey = Object.keys(renamedFieldInput.commandRegistry)[0]!;
+    const firstCommand = renamedFieldInput.commandRegistry[firstCommandKey]!;
+    renamedFieldInput.commandRegistry[firstCommandKey] = {
+      ...firstCommand,
+      schema: z.object({ renamedWireField: z.string() }).strict(),
+    };
+    expect(computeWireContractHash(renamedFieldInput)).not.toBe(baseHash);
+
+    const changedEnumInput = createDefaultWireContractInput();
+    changedEnumInput.exportedSchemas = {
+      ...changedEnumInput.exportedSchemas,
+      hostDaemonServerWsMessageSchema: z.object({
+        type: z.enum(["changed.enum.value"]),
+      }),
+    };
+    expect(computeWireContractHash(changedEnumInput)).not.toBe(baseHash);
+
+    const changedConstantInput = createDefaultWireContractInput();
+    changedConstantInput.constants = {
+      ...changedConstantInput.constants,
+      HOST_FILE_CHUNK_MAX_BYTES: HOST_FILE_CHUNK_MAX_BYTES + 1,
+    };
+    expect(computeWireContractHash(changedConstantInput)).not.toBe(baseHash);
+
+    const changedMetadataInput = createDefaultWireContractInput();
+    changedMetadataInput.commandRegistry[firstCommandKey] = {
+      ...firstCommand,
+      retryable: !firstCommand.retryable,
+    };
+    expect(computeWireContractHash(changedMetadataInput)).not.toBe(baseHash);
   });
 
   it.each([
