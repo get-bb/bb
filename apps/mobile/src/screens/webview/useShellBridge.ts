@@ -2,13 +2,15 @@ import { openApplicationUrl } from "@/lib/shell/application-url";
 import {
   buildBridgeEventScript,
   parsePageToShellMessage,
+  type ActionSheet,
   type BridgeResponse,
+  type ChromeSnapshot,
   type NativeScreen,
   type PageCapability,
   type PageToShellMessage,
   type ShellToPageEvent,
 } from "@bb/mobile-bridge";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { Linking, Platform, Share } from "react-native";
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import { describeError } from "@/lib/describe-error";
@@ -22,6 +24,8 @@ export interface ShellBridgeCallbacks {
   onCapabilities(capabilities: readonly PageCapability[]): void;
   onOpenNative(screen: NativeScreen): void;
   onSwitchServer(id: string): void;
+  onChrome(snapshot: ChromeSnapshot): void;
+  onActionSheet(sheet: ActionSheet): void;
   onRenewSession(): Promise<boolean>;
   onAdoptDevice(code: string): Promise<boolean>;
 }
@@ -36,7 +40,9 @@ export function useShellBridge(
   callbacks: ShellBridgeCallbacks,
 ): ShellBridge {
   const callbacksRef = useRef(callbacks);
-  callbacksRef.current = callbacks;
+  useLayoutEffect(() => {
+    callbacksRef.current = callbacks;
+  });
 
   const send = useCallback(
     (event: ShellToPageEvent) => {
@@ -75,6 +81,12 @@ export function useShellBridge(
           return;
         case "switch-server":
           callbacksRef.current.onSwitchServer(message.id);
+          return;
+        case "chrome":
+          callbacksRef.current.onChrome(message.snapshot);
+          return;
+        case "action-sheet":
+          callbacksRef.current.onActionSheet(message.sheet);
           return;
         case "open-external": {
           if (!isExternallyOpenable(message.url)) return;

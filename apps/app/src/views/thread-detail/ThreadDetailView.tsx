@@ -198,6 +198,13 @@ import {
 } from "./threadSecondaryPanelSelection";
 import { useRouteState } from "@/hooks/useRouteState";
 import { usePaneContext } from "./PaneContext";
+import { NativeGlassHeaderOverlay } from "./NativeGlassHeaderOverlay";
+import { NativeGlassThreadMenu } from "@/components/thread/NativeGlassThreadMenu";
+import {
+  NATIVE_CHROME_PLACEHOLDER_CLASS,
+  NATIVE_CHROME_PLACEHOLDER_PROPS,
+  useNativeGlassChrome,
+} from "@/lib/native-chrome";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
@@ -273,6 +280,7 @@ function ThreadDetailViewInternal(
   const navigate = useImmediateRouteNavigate();
   useFixedPanelTabsStorageMaintenance();
   const isCompactViewport = useIsCompactViewport();
+  const usesNativeGlassChrome = useNativeGlassChrome();
   const isPointerCoarse = usePointerCoarse();
   const threadContextCardEnabled = !(isCompactViewport && isPointerCoarse);
   const {
@@ -1365,58 +1373,89 @@ function ThreadDetailViewInternal(
       />
     ) : undefined;
   const timelineHeader = (
-    <>
+    <NativeGlassHeaderOverlay enabled={usesNativeGlassChrome}>
       <ThreadDetailHeader
         actionsMenu={({
           includeResponsiveActions,
           headerActions,
           requestRename,
           onCloseAutoFocus,
-        }) => (
-          <ThreadActionsMenu
-            thread={thread}
-            trigger={(triggerProps) => (
-              <Button
-                {...triggerProps}
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  triggerProps.className,
-                  "rounded-md p-0",
-                  "data-[state=open]:bg-state-active data-[state=open]:text-foreground",
-                  HEADER_ICON_BUTTON_CLASS,
-                )}
-                aria-label="Thread actions"
-                onClick={(event) => {
-                  triggerProps.onClick?.(event);
-                  event.stopPropagation();
-                }}
-              >
-                <Icon
-                  name="MoreHorizontal"
-                  className={COARSE_POINTER_ICON_SIZE_CLASS}
-                />
-              </Button>
-            )}
-            inline={
-              includeResponsiveActions
-                ? [
-                    ...responsiveWorkspaceActions,
-                    ...headerActions.map(
-                      ({ key, action }): PluginThreadActionsInlineItem => ({
-                        key,
-                        group: THREAD_HEADER_ACTIONS_GROUP,
-                        action: { ...action, run: () => action.run() },
-                      }),
-                    ),
-                  ]
-                : []
-            }
-            requestRename={requestRename}
-            onCloseAutoFocus={onCloseAutoFocus}
-          />
-        )}
+        }) =>
+          usesNativeGlassChrome ? (
+            <NativeGlassThreadMenu
+              thread={thread}
+              inline={
+                includeResponsiveActions ? responsiveWorkspaceActions : []
+              }
+              requestRename={requestRename}
+            >
+              {(slotRef) => (
+                <Button
+                  ref={slotRef}
+                  {...NATIVE_CHROME_PLACEHOLDER_PROPS}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    "rounded-md p-0",
+                    HEADER_ICON_BUTTON_CLASS,
+                    NATIVE_CHROME_PLACEHOLDER_CLASS,
+                  )}
+                  aria-label="Thread actions"
+                >
+                  <Icon
+                    name="MoreHorizontal"
+                    className={COARSE_POINTER_ICON_SIZE_CLASS}
+                  />
+                </Button>
+              )}
+            </NativeGlassThreadMenu>
+          ) : (
+            <ThreadActionsMenu
+              thread={thread}
+              trigger={(triggerProps) => (
+                <Button
+                  {...triggerProps}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    triggerProps.className,
+                    "rounded-md p-0",
+                    "data-[state=open]:bg-state-active data-[state=open]:text-foreground",
+                    HEADER_ICON_BUTTON_CLASS,
+                  )}
+                  aria-label="Thread actions"
+                  onClick={(event) => {
+                    triggerProps.onClick?.(event);
+                    event.stopPropagation();
+                  }}
+                >
+                  <Icon
+                    name="MoreHorizontal"
+                    className={COARSE_POINTER_ICON_SIZE_CLASS}
+                  />
+                </Button>
+              )}
+              inline={
+                includeResponsiveActions
+                  ? [
+                      ...responsiveWorkspaceActions,
+                      ...headerActions.map(
+                        ({ key, action }): PluginThreadActionsInlineItem => ({
+                          key,
+                          group: THREAD_HEADER_ACTIONS_GROUP,
+                          action: { ...action, run: () => action.run() },
+                        }),
+                      ),
+                    ]
+                  : []
+              }
+              requestRename={requestRename}
+              onCloseAutoFocus={onCloseAutoFocus}
+            />
+          )
+        }
         environmentId={thread.environmentId ?? null}
         isSecondaryPanelOpen={isSecondaryPanelOpen}
         onClosePane={onRequestClose ?? undefined}
@@ -1437,7 +1476,7 @@ function ThreadDetailViewInternal(
         projectId={thread.projectId}
         environmentId={thread.environmentId ?? null}
       />
-    </>
+    </NativeGlassHeaderOverlay>
   );
   const threadScreen = (
     <ThreadScreen

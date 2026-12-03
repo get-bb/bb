@@ -9,6 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { formatChildThreadCount } from "@/lib/child-thread-copy";
+import { shellPresentActionSheet } from "@/lib/native-shell";
+import { useNativeGlassChrome } from "@/lib/native-chrome";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom, useStore } from "jotai";
@@ -199,6 +202,27 @@ function createDialogSettlements(): DialogSettlements {
   };
 }
 
+const DELETE_ACTION_SHEET_ENTRY = "delete";
+
+function describeDeleteActionSheet(target: DeleteDialogRequest) {
+  const single = target.threads.length === 1;
+  const label = single ? "thread" : `${String(target.threads.length)} threads`;
+  const children = target.childThreadCount
+    ? `${single ? "Its" : "Their"} ${formatChildThreadCount(target.childThreadCount)} will be deleted too. `
+    : "";
+  return {
+    title: `Delete ${label}?`,
+    message: `${children}This action cannot be undone.`,
+    entries: [
+      {
+        id: DELETE_ACTION_SHEET_ENTRY,
+        label: `Delete ${label}`,
+        destructive: true,
+      },
+    ],
+  };
+}
+
 function hasRunningWork(thread: Thread): boolean {
   return (
     thread.archivedAt === null &&
@@ -250,6 +274,7 @@ export function ThreadActionsProvider({
   const deleteDialog = useDialogState<DeleteDialogRequest>();
   const archiveDialog = useDialogState<ArchiveDialogRequest>();
 
+  const usesNativeGlassChrome = useNativeGlassChrome();
   const [deleteSettlements] = useState(createDialogSettlements);
   const [archiveSettlements] = useState(createDialogSettlements);
   const {
@@ -406,17 +431,35 @@ export function ThreadActionsProvider({
       const plan = await claimSelectionPlan(threads, "delete");
       if (plan === null) return;
       const settled = deleteSettlements.begin();
-      openDeleteDialog({
+      const target: DeleteDialogRequest = {
         threads,
         roots: plan.roots,
         cascadeThreadIdsByRootId: plan.cascadeThreadIdsByRootId,
         ...(plan.childThreadCount > 0
           ? { childThreadCount: plan.childThreadCount }
           : {}),
-      });
+      };
+      const sheet = usesNativeGlassChrome
+        ? shellPresentActionSheet(describeDeleteActionSheet(target))
+        : null;
+      if (sheet === null) {
+        openDeleteDialog(target);
+        await settled;
+        return;
+      }
+      if ((await sheet) === DELETE_ACTION_SHEET_ENTRY) {
+        await deleteSettlements.perform(() => performDeleteThreads(target));
+      }
+      deleteSettlements.closed();
       await settled;
     },
-    [claimSelectionPlan, deleteSettlements, openDeleteDialog],
+    [
+      claimSelectionPlan,
+      deleteSettlements,
+      openDeleteDialog,
+      performDeleteThreads,
+      usesNativeGlassChrome,
+    ],
   );
 
   const requestDeleteThreads = useCallback(

@@ -205,6 +205,7 @@ export default definePluginApp((app) => {
     item: ({ thread, navigate }) => ({
       label: "Copy link",
       icon: "Copy",
+      experimental_sfSymbol: "link",
       run: async () => {
         const url = new URL(
           navigate.experimental_threadHref(thread.id),

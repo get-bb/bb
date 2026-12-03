@@ -5049,6 +5049,29 @@ Docs: `frontend-registration.md`, `frontend-thread-list.md`.
    variant beyond right-click and long-press, and whether a bulk item
    should be able to report per-thread failures instead of one toast.
 
+## `PluginThreadAction.experimental_sfSymbol` (`@get-bb/plugin-sdk/app`)
+
+An optional SF Symbol name on an evaluated thread action. In the iPhone app,
+when the shell advertises the `glass-chrome` bridge capability, the compact
+thread header draws as native Liquid Glass: a `placement: "header"` action
+becomes a glass toolbar button with this symbol, and a `"menu"` action becomes
+a row of the native thread menu (its `choices` a native submenu). Without it,
+bb maps the action's `icon` through `apps/app/src/lib/native-chrome/sf-symbols.ts`;
+toolbar buttons fall back to `circle`, menu rows show no symbol. Values that are
+not lowercase dotted words are ignored. Browsers, desktop, Android and older
+iPhone apps ignore the field and render today's web header and menus.
+
+Core callers on the same path: bb's own thread menu actions (Pin, Archive,
+Delete, …) are `experimental_threadAction` registrations that the native menu
+reads through `useThreadActionMenuGroups`, and core's Copy link sets
+`experimental_sfSymbol: "link"`. Core's sidebar toggle, thread menu button
+and right-panel toggle are not thread actions; they publish through the same
+internal `useNativeChromeSlot` hook that renders plugin header actions. Design:
+[mobile-native-glass-chrome.md](mobile-native-glass-chrome.md). Stabilize
+after the glass chrome ships in an App Store build, the VoiceOver order of
+native buttons over the WebView is settled, and the symbol map has been
+reviewed against SF Symbols availability on the minimum iOS version.
+
 ## `experimental_useArchiveEnvironmentThreads` (`@get-bb/plugin-sdk/app`)
 
 Returns `(environmentId) => Promise<void>`, core's environment-group archive:
