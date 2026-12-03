@@ -30,7 +30,9 @@ export const API_NAME = "app.bb.docode";
  * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
  * Uploads (`uploads.*`), and links to what a thread shows: a picture or a file of a message, a
  * visual in its timeline and the panels pinned beside it (`pages.*`, `visuals.*`, `panels.*`),
- * each served by a link signed for the person on the app's open routes. A shared thread is
+ * each served by a link signed for the person on the app's open routes. The rest of the
+ * agent: memory and skills (a person's own, and the server's), usage and its limits (the
+ * owner's to set), sub-threads, and the search of what was said. A shared thread is
  * every member's: every member writes in it. A private one is its owner's and the people they
  * invite (its collaborators). Do Code has no workspace of its own: the server is the one the platform runs
  * it in, and a person's own things are kept for them on it.
@@ -119,6 +121,25 @@ export const SERVED: readonly string[] = [
   "panels.list",
   "panels.page",
   "panels.close",
+  "memory.read",
+  "memory.setNotes",
+  "memory.editNotes",
+  "memory.setPlace",
+  "memory.removePlace",
+  "skills.list",
+  "skills.get",
+  "skills.save",
+  "skills.install",
+  "skills.setEnabled",
+  "skills.remove",
+  "skills.answer",
+  "usage.summary",
+  "usage.setBudget",
+  "usage.setLimits",
+  "subthreads.list",
+  "subthreads.stop",
+  "history.search",
+  "history.searchThread",
 ];
 
 /** Every operation Do Code declares, by name: core's and its features'. */

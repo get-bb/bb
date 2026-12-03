@@ -25,7 +25,7 @@ type Json = Record<string, unknown>;
 export const PERMISSIONS = {
   read: { title: "Read and follow threads", grantedTo: "member" },
   write: { title: "Start threads and work in them", grantedTo: "member" },
-  admin: { title: "Change what everyone shares", grantedTo: "owner" },
+  admin: { title: "Owner only: change what everyone shares", grantedTo: "owner" },
 } as const;
 
 /**

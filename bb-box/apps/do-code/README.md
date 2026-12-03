@@ -10,6 +10,9 @@ and calls it with a caller token; Do Code decides the rest as it always has.
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
   served so far; the page refuses the others itself, saying "This is not available here yet."
+  What only the owner may change (the server's settings, usage limits) is in the `admin`
+  permission, "Owner only: change what everyone shares", which the platform refuses to a member
+  with `403` and those words.
 - `src/main.ts`: one handler for every operation. The member the platform vouched for becomes Do
   Code's caller; a thread's events go out on the `thread` topic, keyed by its id, and what one
   member's open pages are told about the threads on the `member` topic, keyed by their id. Who
@@ -89,6 +92,8 @@ renamed, titled again, pinned, archived, restored, deleted, made private and sha
 member's own row, older messages, the queue, a thread that settles by itself, what a page
 keeps across a reload, uploads and links on the open routes, and what an agent makes (a visual,
 a panel), a picture and a file of a message read by their links, until the reader is taken out
-of the thread or the workspace, or the link runs out. Do Code's own tests are `pnpm check:do-code` at the top; the page
+of the thread or the workspace, or the link runs out; a person's own memory and skills and the
+server's, the agent asking for a skill only the owner may make everyone's, usage and the limits
+only the owner sets, sub-threads listed and stopped, and the search of what was said. Do Code's own tests are `pnpm check:do-code` at the top; the page
 on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
 check:do-code-web`.

@@ -10,7 +10,7 @@
       "grantedTo": "member"
     },
     "admin": {
-      "title": "Change what everyone shares",
+      "title": "Owner only: change what everyone shares",
       "grantedTo": "owner"
     }
   },
@@ -121,6 +121,204 @@
         "Unimplemented"
       ]
     },
+    "history.search": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "threadId": {
+                  "type": "string"
+                },
+                "threadTitle": {
+                  "type": "string"
+                },
+                "messageId": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "at": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "matched": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "threadId",
+                "threadTitle",
+                "messageId",
+                "role",
+                "at",
+                "snippet",
+                "matched"
+              ]
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "searched": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "hits",
+          "complete",
+          "partial",
+          "searched",
+          "skipped"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "history.searchThread": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "threadId",
+          "query"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "threadId": {
+                  "type": "string"
+                },
+                "threadTitle": {
+                  "type": "string"
+                },
+                "messageId": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "at": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "matched": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "threadId",
+                "threadTitle",
+                "messageId",
+                "role",
+                "at",
+                "snippet",
+                "matched"
+              ]
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hits",
+          "complete",
+          "partial"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "machines.current": {
       "kind": "query",
       "visibility": "private",
@@ -194,6 +392,557 @@
         },
         "required": [
           "machines"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "memory.editNotes": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "action": {
+            "enum": [
+              "add",
+              "replace",
+              "remove"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "match": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "machine": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "clone": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "setup": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "touchedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "notes",
+          "places",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "memory.read": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "machine": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "clone": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "setup": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "touchedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "notes",
+          "places",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "memory.removePlace": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "machine": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "clone": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "setup": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "touchedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "notes",
+          "places",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "memory.setNotes": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "notes"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "machine": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "clone": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "setup": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "touchedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "notes",
+          "places",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "memory.setPlace": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "machine": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "clone": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "base": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "setup": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "machine": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "clone": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "base": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "setup": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "touchedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "notes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "notes"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "notes",
+          "places",
+          "limits"
         ]
       },
       "errors": [
@@ -2566,6 +3315,334 @@
         "Unimplemented"
       ]
     },
+    "skills.answer": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "approve",
+              "decline"
+            ]
+          }
+        },
+        "required": [
+          "threadId",
+          "requestId",
+          "action"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.get": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.install": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "skills"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.remove": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.save": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "files": {
+            "type": "object"
+          },
+          "create": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "files"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "skills.setEnabled": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "person",
+              "workspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "enabled"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "subthreads.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "subthreads": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "subthreads"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "subthreads.stop": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "childId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "childId"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "threads.access": {
       "kind": "query",
       "visibility": "private",
@@ -3943,6 +5020,609 @@
         },
         "required": [
           "upload"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "usage.setBudget": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {
+          "monthlyUsd": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "monthlyUsd"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "monthlyUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "spentUsd": {
+                "type": "number"
+              },
+              "remainingUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "monthlyUsd",
+              "source",
+              "spentUsd",
+              "remainingUsd",
+              "reached"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "perRoundUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perRoundSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "perThreadUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perThreadSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "perRoundUsd",
+              "perRoundSource",
+              "perThreadUsd",
+              "perThreadSource"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "budget",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "usage.setLimits": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {
+          "perRoundUsd": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "perThreadUsd": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "monthlyUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "spentUsd": {
+                "type": "number"
+              },
+              "remainingUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "monthlyUsd",
+              "source",
+              "spentUsd",
+              "remainingUsd",
+              "reached"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "perRoundUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perRoundSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "perThreadUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perThreadSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "perRoundUsd",
+              "perRoundSource",
+              "perThreadUsd",
+              "perThreadSource"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "budget",
+          "limits"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "usage.summary": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "total": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "number"
+              },
+              "output": {
+                "type": "number"
+              },
+              "cost": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "cost"
+            ]
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "input": {
+                  "type": "number"
+                },
+                "output": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "input",
+                "output",
+                "cost"
+              ]
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "input": {
+                  "type": "number"
+                },
+                "output": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "model",
+                "input",
+                "output",
+                "cost"
+              ]
+            }
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "threadId": {
+                  "type": "string"
+                },
+                "title": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "input": {
+                  "type": "number"
+                },
+                "output": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "threadId",
+                "title",
+                "input",
+                "output",
+                "cost"
+              ]
+            }
+          },
+          "otherThreads": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "number"
+              },
+              "output": {
+                "type": "number"
+              },
+              "cost": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "cost"
+            ]
+          },
+          "signIns": {
+            "type": "object",
+            "properties": {
+              "personal": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "number"
+                  },
+                  "output": {
+                    "type": "number"
+                  },
+                  "cost": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "cost"
+                ]
+              },
+              "workspace": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "number"
+                  },
+                  "output": {
+                    "type": "number"
+                  },
+                  "cost": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "cost"
+                ]
+              }
+            },
+            "required": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "monthlyUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "spentUsd": {
+                "type": "number"
+              },
+              "remainingUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "monthlyUsd",
+              "source",
+              "spentUsd",
+              "remainingUsd",
+              "reached"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "perRoundUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perRoundSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "perThreadUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perThreadSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "perRoundUsd",
+              "perRoundSource",
+              "perThreadUsd",
+              "perThreadSource"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "members",
+          "models",
+          "threads",
+          "otherThreads",
+          "signIns",
+          "budget",
+          "limits"
         ]
       },
       "errors": [
