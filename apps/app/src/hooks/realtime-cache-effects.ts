@@ -16,7 +16,10 @@ import type {
   InstalledPlugin,
   RealtimeSubscriptionTarget,
 } from "@bb/server-contract";
-import { pluginListQueryKey } from "./queries/query-keys";
+import {
+  getPendingEnabledPluginListFetch,
+  readEnabledPluginListState,
+} from "./cache-owners/plugin-cache-owner";
 import {
   invalidateRealtimeQueriesAfterServerReconnect,
   invalidateRealtimeQueriesFetchedBeforeInitialConnect,
@@ -471,9 +474,7 @@ export function createRealtimeCacheEffects({
     }
   };
   const recoverInitialPluginList = (): void => {
-    const state = queryClient.getQueryState<InstalledPlugin[]>(
-      pluginListQueryKey(true),
-    );
+    const state = readEnabledPluginListState({ queryClient });
     if (
       state?.status === "error" ||
       state?.data?.some(
@@ -700,13 +701,9 @@ export function createRealtimeCacheEffects({
         });
         return;
       }
-      const pluginListQuery = queryClient
-        .getQueryCache()
-        .find<InstalledPlugin[]>({ queryKey: pluginListQueryKey(true) });
-      const pendingPluginList =
-        pluginListQuery?.state.fetchStatus === "fetching"
-          ? pluginListQuery.promise
-          : undefined;
+      const pendingPluginList = getPendingEnabledPluginListFetch({
+        queryClient,
+      });
       if (pendingPluginList) {
         initialPluginListFetch = pendingPluginList;
         const recoverAfterFetch = () => {
