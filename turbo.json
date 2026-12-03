@@ -191,6 +191,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/bb-guide/skills/**",
+        "!$TURBO_ROOT$/plugins/bb-guide/skills/bb-plugin-authoring/references/*-api-index.md",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/packages/tsconfig/*.json",
         "$TURBO_ROOT$/pnpm-lock.yaml",
@@ -360,7 +361,7 @@
       "passThroughEnv": ["*"]
     },
     "@bb/desktop#start": {
-      "dependsOn": ["bb-app#build"],
+      "dependsOn": ["bb-app#build", "@bb/desktop#build"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["*"]
