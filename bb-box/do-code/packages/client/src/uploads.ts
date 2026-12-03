@@ -4,12 +4,15 @@
 // attachments. A file the person takes off the draft is let go (`uploads.delete`).
 import { isUploadId, MAX_MESSAGE_FILE_BYTES } from "@do-code/protocol";
 
-/** Where to post one upload's bytes: a path on the gateway's origin, signed for the person. */
+/** Where to post one upload's bytes: an address signed for the person (absolute in bb box). */
 export type UploadPlace = { readonly id: string; readonly url: string; readonly expiresAt: number };
 
 export type Uploads = {
-  /** A place for an upload of `sizeBytes` (said as at most a message's file may be). */
-  place(sizeBytes: number): Promise<UploadPlace>;
+  /**
+   * A place for an upload of `sizeBytes` (said as at most a message's file may be), signed
+   * for `contentType` where one is said.
+   */
+  place(sizeBytes: number, contentType?: string): Promise<UploadPlace>;
   /** Let go of an upload of the person's; anything else, or a failure, is left alone. */
   remove(id: string): Promise<void>;
 };
@@ -19,9 +22,10 @@ export function createUploads(options: {
   call: (op: string, input: Record<string, unknown>) => Promise<unknown>;
 }): Uploads {
   return {
-    async place(sizeBytes) {
+    async place(sizeBytes, contentType) {
       const place = (await options.call("uploads.place", {
         size: Math.min(sizeBytes, MAX_MESSAGE_FILE_BYTES),
+        ...(contentType === undefined || contentType === "" ? {} : { contentType }),
       })) as UploadPlace;
       return { id: place.id, url: place.url, expiresAt: place.expiresAt };
     },

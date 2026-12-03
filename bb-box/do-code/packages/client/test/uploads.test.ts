@@ -33,6 +33,16 @@ describe("createUploads", () => {
     ]);
   });
 
+  it("says the type the upload is kept as, where there is one", async () => {
+    const { calls, uploads } = world();
+    await uploads.place(3, "image/png");
+    await uploads.place(3, "");
+    expect(calls).toEqual([
+      ["uploads.place", { size: 3, contentType: "image/png" }],
+      ["uploads.place", { size: 3 }],
+    ]);
+  });
+
   it("lets go of an upload by its id, asks nothing for any other id, and says nothing of a failure", async () => {
     const { calls, uploads } = world(true);
     await uploads.remove(UPLOAD);
