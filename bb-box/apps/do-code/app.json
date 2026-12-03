@@ -4,7 +4,7 @@
   "icon": "icon.svg",
   "backend": {
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
-    "env": ["DOCODE_*", "OPENROUTER_API_KEY", "DAYTONA_*", "MODAL_*"],
+    "env": ["DOCODE_*", "OPENROUTER_API_KEY"],
     "stopSeconds": 10,
     "open": [
       { "prefix": "/pages", "crossOrigin": true },

@@ -35,7 +35,7 @@ import {
   type Topic,
 } from "@bb-box/app-kit";
 import { createModelAccessPlugin } from "@do-code/builtin-plugins/model-access/server.ts";
-import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
+import { builtinPlugins } from "@do-code/builtin-plugins";
 import { OpError } from "@do-code/plugin";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
@@ -119,12 +119,12 @@ const revokeFaulted = async () => {
 const testProviders = process.env["DOCODE_TEST_MODEL_PROVIDERS"];
 const builtin =
   testProviders === undefined || testProviders === ""
-    ? nodeBuiltinPlugins
+    ? builtinPlugins
     : await (async () => {
         const { providers } = (await import(testProviders)) as {
           providers: NonNullable<Parameters<typeof createModelAccessPlugin>[0]>["providers"];
         };
-        return nodeBuiltinPlugins.map((plugin) =>
+        return builtinPlugins.map((plugin) =>
           plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
         );
       })();

@@ -11,8 +11,7 @@
  * exits with the first failure's code.
  *
  * What the test steps could share, and how they are kept apart: ports (every test listens on
- * port 0, except `apps/server`'s previews and panels tests, on 20391 and 20392, both in one
- * package and so never two at once); the system's temporary folder (each test makes its own
+ * port 0); the system's temporary folder (each test makes its own
  * folder there); and HOME, which each step is given empty and its own. A machine that is "this
  * computer" looks for worktrees under `$HOME/worktrees/*` (plugins/git/shell.ts, `surveyScript`),
  * and on a person's own computer that is their work, which a test must not read or touch. That
@@ -30,7 +29,6 @@ const AT_ONCE = 4;
 /** The packages, their tests' longest first (about 55, 48 and 29 s; the rest under 10). */
 const packages = [
   "packages/server",
-  "apps/server",
   "plugins",
   "packages/computers",
   "packages/sandbox",

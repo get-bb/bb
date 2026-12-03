@@ -118,9 +118,6 @@ describe("the machines tool, where the deployment starts no sandboxes", () => {
     expect(kinds).toContainEqual(
       expect.objectContaining({ id: "stand-in", traits: DIRECT_SANDBOX }),
     );
-    // A sandbox that isolates nothing is offered only where the deployment names it.
-    expect(kinds.map((kind) => kind.id)).not.toContain("process");
-    expect(kinds.map((kind) => kind.id)).not.toContain("daytona-link");
   });
 });
 

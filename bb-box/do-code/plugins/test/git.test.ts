@@ -10,7 +10,7 @@ import type { Memory } from "../memory/contract.ts";
 import type { CommandEnded } from "../commands/contract.ts";
 import { gitPlugin } from "../git/server.ts";
 import { inspectScript, parseInspection, repositoryName } from "../git/shell.ts";
-import { nodeBuiltinPlugins } from "../node.ts";
+import { builtinPlugins } from "../index.ts";
 import { standInComputerPlugin } from "./stand-in-computer.ts";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
 
@@ -529,7 +529,7 @@ describe("git where background commands are switched off", () => {
   beforeAll(async () => {
     bb = await createTestDeployment({
       plugins: [
-        ...nodeBuiltinPlugins.filter((plugin) => plugin.manifest.id !== "commands"),
+        ...builtinPlugins.filter((plugin) => plugin.manifest.id !== "commands"),
         standInComputerPlugin,
       ],
       env: { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },

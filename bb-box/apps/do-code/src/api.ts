@@ -15,7 +15,7 @@ import {
   uploads,
   users,
 } from "@do-code/plugin";
-import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
+import { builtinPlugins } from "@do-code/builtin-plugins";
 import { catalogOperationName } from "@do-code/protocol";
 
 /** The API's name: what a page names when it calls. */
@@ -204,7 +204,7 @@ export const allOperations = (): ReadonlyMap<string, Op> => {
     pages,
     uploads,
   ];
-  for (const plugin of nodeBuiltinPlugins) contracts.push(...(plugin.contracts ?? []));
+  for (const plugin of builtinPlugins) contracts.push(...(plugin.contracts ?? []));
   const ops = new Map<string, Op>();
   for (const contract of contracts) {
     for (const member of Object.values(contract)) {

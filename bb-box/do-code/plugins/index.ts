@@ -11,7 +11,6 @@ import { historyPlugin } from "./history/server.ts";
 import { instructionsPlugin } from "./instructions/server.ts";
 import { keepGoingPlugin } from "./keep-going/server.ts";
 import { machinesPlugin } from "./machines/server.ts";
-import { daytonaMachinesPlugin } from "./machines-daytona/server.ts";
 import { mcpPlugin } from "./mcp/server.ts";
 import { memoryPlugin } from "./memory/server.ts";
 import { remotePlugin } from "./remote/server.ts";
@@ -40,8 +39,6 @@ export const builtinPlugins: readonly PluginDefinition[] = [
   usagePlugin,
   codingToolsPlugin,
   machinesPlugin,
-  // Sandboxes from Daytona, added to the machines plugin's connectors.
-  daytonaMachinesPlugin,
   resourcesPlugin,
   // Pages the agent writes with nothing installed: one in the timeline, one beside the thread.
   pagesPlugin,
