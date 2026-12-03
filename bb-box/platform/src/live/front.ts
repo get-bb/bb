@@ -517,6 +517,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         if (path === "/bb/revoke") return { kind: "revoke" as const };
         if (path === "/bb/members") return { kind: "members" as const };
         if (path === "/bb/members/removed") return { kind: "removed" as const };
+        if (path === "/bb/members/joined") return { kind: "joined" as const };
         const open = /^\/open(\/.*)$/.exec(path);
         if (open !== null) return { kind: "open" as const, rest: open[1]! };
         const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
@@ -666,27 +667,39 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       };
 
       /** Removals after a cursor, waiting up to `wait` seconds (25 at most) for one. */
-      const removedMembers = (
+      /** `/bb/members/removed` and `/bb/members/joined`: a page of either, from a cursor. */
+      const memberChanges = (
         request: IncomingMessage,
         response: ServerResponse,
         safe: ReturnType<typeof shield>,
+        kind: "removed" | "joined",
       ) => {
-        const app = backendCaller(request, "GET", "Ask for removals");
+        const app = backendCaller(
+          request,
+          "GET",
+          kind === "removed" ? "Ask for removals" : "Ask who joined",
+        );
         if (app instanceof Refused) return refuseAndDrain(request, response, app);
         request.resume();
         const query = new URL(request.url ?? "/", "http://platform").searchParams;
         const after = query.get("after") ?? "0";
         const wait = query.get("wait") ?? "0";
         // Read once: a page now, or, if there is none and the backend will wait, after the next.
-        const now = members.removedSince(after);
+        const read = ():
+          | { readonly removed: ReadonlyArray<unknown> }
+          | { readonly joined: ReadonlyArray<unknown> }
+          | undefined =>
+          kind === "removed" ? members.removedSince(after) : members.joinedSince(after);
+        const now = read();
         if (now === undefined || !/^\d{1,3}$/.test(wait)) {
           return refuse(
             response,
             invalidInput("`after` must be a cursor the platform gave, and `wait` seconds."),
           );
         }
-        const answer = (page = members.removedSince(after)) => send(response, 200, page);
-        if (now.removed.length > 0 || wait === "0") return answer(now);
+        const answer = (page = read()) => send(response, 200, page);
+        const some = "removed" in now ? now.removed.length > 0 : now.joined.length > 0;
+        if (some || wait === "0") return answer(now);
         let done = false;
         const finish = (answered: boolean) => {
           if (done) return;
@@ -698,7 +711,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           else response.destroy();
         };
         const end = () => finish(false);
-        const stop = members.onRemoved(safe(() => finish(true)));
+        const stop = (kind === "removed" ? members.onRemoved : members.onJoined)(
+          safe(() => finish(true)),
+        );
         const timer = setTimeout(
           safe(() => finish(true)),
           Math.min(Number(wait), 25) * 1000,
@@ -1541,8 +1556,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               membersList(request, response);
               return true;
             }
-            if (target.kind === "removed") {
-              removedMembers(request, response, safe);
+            if (target.kind === "removed" || target.kind === "joined") {
+              memberChanges(request, response, safe, target.kind);
               return true;
             }
             const refused = guard(request);

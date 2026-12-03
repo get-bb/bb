@@ -132,6 +132,11 @@ export interface Session {
    * frame). Called at once with the current state. Returns a function that stops it.
    */
   onState(listener: (state: ConnectionState) => void): () => void;
+  /**
+   * Everyone in the home workspace now, in the order they joined (docs/protocol/4-frames.md,
+   * "The members"). Rejects with a `BbError` as a call does.
+   */
+  members(): Promise<Me[]>;
 }
 
 type Message = { bb: 1; type: string; [key: string]: unknown };
@@ -373,6 +378,15 @@ export const connect = (): Promise<Session> =>
           stateListeners.add(listener);
           run(() => listener(state));
           return () => stateListeners.delete(listener);
+        },
+        members: async () => {
+          const response = await authorized(`/api/w/${encodeURIComponent(home)}/members`, {
+            signal: AbortSignal.timeout(callTimeoutMs),
+          }).catch((error: unknown) => {
+            throw error instanceof BbError ? error : unavailable();
+          });
+          if (!response.ok) throw await failure(response);
+          return ((await response.json()) as { members: Me[] }).members;
         },
       };
     };

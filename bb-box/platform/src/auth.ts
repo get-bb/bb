@@ -51,12 +51,15 @@ export interface AuthShape {
   readonly deleteUser: (userId: string) => Effect.Effect<void>;
   /** The address that makes the owner's account, while there is no owner. */
   readonly setupLink: string | undefined;
+  /** Runs `listener` after each account is made; the function it returns stops it. */
+  readonly onCreated: (listener: () => void) => () => void;
 }
 
 export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
   static readonly layer = Layer.effect(
     Auth,
     Effect.gen(function* () {
+      const created = new Set<() => void>();
       const settings = yield* Settings;
       const db = yield* Db;
       const connection = yield* Effect.acquireRelease(
@@ -113,6 +116,13 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
               after: async (user) => {
                 if ((user as { role?: string }).role === "owner")
                   forgetSetupToken(settings.dataDir);
+                for (const listener of created) {
+                  try {
+                    listener();
+                  } catch (error) {
+                    console.error("A new account was not passed on:", error);
+                  }
+                }
               },
             },
           },
@@ -166,6 +176,10 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
         deleteUser: (userId) =>
           Effect.flatMap(internal, (adapter) => Effect.promise(() => adapter.deleteUser(userId))),
         setupLink,
+        onCreated: (listener) => {
+          created.add(listener);
+          return () => void created.delete(listener);
+        },
       });
     }),
   );

@@ -141,6 +141,9 @@ followRemovals({
 Each removal arrives at least once, in batches of at most 100. A cursor from another database
 (the platform's data folder started again) starts from the beginning. The function
 `followRemovals` returns stops following, and gives up the request waiting on the platform.
+`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own:
+from `"0"` everyone who ever joined, the owner first. A frame asks who is here with
+`bb.members()` (below).
 
 ## Call another app (backend)
 
@@ -200,6 +203,7 @@ bb.navigate("/sandbox"); // the shell's address follows
 bb.navigate("/thread/th_1?tab=files#m_9"); // a query and a fragment are kept too
 bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
+const people = await bb.members(); // [{ id, name, email, role }], everyone here now
 ```
 
 Subscribe first, then read; and use raw routes with the frame token:

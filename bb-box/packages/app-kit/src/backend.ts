@@ -382,23 +382,18 @@ export const members = async (): Promise<Member[]> =>
   (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs)).members;
 
 /**
- * Follows the members removed from the workspace, so the backend can end what was theirs.
- * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
- * the start; a cursor from another database, as after its data folder was started again, is
- * read from the start too): a removal while the backend was not running is still delivered
- * when it follows again. `onRemoved` gets each batch, oldest first, at most 100, and the
- * cursor to keep once it has dealt with it. Each removal comes at least once: if `onRemoved`
- * throws, the same batch comes again a little later, with any new removals after it. Returns
- * a function that stops following, and stops the request waiting on the platform.
+ * Follows one of the platform's member records from a cursor (`/bb/members/removed` or
+ * `/bb/members/joined`), handing each page to `onPage` and asking again from the cursor it gave.
  */
-export const followRemovals = (options: {
-  readonly after?: string;
-  readonly onRemoved: (
-    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+const followMembers = <K extends "removed" | "joined">(
+  kind: K,
+  after: string | undefined,
+  onPage: (
+    members: ReadonlyArray<{ readonly id: string; readonly at: number }>,
     cursor: string,
-  ) => void | Promise<void>;
-}): (() => void) => {
-  let cursor = options.after ?? "0";
+  ) => void | Promise<void>,
+): (() => void) => {
+  let cursor = after ?? "0";
   let stopped = false;
   let wake: (() => void) | undefined;
   const stop = new AbortController();
@@ -406,17 +401,16 @@ export const followRemovals = (options: {
     let failures = 0;
     while (!stopped) {
       try {
-        const answer = await platformGet<{
-          removed: Array<{ id: string; at: number }>;
-          cursor: string;
-        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
+        const answer = await platformGet<
+          { cursor: string } & Record<K, Array<{ id: string; at: number }>>
+        >(`/bb/members/${kind}?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
         if (stopped) return;
-        if (answer.removed.length > 0) await options.onRemoved(answer.removed, answer.cursor);
+        if (answer[kind].length > 0) await onPage(answer[kind], answer.cursor);
         cursor = answer.cursor;
         failures = 0;
       } catch (error) {
         if (stopped) return;
-        console.error(`Following removals: ${(error as Error).message}`);
+        console.error(`Following ${kind} members: ${(error as Error).message}`);
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
           wake = () => {
@@ -433,6 +427,38 @@ export const followRemovals = (options: {
     wake?.();
   };
 };
+
+/**
+ * Follows the members removed from the workspace, so the backend can end what was theirs.
+ * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
+ * the start; a cursor from another database, as after its data folder was started again, is
+ * read from the start too): a removal while the backend was not running is still delivered
+ * when it follows again. `onRemoved` gets each batch, oldest first, at most 100, and the
+ * cursor to keep once it has dealt with it. Each removal comes at least once: if `onRemoved`
+ * throws, the same batch comes again a little later, with any new removals after it. Returns
+ * a function that stops following, and stops the request waiting on the platform.
+ */
+export const followRemovals = (options: {
+  readonly after?: string;
+  readonly onRemoved: (
+    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => followMembers("removed", options.after, options.onRemoved);
+
+/**
+ * Follows the members who joined the workspace, as `followRemovals` follows those removed: from
+ * the cursor the backend kept (`"0"` for the start, which gives every member there is, in the
+ * order they joined), at least once each, a batch of at most 100 at a time. Read `members()`
+ * for their names. Returns a function that stops following.
+ */
+export const followJoins = (options: {
+  readonly after?: string;
+  readonly onJoined: (
+    joined: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => followMembers("joined", options.after, options.onJoined);
 
 export const serve = <A extends Api>(
   api: A,

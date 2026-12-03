@@ -21,6 +21,7 @@ export {
   backendCallTimeoutMs,
   call,
   follow,
+  followJoins,
   followRemovals,
   members,
   onBackend,

@@ -209,6 +209,7 @@ These calls are answered only on that loopback address (`Host` exactly `127.0.0.
 | `POST /bb/revoke` | End members' subscriptions to a key (page 3) |
 | `GET /bb/members` | The workspace's members now |
 | `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor |
+| `GET /bb/members/joined?after=<cursor>&wait=<seconds>` | The members who joined since a cursor |
 
 `GET /bb/members` answers
 `{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
@@ -232,6 +233,16 @@ until there is one or the time is up. A cursor of another database (its data was
 a bare number from before cursors named their database, or one past the last removal reads
 from the start; anything else that is not a cursor this platform makes (`<16 hex
 digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does all of this.
+
+`GET /bb/members/joined` is the same for those who joined, so that a backend learns of a member
+before their first call (to invite them to something by id, say): it answers
+`{ "joined": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`, read exactly
+as removals are, with a cursor of its own (a removals cursor is not one of these). The record is
+written by the insert of the member's account, in the same step. From `0` it gives everyone who
+ever joined, in order, the owner first, members removed since included (their removal is in the
+other record): members who joined before the record was kept are recorded once, in the order
+they joined, when the platform first opens the data folder. Read `GET /bb/members` for names.
+app-kit's `followJoins` follows it.
 
 The platform does not call a backend about a removal: it ends the member's sessions, event
 connections and raw connections itself (page 3, "When access is taken away"), and the backend

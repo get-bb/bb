@@ -3,6 +3,7 @@
  *
  *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2
  *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog
+ *   GET  /api/w/<workspace>/members                  the members, for a frame
  *   GET  /.well-known/jwks.json                      the platform's public keys
  *
  * Nothing under /api trusts a cookie: a call carries a frame token. Every answer allows any
@@ -12,7 +13,7 @@ import { Effect } from "effect";
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { type Caller, callerOf, Callers } from "../callers.ts";
+import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -24,6 +25,7 @@ import {
   unknownOperation,
 } from "../errors.ts";
 import { Keys } from "../keys.ts";
+import { Members } from "../members.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
@@ -84,6 +86,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const callers = yield* Callers;
     const hub = yield* Hub;
     const settings = yield* Settings;
+    const members = yield* Members;
 
     const callerFor = (request: HttpServerRequest.HttpServerRequest) =>
       callerOf(callers, backends.appForToken, settings.port, {
@@ -253,6 +256,19 @@ export const ApiRoutes = HttpRouter.use((router) =>
       });
 
     /**
+     * The workspace's members, for a frame (docs/protocol/4-frames.md, "The members"): id, name,
+     * email and role, in the order they joined. A backend has `GET /bb/members`.
+     */
+    const memberList = (request: HttpServerRequest.HttpServerRequest, workspace: string) =>
+      Effect.gen(function* () {
+        yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(callers.workspace(workspace));
+        return HttpServerResponse.jsonUnsafe({
+          members: members.list().map(({ id, name, email, role }) => ({ id, name, email, role })),
+        });
+      });
+
+    /**
      * `subscribe` and `unsubscribe` (docs/protocol/3-live.md): checked like an operation, with
      * the topic's visibility and permission, on a connection this frame opened.
      */
@@ -393,6 +409,20 @@ export const ApiRoutes = HttpRouter.use((router) =>
       // The path was checked to be in plain form (guard.ts). Segments are compared as they
       // came, not decoded: every name here is letters, digits and `._-`, which need no escape.
       const segments = request.url.split("?")[0]!.split("/").slice(1);
+      if (
+        segments.length === 4 &&
+        segments[0] === "api" &&
+        segments[1] === "w" &&
+        segments[3] === "members"
+      ) {
+        const handled =
+          request.method === "GET"
+            ? memberList(request, segments[2]!)
+            : Effect.fail(unknownOperation("Ask for the members with GET."));
+        return Effect.map(answer(handled, cors), (response) =>
+          HttpServerResponse.setHeaders(response, cors),
+        );
+      }
       if (
         segments.length === 4 &&
         segments[0] === "api" &&
