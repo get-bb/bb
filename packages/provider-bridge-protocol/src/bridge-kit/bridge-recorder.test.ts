@@ -146,6 +146,59 @@ describe("bridge recorder", () => {
     ]);
   });
 
+  it("never writes an OAuth callback's code or state to a recording", () => {
+    const { dir, readLane, recorder } = recordingFixture();
+    const code = "SYNTHETIC-CODE-7f3a";
+    const state = "SYNTHETIC-STATE-91c2";
+    const callbackUrl = `http://localhost:53682/callback?code=${code}&state=${state}`;
+    const stdin = new PassThrough();
+    recorder.recordChildIo({ stdin, stdout: null }, { threadId: "thr_mcp" });
+
+    recorder.recordRuntimeLine(
+      "runtime→bridge",
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        method: "thread/mcpSignIn/complete",
+        params: { threadId: "thr_mcp", server: "exa", callbackUrl },
+      }),
+    );
+    stdin.write(
+      `${JSON.stringify({
+        type: "control_request",
+        request_id: "r1",
+        request: {
+          subtype: "mcp_oauth_callback_url",
+          serverName: "exa",
+          callbackUrl,
+        },
+      })}\n`,
+    );
+    recorder.recordRuntimeLine(
+      "bridge→runtime",
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        error: { code: -32602, message: `Bad address ${callbackUrl}` },
+      }),
+    );
+    recorder.close();
+
+    const recorded = readdirSync(dir, { recursive: true })
+      .map(String)
+      .filter((path) => path.endsWith(".ndjson"))
+      .map((path) => readFileSync(join(dir, path), "utf8"))
+      .join("\n");
+    expect(recorded).not.toContain(code);
+    expect(recorded).not.toContain(state);
+    expect(readLane("thr_mcp", "runtime→bridge")[0]?.line).toContain(
+      "callback?code=[redacted]&state=[redacted]",
+    );
+    expect(readLane("thr_mcp", "bridge→provider")[0]?.line).toContain(
+      "mcp_oauth_callback_url",
+    );
+  });
+
   it("drops an oversized line instead of holding it", () => {
     const lines: string[] = [];
     const splitter = createRecordingLineSplitter((line) => lines.push(line), 8);

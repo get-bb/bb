@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { z } from "zod";
 
 const { queryMock, contextQueryMock } = vi.hoisted(() => ({
@@ -22,7 +30,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   tool: vi.fn((_name, _desc, _schema, handler) => handler),
 }));
 
-import { handleLine } from "../bridge.js";
+import { CLAUDE_MCP_SIGN_IN_WAIT_MS, handleLine } from "../bridge.js";
 
 const deltaSchema = z.record(z.string(), z.unknown());
 
@@ -372,6 +380,65 @@ describe("Claude Code bridge MCP sign-in", () => {
     );
     expect(done.result).toEqual({ signedIn: true });
     expect(activeQuery.mcpSubmitOAuthCallbackUrl).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for a browser that never finishes and asks for a restart", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    activeQuery.mcpAuthenticate?.mockResolvedValue({
+      authUrl: AUTH_URL,
+      requiresUserAction: true,
+    });
+    const providerThreadId = await startThread();
+    await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+    const startedAt = Date.now();
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(startedAt + CLAUDE_MCP_SIGN_IN_WAIT_MS + 1);
+    onTestFinished(() => clock.mockRestore());
+
+    const expired = await request(
+      11,
+      "thread/mcpSignIn/complete",
+      { server: "exa" },
+      providerThreadId,
+    );
+
+    expect(expired.error?.message).toBe(
+      "The sign-in to exa didn't finish. Restart sign-in to try again.",
+    );
+    const late = await request(
+      12,
+      "thread/mcpSignIn/complete",
+      { server: "exa", callbackUrl: CALLBACK_URL },
+      providerThreadId,
+    );
+    expect(late.error?.message).toBe("Start the sign-in to exa again.");
+  });
+
+  it("refuses a scoped registration it can't target", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    const providerThreadId = await startThread();
+
+    const started = await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa", scope: "env-a" },
+      providerThreadId,
+    );
+
+    expect(started.error?.message).toContain(
+      'bb can\'t sign in to a scoped "exa"',
+    );
+    expect(activeQuery.mcpAuthenticate).not.toHaveBeenCalled();
   });
 
   it("returns no page when the server is already signed in", async () => {

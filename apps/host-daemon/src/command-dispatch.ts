@@ -564,14 +564,13 @@ const commandHandlers: CommandHandlerMap = {
       entry.runtime.startMcpSignIn({
         threadId: command.threadId,
         server: command.server,
+        scope: command.scope,
       }),
     );
   },
   "thread.mcp_sign_in.complete": async (command, options) => {
-    const owner = options.runtimeManager.listThreadOwnerEntries(
-      command.threadId,
-    )[0];
-    if (!owner) {
+    const owner = options.runtimeManager.get(command.environmentId);
+    if (!owner?.runtime.hasThread(command.threadId)) {
       throw new ExpectedCommandDispatchError(
         "mcp_sign_in_session_ended",
         "The agent session has ended. Start the sign-in again.",
@@ -581,6 +580,7 @@ const commandHandlers: CommandHandlerMap = {
       owner.runtime.completeMcpSignIn({
         threadId: command.threadId,
         server: command.server,
+        scope: command.scope,
         callbackUrl: command.callbackUrl ?? null,
       }),
     );

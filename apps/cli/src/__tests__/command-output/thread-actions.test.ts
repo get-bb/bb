@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as domain from "@bb/domain";
 import {
@@ -524,8 +527,6 @@ describe("bb thread action command output", () => {
 
     await runCommand(["thread", "retry", "thread-retry-1"], register);
 
-    // No `--turn` means "whichever turn failed", which the server resolves;
-    // the reason is filled rather than sent as an absent field.
     expect(retryPost).toHaveBeenCalledWith({
       param: { id: "thread-retry-1" },
       json: { turnRequestId: null, sendAt: null, reason: "Retry" },
@@ -566,11 +567,75 @@ describe("bb thread action command output", () => {
     expect(call?.param).toEqual({ id: "thread-retry-2" });
     expect(call?.json.turnRequestId).toBe("creq_3333333333");
     expect(call?.json.reason).toBe("Rate limited");
-    // `--send-at` is the same grammar `bb thread tell` uses: a duration from
-    // now becomes an absolute instant at the boundary.
     expect(call?.json.sendAt).toBeGreaterThan(Date.now());
     expect(collectLogLines(vi.mocked(console.log)).join("\n")).toContain(
       "retry of turn creq_3333333333 (attempt 3) queued",
     );
+  });
+
+  it("bb thread mcp-sign-in prints next steps a terminal can run, quoting the server name", async () => {
+    const startPost = vi.fn(async () => ({
+      authorizationUrl: "https://auth.example/authorize?state=s1",
+    }));
+    stubServerApi({ "v1.threads.:id.mcp-sign-in.start.$post": startPost });
+
+    await runCommand(
+      ["thread", "mcp-sign-in", "thread-mcp-1", "--server", "work tools"],
+      register,
+    );
+
+    expect(startPost).toHaveBeenCalledWith({
+      param: { id: "thread-mcp-1" },
+      json: { server: "work tools", scope: null },
+    });
+    const output = collectLogLines(vi.mocked(console.log)).join("\n");
+    const command = "bb thread mcp-sign-in thread-mcp-1 --server 'work tools'";
+    expect(output).toContain(`  ${command} --status`);
+    expect(
+      output
+        .split("\n")
+        .some((line) => line.endsWith(` | ${command} --callback-url-file -`)),
+    ).toBe(true);
+    expect(output).toContain(
+      `  ${command} --callback-url-file callback-url.txt`,
+    );
+  });
+
+  it("bb thread mcp-sign-in finishes with an address saved to a file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-mcp-sign-in-cli-"));
+    const file = join(dir, "callback-url.txt");
+    await writeFile(file, "http://localhost:5/callback?code=c&state=s\n");
+    const completePost = vi.fn(async () => ({ signedIn: true }));
+    stubServerApi({
+      "v1.threads.:id.mcp-sign-in.complete.$post": completePost,
+    });
+
+    try {
+      await runCommand(
+        [
+          "thread",
+          "mcp-sign-in",
+          "thread-mcp-1",
+          "--server",
+          "work tools",
+          "--scope",
+          "env-a",
+          "--callback-url-file",
+          file,
+        ],
+        register,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+
+    expect(completePost).toHaveBeenCalledWith({
+      param: { id: "thread-mcp-1" },
+      json: {
+        server: "work tools",
+        scope: "env-a",
+        callbackUrl: "http://localhost:5/callback?code=c&state=s",
+      },
+    });
   });
 });

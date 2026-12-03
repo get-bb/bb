@@ -2491,7 +2491,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       });
     },
 
-    async startMcpSignIn({ threadId, server }) {
+    async startMcpSignIn({ threadId, server, scope }) {
       return runThreadOperation({
         threadId,
         work: async () => {
@@ -2501,6 +2501,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
             providerThreadId: requireProviderThreadId(threadId),
             server,
+            scope,
           };
           const cmd = proc.adapter.buildCommandPlan(adapterCommand);
           if (cmd.kind !== "request") {
@@ -2517,7 +2518,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       });
     },
 
-    async completeMcpSignIn({ threadId, server, callbackUrl }) {
+    async completeMcpSignIn({ threadId, server, scope, callbackUrl }) {
       return runThreadOperation({
         threadId,
         work: async () => {
@@ -2527,6 +2528,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
             providerThreadId: requireProviderThreadId(threadId),
             server,
+            scope,
             callbackUrl,
           };
           const cmd = proc.adapter.buildCommandPlan(adapterCommand);

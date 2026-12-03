@@ -114,6 +114,7 @@ interface ThreadActionOptions {
 
 interface ThreadMcpSignInOptions extends ThreadActionOptions {
   server: string;
+  scope?: string;
   callbackUrlFile?: string;
   status?: boolean;
 }
@@ -750,6 +751,10 @@ export function registerActionsCommands(
       "MCP server name, as the notice names it",
     )
     .option(
+      "--scope <id>",
+      "Registration scope from the notice, when the agent registers this server name in more than one scope",
+    )
+    .option(
       "--callback-url-file <path>",
       "Finish with the address the browser ended on, read from a file; use - to read stdin, so it stays out of shell history",
     )
@@ -760,6 +765,7 @@ export function registerActionsCommands(
       action(async (id: string | undefined, opts: ThreadMcpSignInOptions) => {
         const threadId = requireThreadIdOrSelf(id, opts);
         const server = opts.server.trim();
+        const scope = opts.scope?.trim() || null;
         const sdk = createCliBbSdk(getUrl());
         const callbackUrl = await resolveTextInput({
           file: opts.callbackUrlFile,
@@ -771,6 +777,7 @@ export function registerActionsCommands(
           const result = await sdk.threads.experimental_mcpSignIn.complete({
             threadId,
             server,
+            scope,
             ...(callbackUrl === undefined
               ? {}
               : { callbackUrl: callbackUrl.trim() }),
@@ -788,6 +795,7 @@ export function registerActionsCommands(
         const result = await sdk.threads.experimental_mcpSignIn.start({
           threadId,
           server,
+          scope,
         });
         if (outputJson(opts, { ...result, threadId, server })) {
           return;
@@ -797,15 +805,47 @@ export function registerActionsCommands(
           return;
         }
         console.log(result.authorizationUrl);
-        console.log(
-          [
-            "Open the address above and approve access.",
-            `If the browser runs on the thread's machine, sign-in finishes on its own; check with: bb thread mcp-sign-in ${threadId} --server ${server} --status`,
-            `Otherwise copy the address the browser ended on (the page may not load) and run: bb thread mcp-sign-in ${threadId} --server ${server} --callback-url-file -`,
-          ].join("\n"),
-        );
+        console.log(mcpSignInNextSteps({ threadId, server, scope }));
       }),
     );
+}
+
+const SAFE_SHELL_ARG = /^[\w@%+=:,./-]+$/u;
+
+function shellArg(value: string): string {
+  if (SAFE_SHELL_ARG.test(value)) return value;
+  return process.platform === "win32"
+    ? `'${value.replaceAll("'", "''")}'`
+    : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+function clipboardPasteCommand(): string {
+  if (process.platform === "darwin") return "pbpaste";
+  if (process.platform === "win32") return "Get-Clipboard";
+  return "wl-paste";
+}
+
+function mcpSignInNextSteps(args: {
+  threadId: string;
+  server: string;
+  scope: string | null;
+}): string {
+  const command = [
+    "bb thread mcp-sign-in",
+    shellArg(args.threadId),
+    "--server",
+    shellArg(args.server),
+    ...(args.scope === null ? [] : ["--scope", shellArg(args.scope)]),
+  ].join(" ");
+  return [
+    "Open the address above and approve access.",
+    `If the browser runs on the thread's machine, sign-in finishes on its own. Check with:`,
+    `  ${command} --status`,
+    "Otherwise copy the address the browser ended on (the page may not load), then either pipe it from the clipboard:",
+    `  ${clipboardPasteCommand()} | ${command} --callback-url-file -`,
+    "or save it to a file and run:",
+    `  ${command} --callback-url-file callback-url.txt`,
+  ].join("\n");
 }
 
 async function postThreadMessage(

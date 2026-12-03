@@ -2840,6 +2840,9 @@ type CodexMcpSignInOutcome =
   | { kind: "failed"; error: string | null };
 
 interface CodexMcpSignIn {
+  server: string;
+  scope: string | null;
+  authorizationUrl: string;
   loginId: string | null;
   target: OAuthSignInTarget;
   outcome: CodexMcpSignInOutcome;
@@ -2847,20 +2850,35 @@ interface CodexMcpSignIn {
   settle: (outcome: CodexMcpSignInOutcome) => void;
 }
 
+interface CodexMcpRegistration {
+  server: string;
+  scope: string | null;
+}
+
 type OAuthSignInTarget = NonNullable<ReturnType<typeof readOAuthSignInTarget>>;
 
 const CODEX_MCP_CALLBACK_DELIVERY_TIMEOUT_MS = 10_000;
 const CODEX_MCP_SIGN_IN_COMPLETION_TIMEOUT_MS = 30_000;
+const CODEX_MCP_SIGNED_IN_AUTH_STATUSES = new Set(["oAuth", "bearerToken"]);
 
 const codexMcpServerStatusListResultSchema = z
   .object({
     data: z.array(
       z
-        .object({ name: z.string(), runtimeStatus: z.string().nullable() })
+        .object({
+          name: z.string(),
+          environmentId: z.string().nullable().optional(),
+          runtimeStatus: z.string().nullable().optional(),
+          authStatus: z.string().optional(),
+        })
         .passthrough(),
     ),
   })
   .passthrough();
+
+type CodexMcpServerStatus = z.infer<
+  typeof codexMcpServerStatusListResultSchema
+>["data"][number];
 
 const codexMcpServerOauthLoginResultSchema = z
   .object({
@@ -2878,12 +2896,29 @@ const codexMcpOauthLoginCompletedSchema = z
   })
   .passthrough();
 
+class CodexMcpRegistrationAmbiguousError extends Error {
+  constructor(server: string) {
+    super(
+      `Codex has more than one MCP server named "${server}", and bb can't tell which one needs sign-in. Run codex mcp login ${server} on the machine running this thread, then send a message.`,
+    );
+  }
+}
+
+function codexMcpSignInKey(registration: CodexMcpRegistration): string {
+  return `${registration.scope ?? ""}\u0000${registration.server}`;
+}
+
 function createCodexMcpSignIn(args: {
+  registration: CodexMcpRegistration;
+  authorizationUrl: string;
   loginId: string | null;
   target: OAuthSignInTarget;
 }): CodexMcpSignIn {
   let resolveSettled: () => void = () => {};
   const signIn: CodexMcpSignIn = {
+    server: args.registration.server,
+    scope: args.registration.scope,
+    authorizationUrl: args.authorizationUrl,
     loginId: args.loginId,
     target: args.target,
     outcome: { kind: "pending" },
@@ -2905,16 +2940,18 @@ function settleCodexMcpSignIn(
 ): void {
   const parsed = codexMcpOauthLoginCompletedSchema.safeParse(params);
   if (!parsed.success) return;
-  const signIn = session.mcpSignIns.get(parsed.data.name);
-  if (
-    signIn === undefined ||
-    (signIn.loginId !== null &&
-      parsed.data.loginId != null &&
-      signIn.loginId !== parsed.data.loginId)
-  ) {
-    return;
-  }
-  signIn.settle(
+  const { name, loginId } = parsed.data;
+  const pending = [...session.mcpSignIns.values()].filter(
+    (signIn) => signIn.server === name && signIn.outcome.kind === "pending",
+  );
+  const matching =
+    loginId == null
+      ? pending.filter((signIn) => signIn.loginId === null)
+      : pending.filter(
+          (signIn) => signIn.loginId === null || signIn.loginId === loginId,
+        );
+  const signIn = matching.length === 1 ? matching[0] : undefined;
+  signIn?.settle(
     parsed.data.success
       ? { kind: "succeeded" }
       : { kind: "failed", error: parsed.data.error ?? null },
@@ -2935,23 +2972,38 @@ function liveMcpSignInSession(threadId: string): {
     : { session, connection };
 }
 
+function isCodexMcpServerSignedIn(status: CodexMcpServerStatus): boolean {
+  return status.runtimeStatus !== undefined
+    ? status.runtimeStatus === "connected"
+    : CODEX_MCP_SIGNED_IN_AUTH_STATUSES.has(status.authStatus ?? "");
+}
+
 async function isCodexMcpServerConnected(
   live: { session: CodexBridgeSession; connection: CodexAppServerConnection },
-  server: string,
+  registration: CodexMcpRegistration,
 ): Promise<boolean> {
   const status = await live.connection.request({
     method: "mcpServerStatus/list",
     params: {
-      serverName: server,
+      serverName: registration.server,
       threadId: live.session.codexThreadId,
       detail: "toolsAndAuthOnly",
+      ...(registration.scope === null
+        ? {}
+        : { environmentId: registration.scope }),
     },
     resultSchema: codexMcpServerStatusListResultSchema,
     timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
   });
-  return status.data.some(
-    (entry) => entry.name === server && entry.runtimeStatus === "connected",
+  const matches = status.data.filter(
+    (entry) =>
+      entry.name === registration.server &&
+      (entry.environmentId ?? null) === registration.scope,
   );
+  if (matches.length > 1) {
+    throw new CodexMcpRegistrationAmbiguousError(registration.server);
+  }
+  return matches.length === 1 && isCodexMcpServerSignedIn(matches[0]);
 }
 
 function codexMcpSignInFailure(server: string, error: string | null): string {
@@ -2971,6 +3023,14 @@ async function waitForCodexMcpSignIn(signIn: CodexMcpSignIn): Promise<void> {
   clearTimeout(timer);
 }
 
+function rejectMcpSignInError(id: string | number, error: unknown): void {
+  if (error instanceof CodexMcpRegistrationAmbiguousError) {
+    sendError(id, BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR, error.message);
+    return;
+  }
+  rejectWithCodexError(id, error);
+}
+
 async function handleMcpSignInStart(
   id: string | number,
   params: z.infer<typeof threadMcpSignInStartParamsSchema>,
@@ -2984,15 +3044,32 @@ async function handleMcpSignInStart(
     );
     return;
   }
+  const registration = { server: params.server, scope: params.scope };
+  const key = codexMcpSignInKey(registration);
   try {
-    if (await isCodexMcpServerConnected(live, params.server)) {
-      live.session.mcpSignIns.delete(params.server);
+    if (await isCodexMcpServerConnected(live, registration)) {
+      live.session.mcpSignIns.delete(key);
       sendResult(id, { authorizationUrl: null });
+      return;
+    }
+    const unfinished = live.session.mcpSignIns.get(key);
+    if (
+      unfinished !== undefined &&
+      unfinished.loginId === null &&
+      unfinished.outcome.kind === "pending"
+    ) {
+      sendResult(id, { authorizationUrl: unfinished.authorizationUrl });
       return;
     }
     const login = await live.connection.request({
       method: "mcpServer/oauth/login",
-      params: { name: params.server, threadId: live.session.codexThreadId },
+      params: {
+        name: registration.server,
+        threadId: live.session.codexThreadId,
+        ...(registration.scope === null
+          ? {}
+          : { environmentId: registration.scope }),
+      },
       resultSchema: codexMcpServerOauthLoginResultSchema,
       timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
     });
@@ -3009,15 +3086,20 @@ async function handleMcpSignInStart(
       return;
     }
     live.session.mcpSignIns
-      .get(params.server)
+      .get(key)
       ?.settle({ kind: "failed", error: "A newer sign-in replaced this one." });
     live.session.mcpSignIns.set(
-      params.server,
-      createCodexMcpSignIn({ loginId: login.loginId ?? null, target }),
+      key,
+      createCodexMcpSignIn({
+        registration,
+        authorizationUrl: login.authorizationUrl,
+        loginId: login.loginId ?? null,
+        target,
+      }),
     );
     sendResult(id, { authorizationUrl: login.authorizationUrl });
   } catch (error) {
-    rejectWithCodexError(id, error);
+    rejectMcpSignInError(id, error);
   }
 }
 
@@ -3034,7 +3116,9 @@ async function handleMcpSignInComplete(
     );
     return;
   }
-  const signIn = live.session.mcpSignIns.get(params.server);
+  const registration = { server: params.server, scope: params.scope };
+  const key = codexMcpSignInKey(registration);
+  const signIn = live.session.mcpSignIns.get(key);
   if (signIn === undefined) {
     if (params.callbackUrl !== undefined) {
       sendError(
@@ -3046,10 +3130,10 @@ async function handleMcpSignInComplete(
     }
     try {
       sendResult(id, {
-        signedIn: await isCodexMcpServerConnected(live, params.server),
+        signedIn: await isCodexMcpServerConnected(live, registration),
       });
     } catch (error) {
-      rejectWithCodexError(id, error);
+      rejectMcpSignInError(id, error);
     }
     return;
   }
@@ -3089,8 +3173,8 @@ async function handleMcpSignInComplete(
     );
     return;
   }
-  if (live.session.mcpSignIns.get(params.server) === signIn) {
-    live.session.mcpSignIns.delete(params.server);
+  if (live.session.mcpSignIns.get(key) === signIn) {
+    live.session.mcpSignIns.delete(key);
   }
   if (outcome.kind === "failed") {
     sendError(

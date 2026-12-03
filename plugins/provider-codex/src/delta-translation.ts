@@ -1669,26 +1669,29 @@ export function translateCodexEventToDeltas(
       ];
     case "mcpServer/startupStatus/updated": {
       const { name, status, error, failureReason } = handledEvent.params;
+      const scope = handledEvent.params.environmentId ?? null;
+      const registration = `${scope ?? ""}\u0000${name}`;
       if (status === "ready") {
-        state.mcpServersNeedingSignIn.delete(name);
+        state.mcpServersNeedingSignIn.delete(registration);
         return [];
       }
       if (
         status !== "failed" ||
         (failureReason !== "reauthenticationRequired" &&
           !(error ?? "").includes("mcp login")) ||
-        state.mcpServersNeedingSignIn.has(name)
+        state.mcpServersNeedingSignIn.has(registration)
       ) {
         return [];
       }
-      state.mcpServersNeedingSignIn.add(name);
+      state.mcpServersNeedingSignIn.add(registration);
       return [
         {
           kind: "provider.warning",
           category: "general",
           summary: `MCP server "${name}" needs you to sign in again`,
           details: `If Sign in doesn't work, run codex mcp login ${name} on the machine running this thread, then send a message.`,
-          mcpSignIn: { server: name },
+          mcpSignIn:
+            scope === null ? { server: name } : { server: name, scope },
         },
       ];
     }

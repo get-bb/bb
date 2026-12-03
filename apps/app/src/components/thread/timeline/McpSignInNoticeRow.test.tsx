@@ -9,11 +9,22 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { z } from "zod";
 import type { TimelineRow } from "@bb/server-contract";
 import { systemRow } from "@/test/fixtures/thread-timeline-rows";
-import { MCP_SIGN_IN_POLL_INTERVAL_MS } from "./McpSignInNoticeRow";
+import {
+  MCP_SIGN_IN_POLL_INTERVAL_MS,
+  MCP_SIGN_IN_WAIT_TIMEOUT_MS,
+} from "./McpSignInNoticeRow";
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 
 const { startMock, completeMock, openUrlMock, toastSuccessMock } = vi.hoisted(
@@ -63,7 +74,7 @@ function signInNotice(): TimelineRow {
   if (row.systemKind !== "operation" || row.operationKind === "parent-change") {
     throw new Error("Expected a generic operation row");
   }
-  return { ...row, mcpSignIn: { server: "exa" } };
+  return { ...row, mcpSignIn: { server: "exa", scope: null } };
 }
 
 function renderNotice() {
@@ -116,6 +127,7 @@ describe("MCP sign-in notice", () => {
     expect(startMock).toHaveBeenCalledWith({
       threadId: "thr_mcp_ui",
       server: "exa",
+      scope: null,
     });
 
     fireEvent.change(screen.getByPlaceholderText(/callback\?code/u), {
@@ -127,6 +139,7 @@ describe("MCP sign-in notice", () => {
     expect(completeMock).toHaveBeenCalledWith({
       threadId: "thr_mcp_ui",
       server: "exa",
+      scope: null,
       callbackUrl: CALLBACK_URL,
     });
     expect(toastSuccessMock).toHaveBeenCalledWith("Signed in to exa");
@@ -166,7 +179,7 @@ describe("MCP sign-in notice", () => {
     ).toBeNull();
   });
 
-  it("stops checking and says why when the agent session ends mid sign-in", async () => {
+  it("stops checking and offers a restart when the agent session ends mid sign-in", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
     completeMock.mockRejectedValue(
@@ -181,10 +194,73 @@ describe("MCP sign-in notice", () => {
     await screen.findByText(
       "The agent session has ended. Start the sign-in again.",
     );
+    expect(
+      screen.getByRole("button", { name: "Restart sign-in" }),
+    ).toBeTruthy();
     await act(() =>
       vi.advanceTimersByTimeAsync(MCP_SIGN_IN_POLL_INTERVAL_MS * 5),
     );
     expect(completeCalls()).toBe(1);
+  });
+
+  it("gives up waiting for a browser that never finishes and restarts on request", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
+    completeMock.mockResolvedValue({ signedIn: false });
+    renderNotice();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to exa" }));
+    await screen.findByRole("button", { name: /Open sign-in page/u });
+    await act(() =>
+      vi.advanceTimersByTimeAsync(
+        MCP_SIGN_IN_WAIT_TIMEOUT_MS + MCP_SIGN_IN_POLL_INTERVAL_MS,
+      ),
+    );
+
+    await screen.findByText(
+      "The sign-in to exa didn't finish. Restart sign-in to try again.",
+    );
+    const polls = completeCalls();
+    await act(() =>
+      vi.advanceTimersByTimeAsync(MCP_SIGN_IN_POLL_INTERVAL_MS * 5),
+    );
+    expect(completeCalls()).toBe(polls);
+
+    fireEvent.click(screen.getByRole("button", { name: "Restart sign-in" }));
+    await screen.findByRole("button", { name: /Open sign-in page/u });
+    expect(startMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops each wait's abort listener once the wait ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const added = vi.spyOn(AbortSignal.prototype, "addEventListener");
+    const removed = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+    onTestFinished(() => {
+      added.mockRestore();
+      removed.mockRestore();
+    });
+    startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
+    completeMock.mockResolvedValue({ signedIn: false });
+    renderNotice();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to exa" }));
+    await screen.findByRole("button", { name: /Open sign-in page/u });
+    const unremovedAbortListeners = () =>
+      added.mock.calls.filter(([type]) => type === "abort").length -
+      removed.mock.calls.filter(([type]) => type === "abort").length;
+    await act(() =>
+      vi.advanceTimersByTimeAsync(MCP_SIGN_IN_POLL_INTERVAL_MS * 2),
+    );
+    const before = unremovedAbortListeners();
+    const pollsBefore = completeCalls();
+
+    await act(() =>
+      vi.advanceTimersByTimeAsync(MCP_SIGN_IN_POLL_INTERVAL_MS * 10),
+    );
+
+    const polls = completeCalls() - pollsBefore;
+    expect(polls).toBeGreaterThanOrEqual(9);
+    expect(unremovedAbortListeners() - before).toBeLessThan(polls / 3);
   });
 
   it("shows why the sign-in can't start, with the manual fallback and a retry", async () => {

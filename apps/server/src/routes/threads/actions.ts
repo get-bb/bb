@@ -627,6 +627,7 @@ export function registerThreadActionRoutes(
         environmentId: environment.id,
         threadId: thread.id,
         server: payload.server,
+        scope: payload.scope,
         options: preparedRuntimeCommand.options,
         resumeContext: preparedRuntimeCommand.resumeContext,
         bridgeLaunch: preparedRuntimeCommand.bridgeLaunch,
@@ -649,6 +650,7 @@ export function registerThreadActionRoutes(
         environmentId: environment.id,
         threadId: thread.id,
         server: payload.server,
+        scope: payload.scope,
         ...(payload.callbackUrl === undefined
           ? {}
           : { callbackUrl: payload.callbackUrl }),

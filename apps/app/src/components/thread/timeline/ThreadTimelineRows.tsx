@@ -1740,6 +1740,7 @@ function TimelineRowView({
         horizontalPadding={horizontalPadding}
         leadingIconStyle={leadingIconStyleForRow(row)}
         onTitleAction={onTitleAction}
+        scope={row.mcpSignIn.scope}
         server={row.mcpSignIn.server}
         threadId={row.threadId}
         title={titleState.title}

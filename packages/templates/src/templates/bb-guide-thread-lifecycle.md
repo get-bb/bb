@@ -18,14 +18,17 @@ Lifecycle:
   bb thread clear-goal [id]                Clear the provider's Goal
     --self                                 Target current thread
   bb thread mcp-sign-in [id] --server <n>  Start OAuth sign-in for an MCP server the agent says needs it
+    --scope <id>                           Registration scope from the notice, for a server name registered more than once
     --callback-url-file <path>             Finish with the address the browser ended on (- reads stdin)
     --status                               Report whether the sign-in has finished
 
   cancel-plan and clear-goal wait for the provider to confirm.
   `thread mcp-sign-in` prints the provider's sign-in page. When the browser
   runs on the thread's machine, sign-in finishes on its own. Otherwise the
-  browser ends on a localhost page that does not load: pipe its address in,
-  for example `pbpaste | bb thread mcp-sign-in <id> --server exa --callback-url-file -`.
+  browser ends on a localhost page that does not load: pipe its address in
+  (`pbpaste | bb thread mcp-sign-in <id> --server exa --callback-url-file -`)
+  or save it to a file and pass the file's path. The command prints both
+  forms with the server name and scope quoted for the shell.
   Claude Code and Codex threads support it.
   `thread compact` enqueues the same structured /compact turn used by the
   composer. Follow the thread timeline for the eventual compaction result.

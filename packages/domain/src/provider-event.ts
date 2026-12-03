@@ -334,6 +334,7 @@ export type ThreadEventWarningCategory = z.infer<
 export const threadEventMcpSignInSchema = z
   .object({
     server: z.string().trim().min(1).max(256),
+    scope: z.string().trim().min(1).max(256).optional(),
   })
   .strict();
 export type ThreadEventMcpSignIn = z.infer<typeof threadEventMcpSignInSchema>;

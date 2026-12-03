@@ -373,6 +373,9 @@ function computeTimelineRowRenderSignature(row: ThreadTimelineViewRow): string {
           row.operationKind !== "parent-change"
             ? (row.mcpSignIn?.server ?? null)
             : null,
+          row.operationKind !== "parent-change"
+            ? (row.mcpSignIn?.scope ?? null)
+            : null,
           row.title,
           row.detail,
         ]);

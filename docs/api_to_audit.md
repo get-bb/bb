@@ -2336,18 +2336,23 @@ stopped turn.
 
 ## MCP OAuth sign-in (`bb.sdk.threads.experimental_mcpSignIn`, `experimental_readOAuthSignInTarget`, `experimental_validateLoopbackOAuthCallbackUrl`, `experimental_OAuthCallbackUrlError`)
 
-`threads.experimental_mcpSignIn.start({ threadId, server })`
+`threads.experimental_mcpSignIn.start({ threadId, server, scope? })`
 (`POST /threads/:id/mcp-sign-in/start`) sends the daemon command
 `thread.mcp_sign_in.start`, which resumes a reaped runtime the way Goal clear
 does, then the bridge request `thread/mcpSignIn/start`. It returns the
 provider's sign-in page, or `authorizationUrl: null` when the server is
-already signed in. `complete({ threadId, server, callbackUrl? })`
+already signed in. `scope` is the notice's registration scope (Codex's
+`environmentId` when a server name is registered in more than one environment);
+omitted means the default registration. `complete({ threadId, server, scope?, callbackUrl? })`
 (`POST /threads/:id/mcp-sign-in/complete`, daemon `thread.mcp_sign_in.complete`,
 bridge `thread/mcpSignIn/complete`) finishes it with the address a browser on
 another device ended on, or without `callbackUrl` reports `{ signedIn }` for a
 sign-in a browser on the thread's machine finished. Complete never resumes a
 session: the flow lives in the provider process that started it. The callback
-URL is never stored or logged. Bridges opt in with the `mcpSignIn` handshake
+URL is never stored or logged, and the bridge recorder redacts `code` and
+`state`. The drawer stops polling after five minutes and offers Restart
+sign-in; the Claude Code bridge gives up on its side after the same time.
+Bridges opt in with the `mcpSignIn` handshake
 capability; a runtime without it refuses with `mcp_sign_in_unsupported`.
 
 The bridge kit helpers read the redirect URI and state from a sign-in page and

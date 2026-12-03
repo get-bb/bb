@@ -2676,4 +2676,29 @@ describe("codex background commands", () => {
       }),
     ).toEqual([]);
   });
+
+  it("names the registration scope when a same-named server in another environment needs sign-in", () => {
+    const harness = createHarness();
+    const startup = (params: Record<string, unknown>) =>
+      harness.translate({
+        jsonrpc: "2.0",
+        method: "mcpServer/startupStatus/updated",
+        params,
+      });
+    const failure = {
+      name: "linear",
+      status: "failed",
+      error: "Auth required",
+      failureReason: "reauthenticationRequired",
+    };
+
+    expect(startup({ ...failure, environmentId: null })).toContainEqual(
+      expect.objectContaining({ mcpSignIn: { server: "linear" } }),
+    );
+    expect(startup({ ...failure, environmentId: "env-a" })).toContainEqual(
+      expect.objectContaining({
+        mcpSignIn: { server: "linear", scope: "env-a" },
+      }),
+    );
+  });
 });

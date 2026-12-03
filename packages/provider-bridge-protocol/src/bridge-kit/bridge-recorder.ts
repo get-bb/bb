@@ -140,6 +140,13 @@ function parseRuntimeLine(line: string): ParsedRuntimeLine | null {
   return { id, method, threadId };
 }
 
+const OAUTH_CALLBACK_SECRET_PARAM =
+  /((?:[?&]|\\u0026)(?:code|state)=)[^&#"\s\\]+/gu;
+
+function redactOAuthCallbackSecrets(line: string): string {
+  return line.replace(OAUTH_CALLBACK_SECRET_PARAM, "$1[redacted]");
+}
+
 function pendingKey(id: string | number): string {
   return `${typeof id}:${String(id)}`;
 }
@@ -179,7 +186,7 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
       run,
       seq,
       dir: recordArgs.direction,
-      line: recordArgs.line,
+      line: redactOAuthCallbackSecrets(recordArgs.line),
     };
     try {
       writeSync(

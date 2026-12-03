@@ -401,7 +401,7 @@ export interface EventProjectionOperationMessage extends EventProjectionMessageB
   completedAt: number | null;
   provisioning?: EventProjectionProvisioningMetadata;
   threadOperation?: EventProjectionThreadOperationMetadata;
-  mcpSignIn?: { server: string };
+  mcpSignIn?: { server: string; scope: string | null };
 }
 
 export interface EventProjectionPermissionGrantLifecycleMessage extends EventProjectionMessageBase {

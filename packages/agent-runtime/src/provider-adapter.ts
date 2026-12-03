@@ -132,12 +132,14 @@ export type AdapterCommand =
       threadId: string;
       providerThreadId: string;
       server: string;
+      scope: string | null;
     }
   | {
       type: "thread/mcpSignIn/complete";
       threadId: string;
       providerThreadId: string;
       server: string;
+      scope: string | null;
       callbackUrl: string | null;
     }
   | {

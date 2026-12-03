@@ -294,7 +294,7 @@ interface ThreadSession {
   streamEnded: boolean;
   translator: ClaudeDeltaTranslator;
   checkMcpServerStatusAfterTurn: boolean;
-  pendingMcpSignIns: Map<string, ClaudeMcpSignInTarget>;
+  pendingMcpSignIns: Map<string, ClaudePendingMcpSignIn>;
   pendingInteractiveRequests: Map<string | number, PendingInteractiveRequest>;
   permissionEscalationByAgentId: Map<string, PermissionEscalation | null>;
   permissionEscalationByPromptId: Map<string, PermissionEscalation | null>;
@@ -1690,6 +1690,17 @@ const CLAUDE_MCP_SIGN_IN_UNSUPPORTED =
 type ClaudeMcpSignInTarget = NonNullable<
   ReturnType<typeof readOAuthSignInTarget>
 >;
+
+interface ClaudePendingMcpSignIn {
+  target: ClaudeMcpSignInTarget;
+  startedAt: number;
+}
+
+export const CLAUDE_MCP_SIGN_IN_WAIT_MS = 5 * 60_000;
+
+function claudeMcpSignInScopeUnsupported(server: string): string {
+  return `Claude Code registers each MCP server name once, so bb can't sign in to a scoped "${server}". Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.`;
+}
 
 interface ClaudeMcpServerState {
   name: string;
@@ -3234,6 +3245,14 @@ async function handleMcpSignInStart(
     );
     return;
   }
+  if (params.scope !== null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      claudeMcpSignInScopeUnsupported(params.server),
+    );
+    return;
+  }
   try {
     if (await isMcpServerConnected(threadSession, params.server)) {
       finishMcpSignIn(threadSession, params.server);
@@ -3257,7 +3276,10 @@ async function handleMcpSignInStart(
       );
       return;
     }
-    threadSession.pendingMcpSignIns.set(params.server, target);
+    threadSession.pendingMcpSignIns.set(params.server, {
+      target,
+      startedAt: Date.now(),
+    });
     sendResult(id, { authorizationUrl: authUrl });
   } catch (error) {
     sendError(
@@ -3283,11 +3305,34 @@ async function handleMcpSignInComplete(
     );
     return;
   }
+  if (params.scope !== null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      claudeMcpSignInScopeUnsupported(params.server),
+    );
+    return;
+  }
   if (params.callbackUrl === undefined) {
     try {
       const signedIn = await isMcpServerConnected(threadSession, params.server);
       if (signedIn) {
         finishMcpSignIn(threadSession, params.server);
+        sendResult(id, { signedIn });
+        return;
+      }
+      const pending = threadSession.pendingMcpSignIns.get(params.server);
+      if (
+        pending !== undefined &&
+        Date.now() - pending.startedAt > CLAUDE_MCP_SIGN_IN_WAIT_MS
+      ) {
+        threadSession.pendingMcpSignIns.delete(params.server);
+        sendError(
+          id,
+          BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+          `The sign-in to ${params.server} didn't finish. Restart sign-in to try again.`,
+        );
+        return;
       }
       sendResult(id, { signedIn });
     } catch (error) {
@@ -3299,7 +3344,7 @@ async function handleMcpSignInComplete(
     }
     return;
   }
-  const target = threadSession.pendingMcpSignIns.get(params.server);
+  const target = threadSession.pendingMcpSignIns.get(params.server)?.target;
   if (target === undefined) {
     sendError(
       id,

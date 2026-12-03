@@ -35,12 +35,14 @@ import {
 } from "./TimelineTitleView.js";
 
 export const MCP_SIGN_IN_POLL_INTERVAL_MS = 2_000;
+export const MCP_SIGN_IN_WAIT_TIMEOUT_MS = 5 * 60_000;
 
 type SignInState =
   | { phase: "starting" }
   | { phase: "ready"; url: string }
   | { phase: "finishing"; url: string }
-  | { phase: "failed"; url: string | null; message: string };
+  | { phase: "failed"; url: string | null; message: string }
+  | { phase: "expired"; message: string };
 
 interface McpSignInNoticeRowProps {
   className: string | undefined;
@@ -48,6 +50,7 @@ interface McpSignInNoticeRowProps {
   horizontalPadding: TimelineRowHorizontalPadding;
   leadingIconStyle: CSSProperties | undefined;
   onTitleAction: TimelineTitleActionResolver | undefined;
+  scope: string | null;
   server: string;
   threadId: string;
   title: TimelineTitle;
@@ -59,6 +62,7 @@ export function McpSignInNoticeRow({
   horizontalPadding,
   leadingIconStyle,
   onTitleAction,
+  scope,
   server,
   threadId,
   title,
@@ -68,8 +72,11 @@ export function McpSignInNoticeRow({
   const [callbackUrl, setCallbackUrl] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const attemptRef = useRef(0);
+  const deadlineRef = useRef(0);
   const authorizationUrl =
-    signInState !== null && signInState.phase !== "starting"
+    signInState !== null &&
+    signInState.phase !== "starting" &&
+    signInState.phase !== "expired"
       ? signInState.url
       : null;
   const { copied, copy } = useClipboardCopy({
@@ -99,12 +106,14 @@ export function McpSignInNoticeRow({
       const result = await sdk.threads.experimental_mcpSignIn.start({
         threadId,
         server,
+        scope,
       });
       if (attempt !== attemptRef.current) return;
       if (result.authorizationUrl === null) {
         succeed();
         return;
       }
+      deadlineRef.current = Date.now() + MCP_SIGN_IN_WAIT_TIMEOUT_MS;
       setSignInState({ phase: "ready", url: result.authorizationUrl });
     } catch (error) {
       if (attempt !== attemptRef.current) return;
@@ -130,6 +139,7 @@ export function McpSignInNoticeRow({
       const result = await sdk.threads.experimental_mcpSignIn.complete({
         threadId,
         server,
+        scope,
         callbackUrl: pasted,
       });
       if (attempt !== attemptRef.current) return;
@@ -152,15 +162,16 @@ export function McpSignInNoticeRow({
   };
 
   const onPolledSignIn = useEffectEvent(succeed);
-  const onPollFailed = useEffectEvent((error: unknown) => {
-    if (authorizationUrl === null) return;
+  const onPollStopped = useEffectEvent((error: unknown | null) => {
     setSignInState({
-      phase: "failed",
-      url: authorizationUrl,
-      message: getMutationErrorMessage({
-        error,
-        fallbackMessage: `Couldn't check the sign-in to ${server}.`,
-      }),
+      phase: "expired",
+      message:
+        error === null
+          ? `The sign-in to ${server} didn't finish. Restart sign-in to try again.`
+          : getMutationErrorMessage({
+              error,
+              fallbackMessage: `Couldn't check the sign-in to ${server}.`,
+            }),
     });
   });
   const polling = signInState?.phase === "ready";
@@ -172,29 +183,33 @@ export function McpSignInNoticeRow({
       controller.signal.aborted || attempt !== attemptRef.current;
     const pause = () =>
       new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, MCP_SIGN_IN_POLL_INTERVAL_MS);
-        controller.signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          controller.signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, MCP_SIGN_IN_POLL_INTERVAL_MS);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
       });
     const poll = async () => {
       while (!stopped()) {
         await pause();
         if (stopped()) return;
+        if (Date.now() > deadlineRef.current) {
+          onPollStopped(null);
+          return;
+        }
         const result = await sdk.threads.experimental_mcpSignIn
-          .complete({ threadId, server })
+          .complete({ threadId, server, scope })
           .then(
             (value) => ({ ok: true as const, value }),
             (error: unknown) => ({ ok: false as const, error }),
           );
         if (stopped()) return;
         if (!result.ok) {
-          onPollFailed(result.error);
+          onPollStopped(result.error);
           return;
         }
         if (result.value.signedIn) {
@@ -205,12 +220,16 @@ export function McpSignInNoticeRow({
     };
     void poll();
     return () => controller.abort();
-  }, [polling, server, threadId]);
+  }, [polling, scope, server, threadId]);
 
   const busy =
     signInState?.phase === "starting" || signInState?.phase === "finishing";
   const startFailed =
     signInState?.phase === "failed" && authorizationUrl === null;
+  const restartMessage =
+    signInState?.phase === "expired" || startFailed
+      ? signInState.message
+      : null;
 
   return (
     <>
@@ -255,24 +274,26 @@ export function McpSignInNoticeRow({
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Sign in to {server}</DialogTitle>
+            <DialogTitle className="wrap-anywhere">
+              Sign in to {server}
+            </DialogTitle>
             <DialogDescription>
               Approve access in your browser. If it runs on the machine running
               this thread, sign-in finishes on its own.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid min-h-40 content-start gap-3">
+          <div className="grid min-h-40 content-start gap-3 wrap-anywhere">
             {signInState?.phase === "starting" ? (
               <p className="text-sm text-muted-foreground" role="status">
                 Starting sign-in…
               </p>
             ) : null}
 
-            {startFailed ? (
+            {restartMessage !== null ? (
               <div className="grid gap-2">
                 <p role="alert" className="text-sm text-destructive-text">
-                  {signInState.message}
+                  {restartMessage}
                 </p>
                 {detail !== null ? (
                   <p className="text-sm text-muted-foreground">{detail}</p>
@@ -344,9 +365,9 @@ export function McpSignInNoticeRow({
             <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
-            {startFailed ? (
+            {restartMessage !== null ? (
               <Button type="button" onClick={() => void start()}>
-                Try again
+                {startFailed ? "Try again" : "Restart sign-in"}
               </Button>
             ) : (
               <Button
