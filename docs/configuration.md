@@ -1466,8 +1466,9 @@ all-or-selected host list, set on its autosaving plugin page or with
 The builtin Push notifications plugin's `mobileEnabled`, `webEnabled`, and
 `desktopEnabled` booleans default to `true`. `expoPushUrl` (default
 `https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send;
-delivery receipts are read from `getReceipts` next to it, 15 minutes after a
-send, and devices they report as unregistered are removed.
+delivery receipts are read from `getReceipts` next to it, 15 to 20 minutes after
+a send and also after a server restart, and devices they report as unregistered
+are removed.
 `defaultLevel` (default `all`) and `childLevel` (default `input-only`) set
 top-level and child thread levels. `activeDeviceFirst` (default `false`) sends
 thread notifications first to the kind of device (phone, browser, or desktop

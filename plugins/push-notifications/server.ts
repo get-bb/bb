@@ -42,7 +42,6 @@ import { createPushSubscriptionStore } from "./subscriptions.js";
 interface PushNotificationsPluginOptions {
   coalesceMs?: number;
   createId?: () => string;
-  expoReceiptDelayMs?: number;
   fetch?: CreatePushSenderArgs["fetch"];
   handoffMs?: number;
   now?: () => number;
@@ -234,9 +233,6 @@ export function createPushNotificationsPlugin(
       ...(options.receiptMs === undefined
         ? {}
         : { receiptMs: options.receiptMs }),
-      ...(options.expoReceiptDelayMs === undefined
-        ? {}
-        : { expoReceiptDelayMs: options.expoReceiptDelayMs }),
       ...(options.now === undefined ? {} : { now: options.now }),
     });
 
@@ -616,6 +612,9 @@ export function createPushNotificationsPlugin(
     );
     bb.events.on("thread.unarchived", ({ thread }) =>
       preferences.publishSubtree(thread.id),
+    );
+    bb.background.schedule("expo-receipts", "*/5 * * * *", () =>
+      sender.checkExpoReceipts(),
     );
     bb.background.service("push-sender", {
       async start(signal) {

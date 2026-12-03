@@ -30,7 +30,7 @@ bb plugin config push-notifications set expoPushUrl <url>
 - `add` upserts by token: a known token refreshes its label and last-seen time
   and keeps its id. A device is removed when Expo reports its token as no
   longer registered, in the reply to a send or in the delivery receipt the
-  plugin reads 15 minutes later. Android reports a reinstalled or reset app
+  plugin reads 15 to 20 minutes later, even across a server restart. Android reports a reinstalled or reset app
   only in the receipt.
 - `list` shows token suffixes only.
 - The three channel switches default to `true` and apply immediately to this
