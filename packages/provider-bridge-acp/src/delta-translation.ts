@@ -22,6 +22,7 @@ import type {
   DeltaNoTurnFallback,
   ThreadDelta,
 } from "@bb/provider-bridge-protocol";
+import { ACP_BRIDGE_MCP_SERVER_NAME } from "./bridge/tool-proxy-mcp.js";
 import {
   ACP_COMPACTION_COMPLETED_METHOD,
   ACP_COMPACTION_STARTED_METHOD,
@@ -171,6 +172,65 @@ interface AcpOpenToolCall {
   delegation?: AcpDelegationReport;
 }
 
+function stripBridgeToolPrefix(name: string): string {
+  const singlePrefix = `mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_`;
+  if (name.startsWith(singlePrefix)) {
+    return name.slice(singlePrefix.length);
+  }
+  const doublePrefix = `mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__`;
+  if (name.startsWith(doublePrefix)) {
+    return name.slice(doublePrefix.length);
+  }
+  return name;
+}
+
+function hasBridgeToolPrefix(name: string | undefined): name is string {
+  if (name === undefined) {
+    return false;
+  }
+  return (
+    name.startsWith(`mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_`) ||
+    name.startsWith(`mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__`)
+  );
+}
+
+const NOT_ENABLED_FOR_BRIDGE_PATTERN = new RegExp(
+  `\\btool\\s+["']?([^\\s"']+)["']?\\s+is not enabled for server\\s+["']?${ACP_BRIDGE_MCP_SERVER_NAME}["']?`,
+  "i",
+);
+const UNKNOWN_BRIDGE_TOOL_PATTERN = new RegExp(
+  `\\bunknown tool:\\s*["']?(?:mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_|mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__)([^\\s"']+)["']?`,
+  "i",
+);
+
+function detectRejectedBridgeTool(
+  event: AcpToolCallUpdateEvent,
+  status: ThreadEventItemStatus,
+): string | null {
+  if (status !== "failed") {
+    return null;
+  }
+  const outputText = extractAcpToolCallOutputText(event);
+  if (outputText === undefined) {
+    return null;
+  }
+  const notEnabledMatch = outputText.match(NOT_ENABLED_FOR_BRIDGE_PATTERN);
+  if (notEnabledMatch?.[1]) {
+    return stripBridgeToolPrefix(notEnabledMatch[1]);
+  }
+  const unknownMatch = outputText.match(UNKNOWN_BRIDGE_TOOL_PATTERN);
+  if (unknownMatch?.[1]) {
+    return unknownMatch[1];
+  }
+  if (
+    hasBridgeToolPrefix(event.name) &&
+    /\b(?:not enabled|unknown tool)\b/i.test(outputText)
+  ) {
+    return stripBridgeToolPrefix(event.name);
+  }
+  return null;
+}
+
 export function createAcpDeltaTranslator(
   options: AcpDeltaTranslatorOptions = {},
 ) {
@@ -179,6 +239,7 @@ export function createAcpDeltaTranslator(
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
+  const warnedRejectedBridgeTools = new Set<string>();
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
     const fileCreatedThisTurn = options.fileCreatedThisTurn;
@@ -581,6 +642,30 @@ export function createAcpDeltaTranslator(
     };
   }
 
+  function rejectedBridgeToolWarningDeltas(
+    context: AcpDeltaTranslationContext | undefined,
+    event: AcpToolCallUpdateEvent,
+    status: ThreadEventItemStatus,
+  ): ThreadDelta[] {
+    const toolName = detectRejectedBridgeTool(event, status);
+    if (toolName === null) {
+      return [];
+    }
+    const dedupKey = `${context?.threadId ?? ""}\0${toolName}`;
+    if (warnedRejectedBridgeTools.has(dedupKey)) {
+      return [];
+    }
+    warnedRejectedBridgeTools.add(dedupKey);
+    return [
+      {
+        kind: "provider.warning",
+        summary: `ACP agent dropped ${ACP_BRIDGE_MCP_SERVER_NAME} tool "${toolName}"`,
+        details: `The agent refused "${toolName}" as not enabled. Some ACP agents drop larger tools when MCP tool definitions exceed their size budget; disable unused plugins or tools if this tool is needed.`,
+        vouchedTurn: true,
+      },
+    ];
+  }
+
   function commandCloseFields(
     event: AcpToolCallUpdateEvent,
     status: ThreadEventItemStatus,
@@ -781,14 +866,16 @@ export function createAcpDeltaTranslator(
         }
         noteEditedPaths(announcedKey, event);
         if (isTerminalAcpStatus(event.status)) {
+          const status = mapAcpToolCallStatus(event.status);
           return [
             ...flush,
             toolCallClose({
               context,
               event,
-              status: mapAcpToolCallStatus(event.status),
+              status,
               noTurnFallback: noTurnFallbackFor(rawEvent),
             }),
+            ...rejectedBridgeToolWarningDeltas(context, event, status),
           ];
         }
         const classified = classifyCall(context, event);
@@ -825,15 +912,17 @@ export function createAcpDeltaTranslator(
         noteEditedPaths(key, merged);
         if (isTerminalAcpStatus(merged.status)) {
           mergedToolCalls.delete(key);
+          const status = mapAcpToolCallStatus(merged.status);
           return [
             toolCallClose({
               context,
               event: merged,
-              status: mapAcpToolCallStatus(merged.status),
+              status,
               permissionTitle: open?.permissionTitle,
               delegation: open?.delegation,
               noTurnFallback: noTurnFallbackFor(rawEvent),
             }),
+            ...rejectedBridgeToolWarningDeltas(context, merged, status),
           ];
         }
         const classified = classifyCall(context, merged);
