@@ -726,7 +726,12 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // A thread is its creator's, and acts as them. One that another thread started (a
     // sub-thread, a schedule's run) is that thread's creator's.
     const parent = await parenting;
-    const ownerId = parent?.owner_id ?? userId ?? null;
+    // One asked for under a thread that is not here (deleted meanwhile) is not made at all: it
+    // would run as nobody's, or as whoever asked.
+    if (parentId !== undefined && parent === undefined) {
+      fail("not_found", "The thread this would be started under is not here any more.");
+    }
+    const ownerId = parent === undefined ? (userId ?? null) : parent.owner_id;
     // Nothing new runs as someone who is no longer a member here.
     if (ownerId !== null && ownerId !== userId && !(await isMember(db, ownerId))) {
       const name = (
@@ -737,19 +742,26 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         `${name ?? "The person who created the thread above"} is no longer a member here, so nothing more runs as them.`,
       );
     }
-    // What a private thread starts is private too, whatever was asked for.
-    // Asked for nothing, a person's thread is as private as they said their threads start.
-    const hidden = (input.private ?? defaults.private) || parent?.private === 1;
+    // A tree of threads has one audience, its top's: what a thread starts is as shared or as
+    // private as it is, whatever was asked for. Asked for nothing, a person's own thread is as
+    // private as they said their threads start.
+    const hidden =
+      parent === undefined ? (input.private ?? defaults.private) : parent.private === 1;
     const insert = db.batch([
       {
+        // Made only while the thread above is there, in the same statement, and as private as
+        // it is then: a thread deleted or changed meanwhile has nothing made under it, or wider.
         sql: `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
                 answering, parent_id, model, thinking, request_id, created_at, updated_at,
                 interaction_mode)
-              VALUES (?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              SELECT ?, ?, ?, 'idle', COALESCE((SELECT private FROM docode_threads WHERE id = ?), ?),
+                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+               WHERE ? IS NULL OR EXISTS (SELECT 1 FROM docode_threads WHERE id = ?)`,
         params: [
           id,
           kind,
           DEFAULT_THREAD_TITLE,
+          parentId ?? null,
           hidden ? 1 : 0,
           userId,
           ownerId,
@@ -761,6 +773,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           at,
           at,
           interactionMode,
+          parentId ?? null,
+          parentId ?? null,
         ],
       },
       // Its owner has it in their inbox, and has seen it if it was they who started it. One that
@@ -784,13 +798,19 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         throw error;
       });
     }
+    // Under a thread, what was made is read back: nothing, when that thread went meanwhile.
+    const made = parentId === undefined ? undefined : await threadRow(platform, id);
+    if (parentId !== undefined && made === undefined) {
+      fail("not_found", "The thread this would be started under is not here any more.");
+    }
+    const audience = made === undefined ? hidden : made.private === 1;
     try {
       await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.init, {
         threadId: id,
         kind,
         createdBy: ownerId,
         parentId: parentId ?? null,
-        private: hidden,
+        private: audience,
         model,
         thinking,
         interactionMode,
@@ -864,6 +884,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
 
   core.implement(threads.update, async (input, { caller }) => {
     await write(caller, input.threadId);
+    // A tree of threads has one audience, its top's, changed there and nowhere else.
+    if (
+      input.private !== undefined &&
+      (await threadRow(platform, input.threadId))?.parent_id !== null
+    ) {
+      fail(
+        "conflict",
+        "This thread is shared or private as the thread that started it is. Change that one.",
+      );
+    }
     let started: string[] = [];
     if (input.title !== undefined) {
       const title = input.title.trim().slice(0, 80);

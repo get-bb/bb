@@ -422,13 +422,15 @@ export function createDeployment(platform: Platform): Deployment {
   };
 
   /**
-   * Stop every run that goes on as a removed member: in the threads they created, which act as
-   * them alone (their sub-threads and their schedules' runs among them). Each queue is held; a
-   * thread whose creator is not a member does not run again in any case.
+   * Stop every thread a removed member created, which act as them alone (their sub-threads and
+   * their schedules' runs among them): busy or not, since one at rest can hold a queue, a retry
+   * asleep or a command on a machine. Each queue is held, its wake-up cleared (`#wakeTime`), and
+   * what it left running on a machine stopped (the commands plugin). A thread whose creator is
+   * not a member does not run again in any case.
    */
   const stopWorkOf = async (memberId: string) => {
     const going = await platform.db.all<{ id: string }>(
-      "SELECT id FROM docode_threads WHERE status <> 'idle' AND owner_id = ?",
+      "SELECT id FROM docode_threads WHERE owner_id = ?",
       memberId,
     );
     await Promise.all(

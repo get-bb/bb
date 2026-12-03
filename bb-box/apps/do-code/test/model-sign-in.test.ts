@@ -216,29 +216,10 @@ test("a thread of Ada's answers with it", async () => {
 });
 
 test("Bea, who reads Ada's shared thread, can neither write in it nor use, read or sign out Ada's account", async () => {
-  const only = "Only Ada, who created this thread, can write in it.";
-  // What Ada's thread may run on is not hers to ask, nor to choose, nor to see.
-  const listed = await bea.call("models.list", { threadId });
-  expect([listed.status, listed.body.error]).toEqual([
-    422,
-    expect.objectContaining({ name: "Denied", message: only }),
-  ]);
+  // What Ada's thread may run on is not hers to see. (That she may not ask it, choose it, or
+  // say anything in the thread is asked of every operation in single-player.test.ts.)
   const accounts = await bea.ok("modelAccess.accounts", { provider: "standin", threadId });
   expect(accounts).toMatchObject({ accounts: [], inUse: null, canChoose: false });
-  const chose = await bea.call("modelAccess.choose", {
-    provider: "standin",
-    threadId,
-    account: { scope: "personal", accountId: "standin" },
-  });
-  expect([chose.status, chose.body.error?.name]).toEqual([422, "Denied"]);
-  // Nothing she says in it runs, on Ada's account or any.
-  completions.length = 0;
-  const sent = await bea.call("threads.send", { threadId, text: "may I?", requestId: requestId() });
-  expect([sent.status, sent.body.error]).toEqual([
-    422,
-    expect.objectContaining({ name: "Denied", message: only }),
-  ]);
-  expect(completions).toEqual([]);
   // A thread of her own cannot be started on it.
   const started = await bea.call("threads.create", {
     model: MODEL,

@@ -192,6 +192,7 @@ export const github = contract("github", {
   push: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       ...OnWork,
       setUpstream: Type.Optional(
@@ -223,6 +224,7 @@ export const github = contract("github", {
   openPullRequest: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       ...OnWork,
       /** Default: the subject of the branch's last commit. */
@@ -241,6 +243,7 @@ export const github = contract("github", {
   track: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), url: Type.String({ minLength: 1 }) }),
     output: Type.Unsafe<Resource>(Type.Any()),
     description: "Put a pull request on a thread's list by its address",
@@ -250,6 +253,7 @@ export const github = contract("github", {
   refresh: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({

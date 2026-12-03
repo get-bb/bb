@@ -138,18 +138,27 @@ export async function receiveUpload(
     throw error;
   }
   if (bytes.length === 0) return text(400, "Nothing was uploaded.");
-  // Asked again now that the bytes are here: a member removed while they came is refused.
-  if (await wasRemoved(platform.db, userId)) return nothingHere();
   // A place takes one upload. Taken here, in one statement, before the bytes are kept: of two
-  // posts to it, one is kept, and a place used once is not used again, even after a delete.
-  await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", now());
+  // posts to it, one is kept, and a place used once is not used again, even after a delete. Its
+  // time and its person are asked again in that statement, now that the bytes are here: a place
+  // whose time ran out, or whose member was removed, while they came keeps nothing.
+  const at = now();
+  await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", at);
   const taken = await platform.db.get<{ id: string }>(
-    `INSERT INTO docode_used_uploads (id, expires_at) VALUES (?, ?)
+    `INSERT INTO docode_used_uploads (id, expires_at)
+       SELECT ?, ? WHERE ? > ?
+          AND NOT EXISTS (SELECT 1 FROM docode_removed_people WHERE id = ?)
      ON CONFLICT (id) DO NOTHING RETURNING id`,
     id,
     expiresAt,
+    expiresAt,
+    at,
+    userId,
   );
-  if (taken === undefined) return text(409, "Something was uploaded to this place already.");
+  if (taken === undefined) {
+    if (at >= expiresAt || (await wasRemoved(platform.db, userId))) return nothingHere();
+    return text(409, "Something was uploaded to this place already.");
+  }
   // The type is the one signed into the place, never what the post says.
   await platform.uploads.put(uploadKey(userId, id), bytes, { contentType: placeType });
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
