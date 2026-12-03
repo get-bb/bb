@@ -160,12 +160,28 @@ function findVisibleResponseMessageIds(
     const nextMessage = summaryMessages[index + 1] ?? terminalMessage;
     if (
       isAssistantResponseMessage(message) &&
-      isAssistantResponseMessage(nextMessage)
+      (isAssistantResponseMessage(nextMessage) ||
+        precedesUserQuestion(summaryMessages, index))
     ) {
       visibleIds.add(message.id);
     }
   }
   return visibleIds;
+}
+
+function precedesUserQuestion(
+  summaryMessages: readonly EventProjectionMessage[],
+  index: number,
+): boolean {
+  for (const message of summaryMessages.slice(index + 1)) {
+    if (message.kind === "user-question-lifecycle") {
+      return true;
+    }
+    if (message.kind === "assistant-text") {
+      return false;
+    }
+  }
+  return false;
 }
 
 function groupCompletedTurnSummaryMessages(

@@ -10,6 +10,7 @@ import type {
   EventProjectionTurnRequest,
   EventProjectionTurn,
   EventProjectionUserMessage,
+  EventProjectionUserQuestionLifecycleMessage,
 } from "../src/event-projection-types.js";
 
 interface MessageBaseArgs {
@@ -105,6 +106,21 @@ function compactionMessage(
   };
 }
 
+function questionMessage(
+  args: MessageBaseArgs,
+): EventProjectionUserQuestionLifecycleMessage {
+  return {
+    ...messageBase(args),
+    kind: "user-question-lifecycle",
+    interactionId: args.id,
+    lifecycle: "answered",
+    status: "completed",
+    questions: [],
+    answers: null,
+    statusReason: null,
+  };
+}
+
 function completedTurn(
   messages: EventProjectionMessage[],
   terminalMessage: EventProjectionMessage | undefined,
@@ -170,6 +186,23 @@ describe("groupCompletedTurnMessages", () => {
     ]);
     expect(groups.terminalMessages).toEqual([]);
     expect(groups.trailingMessages).toEqual([]);
+  });
+
+  it("keeps the response that precedes a question card visible", () => {
+    const response = assistantMessage({ id: "response", seq: 1 });
+    const command = commandMessage({ id: "command", seq: 2 });
+    const question = questionMessage({ id: "question", seq: 3 });
+    const terminal = assistantMessage({ id: "terminal", seq: 4 });
+    const groups = groupCompletedTurnMessages(
+      completedTurn([response, command, question, terminal], terminal),
+    );
+
+    expect(groups.summaryItems[0]).toEqual({
+      kind: "ungrouped-message",
+      message: response,
+    });
+    expect(summarySourceMessageIds(groups)).toEqual([["command", "question"]]);
+    expect(groups.terminalMessages).toEqual([terminal]);
   });
 
   it("uses one summary group when no messages are ungroupable", () => {
