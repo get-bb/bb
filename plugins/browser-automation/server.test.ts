@@ -965,11 +965,9 @@ describe("server session ownership", () => {
     return session;
   }
   function failListing(h: Awaited<ReturnType<typeof setup>>) {
-    const listTabs = vi.fn(async (): Promise<never> => {
+    h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => {
       throw new Error("unavailable");
     });
-    h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", listTabs);
-    return listTabs;
   }
   function recoverListing(h: Awaited<ReturnType<typeof setup>>) {
     h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => ({
@@ -1081,28 +1079,25 @@ describe("server session ownership", () => {
       await h.harness.lifecycle.dispose();
     }
   });
-  it("a failed close after a background stop stays on the handoff path and says run close again", async () => {
-    vi.useFakeTimers();
+  it("a close retried after a stop that failed at listing keeps handing off, and its listing failure says run close again", async () => {
     const h = await setup();
     try {
       const session = await openWithPopup(h);
       failListing(h);
-      await backgroundStops[1][1](h, session.id);
-      h.worker.mockImplementation(async ({ method }) => {
-        if (method === "close") throw new Error("worker offline");
-        return null;
-      });
       await expect(
-        h.harness.behavior.callRpc("close", ownedInput(session)),
-      ).rejects.toThrow("Run close again");
-      h.worker.mockImplementation(async () => null);
+        h.harness.behavior.callRpc("stop", ownedInput(session)),
+      ).rejects.toThrow("run stop again");
+      for (let attempt = 0; attempt < 2; attempt += 1)
+        await expect(
+          h.harness.behavior.callRpc("close", ownedInput(session)),
+        ).rejects.toThrow(
+          "its tabs could not be listed (unavailable). Control is still held; run close again",
+        );
       recoverListing(h);
-      await vi.advanceTimersByTimeAsync(1_000);
       await h.harness.behavior.callRpc("close", ownedInput(session));
       expect(h.closedTabIds()).toEqual([]);
     } finally {
       await h.harness.lifecycle.dispose();
-      vi.useRealTimers();
     }
   });
   it("keeps the handoff intent of a stop that failed at listing through a failed close, a repeated stop and a restart", async () => {
