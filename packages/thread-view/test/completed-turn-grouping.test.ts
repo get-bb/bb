@@ -7,6 +7,7 @@ import type {
   EventProjectionCommandMessage,
   EventProjectionMessage,
   EventProjectionOperationMessage,
+  EventProjectionPluginFormLifecycleMessage,
   EventProjectionTurnRequest,
   EventProjectionTurn,
   EventProjectionUserMessage,
@@ -121,6 +122,30 @@ function questionMessage(
   };
 }
 
+function pluginFormMessage(
+  args: MessageBaseArgs & { rendererId: string },
+): EventProjectionPluginFormLifecycleMessage {
+  return {
+    ...messageBase(args),
+    kind: "plugin-form-lifecycle",
+    interactionId: args.id,
+    lifecycle: "submitted",
+    status: "completed",
+    pluginId: "better-ask",
+    rendererId: args.rendererId,
+    title: "Question",
+    statusReason: null,
+    presentation: {
+      label: {
+        pending: "Waiting for Question",
+        completed: "Submitted Question",
+      },
+      icon: { glyph: "Toolbox" },
+    },
+    payload: null,
+  };
+}
+
 function completedTurn(
   messages: EventProjectionMessage[],
   terminalMessage: EventProjectionMessage | undefined,
@@ -202,6 +227,38 @@ describe("groupCompletedTurnMessages", () => {
       message: response,
     });
     expect(summarySourceMessageIds(groups)).toEqual([["command", "question"]]);
+    expect(groups.terminalMessages).toEqual([terminal]);
+  });
+
+  it("keeps the response that precedes a plugin question card visible", () => {
+    const response = assistantMessage({ id: "response", seq: 1 });
+    const form = pluginFormMessage({
+      id: "form",
+      seq: 2,
+      rendererId: "ask-user-question",
+    });
+    const terminal = assistantMessage({ id: "terminal", seq: 3 });
+    const groups = groupCompletedTurnMessages(
+      completedTurn([response, form, terminal], terminal),
+    );
+
+    expect(groups.summaryItems[0]).toEqual({
+      kind: "ungrouped-message",
+      message: response,
+    });
+    expect(summarySourceMessageIds(groups)).toEqual([["form"]]);
+    expect(groups.terminalMessages).toEqual([terminal]);
+  });
+
+  it("folds the response before a plugin form that is not a question", () => {
+    const response = assistantMessage({ id: "response", seq: 1 });
+    const form = pluginFormMessage({ id: "form", seq: 2, rendererId: "other" });
+    const terminal = assistantMessage({ id: "terminal", seq: 3 });
+    const groups = groupCompletedTurnMessages(
+      completedTurn([response, form, terminal], terminal),
+    );
+
+    expect(summarySourceMessageIds(groups)).toEqual([["response", "form"]]);
     expect(groups.terminalMessages).toEqual([terminal]);
   });
 

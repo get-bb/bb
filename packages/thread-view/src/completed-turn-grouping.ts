@@ -169,12 +169,22 @@ function findVisibleResponseMessageIds(
   return visibleIds;
 }
 
+const ASK_USER_QUESTION_RENDERER_ID = "ask-user-question";
+
+function isQuestionCard(message: EventProjectionMessage): boolean {
+  return (
+    message.kind === "user-question-lifecycle" ||
+    (message.kind === "plugin-form-lifecycle" &&
+      message.rendererId === ASK_USER_QUESTION_RENDERER_ID)
+  );
+}
+
 function precedesUserQuestion(
   summaryMessages: readonly EventProjectionMessage[],
   index: number,
 ): boolean {
   for (const message of summaryMessages.slice(index + 1)) {
-    if (message.kind === "user-question-lifecycle") {
+    if (isQuestionCard(message)) {
       return true;
     }
     if (message.kind === "assistant-text") {
