@@ -83,7 +83,8 @@ export function classifyShellDocument(
     return isExternallyOpenable(target) ? "external" : "refused";
   }
   if (target.username !== "" || target.password !== "") return "refused";
-  const prefix = server.pathname.replace(/\/+$/u, "");
+  const prefix = canonicalRequestPath(server.href).replace(/\/+$/u, "");
+  const rawPrefix = server.pathname.replace(/\/+$/u, "");
   const canonical = canonicalRequestPath(target.href);
   if (isServerPath(canonical)) return "server";
   let path: string;
@@ -95,6 +96,9 @@ export function classifyShellDocument(
     return "outside";
   }
   if (isServerPath(path)) return "server";
-  const exact = !target.pathname.includes("%");
+  const rawPath = target.pathname.startsWith(`${rawPrefix}/`)
+    ? target.pathname.slice(rawPrefix.length)
+    : null;
+  const exact = rawPath !== null && !rawPath.includes("%");
   return exact && THREAD_DOCUMENT_PATH.test(path) ? "thread" : "app";
 }

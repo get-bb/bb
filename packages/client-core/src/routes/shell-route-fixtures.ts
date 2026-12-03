@@ -10,6 +10,7 @@ export interface ShellDocumentFixture {
 
 const ROOT = "https://bee.getbb.app";
 const PREFIXED = "https://box.example.ts.net/bb";
+const BOX = "https://box.example.ts.net";
 
 export const SHELL_DOCUMENT_FIXTURES: readonly ShellDocumentFixture[] = [
   {
@@ -158,6 +159,55 @@ export const SHELL_DOCUMENT_FIXTURES: readonly ShellDocumentFixture[] = [
     canonical: "/api/v1/file-previews/prv_1/a.html",
     route: null,
     expected: "server",
+  },
+  {
+    href: `${BOX}/Team%20BB/`,
+    serverUrl: `${BOX}/Team%20BB`,
+    canonical: "/Team BB/",
+    route: null,
+    expected: "app",
+  },
+  {
+    href: `${BOX}/Team%20BB/projects/proj_1/threads/thr_1`,
+    serverUrl: `${BOX}/Team%20BB/`,
+    canonical: "/Team BB/projects/proj_1/threads/thr_1",
+    route: null,
+    expected: "thread",
+  },
+  {
+    href: `${BOX}/Team%20BB/%61pi/v1/file-previews/prv_1/index.html`,
+    serverUrl: `${BOX}/Team%20BB`,
+    canonical: "/Team BB/api/v1/file-previews/prv_1/index.html",
+    route: null,
+    expected: "server",
+  },
+  {
+    href: `${BOX}/Team BB/`,
+    serverUrl: `${BOX}/Team%20BB`,
+    canonical: "/Team BB/",
+    route: null,
+    expected: "app",
+  },
+  {
+    href: `${BOX}/team/`,
+    serverUrl: `${BOX}/team`,
+    canonical: "/team/",
+    route: null,
+    expected: "app",
+  },
+  {
+    href: `${BOX}/team/threads/thr_1`,
+    serverUrl: `${BOX}/team/`,
+    canonical: "/team/threads/thr_1",
+    route: null,
+    expected: "thread",
+  },
+  {
+    href: `${BOX}/teams/`,
+    serverUrl: `${BOX}/team`,
+    canonical: "/teams/",
+    route: null,
+    expected: "outside",
   },
   {
     href: "https://box.example.ts.net/elsewhere",
