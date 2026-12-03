@@ -171,8 +171,15 @@ export interface SlotEntryView<Item> {
   plugin: string;
   item: Item;
 }
+/**
+ * Who is told: everyone by default. `userId`: that person alone. `threadId`: only those who may
+ * read that thread (nobody, once it is gone). `owners`: the server's owners as well, for what is
+ * about one person and also the owner's to see.
+ */
 export interface Audience {
   userId?: string;
+  threadId?: string;
+  owners?: boolean;
 }
 
 export interface LiveHandle<Value> {
@@ -276,8 +283,8 @@ export interface KernelOptions {
    */
   home?(op: Op, input: unknown): boolean;
   forward?(op: Op, input: unknown, context: CallContext): Promise<unknown>;
-  changed?(name: string, userId?: string): void;
-  emitted?(event: EventDef, payload: unknown, userId?: string): void;
+  changed?(name: string, audience: Audience): void;
+  emitted?(event: EventDef, payload: unknown, audience: Audience): void;
   /**
    * Told of work a listener started and nobody is waiting for, so that the place can stay
    * loaded until it is done.
@@ -668,7 +675,7 @@ export function createKernel(options: KernelOptions): Kernel {
       return run(op, input, caller(), signal) as Promise<Out<O>>;
     },
     emit(event, payload, audience = {}) {
-      if (announce(event, payload) !== null) options.emitted?.(event, payload, audience.userId);
+      if (announce(event, payload) !== null) options.emitted?.(event, payload, audience);
     },
     read<Item>(slot: Slot<Item>): Item[] {
       return shownOf(slot).items as Item[];
@@ -701,7 +708,7 @@ export function createKernel(options: KernelOptions): Kernel {
       return value as ValueOf<L>;
     },
     changed(member, audience = {}) {
-      options.changed?.(member.name, audience.userId);
+      options.changed?.(member.name, audience);
     },
   });
 
@@ -857,7 +864,7 @@ export function createKernel(options: KernelOptions): Kernel {
           const parsed = parse(value);
           if (userId === undefined) state.value = parsed;
           else state.users.set(userId, parsed);
-          options.changed?.(definition.name, userId);
+          options.changed?.(definition.name, userId === undefined ? {} : { userId });
         };
         return {
           get,

@@ -894,32 +894,41 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         "This thread is shared or private as the thread that started it is. Change that one.",
       );
     }
+    const title = input.title?.trim().slice(0, 80);
+    if (title === "") fail("invalid", "A thread needs a title");
+    // Who may read it is changed first, and what changed is told once, after everything is
+    // written, to whoever may read it then: a title given as it is made private reaches nobody
+    // else.
     let started: string[] = [];
-    if (input.title !== undefined) {
-      const title = input.title.trim().slice(0, 80);
-      if (title === "") fail("invalid", "A thread needs a title");
-      await update(input.threadId, "title = ?", title);
-    }
-    if (input.retitle === true) {
-      await realm.call({ ...SYSTEM_CALLER, thread: input.threadId }, threads.retitle, {
-        threadId: input.threadId,
-      });
-    }
-    if (input.place !== undefined) {
-      await update(input.threadId, "place = ?", input.place === null ? null : input.place.trim());
-    }
     if (input.private !== undefined) {
       // What the thread started goes with it: nothing under a private thread stays open.
       started = (await threadAndBelow(platform, input.threadId)).slice(1);
       const ids = [input.threadId, ...started];
       const write = async () => {
-        for (const threadId of ids) await update(threadId, "private = ?", input.private ? 1 : 0);
+        for (const threadId of ids) {
+          await db.run(
+            "UPDATE docode_threads SET private = ? WHERE id = ?",
+            input.private ? 1 : 0,
+            threadId,
+          );
+        }
       };
       // Made private, it says nothing more until whoever may no longer read it is cut off.
       if (input.private) await holds.change(ids, write);
       else await write();
-      for (const threadId of ids) {
-        if (!input.private) continue;
+    }
+    if (title !== undefined) {
+      await db.run("UPDATE docode_threads SET title = ? WHERE id = ?", title, input.threadId);
+    }
+    if (input.place !== undefined) {
+      await db.run(
+        "UPDATE docode_threads SET place = ? WHERE id = ?",
+        input.place === null ? null : input.place.trim(),
+        input.threadId,
+      );
+    }
+    if (input.private) {
+      for (const threadId of [input.threadId, ...started]) {
         // It is gone from everyone else's list. They could read it until now, so its id is
         // nothing new to them.
         await tell(
@@ -929,12 +938,22 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           { threadId, only: null },
           platform.onReport,
         );
-        const row = await threadRow(platform, threadId);
-        if (row !== undefined) await announceThread(platform, row);
       }
+    }
+    const changed = title !== undefined || input.place !== undefined || input.private !== undefined;
+    for (const threadId of changed ? [input.threadId, ...started] : []) {
+      const row = await threadRow(platform, threadId);
+      if (row !== undefined) await announceThread(platform, row);
+    }
+    if (input.private !== undefined) {
       await announceReaders(platform);
       // Whoever had it open and may no longer read it has their stream ended, by the thread.
-      if (input.private) await endStreams(platform, { threadIds: ids });
+      if (input.private) await endStreams(platform, { threadIds: [input.threadId, ...started] });
+    }
+    if (input.retitle === true) {
+      await realm.call({ ...SYSTEM_CALLER, thread: input.threadId }, threads.retitle, {
+        threadId: input.threadId,
+      });
     }
     // The thread keeps a copy of its own title and privacy, which its open tabs follow.
     if (input.title !== undefined || input.private !== undefined) {
@@ -991,28 +1010,44 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return OK;
   });
 
-  /** Delete a thread, and what it started before it, from its store and the directory. */
+  /**
+   * Delete a thread, and what it started before it, from its store and the directory. A thread
+   * made under one of them while they were being deleted (a schedule's run, a sub-thread) is
+   * found by its parent once that is gone, and deleted with them: once a thread's row is gone
+   * nothing more is made under it, so this ends.
+   */
   const removeThread = async (threadId: string) => {
-    const below = (await threadAndBelow(platform, threadId)).slice(1).reverse();
-    const order = [...below, threadId];
+    const removed: string[] = [];
     const told = new Map<string, string[] | null>();
-    // Whoever follows them hears no more: their topics say nothing from now on until the
-    // platform has ended every subscription to them, and a thread made later under one of their
-    // ids waits for that too.
-    await holds.change(order, async () => {
-      for (const id of order) {
-        // Who could read it is asked while the directory still says: a private thread's end is
-        // told to them alone, so that nobody else learns there was one.
-        told.set(id, (await readersOfThread(db, id))?.only ?? null);
-        // The thread's own store first, while the directory still says where it is.
-        await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.destroy, { threadId: id });
-        await db.batch([
-          { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
-          { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
-        ]);
-      }
-    });
-    for (const id of order) {
+    // What is below first, the thread last.
+    let batch = (await threadAndBelow(platform, threadId)).reverse();
+    while (batch.length > 0) {
+      const going = batch;
+      // Whoever follows them hears no more: their topics say nothing from now on until the
+      // platform has ended every subscription to them, and a thread made later under one of
+      // their ids waits for that too.
+      await holds.change(going, async () => {
+        for (const id of going) {
+          // Who could read it is asked while the directory still says: a private thread's end
+          // is told to them alone, so that nobody else learns there was one.
+          told.set(id, (await readersOfThread(db, id))?.only ?? null);
+          // The thread's own store first, while the directory still says where it is.
+          await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.destroy, { threadId: id });
+          await db.batch([
+            { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
+            { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
+          ]);
+        }
+      });
+      removed.push(...going);
+      const left = await db.all<{ id: string }>(
+        `SELECT id FROM docode_threads WHERE parent_id IN (${removed.map(() => "?").join(", ")})`,
+        ...removed,
+      );
+      batch = [];
+      for (const { id } of left) batch.push(...(await threadAndBelow(platform, id)).reverse());
+    }
+    for (const id of removed) {
       await tell(
         platform.stores.get(SERVER_STORE),
         "/thread-deleted",

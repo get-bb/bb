@@ -1,4 +1,4 @@
-import { definePlugin, deny, doc, threads, timeline } from "@do-code/plugin";
+import { type Audience, definePlugin, deny, doc, threads, timeline } from "@do-code/plugin";
 import { GenerationTask, hook } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -278,9 +278,14 @@ export const usagePlugin = definePlugin({
           limits: limitsOf(state),
         };
       };
-      const tell = () => {
-        bb.emit(usage.changed, {});
-        bb.changed(usage.summary);
+      /**
+       * Tell that what was spent, or what may be, changed: everyone, for the server's budget and
+       * limits; for a thread's use, the person whose use it is and the owner (nobody else hears
+       * when another member's thread is at work).
+       */
+      const tell = (audience: Audience = {}) => {
+        bb.emit(usage.changed, {}, audience);
+        bb.changed(usage.summary, audience);
       };
 
       bb.implement(usage.left, async () => left(await book.get()));
@@ -288,7 +293,12 @@ export const usagePlugin = definePlugin({
       bb.implement(usage.record, async ({ threadId, userId, reportId, models }) => {
         const month = monthOf(bb.now());
         await book.update((state) => count(state, month, { threadId, userId, reportId, models }));
-        tell();
+        // Use that is nobody's (no thread, or one nobody created) is told of to those who may
+        // read its thread, or to everyone.
+        tell({
+          ...(userId !== null ? { userId } : threadId !== null ? { threadId } : {}),
+          owners: true,
+        });
         return left(await book.get());
       });
 

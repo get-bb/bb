@@ -26,9 +26,23 @@ export type BlobObject = {
   readonly uploadedAt: number;
 };
 
+/** A body taken into a store and not yet under a key (`BlobStore.receive`). */
+export interface ReceivedBlob {
+  readonly size: number;
+  /** Keep it under this key, in place of anything there. */
+  keep(key: string, metadata?: BlobMetadata): Promise<void>;
+  /** Keep none of it. */
+  drop(): Promise<void>;
+}
+
 /** Object storage for files that outlive a sandbox: library files, uploads, workspace saves. */
 export interface BlobStore {
   put(key: string, data: Uint8Array, metadata?: BlobMetadata): Promise<void>;
+  /**
+   * Take a body in a piece at a time as it arrives, never holding all of it, under no key until
+   * `keep`. A body that fails (cut off, or refused on the way) keeps nothing.
+   */
+  receive(body: ReadableStream<Uint8Array>): Promise<ReceivedBlob>;
   get(key: string): Promise<(BlobObject & { bytes(): Promise<Uint8Array> }) | undefined>;
   /**
    * `length` bytes of an object from `offset` (fewer at its end), without reading the rest of it:

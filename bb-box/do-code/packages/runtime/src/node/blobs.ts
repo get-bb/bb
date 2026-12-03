@@ -1,6 +1,6 @@
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { BlobMetadata, BlobObject, BlobStore } from "../index.ts";
+import type { BlobMetadata, BlobObject, BlobStore, ReceivedBlob } from "../index.ts";
 
 const META_SUFFIX = ".meta.json";
 
@@ -38,6 +38,36 @@ export class FileBlobStore implements BlobStore {
     await writeFile(temporary, data);
     await rename(temporary, path);
     await writeFile(path + META_SUFFIX, JSON.stringify({ contentType: metadata?.contentType }));
+  }
+
+  async receive(body: ReadableStream<Uint8Array>): Promise<ReceivedBlob> {
+    // Under the root, where no key can be: every "." of a key is written escaped.
+    const folder = join(this.root, ".receiving");
+    await mkdir(folder, { recursive: true });
+    const temporary = join(folder, `${crypto.randomUUID()}.tmp`);
+    const file = await open(temporary, "w");
+    let size = 0;
+    try {
+      for await (const piece of body) {
+        await file.write(piece);
+        size += piece.byteLength;
+      }
+    } catch (error) {
+      await file.close().catch(() => {});
+      await rm(temporary, { force: true });
+      throw error;
+    }
+    await file.close();
+    return {
+      size,
+      keep: async (key, metadata) => {
+        const path = this.path(key);
+        await mkdir(dirname(path), { recursive: true });
+        await rename(temporary, path);
+        await writeFile(path + META_SUFFIX, JSON.stringify({ contentType: metadata?.contentType }));
+      },
+      drop: () => rm(temporary, { force: true }),
+    };
   }
 
   async head(key: string): Promise<BlobObject | undefined> {
