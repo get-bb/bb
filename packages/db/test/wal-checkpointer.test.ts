@@ -9,6 +9,8 @@ import {
   statSync,
   unlinkSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -251,6 +253,50 @@ describe("startWalCheckpointer", () => {
       }
     });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "keeps the WAL index locked after another connection to the same file detaches",
+    async () => {
+      await withDatabase(async (db, path) => {
+        const checkpointer = startWalCheckpointer({
+          logger: new CapturingLogger(),
+        });
+        const reloaded = new Database(path);
+        try {
+          checkpointer.attach(db.$client);
+          checkpointer.attach(reloaded);
+          await checkpointer.checkpoint(db.$client);
+          await checkpointer.checkpoint(reloaded);
+          reloaded.close();
+          await checkpointer.detach(reloaded);
+          const insert = db.$client.prepare(
+            "INSERT INTO blobs (body) VALUES (randomblob(400))",
+          );
+          db.$client.transaction(() => {
+            for (let row = 0; row < 6_000; row += 1) insert.run();
+          })();
+          db.$client.pragma("wal_checkpoint(TRUNCATE)");
+          const walIndexBytes = statSync(`${path}-shm`).size;
+          expect(walIndexBytes).toBeGreaterThan(32_768);
+
+          execFileSync(process.execPath, [
+            "-e",
+            `const Database = require(process.argv[1]);
+             const reader = new Database(process.argv[2], { readonly: true });
+             reader.prepare("SELECT count(*) FROM blobs").get();
+             reader.close();`,
+            createRequire(import.meta.url).resolve("better-sqlite3"),
+            path,
+          ]);
+
+          expect(statSync(`${path}-shm`).size).toBe(walIndexBytes);
+        } finally {
+          if (reloaded.open) reloaded.close();
+          await checkpointer.stop();
+        }
+      });
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "leaves commits checkpointing when the worker cannot open the database",

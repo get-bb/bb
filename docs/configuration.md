@@ -1229,7 +1229,8 @@ plugin's rules. The app adds the attribute to every element labeled
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
-each database. Every 100 ms it reads the WAL index header and runs
+each database. Every 100 ms it asks that connection for the WAL's size with
+`wal_checkpoint(NOOP)`, which copies nothing, and runs
 `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
 lacks, the same point SQLite's default autocheckpoint would; it checkpoints
 right away again while the WAL holds 4,096 frames or more and is still
