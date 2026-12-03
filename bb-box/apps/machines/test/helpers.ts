@@ -21,6 +21,8 @@ import {
 export const machinesApp = fileURLToPath(new URL("..", import.meta.url));
 export const proberApp = fileURLToPath(new URL("fixtures/prober", import.meta.url));
 export const otherApp = fileURLToPath(new URL("fixtures/other", import.meta.url));
+/** The daemon, held back while a file `held` is in its home folder (`BB_MACHINES_SERVER_DAEMON`). */
+export const heldDaemon = fileURLToPath(new URL("fixtures/held-daemon.cjs", import.meta.url));
 export const daemonBundle = fileURLToPath(
   new URL("../../../do-code/apps/daemon/dist/daemon.cjs", import.meta.url),
 );

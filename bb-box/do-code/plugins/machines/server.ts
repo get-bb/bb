@@ -963,7 +963,7 @@ export const machinesPlugin = definePlugin({
       const named = name !== undefined && name.trim() !== "";
       took?.("own");
       if (list.length === 0 && !named) {
-        return "This thread has no machine to work on. A person can add one to the workspace, or pair a computer of their own.";
+        return "This thread has no machine to work on. The person who started it can pair a computer of their own, or have one shared with them.";
       }
       const settledNow = named ? settled : await current.get();
       if (name !== undefined && name.trim() !== "") {

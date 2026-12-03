@@ -1,7 +1,7 @@
 /**
  * Machines' backend, started by the platform (docs/protocol/2-calls.md). Read the layers bottom
- * to top for the order things start in; they stop in reverse: the server's computer's daemon,
- * then the links, then the store.
+ * to top for the order things start in; they stop in reverse: the operations, the server's
+ * computer's daemon, then the links, then the store.
  *
  * A member the platform removed loses their computers: each is forgotten and its daemon told
  * (`REVOKED`), and what was shared with them one by one is unshared, from a cursor kept in the
@@ -19,8 +19,8 @@ import { ServerComputer } from "./server-computer.ts";
 import { readSettings, Settings } from "./settings.ts";
 import { Store } from "./store.ts";
 
-const Machines = ServerComputer.pipe(
-  Layer.provideMerge(Operations.layer),
+const Machines = Operations.layer.pipe(
+  Layer.provideMerge(ServerComputer.layer),
   Layer.provideMerge(Links.layer),
   Layer.provideMerge(Store.layer),
   Layer.provideMerge(Settings.layer(readSettings())),

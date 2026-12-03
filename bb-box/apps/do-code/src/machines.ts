@@ -458,7 +458,14 @@ export const machinesAppPlugin = definePlugin({
           : machineSandbox({ machine: key, home: about.home, member }),
       held,
       startersMachines: async (starter) => {
-        const { machines: listed } = await call(machinesApi, "list", {}, { member: starter });
+        // Asked to settle: the server's own computer, still starting, is waited for (at most
+        // 20 s from its start) before a thread is found to have none.
+        const { machines: listed } = await call(
+          machinesApi,
+          "list",
+          { settle: true },
+          { member: starter },
+        );
         const known = listed.filter((one) => one.home !== null && one.owner !== undefined);
         // Theirs, then those shared with them: with everyone, or with them by name.
         return [

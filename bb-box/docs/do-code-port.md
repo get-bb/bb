@@ -117,8 +117,9 @@ the backend and of the web app; their numbers are the ones below.
 
 ## Whoever hosts a server
 
-The owner's threads run real commands on the server's own computer, which Machines enrolls at
-its first start: as the user the server runs as, with that user's home, so they can read and
+The owner's threads run real commands on the server's own computer, which Machines enrolls as
+soon as she has signed up (a thread sent in the moment it takes to come online waits for it, at
+most 20 s): as the user the server runs as, with that user's home, so they can read and
 change whatever that user can, bb box's own data folder included. Start bb box as a user of its
 own where that is too much. A member has no computer until one is shared with her (by its owner,
 in Machines) or she pairs one of her own; until then her threads have no machine, and the agent
