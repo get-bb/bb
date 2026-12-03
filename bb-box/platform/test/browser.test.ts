@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { type Browser, chromium, firefox, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { engines, launch } from "./browsers.ts";
+import { everyEngine, inEngines, launch } from "./browsers.ts";
 import {
   appsDir,
   cleanUp,
@@ -70,8 +70,14 @@ const appNames = [
 /** Another site, for frames to try to reach: it counts the requests it gets. */
 const elsewherePort = portBase + 58;
 
-for (const engine of engines) {
+// Each engine's tests, in all three: those that exist because engines differ (the sandbox and
+// the frame's boundary, pushState and the address, where Tab lands, the clipboard grant,
+// popups, item 6's cross-origin read and upload, restarts and reconnects) are written `test`
+// and run in each whatever `BB_BOX_ENGINES` says; the rest, `inEngines`, only in the engines it
+// names (platform/test/browsers.ts).
+for (const engine of everyEngine) {
   describe(engine, () => {
+    const onlyInEngines = inEngines(engine);
     let platform: Running;
     let browser: Browser;
     let ada: Page;
@@ -154,62 +160,68 @@ for (const engine of engines) {
       await beaFrame.getByText('Forbidden: You need "Change the greeting" for this.').waitFor();
     });
 
-    test("live: one adds to the counter and the other sees it; ticks and the echo socket", async () => {
-      await rail(ada, "Hello").click();
-      const adaFrame = ada.frameLocator("iframe.app-frame");
-      const beaFrame = bea.frameLocator("iframe.app-frame");
-      await adaFrame.locator("#count").waitFor();
-      await beaFrame.locator("#count").waitFor();
-      const before = Number(await beaFrame.locator("#count").textContent());
-      await adaFrame.getByRole("button", { name: "Add one" }).click();
-      await adaFrame.getByRole("button", { name: "Add one" }).click();
-      // Bea's count changes without a reload.
-      await expect.poll(() => beaFrame.locator("#count").textContent()).toBe(String(before + 2));
+    onlyInEngines(
+      "live: one adds to the counter and the other sees it; ticks and the echo socket",
+      async () => {
+        await rail(ada, "Hello").click();
+        const adaFrame = ada.frameLocator("iframe.app-frame");
+        const beaFrame = bea.frameLocator("iframe.app-frame");
+        await adaFrame.locator("#count").waitFor();
+        await beaFrame.locator("#count").waitFor();
+        const before = Number(await beaFrame.locator("#count").textContent());
+        await adaFrame.getByRole("button", { name: "Add one" }).click();
+        await adaFrame.getByRole("button", { name: "Add one" }).click();
+        // Bea's count changes without a reload.
+        await expect.poll(() => beaFrame.locator("#count").textContent()).toBe(String(before + 2));
 
-      await adaFrame.getByRole("link", { name: "Live" }).click();
-      await adaFrame.getByText(/Ticks: [1-9]/).waitFor();
-      await adaFrame.getByLabel("Message").fill("hi there");
-      await adaFrame.getByRole("button", { name: "Send" }).click();
-      await adaFrame.getByText("Echo: hi there").waitFor();
-      await adaFrame.getByText(/Ticks: [2-9]/).waitFor();
-    });
+        await adaFrame.getByRole("link", { name: "Live" }).click();
+        await adaFrame.getByText(/Ticks: [1-9]/).waitFor();
+        await adaFrame.getByLabel("Message").fill("hi there");
+        await adaFrame.getByRole("button", { name: "Send" }).click();
+        await adaFrame.getByText("Echo: hi there").waitFor();
+        await adaFrame.getByText(/Ticks: [2-9]/).waitFor();
+      },
+    );
 
-    test("the last event of a burst reaches the page within a second, however long it is", async () => {
-      // The backend's own token, to publish as hello does, with an event long enough that a
-      // reader holding back the end of a write would show it only with the next keep-alive.
-      const person = new Person(platform.url);
-      await person.signIn("ada@example.com");
-      const stats = await frameCall(
-        platform.url,
-        await person.frameToken("hello"),
-        `/api/w/${(await person.call("GET", "/shell/me")).body.workspace.id}/app.bb.hello/internal.stats`,
-      );
-      const appToken = readFileSync(`/proc/${stats.body.pid}/environ`, "utf8")
-        .split("\0")
-        .find((entry) => entry.startsWith("BB_APP_TOKEN="))!
-        .slice("BB_APP_TOKEN=".length);
-      await rail(bea, "Hello").click();
-      const beaFrame = bea.frameLocator("iframe.app-frame");
-      await beaFrame.locator("#count").waitFor();
-      // Past the keep-alive just sent, if any, so that it cannot be what pushes the event out.
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      for (const value of [700_001, 700_002]) {
-        const published = Date.now();
-        const answer = await fetch(`${platform.url}/bb/publish`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
-          body: JSON.stringify({
-            topic: "counter",
-            event: { type: "count", value, padding: "x".repeat(2000) },
-          }),
-        });
-        expect(answer.status).toBe(200);
-        await expect
-          .poll(() => beaFrame.locator("#count").textContent(), { timeout: 1000, interval: 20 })
-          .toBe(String(value));
-        expect(Date.now() - published).toBeLessThan(1000);
-      }
-    });
+    onlyInEngines(
+      "the last event of a burst reaches the page within a second, however long it is",
+      async () => {
+        // The backend's own token, to publish as hello does, with an event long enough that a
+        // reader holding back the end of a write would show it only with the next keep-alive.
+        const person = new Person(platform.url);
+        await person.signIn("ada@example.com");
+        const stats = await frameCall(
+          platform.url,
+          await person.frameToken("hello"),
+          `/api/w/${(await person.call("GET", "/shell/me")).body.workspace.id}/app.bb.hello/internal.stats`,
+        );
+        const appToken = readFileSync(`/proc/${stats.body.pid}/environ`, "utf8")
+          .split("\0")
+          .find((entry) => entry.startsWith("BB_APP_TOKEN="))!
+          .slice("BB_APP_TOKEN=".length);
+        await rail(bea, "Hello").click();
+        const beaFrame = bea.frameLocator("iframe.app-frame");
+        await beaFrame.locator("#count").waitFor();
+        // Past the keep-alive just sent, if any, so that it cannot be what pushes the event out.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        for (const value of [700_001, 700_002]) {
+          const published = Date.now();
+          const answer = await fetch(`${platform.url}/bb/publish`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              topic: "counter",
+              event: { type: "count", value, padding: "x".repeat(2000) },
+            }),
+          });
+          expect(answer.status).toBe(200);
+          await expect
+            .poll(() => beaFrame.locator("#count").textContent(), { timeout: 1000, interval: 20 })
+            .toBe(String(value));
+          expect(Date.now() - published).toBeLessThan(1000);
+        }
+      },
+    );
 
     test("after the platform restarts (stopped, then killed), open frames carry on without a reload", async () => {
       // A platform of its own, whose frame tokens live five seconds, so every call after the
@@ -334,67 +346,73 @@ for (const engine of engines) {
       await tab.close();
     });
 
-    test("the rail: an entry per app, then Settings and the account; the open one is marked; no counts", async () => {
-      const page = await ada.context().newPage();
-      await page.goto(`${platform.url}/a/hello/`);
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
-      expect(await entries(page)).toEqual([
-        ...appNames.map((name) => ({ name, open: name === "Hello" })),
-        { name: "Settings", open: false },
-        { name: "Ada (owner)", open: false },
-      ]);
-      // At the far left, narrow, with the app's sheet beside it.
-      const nav = (await page.getByRole("navigation", { name: "Apps" }).boundingBox())!;
-      const sheet = (await page.locator(".sheet").boundingBox())!;
-      expect(nav.x).toBe(0);
-      expect(nav.width).toBeLessThan(60);
-      expect(sheet.x).toBeGreaterThanOrEqual(nav.x + nav.width);
-      // Each entry's name is its tooltip.
-      await rail(page, "Pictures").hover();
-      await page.getByRole("tooltip", { name: "Pictures" }).waitFor();
-      // Settings: bb box's own, with Members in it.
-      await rail(page, "Settings").click();
-      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-      await page.getByRole("heading", { name: "Members", level: 2 }).waitFor();
-      expect(new URL(page.url()).pathname).toBe("/settings");
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Settings", open: true },
-      ]);
-      // The workspace's first page is its first app on the rail, its query and fragment kept.
-      await page.goto(`${platform.url}/?x=1#y`);
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/");
-      expect(new URL(page.url()).search).toBe("?x=1");
-      expect(new URL(page.url()).hash).toBe("#y");
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Door", open: true },
-      ]);
-      // No counts and no badges: an entry is its icon and nothing else.
-      const nav_ = page.getByRole("navigation", { name: "Apps" });
-      expect(await nav_.innerText()).not.toMatch(/\d/);
-      expect(await nav_.locator("[data-rail-count], [class*=badge]").count()).toBe(0);
-      await page.close();
-    });
+    onlyInEngines(
+      "the rail: an entry per app, then Settings and the account; the open one is marked; no counts",
+      async () => {
+        const page = await ada.context().newPage();
+        await page.goto(`${platform.url}/a/hello/`);
+        await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+        expect(await entries(page)).toEqual([
+          ...appNames.map((name) => ({ name, open: name === "Hello" })),
+          { name: "Settings", open: false },
+          { name: "Ada (owner)", open: false },
+        ]);
+        // At the far left, narrow, with the app's sheet beside it.
+        const nav = (await page.getByRole("navigation", { name: "Apps" }).boundingBox())!;
+        const sheet = (await page.locator(".sheet").boundingBox())!;
+        expect(nav.x).toBe(0);
+        expect(nav.width).toBeLessThan(60);
+        expect(sheet.x).toBeGreaterThanOrEqual(nav.x + nav.width);
+        // Each entry's name is its tooltip.
+        await rail(page, "Pictures").hover();
+        await page.getByRole("tooltip", { name: "Pictures" }).waitFor();
+        // Settings: bb box's own, with Members in it.
+        await rail(page, "Settings").click();
+        await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+        await page.getByRole("heading", { name: "Members", level: 2 }).waitFor();
+        expect(new URL(page.url()).pathname).toBe("/settings");
+        expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+          { name: "Settings", open: true },
+        ]);
+        // The workspace's first page is its first app on the rail, its query and fragment kept.
+        await page.goto(`${platform.url}/?x=1#y`);
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/");
+        expect(new URL(page.url()).search).toBe("?x=1");
+        expect(new URL(page.url()).hash).toBe("#y");
+        expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+          { name: "Door", open: true },
+        ]);
+        // No counts and no badges: an entry is its icon and nothing else.
+        const nav_ = page.getByRole("navigation", { name: "Apps" });
+        expect(await nav_.innerText()).not.toMatch(/\d/);
+        expect(await nav_.locator("[data-rail-count], [class*=badge]").count()).toBe(0);
+        await page.close();
+      },
+    );
 
-    test("an app's icon is its own file drawn as an image; with none, the first letter of its name", async () => {
-      const page = await ada.context().newPage();
-      await page.goto(`${platform.url}/`);
-      const icon = rail(page, "Drawn").locator("img");
-      expect(await icon.getAttribute("src")).toBe("/icons/drawn");
-      // However long a busy machine takes to draw it: a missing icon never is.
-      await expect
-        .poll(
-          () => icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
-          { timeout: 60_000 },
-        )
-        .toBeGreaterThan(0);
-      // The app's file is never put into the shell's document.
-      expect(await page.locator("nav svg path[d^='M4 20']").count()).toBe(0);
-      expect(await rail(page, "Hello").locator("img").count()).toBe(0);
-      expect((await rail(page, "Hello").innerText()).trim()).toBe("H");
-      await page.close();
-    });
+    onlyInEngines(
+      "an app's icon is its own file drawn as an image; with none, the first letter of its name",
+      async () => {
+        const page = await ada.context().newPage();
+        await page.goto(`${platform.url}/`);
+        const icon = rail(page, "Drawn").locator("img");
+        expect(await icon.getAttribute("src")).toBe("/icons/drawn");
+        // However long a busy machine takes to draw it: a missing icon never is.
+        await expect
+          .poll(
+            () => icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+            { timeout: 60_000 },
+          )
+          .toBeGreaterThan(0);
+        // The app's file is never put into the shell's document.
+        expect(await page.locator("nav svg path[d^='M4 20']").count()).toBe(0);
+        expect(await rail(page, "Hello").locator("img").count()).toBe(0);
+        expect((await rail(page, "Hello").innerText()).trim()).toBe("H");
+        await page.close();
+      },
+    );
 
-    test("the account menu says who is signed in, and Sign out signs out", async () => {
+    onlyInEngines("the account menu says who is signed in, and Sign out signs out", async () => {
       const page = await (await browser.newContext()).newPage();
       await page.goto(`${platform.url}/`);
       await signIn(page, "ada@example.com");
@@ -451,42 +469,45 @@ for (const engine of engines) {
       await page.close();
     });
 
-    test("at phone width there is no rail: its entries are a row at the foot, and it follows a dark system", async () => {
-      const page = await (
-        await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" })
-      ).newPage();
-      await page.goto(`${platform.url}/`);
-      // Signed out: the sign-in page is dark too.
-      await page.getByRole("heading", { name: "Sign in" }).waitFor();
-      const background = await page.evaluate(
-        () => getComputedStyle(document.documentElement).backgroundColor,
-      );
-      expect(background).toBe("rgb(27, 27, 27)");
-      await signIn(page, "ada@example.com");
-      const bar = page.getByRole("navigation", { name: "Apps" });
-      await bar.waitFor();
-      // (The apps are listed once the shell has asked for them.)
-      await rail(page, appNames.at(-1)!).waitFor();
-      // The same entries, in a row across the foot of the screen, under the page.
-      expect((await entries(page)).map((entry) => entry.name)).toEqual([
-        ...appNames,
-        "Settings",
-        "Ada (owner)",
-      ]);
-      const box = (await bar.boundingBox())!;
-      const sheet = (await page.locator(".sheet").boundingBox())!;
-      expect(box.width).toBeGreaterThan(380);
-      expect(box.y + box.height).toBeGreaterThan(799);
-      expect(box.height).toBeLessThan(80);
-      expect(sheet.y + sheet.height).toBeLessThanOrEqual(box.y + 1);
-      expect(sheet.width).toBeGreaterThan(380);
-      await rail(page, "Hello").click();
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
-      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
-      await page.context().close();
-    });
+    onlyInEngines(
+      "at phone width there is no rail: its entries are a row at the foot, and it follows a dark system",
+      async () => {
+        const page = await (
+          await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" })
+        ).newPage();
+        await page.goto(`${platform.url}/`);
+        // Signed out: the sign-in page is dark too.
+        await page.getByRole("heading", { name: "Sign in" }).waitFor();
+        const background = await page.evaluate(
+          () => getComputedStyle(document.documentElement).backgroundColor,
+        );
+        expect(background).toBe("rgb(27, 27, 27)");
+        await signIn(page, "ada@example.com");
+        const bar = page.getByRole("navigation", { name: "Apps" });
+        await bar.waitFor();
+        // (The apps are listed once the shell has asked for them.)
+        await rail(page, appNames.at(-1)!).waitFor();
+        // The same entries, in a row across the foot of the screen, under the page.
+        expect((await entries(page)).map((entry) => entry.name)).toEqual([
+          ...appNames,
+          "Settings",
+          "Ada (owner)",
+        ]);
+        const box = (await bar.boundingBox())!;
+        const sheet = (await page.locator(".sheet").boundingBox())!;
+        expect(box.width).toBeGreaterThan(380);
+        expect(box.y + box.height).toBeGreaterThan(799);
+        expect(box.height).toBeLessThan(80);
+        expect(sheet.y + sheet.height).toBeLessThanOrEqual(box.y + 1);
+        expect(sheet.width).toBeGreaterThan(380);
+        await rail(page, "Hello").click();
+        await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+        expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
+        await page.context().close();
+      },
+    );
 
-    test("removing a member signs their page out", async () => {
+    onlyInEngines("removing a member signs their page out", async () => {
       // Bea has hello open, with its event connection; the frame is told before it goes.
       const said: string[] = [];
       bea.on("console", (message) => said.push(message.text()));
@@ -850,62 +871,69 @@ for (const engine of engines) {
       await page.close();
     });
 
-    test("hello's first page, read again while its backend starts, gives way to where the person went", async () => {
-      const page = await ada.context().newPage();
-      const said: string[] = [];
-      page.on("console", (message) => said.push(message.text()));
-      // Hello's backend is gone, and is started again by the platform a moment later.
-      process.kill(helloBackend(platform), "SIGKILL");
-      await page.goto(`${platform.url}/a/hello/`);
-      const frame = page.frameLocator("iframe.app-frame");
-      await frame.getByRole("link", { name: "Sandbox" }).click();
-      await frame.getByRole("heading", { name: "Sandbox" }).waitFor();
-      // Once the first page's reading is over (shown before the person left, or dropped), it is
-      // not painted over the Sandbox.
-      await expect
-        .poll(() => said.some((line) => /^hello: (shown|dropped) \/$/.test(line)), {
-          timeout: 60_000,
-        })
-        .toBe(true);
-      expect(await frame.locator("h1").textContent()).toBe("Sandbox");
-      await page.close();
-    });
-
-    test("a page of Hello's still loading when the person leaves it changes nothing, its title included", async () => {
-      for (const path of ["/", "/live"]) {
+    onlyInEngines(
+      "hello's first page, read again while its backend starts, gives way to where the person went",
+      async () => {
         const page = await ada.context().newPage();
         const said: string[] = [];
         page.on("console", (message) => said.push(message.text()));
-        const backend = helloBackend(platform);
-        // Hello's backend answers nothing for now: the page waits on it.
-        process.kill(backend, "SIGSTOP");
-        try {
-          const asked = page.waitForRequest((request) =>
-            /\/(greeting|echo\/ticks)$/.test(new URL(request.url()).pathname),
-          );
-          await page.goto(`${platform.url}/a/hello${path}`);
-          await asked;
-          await page
-            .frameLocator("iframe.app-frame")
-            .getByRole("link", { name: "Sandbox" })
-            .click();
-          await expect.poll(() => page.title(), { timeout: 60_000 }).toBe("Hello: sandbox");
-        } finally {
-          process.kill(backend, "SIGCONT");
-        }
-        // The page left behind finishes loading now: it says it was dropped (or, as it did
-        // before, takes the title back).
+        // Hello's backend is gone, and is started again by the platform a moment later.
+        process.kill(helloBackend(platform), "SIGKILL");
+        await page.goto(`${platform.url}/a/hello/`);
+        const frame = page.frameLocator("iframe.app-frame");
+        await frame.getByRole("link", { name: "Sandbox" }).click();
+        await frame.getByRole("heading", { name: "Sandbox" }).waitFor();
+        // Once the first page's reading is over (shown before the person left, or dropped), it is
+        // not painted over the Sandbox.
         await expect
-          .poll(
-            async () =>
-              said.includes(`hello: dropped ${path}`) || (await page.title()) !== "Hello: sandbox",
-            { timeout: 60_000 },
-          )
+          .poll(() => said.some((line) => /^hello: (shown|dropped) \/$/.test(line)), {
+            timeout: 60_000,
+          })
           .toBe(true);
-        expect(await page.title(), path).toBe("Hello: sandbox");
+        expect(await frame.locator("h1").textContent()).toBe("Sandbox");
         await page.close();
-      }
-    });
+      },
+    );
+
+    onlyInEngines(
+      "a page of Hello's still loading when the person leaves it changes nothing, its title included",
+      async () => {
+        for (const path of ["/", "/live"]) {
+          const page = await ada.context().newPage();
+          const said: string[] = [];
+          page.on("console", (message) => said.push(message.text()));
+          const backend = helloBackend(platform);
+          // Hello's backend answers nothing for now: the page waits on it.
+          process.kill(backend, "SIGSTOP");
+          try {
+            const asked = page.waitForRequest((request) =>
+              /\/(greeting|echo\/ticks)$/.test(new URL(request.url()).pathname),
+            );
+            await page.goto(`${platform.url}/a/hello${path}`);
+            await asked;
+            await page
+              .frameLocator("iframe.app-frame")
+              .getByRole("link", { name: "Sandbox" })
+              .click();
+            await expect.poll(() => page.title(), { timeout: 60_000 }).toBe("Hello: sandbox");
+          } finally {
+            process.kill(backend, "SIGCONT");
+          }
+          // The page left behind finishes loading now: it says it was dropped (or, as it did
+          // before, takes the title back).
+          await expect
+            .poll(
+              async () =>
+                said.includes(`hello: dropped ${path}`) ||
+                (await page.title()) !== "Hello: sandbox",
+              { timeout: 60_000 },
+            )
+            .toBe(true);
+          expect(await page.title(), path).toBe("Hello: sandbox");
+          await page.close();
+        }
+      },
+    );
 
     test("a frame that navigates itself to another app's page gets no token", async () => {
       const page = await ada.context().newPage();
