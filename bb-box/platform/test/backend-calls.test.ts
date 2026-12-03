@@ -5,12 +5,14 @@
  * will call Machines; the tests drive the client through its own operations.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { openEvents } from "./events.ts";
 import {
   appsDir,
   cleanUp,
   fixture,
   frameCall,
-  type Person,
+  Person,
+  raw,
   type Running,
   waitUntil,
   withTwo,
@@ -139,18 +141,23 @@ test("the callee tells a page's call from a backend's", async () => {
 test("a backend's token is taken only on the loopback address, and follows topics as itself", async () => {
   expect(await client("probe", { what: "host" })).toEqual({ status: 403, name: "Forbidden" });
   expect(await client("probe", { what: "forwarded" })).toEqual({ status: 403, name: "Forbidden" });
-  expect(await client("probe", { what: "events-member", member: adaId })).toEqual({
-    status: 400,
-    name: "InvalidInput",
-  });
+  // BB-Member on the event connection or a subscription is refused by its presence, whoever it
+  // names, a member who is not here included.
+  for (const what of ["events-member", "subscribe-member"]) {
+    for (const member of [adaId, "mem_nobody", "not a member id"]) {
+      expect(await client("probe", { what, member }), `${what} ${member}`).toEqual({
+        status: 400,
+        name: "InvalidInput",
+      });
+    }
+  }
 });
 
 test("no small cap on calls between backends: 200 held at once answer together", async () => {
-  const { elapsed, failed } = await client("together", { n: 200, ms: 2000 });
-  console.log(`200 calls held 2 s each, made at once: all answered in ${Math.round(elapsed)} ms.`);
+  // Counted by the callee, not timed: each is held until all 200 could have arrived.
+  const { peak, failed } = await client("together", { n: 200, ms: 3000 });
   expect(failed).toBe(0);
-  expect(elapsed).toBeGreaterThanOrEqual(2000);
-  expect(elapsed).toBeLessThan(8000);
+  expect(peak).toBe(200);
 });
 
 test("a backend follows another's topic as itself, as the callee says, and hears when it started again", async () => {
@@ -181,6 +188,116 @@ test("a backend follows another's topic as itself, as the callee says, and hears
   );
   await waitUntil(async () => (await client("heard", {})).events.length === 2);
   expect((await client("heard", {})).events[1]).toEqual({ type: "poked", n: 1 });
+});
+
+test("a position from before the callee started again is still good: what was missed is replayed, once", async () => {
+  // The platform holds the events, not the backend: a new start of it forgets nothing of them.
+  const token = await ada.frameToken("client");
+  const topic = "test.bb.servant/news";
+  const first = await openEvents(platform.port, ws, token);
+  if (!("connection" in first)) throw new Error(JSON.stringify(first));
+  const news = (connection: typeof first) =>
+    connection.messages.filter((message) => message["topic"] === topic);
+  const subscribe = (connection: string, from?: string) =>
+    frameCall(platform.url, token, `/api/w/${ws}/subscribe`, {
+      connection,
+      topic,
+      ...(from === undefined ? {} : { from }),
+    });
+  expect((await subscribe(first.connection)).status).toBe(200);
+  await waitUntil(async () => (await relay("say", "none")).output !== undefined);
+  await first.waitFor(() => news(first).length === 1);
+  const before = news(first)[0]!["position"] as string;
+  first.close();
+
+  // The servant starts again, and says something while nobody follows.
+  const starts = platform.output().split("[servant] ready on").length;
+  await relay("exit", "none");
+  await waitUntil(() => platform.output().split("[servant] ready on").length > starts, 30_000);
+  await waitUntil(async () => (await relay("say", "none")).output !== undefined);
+
+  const second = await openEvents(platform.port, ws, token);
+  if (!("connection" in second)) throw new Error(JSON.stringify(second));
+  expect((await subscribe(second.connection, before)).status).toBe(200);
+  await second.waitFor(() => news(second).length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(news(second).map((message) => message["event"])).toEqual([{ type: "said", n: 1 }]);
+  expect(news(second)[0]!["position"]).not.toBe(before);
+  second.close();
+});
+
+test("a backend is refused a member's own key, and a replay of a topic it may not follow", async () => {
+  const { token } = await client("token", {});
+  const subscribe = (connection: string, topic: string, from?: string) =>
+    raw(
+      platform.port,
+      "POST",
+      `/api/w/${ws}/subscribe`,
+      { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      JSON.stringify({ connection, topic, ...(from === undefined ? {} : { from }) }),
+    );
+  const events = await openEvents(platform.port, ws, token);
+  if (!("connection" in events)) throw new Error(JSON.stringify(events));
+  const heardOn = (topic: string) =>
+    events.messages.filter((message) => message["topic"] === topic);
+
+  // `own`: a member's key is that member's, and a backend as itself is no member.
+  const ownKey = `test.bb.servant/mine/${adaId}`;
+  const own = await subscribe(events.connection, ownKey);
+  expect(own.status).toBe(403);
+  expect(own.body.error.name).toBe("Forbidden");
+  // While Ada's own frame may.
+  const frameToken = await ada.frameToken("client");
+  const adaEvents = await openEvents(platform.port, ws, frameToken);
+  if (!("connection" in adaEvents)) throw new Error(JSON.stringify(adaEvents));
+  const adaOwn = await frameCall(platform.url, frameToken, `/api/w/${ws}/subscribe`, {
+    connection: adaEvents.connection,
+    topic: ownKey,
+  });
+  expect(adaOwn.status).toBe(200);
+  adaEvents.close();
+
+  // A replay: two events on a key the servant refuses the client, and the first's position.
+  const poke = async (key: string) =>
+    (await relay("poke", "none", undefined, { key })).output.position as string;
+  const theirs = "test.bb.servant/jobs/other.r1";
+  const from = await poke("other.r1");
+  await poke("other.r1");
+  const refused = await subscribe(events.connection, theirs, from);
+  expect(refused.status).toBe(403);
+  expect(refused.body.error.name).toBe("Forbidden");
+  // The same on a key of its own is replayed, so nothing came of the refused one.
+  const mine = "test.bb.servant/jobs/client.r1";
+  const mineFrom = await poke("client.r1");
+  await poke("client.r1");
+  expect((await subscribe(events.connection, mine, mineFrom)).status).toBe(200);
+  await events.waitFor(() => heardOn(mine).length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(heardOn(theirs)).toEqual([]);
+  expect(heardOn(ownKey)).toEqual([]);
+  events.close();
+});
+
+test("a call for a named member removed while its body was still arriving is refused, and later ones", async () => {
+  const { body: invitation } = await ada.call("POST", "/shell/invitations");
+  const cy = new Person(platform.url);
+  expect((await cy.signUp("Cy", "cy@example.com", { invitation: invitation.token })).status).toBe(
+    200,
+  );
+  const cyId = (await cy.call("GET", "/shell/me")).body.me.id as string;
+  expect((await relay("whoami", "member", cyId)).output).toMatchObject({ id: cyId });
+  // The platform has the call's head, and so knows Cy, before Cy is removed.
+  await client("slowStart", { member: cyId });
+  expect((await ada.call("DELETE", `/shell/members/${cyId}`)).status).toBe(200);
+  expect(await client("slowEnd", {})).toEqual({
+    status: 404,
+    name: "UnknownMember",
+    message: "Cy is no longer in this workspace.",
+  });
+  expect((await relay("whoami", "member", cyId)).error).toMatchObject({
+    name: "UnknownMember",
+    status: 404,
+  });
 });
 
 test("a call for a member who was removed is refused", async () => {

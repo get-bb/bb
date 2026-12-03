@@ -156,6 +156,21 @@ test("a start that ends before it is routed answers what it held with BackendUna
   await nextStart(token);
 });
 
+test("an event connection a start opened is ended when that start ends, routed or not", async () => {
+  const { token, pid } = current();
+  const opened = await openEvents(platform.port, ws, token);
+  if (!("connection" in opened)) throw new Error(JSON.stringify(opened));
+  process.kill(pid, "SIGKILL");
+  await nextStart(token);
+  await Promise.race([
+    opened.whenEnded,
+    pause(5000).then(() => {
+      throw new Error("The connection outlived its start.");
+    }),
+  ]);
+  expect(opened.ended()).toBe(true);
+});
+
 test("what is held is bounded by count: past it a publish is refused at once, in words", async () => {
   const { token, pid } = current();
   const one = publishing(token);

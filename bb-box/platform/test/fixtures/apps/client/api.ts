@@ -32,11 +32,12 @@ export const clientApi = defineApi({
       input: s.object({ n: s.integer() }),
       output: s.object({ median: s.number(), p95: s.number() }),
     }),
-    // `n` calls to the servant's `wait` at once, each held `ms`: how long until all answered.
+    // `n` calls to the servant's `wait` at once, each held `ms`: how many the servant held at
+    // once, at most, and how many failed.
     together: mutation({
       permission: "use",
       input: s.object({ n: s.integer(), ms: s.integer() }),
-      output: s.object({ elapsed: s.number(), failed: s.integer() }),
+      output: s.object({ peak: s.integer(), failed: s.integer() }),
     }),
     // Follows the servant's `jobs/<key>` (or `news`) as this app.
     follow: mutation({
@@ -60,6 +61,24 @@ export const clientApi = defineApi({
       permission: "use",
       input: s.object({ what: s.string(), member: s.optional(s.string()) }),
       output: s.object({ status: s.integer(), name: s.string() }),
+    }),
+    // A call to the servant's `whoami` for a member, its body begun (`slowStart`, once the
+    // platform has its head) and finished later (`slowEnd`, with the platform's answer).
+    // This start's `BB_APP_TOKEN`, so a test can speak as the client itself.
+    token: query({
+      permission: "use",
+      input: s.object({}),
+      output: s.object({ token: s.string() }),
+    }),
+    slowStart: mutation({
+      permission: "use",
+      input: s.object({ member: s.string() }),
+      output: s.object({}),
+    }),
+    slowEnd: mutation({
+      permission: "use",
+      input: s.object({}),
+      output: s.object({ status: s.integer(), name: s.string(), message: s.string() }),
     }),
   },
 });

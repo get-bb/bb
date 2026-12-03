@@ -145,8 +145,9 @@ app's id, and keeps nothing of it in the app's folder (`BB_DATA_DIR`). So that f
 copy of it, a backup of one app) does not open what the app sealed. The platform's whole data
 folder does, as it holds every app's data and the key; keeping that safe is the person's, as for
 the signing key. Losing `app-secrets.key` loses every app's secret: what they sealed cannot be
-opened again, and new secrets are made. A file there that is not a key the platform made stops
-the platform at start, with one sentence. An app derives a key for each use from it (HKDF with a
+opened again, and new secrets are made. A malformed key file there (not 32 bytes in base64url)
+stops the platform at start, with one sentence; a well-formed file that is not the one the
+platform made is not detected, and gives every app other secrets. An app derives a key for each use from it (HKDF with a
 label of its own) rather than using it as it is.
 
 **The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at

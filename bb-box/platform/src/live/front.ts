@@ -603,6 +603,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         );
       });
       yield* Effect.addFinalizer(() => Effect.sync(unlisten));
+      // Every start's end, routed or not: its event connections end with it.
+      const unlistenEnded = backends.onEnded((appId) => endAppConnections(appId));
+      yield* Effect.addFinalizer(() => Effect.sync(unlistenEnded));
 
       /** Which of these routes a request is for, if any. */
       const route = (request: IncomingMessage) => {
@@ -1107,6 +1110,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             request.headers["x-forwarded-for"] !== undefined ||
             request.headers["forwarded"] !== undefined,
           member: one(request.headers["bb-member"]),
+          asItself: true,
         });
         if (caller instanceof Refused) return refuse(response, caller);
         const wrongWorkspace = callers.workspace(ws);
@@ -1114,12 +1118,6 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         let connection: EventConnection | undefined;
         if (caller.via === "app") {
           // A backend following topics as itself: its connections end with its start.
-          if (caller.member !== undefined) {
-            return refuse(
-              response,
-              invalidInput("A backend follows topics as itself: send no BB-Member."),
-            );
-          }
           let held = appConnections.get(caller.appId);
           if (held === undefined) appConnections.set(caller.appId, (held = new Set()));
           const mine = [...held].filter((other) => other.appToken === caller.appToken);

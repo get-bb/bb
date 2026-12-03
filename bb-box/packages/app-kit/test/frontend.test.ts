@@ -19,6 +19,8 @@ interface Stream {
 
 let log: string[];
 let streams: Stream[];
+/** The event connections ended from the frame's side (their requests aborted), in order. */
+let ended: string[];
 /** How each attempt to open the event connection is answered: "ok", or a status. */
 let opens: Array<"ok" | number>;
 let answerSubscribe: (body: Record<string, any>) => Response | Promise<Response>;
@@ -50,6 +52,7 @@ const later = async (ms: number) => {
 beforeEach(() => {
   log = [];
   streams = [];
+  ended = [];
   opens = [];
   signedIn = true;
   tokenAnswers = [];
@@ -104,9 +107,18 @@ beforeEach(() => {
       const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
       const stream: Stream = {
         push: (text) => controller.enqueue(encoder.encode(text)),
-        end: () => controller.close(),
+        // A connection the frame ended itself is closed already.
+        end: () => {
+          try {
+            controller.close();
+          } catch {
+            // Already ended.
+          }
+        },
       };
+      const id = `c${streams.length + 1}`;
       init.signal?.addEventListener("abort", () => {
+        ended.push(id);
         try {
           controller.error(new Error("aborted"));
         } catch {
@@ -622,6 +634,33 @@ test("a subscription's wait to be tried again ends with it: unsubscribed, ended,
   shell.postMessage({ bb: 1, type: "signed-out" });
   await settle();
   expect(vi.getTimerCount()).toBe(waits - 3);
+});
+
+test("the event connection ends when nothing needs it: the last subscription stopped, or the first refused for good", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  const one = await kit.subscribe("thread", "th_1", () => undefined);
+  const two = await kit.subscribe("thread", "th_2", () => undefined);
+  one();
+  await settle();
+  expect(log).toEqual(["open ok", "subscribe c1 -", "subscribe c1 -", "unsubscribe c1 -"]);
+  expect(ended).toEqual([]);
+  two();
+  await settle();
+  await later(5000);
+  // Ended, not unsubscribed: and not opened again.
+  expect(log.slice(4)).toEqual([]);
+  expect(ended).toEqual(["c1"]);
+
+  // The first subscription refused for good: the connection opened for it ends too.
+  answerSubscribe = () => refusal(403, "Forbidden");
+  await expect(kit.subscribe("thread", "th_3", () => undefined)).rejects.toMatchObject({
+    name: "Forbidden",
+  });
+  await settle();
+  await later(5000);
+  expect(log.slice(4)).toEqual(["open ok", "subscribe c2 -"]);
+  expect(ended).toEqual(["c1", "c2"]);
 });
 
 test("a resume refused as signed out even with a new token goes the sign-in way, not the retry", async () => {

@@ -149,7 +149,7 @@ data: {"type":"backend","api":"app.bb.docode","state":"stopped"}
 
 - Right after `open`, one for each such backend, then one each time it changes. `running` is
   sent when the platform routes calls to it; `stopped` when it exits after that (until it is
-  routed again its calls are refused `503 BackendUnavailable`). Nothing is sent as the platform
+  routed again its calls are refused `502 BackendUnavailable`). Nothing is sent as the platform
   itself stops: the connection ends.
 - `start` names that start of the backend: a new one each time it is routed again, and after
   the platform restarts. A frame that sees a new `start` after one it knew knows the backend
@@ -182,8 +182,11 @@ POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/unsubscribe     { "connection", "top
   not touch it (there is no member); `revoke` with no member ends its subscription to that key
   as it ends everyone's.
 - It is told each backend's state as a frame is ("A backend's state"): those of the APIs its app
-  uses, and its own. A new `start` of the backend it follows means what was not published yet is
-  lost: it reads again. When the platform itself starts again, the follower's connection ends;
+  uses, and its own. A new `start` of the backend it follows means what that backend had not
+  published yet is lost: it reads again. Its positions are not lost: the platform holds the
+  events, not the backend, so a position from before the backend started again is still good,
+  and a subscription from it is replayed what it missed, once (the rule for `PositionGone`,
+  below, is the same). When the platform itself starts again, the follower's connection ends;
   it opens a new one, which finds its positions gone, and reads again.
 - app-kit's `follow` and `onBackend` (for a backend) do all of this on one connection, as the
   frame's `subscribe` does: `onGone` is the moment to read again.

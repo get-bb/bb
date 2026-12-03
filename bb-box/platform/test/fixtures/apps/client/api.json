@@ -110,14 +110,14 @@
       "output": {
         "type": "object",
         "properties": {
-          "elapsed": {
-            "type": "number"
+          "peak": {
+            "type": "integer"
           },
           "failed": {
             "type": "integer"
           }
         },
-        "required": ["elapsed", "failed"]
+        "required": ["peak", "failed"]
       },
       "errors": []
     },
@@ -231,6 +231,72 @@
           }
         },
         "required": ["status", "name"]
+      },
+      "errors": []
+    },
+    "token": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": ["token"]
+      },
+      "errors": []
+    },
+    "slowStart": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "type": "string"
+          }
+        },
+        "required": ["member"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "slowEnd": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["status", "name", "message"]
       },
       "errors": []
     }
