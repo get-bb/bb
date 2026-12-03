@@ -38,7 +38,11 @@ async function subscriptionAccounts(
   return accounts.filter((account) => account.kind === "oauth");
 }
 
-export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
+export function registerUsageSource(
+  bb: BbPluginApi,
+  hub: AccountPoolHub,
+  now: () => number = () => Date.now(),
+) {
   bb.rpc.register(
     usageSourceRpcContract,
     {
@@ -125,16 +129,33 @@ export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
             accountEmail: account.email,
             planLabel: plan?.label ?? null,
           };
+          const currentTime = now();
+          const hasCurrentWindow =
+            account.limitWindows.some(
+              (window) =>
+                window.utilization !== null &&
+                (window.resetAt === null || window.resetAt > currentTime),
+            ) ||
+            Object.values(account.familyWeekly).some(
+              (window) =>
+                window !== null &&
+                window.utilization !== null &&
+                (window.resetAt === null || window.resetAt > currentTime),
+            );
           const checkFailure = hub.usageCheckFailure(account.id);
+          const surfaceCheckFailure =
+            refresh || account.observedAt === null || !hasCurrentWindow;
           const error =
             (account.error === null
               ? null
               : "Usage could not be collected for this account. Try refreshing usage.") ??
-            (checkFailure === "rate-limited"
-              ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
-              : checkFailure === "failed"
-                ? "Couldn’t check usage for this account."
-                : null) ??
+            (surfaceCheckFailure
+              ? checkFailure === "rate-limited"
+                ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
+                : checkFailure === "failed"
+                  ? "Couldn’t check usage for this account."
+                  : null
+              : null) ??
             (account.observedAt === null
               ? "Usage has not been observed for this account."
               : null);

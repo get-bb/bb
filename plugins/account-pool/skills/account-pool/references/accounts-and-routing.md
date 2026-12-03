@@ -84,11 +84,14 @@ prior token valid for ten minutes. Agents should pipe API keys to
 `--api-key <key>` is an unsafe compatibility form that exposes the key in
 process arguments, shell history, and agent transcripts. OAuth quota refreshes
 on add, enable, or re-login of an enabled account and every five minutes while
-an account is idle. Before a request falls back to an account at or above the
-switch threshold, or is refused, the pool first refreshes the OAuth accounts at
-or above the threshold for that request, at most once every 30 seconds per
-account, so a plan upgrade or an early reset takes effect on the next turn. Use
-`bb pool account refresh <id>` to request an immediate refresh for one account.
+an account is idle. Usage checks for accounts of the same provider run one at a
+time, and a failed or rate-limited check backs off from 30 seconds up to five
+minutes (longer when the provider's `Retry-After` asks for it). Before a request
+falls back to an account at or above the switch threshold, or is refused, the
+pool first refreshes the OAuth accounts at or above the threshold for that
+request, at most once every 30 seconds per account, so a plan upgrade or an
+early reset takes effect on the next turn. Use `bb pool account refresh <id>` to
+request an immediate refresh for one account.
 For an OAuth account in error, `refresh` also forces a new token with the stored
 refresh token and clears the error when that succeeds, so a spurious error does
 not require logging in again.

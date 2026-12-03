@@ -335,13 +335,20 @@ export function accountStatus(
   return "ready";
 }
 
+export function parseRetryAfterMilliseconds(
+  value: string | null,
+  now: number,
+): number | null {
+  if (value === null || value.trim() === "") return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1_000));
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
+
 export function retryAfterMilliseconds(
   value: string | null,
   now: number,
 ): number {
-  if (value === null) return 1_000;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1_000));
-  const date = Date.parse(value);
-  return Number.isNaN(date) ? 1_000 : Math.max(0, date - now);
+  return parseRetryAfterMilliseconds(value, now) ?? 1_000;
 }
