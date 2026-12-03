@@ -4974,14 +4974,28 @@ iPhone apps ignore the field and render today's web header and menus.
 
 Core callers on the same path: bb's own thread menu actions (Pin, Archive,
 Delete, …) are `experimental_threadAction` registrations that the native menu
-reads through `useThreadActionMenuGroups`, and core's Copy link sets
-`experimental_sfSymbol: "link"`. Core's sidebar toggle, thread menu button
-and right-panel toggle are not thread actions; they publish through the same
-internal `useNativeChromeSlot` hook that renders plugin header actions. Design:
+reads through `useThreadActionMenuModel`, the model the web menu renders, and
+core's Copy link sets `experimental_sfSymbol: "link"`. Core's sidebar toggle,
+thread menu button and right-panel toggle are not thread actions; they publish
+through the same internal `useNativeChromeSlot` hook that renders plugin
+header actions. Design:
 [mobile-native-glass-chrome.md](mobile-native-glass-chrome.md). Stabilize
-after the glass chrome ships in an App Store build, the VoiceOver order of
-native buttons over the WebView is settled, and the symbol map has been
+after the glass chrome ships in an App Store build and the symbol map has been
 reviewed against SF Symbols availability on the minimum iOS version.
+
+## `PluginThreadAction.experimental_shortLabel` (`@get-bb/plugin-sdk/app`)
+
+An optional shorter label on an evaluated thread action, for surfaces that
+cannot truncate a row. Today that is the iPhone app's native glass thread
+menu: iOS draws those rows itself and wraps a long label onto a second line,
+so the native row shows `experimental_shortLabel` and keeps `label` (with
+`detail`) as its accessible name. Every other surface shows `label` and
+truncates it. Core caller on the same path: bb's own "New thread in
+environment" action sets `experimental_shortLabel: "New thread here"`.
+Design: [mobile-native-glass-chrome.md](mobile-native-glass-chrome.md).
+Stabilize with `experimental_sfSymbol`, after a second native surface needs
+it or iOS menus gain truncation, and after deciding whether web drawers should
+use it too.
 
 ## `experimental_useArchiveEnvironmentThreads` (`@get-bb/plugin-sdk/app`)
 

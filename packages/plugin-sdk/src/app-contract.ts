@@ -2841,6 +2841,13 @@ export interface PluginThreadAction {
    * Browsers and desktop ignore it. Experimental: see docs/api_to_audit.md.
    */
   experimental_sfSymbol?: string;
+  /**
+   * A shorter label for surfaces that cannot truncate a row, such as the
+   * iPhone app's native thread menu, which wraps long labels onto a second
+   * line. `label` stays the row's accessible name there. Other surfaces show
+   * `label`. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_shortLabel?: string;
   variant?: "default" | "destructive";
   disabled?: boolean;
   choices?: PluginThreadActionChoices;

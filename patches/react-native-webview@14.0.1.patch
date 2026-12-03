@@ -692,10 +692,20 @@ index 07f2eee..f344031 100644
      public void shouldStartLoadWithLockIdentifier(boolean shouldStart, double lockIdentifier) {
          mRNCWebViewModuleImpl.shouldStartLoadWithLockIdentifier(shouldStart, lockIdentifier);
 diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
-index 2be7877..41f656c 100644
+index 2be7877..e1e3efb 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
-@@ -430,7 +430,9 @@ static inline std::string nullSafeStringWithLength(id value) {
+@@ -154,7 +154,8 @@ static inline std::string nullSafeStringWithLength(id value) {
+                     .canGoBack = static_cast<bool>([[dictionary valueForKey:@"canGoBack"] boolValue]),
+                     .canGoForward = static_cast<bool>([[dictionary valueForKey:@"canGoForward"] boolValue]),
+                     .loading = static_cast<bool>([[dictionary valueForKey:@"loading"] boolValue]),
+-                    .data = nullSafeString([dictionary valueForKey:@"data"])
++                    .data = nullSafeString([dictionary valueForKey:@"data"]),
++                    .isTopFrame = static_cast<bool>([[dictionary valueForKey:@"isTopFrame"] boolValue])
+                 };
+                 webViewEventEmitter->onMessage(data);
+             }
+@@ -430,7 +431,9 @@ static inline std::string nullSafeStringWithLength(id value) {
                  if (_eventEmitter) {
                      auto webViewEventEmitter = std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter);
                      facebook::react::RNCWebViewEventEmitter::OnFileDownload data = {
@@ -707,7 +717,7 @@ index 2be7877..41f656c 100644
                      webViewEventEmitter->onFileDownload(data);
                  }
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 3890426..7a8ba15 100644
+index 3890426..bcc2d07 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -118,6 +118,7 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
@@ -738,7 +748,15 @@ index 3890426..7a8ba15 100644
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
-@@ -1362,6 +1369,16 @@ RCTAutoInsetsProtocol>
+@@ -800,6 +807,7 @@ RCTAutoInsetsProtocol>
+       NSMutableDictionary<NSString *, id> *event = [self baseEvent];
+       [event addEntriesFromDictionary: @{@"data": message.body}];
+       [event addEntriesFromDictionary: @{@"url": message.frameInfo.request.URL.absoluteString}];
++      [event addEntriesFromDictionary: @{@"isTopFrame": @(message.frameInfo.isMainFrame)}];
+       _onMessage(event);
+     }
+   }
+@@ -1362,6 +1370,16 @@ RCTAutoInsetsProtocol>
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -755,7 +773,7 @@ index 3890426..7a8ba15 100644
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1434,6 +1451,115 @@ RCTAutoInsetsProtocol>
+@@ -1434,6 +1452,115 @@ RCTAutoInsetsProtocol>
      decisionHandler(WKNavigationActionPolicyAllow);
  }
  
@@ -871,7 +889,7 @@ index 3890426..7a8ba15 100644
  /**
   * Called when the web view's content process is terminated.
   * @see https://developer.apple.com/documentation/webkit/wknavigationdelegate/1455639-webviewwebcontentprocessdidtermi?language=objc
-@@ -1459,6 +1585,24 @@ RCTAutoInsetsProtocol>
+@@ -1459,6 +1586,24 @@ RCTAutoInsetsProtocol>
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -896,7 +914,7 @@ index 3890426..7a8ba15 100644
      if (_onHttpError && navigationResponse.forMainFrame) {
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
-@@ -1470,11 +1614,6 @@ RCTAutoInsetsProtocol>
+@@ -1470,11 +1615,6 @@ RCTAutoInsetsProtocol>
          _onHttpError(httpErrorEvent);
        }
      }
@@ -953,10 +971,10 @@ index ae60768..7674ded 100644
  }
  declare const _default: Spec;
 diff --git a/lib/WebViewTypes.d.ts b/lib/WebViewTypes.d.ts
-index f666e81..50cf4b4 100644
+index f666e81..8ecefa6 100644
 --- a/lib/WebViewTypes.d.ts
 +++ b/lib/WebViewTypes.d.ts
-@@ -64,6 +64,8 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
+@@ -64,10 +64,13 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
  }
  export interface FileDownload {
      downloadUrl: string;
@@ -965,6 +983,11 @@ index f666e81..50cf4b4 100644
  }
  export type DecelerationRateConstant = 'normal' | 'fast';
  export interface WebViewMessage extends WebViewNativeEvent {
+     data: string;
++    isTopFrame?: boolean;
+ }
+ export interface WebViewError extends WebViewNativeEvent {
+     /**
 diff --git a/src/NativeRNCWebViewModule.ts b/src/NativeRNCWebViewModule.ts
 index 146bdf3..a7d72ea 100644
 --- a/src/NativeRNCWebViewModule.ts
@@ -978,10 +1001,18 @@ index 146bdf3..a7d72ea 100644
  }
  
 diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
-index ca3af15..868d278 100644
+index ca3af15..46ef2cd 100644
 --- a/src/RNCWebViewNativeComponent.ts
 +++ b/src/RNCWebViewNativeComponent.ts
-@@ -126,6 +126,8 @@ type WebViewRenderProcessGoneEvent = Readonly<{
+@@ -29,6 +29,7 @@ export type WebViewMessageEvent = Readonly<{
+   canGoForward: boolean;
+   lockIdentifier: Double;
+   data: string;
++  isTopFrame: boolean;
+ }>;
+ export type WebViewOpenWindowEvent = Readonly<{
+   targetUrl: string;
+@@ -126,6 +127,8 @@ type WebViewRenderProcessGoneEvent = Readonly<{
  
  type WebViewDownloadEvent = Readonly<{
    downloadUrl: string;
@@ -991,10 +1022,10 @@ index ca3af15..868d278 100644
  
  // type MenuItem = Readonly<{label: string, key: string}>;
 diff --git a/src/WebViewTypes.ts b/src/WebViewTypes.ts
-index 4e7247f..e612f23 100644
+index 4e7247f..ae7b207 100644
 --- a/src/WebViewTypes.ts
 +++ b/src/WebViewTypes.ts
-@@ -99,6 +99,8 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
+@@ -99,12 +99,15 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
  
  export interface FileDownload {
    downloadUrl: string;
@@ -1003,3 +1034,10 @@ index 4e7247f..e612f23 100644
  }
  
  export type DecelerationRateConstant = 'normal' | 'fast';
+ 
+ export interface WebViewMessage extends WebViewNativeEvent {
+   data: string;
++  isTopFrame?: boolean;
+ }
+ 
+ export interface WebViewError extends WebViewNativeEvent {

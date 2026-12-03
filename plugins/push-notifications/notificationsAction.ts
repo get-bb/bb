@@ -118,6 +118,12 @@ const LEVEL_ICONS: Record<NotificationLevel, string> = {
   muted: "push-notifications/off",
 };
 
+const LEVEL_SF_SYMBOLS: Record<NotificationLevel, string> = {
+  all: "bell.and.waves.left.and.right",
+  "input-only": "bell.badge",
+  muted: "bell.slash",
+};
+
 function capHint(row: ThreadNotifications): string | undefined {
   if (row.source === "parent") return "Limited by a parent thread";
   if (row.source === "ancestor") return "Limited by an ancestor thread";
@@ -154,6 +160,10 @@ export const notificationsThreadAction: PluginThreadActionRegistration<ThreadNot
             ? {}
             : { detail: NOTIFICATION_LEVEL_LABELS[resolved.effective] }),
         icon: resolved === null ? "BellDot" : LEVEL_ICONS[resolved.effective],
+        experimental_sfSymbol:
+          resolved === null
+            ? LEVEL_SF_SYMBOLS["input-only"]
+            : LEVEL_SF_SYMBOLS[resolved.effective],
         choices: {
           ...(hint === undefined ? {} : { hint }),
           items: [

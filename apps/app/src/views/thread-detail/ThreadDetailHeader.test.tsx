@@ -83,6 +83,12 @@ vi.mock("@/components/layout/AppPageHeader", () => ({
 const viewportState = vi.hoisted(() => ({
   isCompactViewport: false,
   isPointerCoarse: false,
+  nativeGlass: false,
+}));
+
+vi.mock("@/lib/native-chrome", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/native-chrome")>()),
+  useNativeGlassChrome: () => viewportState.nativeGlass,
 }));
 
 vi.mock("@/hooks/queries/system-queries", () => ({
@@ -212,6 +218,7 @@ afterEach(() => {
   resetAllCrashedPluginSlotsForTest();
   viewportState.isCompactViewport = false;
   viewportState.isPointerCoarse = false;
+  viewportState.nativeGlass = false;
   mocks.renameThreadAsync.mockReset();
   vi.restoreAllMocks();
   window.localStorage.clear();
@@ -413,6 +420,46 @@ describe("ThreadDetailHeader", () => {
         path.getAttribute("d"),
       ),
     ).toEqual(["M18.9991 19L5 5.00098", "M19 5L5.00092 18.999"]);
+  });
+
+  it("keeps the first native glass header actions in the header and the rest in the menu", () => {
+    viewportState.isCompactViewport = true;
+    viewportState.nativeGlass = true;
+    const ids = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+    render(
+      <>
+        <HeaderActionCollectors
+          registrations={ids.map((id, index) =>
+            headerAction(id, index, false, vi.fn()),
+          )}
+        />
+        <PaneContext.Provider value={PANE_CONTEXT}>
+          <ThreadDetailHeader
+            environmentId={null}
+            actionsMenu={({ headerActions }) => (
+              <>
+                {headerActions.map(({ key, action }) => (
+                  <span key={key}>{`menu: ${action.label}`}</span>
+                ))}
+              </>
+            )}
+            isSecondaryPanelOpen={false}
+            onToggleSecondaryPanel={vi.fn()}
+            thread={HEADER_THREAD}
+            threadTitle="Glass header"
+          />
+        </PaneContext.Provider>
+      </>,
+    );
+
+    const glass = [
+      ...document.querySelectorAll("[data-native-chrome-placeholder]"),
+    ].map((element) => element.getAttribute("aria-label"));
+    expect(glass).toEqual(expect.arrayContaining(ids.slice(0, 4)));
+    expect(glass).not.toEqual(expect.arrayContaining(["echo"]));
+    expect(screen.getByText("menu: echo")).not.toBeNull();
+    expect(screen.getByText("menu: foxtrot")).not.toBeNull();
+    expect(screen.queryByText("menu: alpha")).toBeNull();
   });
 
   it("keeps responsive controls inline and out of the menu for wide split panes", () => {

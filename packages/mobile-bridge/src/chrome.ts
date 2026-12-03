@@ -4,7 +4,7 @@ const chromeIdSchema = z
   .string()
   .min(1)
   .max(128)
-  .regex(/^[A-Za-z0-9_.:/-]+$/u, "chrome ids use letters, digits and _.:/-");
+  .regex(/^[A-Za-z0-9_.:/%-]+$/u, "chrome ids use letters, digits and _.:/%-");
 
 const sfSymbolSchema = z
   .string()
@@ -25,10 +25,15 @@ export const chromeFrameSchema = z
 
 export type ChromeFrame = z.infer<typeof chromeFrameSchema>;
 
+export const CHROME_MENU_NODE_LIMIT = 128;
+export const CHROME_SNAPSHOT_NODE_LIMIT = 256;
+export const CHROME_ITEM_LIMIT = 16;
+
 const chromeMenuLeafSchema = z
   .object({
     id: chromeIdSchema,
     label: chromeLabelSchema,
+    accessibilityLabel: z.string().min(1).max(400).optional(),
     symbol: sfSymbolSchema.optional(),
     destructive: z.boolean().optional(),
     disabled: z.boolean().optional(),
@@ -38,6 +43,9 @@ const chromeMenuLeafSchema = z
 
 const chromeMenuEntrySchema = chromeMenuLeafSchema
   .extend({
+    detail: z.string().min(1).max(200).optional(),
+    heading: z.string().min(1).max(200).optional(),
+    hint: z.string().min(1).max(400).optional(),
     children: z.array(chromeMenuLeafSchema).max(64).optional(),
   })
   .strict();
@@ -50,6 +58,18 @@ const chromeMenuSectionSchema = z
 
 export type ChromeMenuSection = z.infer<typeof chromeMenuSectionSchema>;
 
+export function countChromeMenuNodes(
+  menu: readonly ChromeMenuSection[] | undefined,
+): number {
+  let count = 0;
+  for (const section of menu ?? []) {
+    for (const entry of section.entries) {
+      count += 1 + (entry.children?.length ?? 0);
+    }
+  }
+  return count;
+}
+
 export const chromeItemSchema = z
   .object({
     id: chromeIdSchema,
@@ -58,7 +78,13 @@ export const chromeItemSchema = z
     frame: chromeFrameSchema,
     hidden: z.boolean(),
     disabled: z.boolean().optional(),
-    menu: z.array(chromeMenuSectionSchema).max(16).optional(),
+    menu: z
+      .array(chromeMenuSectionSchema)
+      .max(16)
+      .refine((menu) => countChromeMenuNodes(menu) <= CHROME_MENU_NODE_LIMIT, {
+        message: `a menu holds at most ${String(CHROME_MENU_NODE_LIMIT)} rows`,
+      })
+      .optional(),
   })
   .strict();
 
@@ -68,7 +94,19 @@ export const chromeSnapshotSchema = z
   .object({
     revision: z.number().int().nonnegative(),
     colorScheme: z.enum(["light", "dark"]),
-    items: z.array(chromeItemSchema).max(16),
+    items: z
+      .array(chromeItemSchema)
+      .max(CHROME_ITEM_LIMIT)
+      .refine(
+        (items) =>
+          items.reduce(
+            (total, item) => total + countChromeMenuNodes(item.menu),
+            0,
+          ) <= CHROME_SNAPSHOT_NODE_LIMIT,
+        {
+          message: `a snapshot holds at most ${String(CHROME_SNAPSHOT_NODE_LIMIT)} menu rows`,
+        },
+      ),
   })
   .strict();
 
