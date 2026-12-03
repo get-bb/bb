@@ -16,7 +16,9 @@
  * a secret Do Code makes once and keeps in the data folder (`auth-secret`, mode 0600).
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import {
   type Api,
   AppError,
@@ -87,6 +89,9 @@ const daemon = async () => {
   }
 };
 
+/** The most an open route's request body may be (docs/protocol/3-live.md, "Open routes"). */
+const OPEN_BODY_BYTES = 1024 * 1024;
+
 /**
  * The platform sends calls to this backend only once it has answered `GET /bb/health`. Anything
  * published before then (a thread's `reread`, as a run cut short by a restart is taken up)
@@ -149,6 +154,10 @@ const deployment = createNodeDeployment({
     ...process.env,
     DOCODE_DATA_DIR: env("BB_DATA_DIR"),
     DOCODE_EXTRA_MODELS_FOR: undefined,
+    // Links Do Code signs (a picture, a file, a page, a place to upload to) are on its open
+    // routes, `/pages` and `/uploads` (app.json), which take a body of at most 1 MB for now.
+    DOCODE_LINKS_URL: env("BB_OPEN_URL"),
+    DOCODE_MAX_UPLOAD_BYTES: String(OPEN_BODY_BYTES),
   },
   plugins,
   daemon,
@@ -250,10 +259,44 @@ function oneLine(error: unknown): Error {
   return line;
 }
 
+/**
+ * A request on one of the open routes, handed to Do Code as a web request and answered with what
+ * it says. Anyone on the network may ask: Do Code answers nothing without a good signature.
+ */
+const openRoute =
+  (route: "pages" | "uploads") =>
+  async (request: IncomingMessage, response: ServerResponse, _caller: null, path: string) => {
+    const query = new URL(request.url ?? "/", "http://backend").search;
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers)) {
+      if (value === undefined) continue;
+      for (const one of Array.isArray(value) ? value : [value]) headers.append(name, one);
+    }
+    const withBody = request.method !== "GET" && request.method !== "HEAD";
+    const answer = await deployment.serveLink(
+      route,
+      new Request(`http://backend${path === "" ? "/" : path}${query}`, {
+        method: request.method ?? "GET",
+        headers,
+        ...(withBody ? { body: Readable.toWeb(request) as ReadableStream, duplex: "half" } : {}),
+      } as RequestInit),
+    );
+    response.writeHead(answer.status, Object.fromEntries(answer.headers));
+    if (answer.body === null || request.method === "HEAD") {
+      await answer.body?.cancel().catch(() => {});
+      response.end();
+      return;
+    }
+    Readable.fromWeb(answer.body as never)
+      .on("error", () => response.destroy())
+      .pipe(response);
+  };
+
 const server = serve(api, handlers as never, {
   maySubscribe: {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
   },
+  open: { "/pages": { http: openRoute("pages") }, "/uploads": { http: openRoute("uploads") } },
 });
 let served = false;
 const servingAnyway = setTimeout(() => {

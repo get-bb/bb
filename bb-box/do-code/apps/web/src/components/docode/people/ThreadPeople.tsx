@@ -1,7 +1,8 @@
 /**
  * do-code: a thread's people in its header: who is here now, and of a private thread its
- * owner and collaborators, with a Share popover for the owner (visibility, collaborators, a
- * link). A shared thread is every member's to write in: it has neither.
+ * owner and collaborators; with a Share popover for its owner (who sees it, a private one's
+ * collaborators, a link). A shared thread is every member's to write in: it has no
+ * collaborators, and Share offers its owner to make it private.
  */
 import { serves } from "~/served";
 import { Button } from "@astryxdesign/core/Button";
@@ -69,47 +70,52 @@ function SharePanel({
           ))}
         </section>
       ) : null}
-      <section className="flex flex-col gap-1">
-        <h3 className="font-medium text-muted-foreground text-xs">Who can write</h3>
-        {people.map((person) => (
-          <div
-            key={person.userId}
-            className="flex items-center gap-2 px-2 py-1"
-            data-people-collaborator={person.name}
-          >
-            <Initials name={person.name} size="md" />
-            <span className="min-w-0 flex-1 truncate">{person.name}</span>
-            {person.role === "owner" ? (
-              <span className="text-muted-foreground text-xs">Owner</span>
-            ) : (
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={`Remove ${person.name}`}
-                icon={<XIcon className="size-3.5" />}
-                onClick={() => run(() => removeCollaborator(thread.id, person.userId))}
-              />
-            )}
-          </div>
-        ))}
-        {others.map((member) => (
-          <div key={member.id} className="flex items-center gap-2 px-2 py-1 text-muted-foreground">
-            <Initials name={member.name} size="md" />
-            <span className="min-w-0 flex-1 truncate">{member.name}</span>
-            <Button
-              size="sm"
-              label={`Add ${member.name}`}
-              data-people-add={member.name}
-              onClick={() => run(() => addCollaborator(thread.id, member.id))}
+      {thread.private ? (
+        <section className="flex flex-col gap-1">
+          <h3 className="font-medium text-muted-foreground text-xs">Who can write</h3>
+          {people.map((person) => (
+            <div
+              key={person.userId}
+              className="flex items-center gap-2 px-2 py-1"
+              data-people-collaborator={person.name}
             >
-              Add
-            </Button>
-          </div>
-        ))}
-        <p className="px-2 text-muted-foreground text-xs">
-          A collaborator's messages act with what you have connected.
-        </p>
-      </section>
+              <Initials name={person.name} size="md" />
+              <span className="min-w-0 flex-1 truncate">{person.name}</span>
+              {person.role === "owner" ? (
+                <span className="text-muted-foreground text-xs">Owner</span>
+              ) : (
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  label={`Remove ${person.name}`}
+                  icon={<XIcon className="size-3.5" />}
+                  onClick={() => run(() => removeCollaborator(thread.id, person.userId))}
+                />
+              )}
+            </div>
+          ))}
+          {others.map((member) => (
+            <div
+              key={member.id}
+              className="flex items-center gap-2 px-2 py-1 text-muted-foreground"
+            >
+              <Initials name={member.name} size="md" />
+              <span className="min-w-0 flex-1 truncate">{member.name}</span>
+              <Button
+                size="sm"
+                label={`Add ${member.name}`}
+                data-people-add={member.name}
+                onClick={() => run(() => addCollaborator(thread.id, member.id))}
+              >
+                Add
+              </Button>
+            </div>
+          ))}
+          <p className="px-2 text-muted-foreground text-xs">
+            A collaborator's messages act with what you have connected.
+          </p>
+        </section>
+      ) : null}
       {error === null ? null : <p className="px-2 text-destructive-foreground text-xs">{error}</p>}
       <Button
         size="sm"
@@ -188,7 +194,8 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
       {thread.private ? (
         <LockIcon className="size-3.5 text-muted-foreground" aria-label="Private" />
       ) : null}
-      {mine && thread.private ? (
+      {/* A shared thread's Share is only for making it private, where that is served. */}
+      {mine && (thread.private || serves("threads.update")) ? (
         <Popover
           label="Share"
           alignment="end"

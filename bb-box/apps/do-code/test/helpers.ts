@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  type MemberEvent,
   placeThreadItem,
   reduceThread,
   type ThreadEvent,
@@ -99,6 +100,51 @@ export class Client {
     const view = new View(this, threadId, events);
     await view.read();
     return view;
+  }
+}
+
+/**
+ * A member's own topic as their page holds it open: every event told to them, in order. Their
+ * list follows it without a reload.
+ */
+export class Told {
+  private constructor(
+    readonly id: string,
+    readonly events: Events,
+  ) {}
+
+  static async open(client: Client): Promise<Told> {
+    const { id } = (await client.ok("users.current", {})) as { id: string };
+    const events = await client.events();
+    const subscribed = await client.subscribe(events, `member/${id}`);
+    if (subscribed.status !== 200) {
+      throw new Error(
+        `subscribe answered ${subscribed.status}: ${JSON.stringify(subscribed.body)}`,
+      );
+    }
+    return new Told(id, events);
+  }
+
+  all(): MemberEvent[] {
+    return eventsOn(this.events, `member/${this.id}`).map(({ item }) => item as MemberEvent);
+  }
+
+  /** Waits for an event after the first `after` that `check` takes, and answers it. */
+  async next(
+    after: number,
+    check: (event: MemberEvent) => boolean,
+    timeoutMs = 30_000,
+  ): Promise<MemberEvent> {
+    await this.events.waitFor(() => this.since(after).some(check), timeoutMs);
+    return this.since(after).find(check)!;
+  }
+
+  /** How many events have come; `since` takes only those after. */
+  mark(): number {
+    return this.all().length;
+  }
+  since(mark: number): MemberEvent[] {
+    return this.all().slice(mark);
   }
 }
 

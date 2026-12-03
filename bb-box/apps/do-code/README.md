@@ -4,7 +4,8 @@ Do Code's backend (`../../do-code/`) as a bb box app. The platform starts it, si
 and calls it with a caller token; Do Code decides the rest as it always has.
 
 - `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys,
-  Daytona's and Modal's), and ten seconds to drain when it is stopped.
+  Daytona's and Modal's), ten seconds to drain when it is stopped, and two open routes,
+  `/pages` and `/uploads` (see "Links").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
@@ -33,6 +34,15 @@ reads `threads.state` again (`do-code/packages/client/src/page/topics.ts`). A re
 `Unavailable` (the thread's publisher is starting) is made again in a moment. The member's topic
 says `reread` when events for a person were dropped: the page lists the threads again.
 
+A frame has no storage of its own, so what the page kept in `localStorage` (drafts, the prompt
+stash, its own settings and layout) it keeps here: `users.kept` reads every key of the person's
+(or those named), and `users.keep` writes one string, or forgets it with `null`. The last write
+wins, as in `localStorage`. Each write is numbered (`revision`, rising for each person) and told
+to that person's own pages on their `member` topic as `{ "type": "live", "name": "users.kept",
+"value": { "key", "revision" } }`, so another page of theirs reads the key again; the page that
+wrote it knows its number. At most 256 KB a value, 4 MB and 500 keys a person; a member the
+platform removed loses theirs.
+
 While a thread is busy and has said nothing for a second, its topic says `{ "type": "alive" }`,
 with the mark of the last item numbered; it takes no number and is never placed. The platform
 does not tell a page that the backend went away; a page that hears nothing on a busy thread for
@@ -42,10 +52,43 @@ publishes `reread` on each thread's topic, and the page reads the thread whole. 
 nothing until the platform has asked for its health: before then the platform does not route
 calls to it, and a page that read on its word would be answered 502.
 
+## Links
+
+What a page shows by a link (a picture of a message, a thread's file, an upload, a visual or a
+panel an agent made) and the place a file's bytes are posted to are Do Code's own signed links,
+served on the app's open routes with no session: `<BB_OPEN_URL>/pages/<kind>/<thread>/<id>?u=&e=&s=`
+from `pages.link` and `pages.panels`, `<BB_OPEN_URL>/uploads/<id>?u=&n=&e=&s=` from
+`uploads.place`. Each is signed for one person and one thing with the backend's secret (made in
+its data folder, `auth-secret`). A link to read lasts 15 minutes and what it names is read as that
+person again each time, so it stops when they may no longer read it (taken out of the thread, or
+of the workspace); a place to upload to lasts 10 minutes, for at most the size that was asked.
+Without a good signature, for anything that is not there or not theirs, and for any other method,
+the answer is the same: 404, "There is nothing here."
+
+The platform takes an open route's body of at most 1 MB for now, so `uploads.place` refuses a
+larger file in words ("That file is larger than 1 MB, the most this server takes for now."). An
+open route answers no preflight and passes no `Access-Control-*`, and the page's frame has an
+opaque origin, so the page posts the bytes as `fetch(url, { method: "POST", mode: "no-cors",
+body: file })`: the browser sends no type and lets it read no answer. So the page asks for the
+place with the file's type (`uploads.place { size, contentType }`, signed into the place), and
+asks `uploads.about` afterwards whether the upload arrived. It names the upload in the message
+(`files`); pictures still travel inside `threads.send` (`images`), read back with
+`uploads.read`.
+
+What is served runs in no origin of the platform's: the platform puts a sandbox
+`Content-Security-Policy` and `nosniff` on every answer of an open route, and Do Code's own policy
+on a file is `default-src 'none'; sandbox`. Only pictures, video and sound are shown inline; any
+other file, SVG and HTML included, is a download.
+
 ## Tests
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
 two members and one thread, an event too large to publish, the backend killed in the middle of a
-reply, a collaborator taken out of a private thread, and the three refusals. Do Code's own tests are `pnpm check:do-code` at the top; the page
+reply, a collaborator taken out of a private thread, the three refusals, model sign-ins, a thread
+renamed, titled again, pinned, archived, restored, deleted, made private and shared again, each
+member's own row, older messages, the queue, a thread that settles by itself, what a page
+keeps across a reload, uploads and links on the open routes, and what an agent makes (a visual,
+a panel), a picture and a file of a message read by their links, until the reader is taken out
+of the thread or the workspace, or the link runs out. Do Code's own tests are `pnpm check:do-code` at the top; the page
 on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
 check:do-code-web`.

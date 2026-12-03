@@ -3,7 +3,7 @@ import { ClientSettingsSchema, type ClientSettings } from "@do-code/shared/types
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 
-const CLIENT_SETTINGS_STORAGE_KEY = "do-code:client-settings:v1";
+export const CLIENT_SETTINGS_STORAGE_KEY = "do-code:client-settings:v1";
 
 function hasWindow(): boolean {
   return typeof window !== "undefined";

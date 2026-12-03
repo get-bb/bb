@@ -82,7 +82,8 @@ for (const engine of engines) {
         await signUp(ada.page, "Ada", "ada@example.com");
         // A new workspace opens on its first app: Do Code, the one app on the rail.
         await shows(app(ada).getByText("What should we work on?"));
-        expect(new URL(ada.page.url()).pathname).toBe("/a/do-code/");
+        // Where in the app is the app's own business (Do Code moves on to a draft's address).
+        expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
         await rail(ada.page, "Settings").click();
         await ada.page.getByRole("button", { name: "Create an invitation link" }).click();
         const link = await ada.page.getByLabel("Invitation link").inputValue();
@@ -93,7 +94,7 @@ for (const engine of engines) {
 
         // Bea lands on Do Code as she joins; Ada goes back to it from Settings.
         await shows(app(bea).getByText("No threads yet"));
-        expect(new URL(bea.page.url()).pathname).toBe("/a/do-code/");
+        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
         await rail(ada.page, "Do Code").click();
         await shows(app(ada).getByText("What should we work on?"));
         await shows(app(ada).getByText("Echo", { exact: true }));
