@@ -430,7 +430,10 @@ function CodeFenceWaiting({
     return <CodeFenceOriginal />;
   }
   const status = (
-    <p role="status" className="-mt-1 mb-3 text-xs text-muted-foreground">
+    <p
+      role="status"
+      className="-mt-1 mb-3 shrink-0 text-xs text-muted-foreground"
+    >
       {settledOnce
         ? `${pluginName} didn't load.`
         : `Waiting for ${pluginName} to load.`}
@@ -446,13 +449,11 @@ function CodeFenceWaiting({
   }
   return (
     <CodeFenceReservedBox box={box}>
-      <div
-        data-code-fence-waiting=""
-        className="min-h-0 flex-1 overflow-y-auto"
-      >
+      <div data-code-fence-waiting="" className="min-h-0 overflow-y-auto">
         <CodeFenceOriginal />
       </div>
       {status}
+      <Skeleton className="min-h-0 flex-1 rounded-lg" />
     </CodeFenceReservedBox>
   );
 }
