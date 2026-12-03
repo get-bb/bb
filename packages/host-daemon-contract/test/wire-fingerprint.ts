@@ -34,11 +34,7 @@ function collect(
     return;
   }
   if (depth > 3) return;
-  if (
-    typeof value === "number" ||
-    typeof value === "string" ||
-    typeof value === "boolean"
-  ) {
+  if (typeof value === "number") {
     out[path] = value;
     return;
   }
