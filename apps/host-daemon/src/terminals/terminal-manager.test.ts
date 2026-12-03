@@ -10,7 +10,6 @@ import type { HostDaemonLogger } from "../logger.js";
 import { RuntimeManager } from "../runtime-manager.js";
 import {
   ensureNodePtySpawnHelpersExecutableInPackage,
-  resolveDefaultTerminalShell,
   resolveNodePtySpawnHelperPaths,
   TerminalManager,
   type ResolveTerminalShell,
@@ -931,6 +930,28 @@ describe("TerminalManager", () => {
     expect(env?.NODE_ENV).toBeUndefined();
   });
 
+  it.each([
+    {
+      shell: "/opt/homebrew/bin/fish",
+      expectedShellEnv: "/opt/homebrew/bin/fish",
+    },
+    {
+      shell: "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      expectedShellEnv: "/missing/inherited-shell",
+    },
+  ])(
+    "exports the POSIX shell it launched as SHELL ($shell)",
+    async ({ shell, expectedShellEnv }) => {
+      vi.stubEnv("SHELL", "/missing/inherited-shell");
+      const harness = createHarnessWithShell({
+        resolveShell: async () => shell,
+      });
+      await openTerminal(harness);
+
+      expect(harness.adapter.spawned[0]?.args.env.SHELL).toBe(expectedShellEnv);
+    },
+  );
+
   it("makes every available node-pty spawn-helper executable", async () => {
     const logger = createFakeLogger();
     const packageDirectory = await makeTempDir("bb-node-pty-package-");
@@ -1802,29 +1823,4 @@ describe("TerminalManager", () => {
     });
     await manager.shutdownAll();
   }, 10_000);
-
-  it.skipIf(process.platform === "win32")(
-    "falls back to the user's login shell when SHELL is unset",
-    async () => {
-      const previousShell = process.env.SHELL;
-      delete process.env.SHELL;
-      const userInfoSpy = vi.spyOn(os, "userInfo").mockReturnValue({
-        gid: 1000,
-        homedir: "/home/user",
-        shell: "/bin/bash",
-        uid: 1000,
-        username: "user",
-      });
-      try {
-        await expect(resolveDefaultTerminalShell()).resolves.toBe("/bin/bash");
-      } finally {
-        userInfoSpy.mockRestore();
-        if (previousShell === undefined) {
-          delete process.env.SHELL;
-        } else {
-          process.env.SHELL = previousShell;
-        }
-      }
-    },
-  );
 });

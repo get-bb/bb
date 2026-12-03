@@ -20,6 +20,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { whichCommandSync } from "which-command";
 import { prepareNodeNetworkCommand } from "./node-network.js";
+import { resolveUserShell } from "./user-shell.js";
 
 const NETWORK_KEYS = [
   "HTTP_PROXY",
@@ -189,9 +190,7 @@ async function readShellEnvironment(
       ? null
       : { PATH: mergePath(...paths.map(expand), envValue(env, "PATH")) };
   }
-  const shell =
-    env.SHELL?.trim() ||
-    (process.platform === "darwin" ? "/bin/zsh" : "/bin/sh");
+  const shell = await resolveUserShell(env);
   const command = `printf '%s\\n' ${SHELL_START}; /usr/bin/env; printf '%s\\n' ${SHELL_END}`;
   const shellArgs = ["sh", "dash"].includes(basename(shell))
     ? ["-lc"]

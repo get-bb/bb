@@ -2,6 +2,7 @@ import {
   prepareHostPtyCommand,
   hostToolchain,
   killProcessGroup,
+  resolveUserShell,
   sanitizeInheritedChildProcessEnv,
 } from "@bb/process-utils";
 import { operationEnvironment } from "../operation-environment.js";
@@ -22,9 +23,9 @@ import { runtimeErrorLogFields } from "../error-utils.js";
 import { requireResolvedWorkspaceForCommand } from "../workspace-resolution.js";
 import { ExpectedCommandDispatchError } from "../command-dispatch-support.js";
 import {
-  resolvePosixTerminalShell,
   resolveWindowsTerminalShell,
   terminalShellArgs,
+  terminalShellKind,
   terminalShellTitle,
 } from "./terminal-shell.js";
 
@@ -186,6 +187,7 @@ interface ShutdownTerminalArgs {
 }
 
 interface BuildTerminalEnvArgs {
+  shell: string;
   shellEnv: NodeJS.ProcessEnv;
   terminalId: string;
 }
@@ -388,23 +390,21 @@ async function pathIsExecutable(filePath: string): Promise<boolean> {
   }
 }
 
-export async function resolveDefaultTerminalShell(): Promise<string> {
+async function resolveDefaultTerminalShell(): Promise<string> {
   if (process.platform === "win32") {
     return resolveWindowsTerminalShell({
       env: process.env,
       fileExists: pathIsExecutable,
     });
   }
-  return resolvePosixTerminalShell({
-    env: process.env,
-    fileExists: pathIsExecutable,
-  });
+  return resolveUserShell(process.env);
 }
 
 function buildTerminalEnv(args: BuildTerminalEnvArgs): NodeJS.ProcessEnv {
   return {
     ...sanitizeInheritedChildProcessEnv({ env: process.env }),
     ...args.shellEnv,
+    ...(terminalShellKind(args.shell) === "posix" ? { SHELL: args.shell } : {}),
     BB_TERMINAL_SESSION_ID: args.terminalId,
     COLORTERM: "truecolor",
     DISABLE_AUTO_TITLE: "true",
@@ -608,6 +608,7 @@ export class TerminalManager {
         env: operationEnvironment(
           message.contributedEnv,
           buildTerminalEnv({
+            shell,
             shellEnv: this.options.runtimeManager.getShellEnv(),
             terminalId: message.terminalId,
           }),
