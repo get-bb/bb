@@ -1,25 +1,23 @@
 import type { StoredAuditRecord } from "@do-code/plugin";
-import type { ThreadState, ThreadSummary, WorkspaceEvent } from "@do-code/protocol";
+import type { MemberEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { readableFrom, readersOfThread, threadAccess } from "../src/app/teams.ts";
+import { readableFrom, readersOfThread, threadAccess } from "../src/app/access.ts";
 import { announceThread, threadRow } from "../src/gateway/directory.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
- * A private thread is its owner's and its collaborators'. Here a workspace of three has one:
- * Sawyer owns it, Maya is invited to it, and Jon, the workspace's owner, is not. Every way the
+ * A private thread is its owner's and its collaborators'. Here three members have one: Sawyer
+ * owns it, Maya is invited to it, and Jon, the server's owner, is not. Every way the
  * server tells a member about its threads is asked what Jon learns of it.
  */
 
 let bb: TestDeployment;
-let team: { id: string };
 
 const rested = (state: ThreadState) =>
   !state.busy && state.status === "idle" && state.messages.at(-1)?.role === "assistant";
 
 const start = async (who: string, text: string, more: Record<string, unknown> = {}) => {
   const thread = await bb.api<ThreadSummary>(who, "POST", "/api/v1/threads", {
-    workspaceId: team.id,
     text,
     ...more,
   });
@@ -31,22 +29,21 @@ const status = async (who: string, method: string, path: string, body?: unknown)
 const list = async (who: string, query: string) =>
   (await bb.api<{ threads: ThreadSummary[] }>(who, "GET", `/api/v1/threads?${query}`)).threads;
 const ids = (found: ThreadSummary[]) => found.map((thread) => thread.id);
-/** Every list a person has of the team's threads, together. */
+/** Every list a person has of the threads, together. */
 const everyList = async (who: string) => [
-  ...(await list(who, `workspaceId=${team.id}`)),
-  ...(await list(who, `workspaceId=${team.id}&archived=true`)),
+  ...(await list(who, "scope=all")),
+  ...(await list(who, "scope=all&archived=true")),
   ...(await list(who, "scope=inbox")),
   ...(await list(who, "scope=inbox&archived=true")),
-  ...(await list(who, `scope=inbox&workspaceId=${team.id}`)),
 ];
 
 type Tab = {
-  frames: WorkspaceEvent[];
+  frames: MemberEvent[];
   /** Everything this tab was sent, as one text to look for something in. */
   heard(): string;
 };
 
-/** An open tab of the workspace's, as the app holds one: its member's own topic, from now on. */
+/** An open tab, as the app holds one: its member's own topic, from now on. */
 function tab(who: string): Tab {
   const from = bb.told(who).length;
   const tab: Tab = {
@@ -67,12 +64,11 @@ let jon: Tab;
 
 beforeAll(async () => {
   bb = await createTestDeployment();
-  // Jon is the workspace's owner, the others are members.
+  // Jon is the server's owner, the others are members.
   await bb.person("jon", "Jon", "owner");
   for (const id of ["sawyer", "maya"]) await bb.person(id);
-  team = { id: bb.workspaceId };
   // Every one of them has called once, as a page does when it opens: the server knows them.
-  for (const id of ["sawyer", "maya", "jon"]) await bb.op(id, "workspaces.list");
+  for (const id of ["sawyer", "maya", "jon"]) await bb.op(id, "users.current");
   sawyer = tab("sawyer");
   maya = tab("maya");
   jon = tab("jon");
@@ -123,7 +119,7 @@ describe("a private thread, to a member who is not in it", () => {
 
   it("is in none of their lists, and cannot be read, followed or watched by its id", async () => {
     for (const who of ["sawyer", "maya"]) {
-      expect(ids(await list(who, `workspaceId=${team.id}`))).toContain(secret.id);
+      expect(ids(await list(who, "scope=all"))).toContain(secret.id);
       expect(await status(who, "GET", `/api/v1/threads/${secret.id}`)).toBe(200);
       expect(await status(who, "GET", `/api/v1/threads/${secret.id}/state`)).toBe(200);
       expect(await status(who, "GET", `/api/v1/threads/${secret.id}/collaborators`)).toBe(200);
@@ -178,11 +174,10 @@ describe("a private thread, to a member who is not in it", () => {
     await bb.api("jon", "POST", `/api/v1/threads/${plan.id}/pin`, { pinned: true });
     // A thread that one started, as a sub-agent's is: it keeps no people of its own.
     await bb.platform.db.run(
-      `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by, owner_id,
+      `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
          parent_id, model, thinking, created_at, updated_at)
-       VALUES ('thr_offsite_child', ?, 'sub', 'Book the lighthouse', 'idle', 0, NULL, 'sawyer', ?, 'echo',
+       VALUES ('thr_offsite_child', 'sub', 'Book the lighthouse', 'idle', 0, NULL, 'sawyer', ?, 'echo',
          'off', 1, 1)`,
-      team.id,
       plan.id,
     );
     expect(ids(await list("jon", "scope=inbox"))).toEqual(
@@ -197,7 +192,7 @@ describe("a private thread, to a member who is not in it", () => {
       part: "owner",
     });
     expect(JSON.stringify(await everyList("jon"))).not.toContain("thr_offsite");
-    expect(ids(await list("sawyer", `workspaceId=${team.id}`))).toContain("thr_offsite_child");
+    expect(ids(await list("sawyer", "scope=all"))).toContain("thr_offsite_child");
     await bb.platform.db.run("UPDATE docode_threads SET private = 0 WHERE id = ?", plan.id);
 
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${plan.id}`, { private: true });
@@ -220,7 +215,7 @@ describe("a private thread, to a member who is not in it", () => {
     );
     await bb.api("sawyer", "POST", `/api/v1/threads/${plan.id}/collaborators`, { userId: "maya" });
     expect(await status("maya", "GET", "/api/v1/threads/thr_offsite_child")).toBe(200);
-    expect(ids(await list("maya", `workspaceId=${team.id}`))).toEqual(
+    expect(ids(await list("maya", "scope=all"))).toEqual(
       expect.arrayContaining([plan.id, "thr_offsite_child"]),
     );
 
@@ -244,13 +239,13 @@ describe("a private thread, to a member who is not in it", () => {
     expect(await readableFrom(db, "thr_nosuchthread", open.id)).toBe(false);
   });
 
-  it("is not read by the workspace's owner through the audit log", async () => {
+  it("is not read by the server's owner through the audit log", async () => {
     const audit = async (who: string, query = "") =>
       (
         await bb.api<{ records: StoredAuditRecord[] }>(
           who,
           "GET",
-          `/api/v1/audit?workspaceId=${team.id}&limit=500${query}`,
+          `/api/v1/audit?limit=500${query}`,
         )
       ).records;
     // The log is written a moment after what it records: wait for what Jon may read of it.
@@ -262,11 +257,9 @@ describe("a private thread, to a member who is not in it", () => {
     expect(JSON.stringify(his)).not.toContain(secret.id);
     expect(JSON.stringify(his)).not.toContain("the merger is on for March");
     expect(JSON.stringify(his)).not.toContain("Project Kestrel");
-    expect(
-      await status("jon", "GET", `/api/v1/audit?workspaceId=${team.id}&threadId=${secret.id}`),
-    ).toBe(404);
+    expect(await status("jon", "GET", `/api/v1/audit?threadId=${secret.id}`)).toBe(404);
     // Only the owner reads the log at all.
-    expect(await status("sawyer", "GET", `/api/v1/audit?workspaceId=${team.id}`)).toBe(403);
+    expect(await status("sawyer", "GET", "/api/v1/audit")).toBe(403);
   });
 
   it("ends without their tabs hearing that there was one", async () => {

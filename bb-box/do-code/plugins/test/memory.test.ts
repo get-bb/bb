@@ -1,4 +1,3 @@
-import { personalWorkspaceId } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type KeptPlace, type Memory, NOTES_LIMIT, PLACES_SHOWN } from "../memory/contract.ts";
 import {
@@ -12,7 +11,8 @@ import {
 import { memoryPlugin } from "../memory/server.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
-const at = (workspaceId: string) => `/api/v1/memory?workspaceId=${encodeURIComponent(workspaceId)}`;
+type Scope = "person" | "workspace";
+const at = (scope: Scope) => `/api/v1/memory?scope=${scope}`;
 
 describe("memory and places", () => {
   let bb: Bb;
@@ -23,20 +23,21 @@ describe("memory and places", () => {
   });
   afterAll(() => bb.close());
 
-  const read = (user: string, workspaceId: string) => bb.api<Memory>(user, "GET", at(workspaceId));
+  /** A memory: by default the one everyone shares. */
+  const read = (user: string, scope: Scope = "workspace") => bb.api<Memory>(user, "GET", at(scope));
 
-  /** A team of Sawyer's that Maya has joined: the workspace of a server of its own. */
-  async function team(_name: string): Promise<string> {
-    // A new workspace is a server of its own: Sawyer, Maya and Jon in it, and nothing kept yet.
+  /** A server of its own: Sawyer, Maya and Jon on it, and nothing kept yet. */
+  async function fresh(): Promise<void> {
     await bb.close();
     bb = await deployment({}, [memoryPlugin]);
     await bb.person("maya");
     await bb.person("jon");
-    return bb.workspaceId;
   }
+  /** A thread every member reads and writes in. */
+  const shared = (user = "sawyer") => newThread(bb, user, { private: false });
 
   it("remembers a place for a person, which the next thread they start knows", async () => {
-    const first = await newThread(bb);
+    const first = await shared();
     const { call } = await callTool(bb, first.id, "places", {
       action: "save",
       scope: "person",
@@ -49,9 +50,10 @@ describe("memory and places", () => {
     expect(call.status).toBe("done");
     expect(call.output).toContain("- bb-150k: ~/projects/bb-150k on bee; base main");
 
-    // With no workspace named, the app is shown the person's own.
-    const mine = await bb.api<Memory>("sawyer", "GET", "/api/v1/memory");
-    expect(mine.workspaceId).toBe(personalWorkspaceId("sawyer"));
+    // With no scope named, the app is shown the one everyone shares; this was the person's.
+    expect((await bb.api<Memory>("sawyer", "GET", "/api/v1/memory")).places).toEqual([]);
+    const mine = await read("sawyer", "person");
+    expect(mine.scope).toBe("person");
     expect(mine.places).toEqual([
       {
         name: "bb-150k",
@@ -63,21 +65,21 @@ describe("memory and places", () => {
       },
     ]);
 
-    const second = await newThread(bb);
+    const second = await shared();
     const listed = await callTool(bb, second.id, "places", { action: "list" });
     expect(listed.call.status).toBe("done");
-    expect(listed.call.output).toContain("- bb-150k: ~/projects/bb-150k on bee");
+    expect(listed.call.output).toContain("- bb-150k [person]: ~/projects/bb-150k on bee");
 
     // The same name in another case is the same place, and only what is given changes.
     const changed = await callTool(bb, second.id, "places", {
       action: "save",
-      scope: "workspace",
+      scope: "person",
       name: "BB-150K",
       base: "develop",
       setup: "",
     });
     expect(changed.call.status).toBe("done");
-    expect((await read("sawyer", personalWorkspaceId("sawyer"))).places).toEqual([
+    expect((await read("sawyer", "person")).places).toEqual([
       {
         name: "BB-150K",
         machine: "bee",
@@ -88,17 +90,17 @@ describe("memory and places", () => {
     ]);
   });
 
-  it("keeps a team's places for the team and a person's for that person", async () => {
-    const teamId = await team("Tidewater");
-    const sawyers = await newThread(bb, "sawyer", { workspaceId: teamId });
-    const shared = await callTool(bb, sawyers.id, "places", {
+  it("keeps everyone's places for everyone and a person's for that person", async () => {
+    await fresh();
+    const sawyers = await shared();
+    const everyones = await callTool(bb, sawyers.id, "places", {
       action: "save",
       scope: "workspace",
       name: "tide-api",
       clone: "git@example.com:tidewater/api.git",
       base: "main",
     });
-    expect(shared.call.status).toBe("done");
+    expect(everyones.call.status).toBe("done");
     const own = await callTool(bb, sawyers.id, "places", {
       action: "save",
       scope: "person",
@@ -108,26 +110,19 @@ describe("memory and places", () => {
     });
     expect(own.call.status).toBe("done");
 
-    // Maya is in the team: she reads what the team knows, and not what Sawyer keeps for himself.
-    expect((await read("maya", teamId)).places.map((place) => place.name)).toEqual(["tide-api"]);
-    const personal = personalWorkspaceId("sawyer");
-    expect((await bb.request("maya", "GET", at(personal))).status).toBe(404);
-    expect(
-      (
-        await bb.request("maya", "PUT", "/api/v1/memory/notes", {
-          workspaceId: personal,
-          notes: "x",
-        })
-      ).status,
-    ).toBe(404);
-    // Nor does anyone else, as the workspace's own memory is everyone's in it.
-    expect((await bb.request("jon", "GET", at(personal))).status).toBe(404);
-    expect((await read("sawyer", personal)).places.map((place) => place.name)).toContain(
+    // Maya reads what everyone knows, and not what Sawyer keeps for himself: "person" is
+    // always the caller's own.
+    expect((await read("maya")).places.map((place) => place.name)).toEqual(["tide-api"]);
+    expect((await read("maya", "person")).places).toEqual([]);
+    await bb.api("maya", "PUT", "/api/v1/memory/notes", { scope: "person", notes: "x" });
+    expect((await read("sawyer", "person")).notes).toBe("");
+    expect((await read("jon", "person")).notes).toBe("");
+    expect((await read("sawyer", "person")).places.map((place) => place.name)).toContain(
       "dotfiles",
     );
 
     // In a thread Maya starts, "person" is Maya: Sawyer's memory is neither shown nor written.
-    const mayas = await newThread(bb, "maya", { workspaceId: teamId });
+    const mayas = await shared("maya");
     const hers = await callTool(
       bb,
       mayas.id,
@@ -140,8 +135,8 @@ describe("memory and places", () => {
     expect(listed.call.output).toContain("- tide-api [workspace]: clone from");
     expect(listed.call.output).toContain("- sketches [person]: /srv/sketches on box");
     expect(listed.call.output).not.toContain("dotfiles");
-    expect((await read("maya", personalWorkspaceId("maya"))).places).toHaveLength(1);
-    expect((await read("sawyer", personal)).places.map((place) => place.name)).not.toContain(
+    expect((await read("maya", "person")).places).toHaveLength(1);
+    expect((await read("sawyer", "person")).places.map((place) => place.name)).not.toContain(
       "sketches",
     );
 
@@ -156,14 +151,13 @@ describe("memory and places", () => {
     );
     expect(refused.call.status).toBe("error");
     expect(refused.call.output).toContain("belongs to the person who started this thread");
-    expect((await read("sawyer", personal)).places.map((place) => place.name)).not.toContain(
+    expect((await read("sawyer", "person")).places.map((place) => place.name)).not.toContain(
       "trap",
     );
   });
 
-  it("takes the one memory a write can mean when no scope is given, and asks in a team", async () => {
-    // In a personal workspace both scopes are the person's memory.
-    const own = personalWorkspaceId("jon");
+  it("takes the one memory a write can mean when no scope is given, and asks where there are two", async () => {
+    // In a private thread only the person's memory can be written.
     const mine = await newThread(bb, "jon");
     const place = await callTool(
       bb,
@@ -182,7 +176,7 @@ describe("memory and places", () => {
       "jon",
     );
     expect(note.call.status, note.call.output).toBe("done");
-    expect(await read("jon", own)).toMatchObject({
+    expect(await read("jon", "person")).toMatchObject({
       notes: "Waters on Sundays.",
       places: [{ name: "garden", machine: "pi", path: "/srv/garden" }],
     });
@@ -194,37 +188,37 @@ describe("memory and places", () => {
       "jon",
     );
     expect(removed.call.status, removed.call.output).toBe("done");
-    expect((await read("jon", own)).places).toEqual([]);
+    expect((await read("jon", "person")).places).toEqual([]);
 
-    // In a team there are two, so it is asked for, and nothing is written.
-    const teamId = await team("Undecided");
-    const shared = await newThread(bb, "sawyer", { workspaceId: teamId });
+    // In a thread everyone reads there are two, so it is asked for, and nothing is written.
+    await fresh();
+    const open = await shared();
     for (const [tool, args] of [
       ["places", { action: "save", name: "ambiguous", path: "/srv/ambiguous" }],
       ["places", { action: "remove", name: "ambiguous" }],
       ["memory", { action: "add", content: "Ambiguous." }],
     ] as const) {
-      const asked = await callTool(bb, shared.id, tool, args);
+      const asked = await callTool(bb, open.id, tool, args);
       expect(asked.call.status).toBe("error");
-      expect(asked.call.output).toContain(`"${args.action}" needs a scope in this workspace`);
+      expect(asked.call.output).toContain(`"${args.action}" needs a scope here`);
     }
-    expect(await read("sawyer", teamId)).toMatchObject({ notes: "", places: [] });
-    expect((await read("sawyer", personalWorkspaceId("sawyer"))).notes).not.toContain("Ambiguous");
+    expect(await read("sawyer")).toMatchObject({ notes: "", places: [] });
+    expect((await read("sawyer", "person")).notes).not.toContain("Ambiguous");
 
-    // A private thread in a team writes only the person's memory, so that is the one meant.
-    const quiet = await newThread(bb, "sawyer", { workspaceId: teamId, private: true });
+    // A private thread writes only the person's memory, so that is the one meant.
+    const quiet = await newThread(bb, "sawyer");
     const kept = await callTool(bb, quiet.id, "memory", { action: "add", content: "Quietly." });
     expect(kept.call.status, kept.call.output).toBe("done");
     expect(kept.call.output).toBe(
-      `Saved to the person's memory: ${(await read("sawyer", personalWorkspaceId("sawyer"))).notes.length}/${NOTES_LIMIT} characters.`,
+      `Saved to the person's memory: ${(await read("sawyer", "person")).notes.length}/${NOTES_LIMIT} characters.`,
     );
-    expect((await read("sawyer", personalWorkspaceId("sawyer"))).notes).toContain("Quietly.");
-    expect((await read("sawyer", teamId)).notes).toBe("");
+    expect((await read("sawyer", "person")).notes).toContain("Quietly.");
+    expect((await read("sawyer")).notes).toBe("");
   });
 
   it("round-trips notes, a line at a time and as a whole", async () => {
-    const teamId = await team("Notebook");
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await fresh();
+    const thread = await shared();
     const note = (args: Record<string, unknown>) =>
       callTool(bb, thread.id, "memory", { scope: "workspace", ...args });
 
@@ -232,28 +226,27 @@ describe("memory and places", () => {
     expect(added.call.status).toBe("done");
     expect(added.call.output).toContain(`17/${NOTES_LIMIT} characters`);
     await note({ action: "add", content: "Use  npm,\nnot yarn." });
-    expect((await read("maya", teamId)).notes).toBe("Branch from main.\nUse npm, not yarn.");
+    expect((await read("maya")).notes).toBe("Branch from main.\nUse npm, not yarn.");
 
     await note({ action: "replace", match: "npm", content: "Use pnpm." });
     const missing = await note({ action: "remove", match: "yarn" });
     expect(missing.call.status).toBe("error");
     expect(missing.call.output).toContain('No line contains "yarn"');
     await note({ action: "remove", match: "Branch" });
-    expect((await read("sawyer", teamId)).notes).toBe("Use pnpm.");
+    expect((await read("sawyer")).notes).toBe("Use pnpm.");
 
     // A person edits the same text in the app, and the agent's next edit starts from theirs.
     const edited = await bb.api<Memory>("maya", "PUT", "/api/v1/memory/notes", {
-      workspaceId: teamId,
       notes: "Use pnpm.\nReviews go to Maya.\n",
     });
     expect(edited.notes).toBe("Use pnpm.\nReviews go to Maya.");
     await note({ action: "rewrite", content: "Use pnpm. Reviews go to Maya." });
-    expect((await read("sawyer", teamId)).notes).toBe("Use pnpm. Reviews go to Maya.");
+    expect((await read("sawyer")).notes).toBe("Use pnpm. Reviews go to Maya.");
   });
 
   it("refuses notes over their cap, says what it is, and keeps any number of places", async () => {
-    const teamId = await team("Brimful");
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await fresh();
+    const thread = await shared();
     const long = await callTool(bb, thread.id, "memory", {
       action: "rewrite",
       scope: "workspace",
@@ -264,16 +257,14 @@ describe("memory and places", () => {
       `${NOTES_LIMIT + 1} characters; the limit is ${NOTES_LIMIT}`,
     );
     const over = await bb.request("sawyer", "PUT", "/api/v1/memory/notes", {
-      workspaceId: teamId,
       notes: "x".repeat(NOTES_LIMIT + 1),
     });
     expect(over.status).toBe(409);
-    expect((await read("sawyer", teamId)).notes).toBe("");
+    expect((await read("sawyer")).notes).toBe("");
 
     // Places have no cap.
     for (let index = 0; index < 35; index++) {
       await bb.api("sawyer", "PUT", "/api/v1/memory/places", {
-        workspaceId: teamId,
         name: `repo-${index}`,
         path: `/srv/repo-${index}`,
       });
@@ -286,7 +277,7 @@ describe("memory and places", () => {
     });
     expect(more.call.status, more.call.output).toBe("done");
     expect(more.call.output).toContain("Saved to the workspace's memory (36 places)");
-    expect((await read("sawyer", teamId)).places).toHaveLength(36);
+    expect((await read("sawyer")).places).toHaveLength(36);
 
     // A place has to say where it is, and a field has a length.
     const nowhere = await callTool(bb, thread.id, "places", {
@@ -298,7 +289,6 @@ describe("memory and places", () => {
     expect(nowhere.call.status).toBe("error");
     expect(nowhere.call.output).toContain("has to say where it is");
     const wide = await bb.request("sawyer", "PUT", "/api/v1/memory/places", {
-      workspaceId: teamId,
       name: "n".repeat(61),
       path: "/srv/n",
     });
@@ -306,19 +296,17 @@ describe("memory and places", () => {
   });
 
   it("shows the places used most lately, says how many it leaves out, and finds those", async () => {
-    const teamId = await team("Sprawling");
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await fresh();
+    const thread = await shared();
     const save = (name: string, fields: object = {}) =>
       bb.api<Memory>("sawyer", "PUT", "/api/v1/memory/places", {
-        workspaceId: teamId,
         name,
         path: `/srv/${name}`,
         ...fields,
       });
     await save("lighthouse", { machine: "harbor", notes: "the old lamp controller" });
     for (let index = 0; index < PLACES_SHOWN + 4; index++) await save(`repo-${index}`);
-    const prompt = async () =>
-      memoryText({ workspace: await read("sawyer", teamId), personal: false, person: null });
+    const prompt = async () => memoryText({ workspace: await read("sawyer"), person: null });
 
     // The oldest are kept and not shown, and the prompt says how many and how to find them.
     const before = await prompt();
@@ -333,7 +321,7 @@ describe("memory and places", () => {
     for (const query of ["lighthouse", "HARBOR", "lamp controller", "/srv/lighthouse"]) {
       const found = await callTool(bb, thread.id, "places", { action: "search", query });
       expect(found.call.status, found.call.output).toBe("done");
-      // In a team thread there are two memories, so each place says whose it is.
+      // In a thread everyone reads there are two memories, so each place says whose it is.
       expect(found.call.output).toContain(
         "- lighthouse [workspace]: /srv/lighthouse on harbor; note: the old lamp controller",
       );
@@ -371,11 +359,10 @@ describe("memory and places", () => {
   });
 
   it("forgets a place when asked, by the agent or by a person", async () => {
-    const teamId = await team("Forgetful");
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await fresh();
+    const thread = await shared();
     for (const name of ["alpha", "beta"]) {
       await bb.api("sawyer", "PUT", "/api/v1/memory/places", {
-        workspaceId: teamId,
         name,
         path: `/srv/${name}`,
       });
@@ -395,17 +382,9 @@ describe("memory and places", () => {
     expect(again.call.status).toBe("error");
     expect(again.call.output).toContain('no place called "alpha"');
 
-    const left = await bb.api<Memory>(
-      "maya",
-      "DELETE",
-      `/api/v1/memory/places/beta?workspaceId=${teamId}`,
-    );
+    const left = await bb.api<Memory>("maya", "DELETE", "/api/v1/memory/places/beta");
     expect(left.places).toEqual([]);
-    const gone = await bb.request(
-      "maya",
-      "DELETE",
-      `/api/v1/memory/places/beta?workspaceId=${teamId}`,
-    );
+    const gone = await bb.request("maya", "DELETE", "/api/v1/memory/places/beta");
     expect(gone.status).toBe(404);
   });
 });
@@ -428,15 +407,11 @@ describe("the memory section of the prompt", () => {
     );
   });
 
-  it("shows one memory in a personal workspace", () => {
-    const text = memoryText({
-      workspace: { notes: "Use pnpm.", places: [bb150k] },
-      personal: true,
-    });
-    expect(text).toContain("there is one memory, the person's");
-    expect(text).toContain(`Notes (9/${NOTES_LIMIT} characters):\nUse pnpm.`);
+  it("shows one memory where no person started the thread, with what to do with places", () => {
+    const text = memoryText({ workspace: { notes: "Use pnpm.", places: [bb150k] }, person: null });
+    expect(text).toContain(`The workspace's notes (9/${NOTES_LIMIT} characters):\nUse pnpm.`);
     expect(text).toContain("- bb-150k: ~/projects/bb-150k on bee; base main; setup: pnpm install");
-    expect(text).not.toContain("[person]");
+    expect(text).not.toContain("[workspace]");
     // What the agent is told to do with places.
     expect(text).toContain("When you do not know where something lives, do not guess.");
     expect(text).toContain("do not go searching the rest of a machine for it");
@@ -447,11 +422,10 @@ describe("the memory section of the prompt", () => {
     );
   });
 
-  it("shows the workspace's and the starter's in a team, and says whose each place is", () => {
+  it("shows the shared one and the starter's, and says whose each place is", () => {
     const text = memoryText({
       workspace: { notes: "", places: [{ name: "api", clone: "git@example.com:api.git" }] },
       person: { notes: "Prefers small commits.", places: [bb150k] },
-      personal: false,
     });
     expect(text).toContain(`The workspace's notes (0/${NOTES_LIMIT} characters):\n(Nothing saved`);
     expect(text).toContain(
@@ -466,7 +440,7 @@ describe("the memory section of the prompt", () => {
       workspace: { notes: "Use pnpm.", places: [] },
       person: { notes: "Prefers small commits.", places: [] },
     };
-    const told = memoryText({ ...documents, personal: false, private: true });
+    const told = memoryText({ ...documents, private: true });
     expect(told).toContain(PRIVATE);
     expect(told).toContain(
       'A note or a place you save with scope "workspace" is saved to the memory of the person who started this thread instead',
@@ -474,12 +448,12 @@ describe("the memory section of the prompt", () => {
     // It still reads both.
     expect(told).toContain("Use pnpm.");
     expect(told).toContain("Prefers small commits.");
-    // A thread everyone reads is told nothing of it, and where there is one memory there is
-    // nothing to say: a private thread in a personal workspace writes the person's anyway.
-    expect(memoryText({ ...documents, personal: false })).not.toContain("private");
-    expect(memoryText({ ...documents, personal: false, private: false })).not.toContain("private");
+    // A thread everyone reads is told nothing of it, and where no person started the thread
+    // there is nobody's memory to write instead, so nothing to say.
+    expect(memoryText(documents)).not.toContain("private");
+    expect(memoryText({ ...documents, private: false })).not.toContain("private");
     expect(
-      memoryText({ workspace: documents.person, personal: true, private: true }),
+      memoryText({ workspace: documents.workspace, person: null, private: true }),
     ).not.toContain("private");
   });
 
@@ -487,7 +461,6 @@ describe("the memory section of the prompt", () => {
     const text = memoryText({
       workspace: { notes: "", places: [] },
       person: null,
-      personal: false,
     });
     expect(text).toContain("No person started this thread");
     expect(text).not.toContain("Notes of the person");
@@ -504,7 +477,6 @@ describe("the memory section of the prompt", () => {
   it("shows every place while there are few, with nothing said of more", () => {
     const text = memoryText({
       workspace: { notes: "", places: many(PLACES_SHOWN) },
-      personal: true,
     });
     expect(text).toContain("Places you know:\n- repo-0:");
     expect(text).toContain(`- repo-${PLACES_SHOWN - 1}:`);
@@ -519,7 +491,6 @@ describe("the memory section of the prompt", () => {
     const text = memoryText({
       workspace: { notes: "", places: workspace },
       person: { notes: "", places: person },
-      personal: false,
     });
     expect(text).toContain(
       `Places you know (the ${PLACES_SHOWN} saved or used most lately; 10 older ones are not shown`,
@@ -557,8 +528,8 @@ describe("the memory section of the prompt", () => {
     const again = used.map((place, index) =>
       index === 5 ? { ...place, touchedAt: 99_999 } : place,
     );
-    expect(memoryText({ workspace: { notes: "", places: again }, personal: true })).toBe(
-      memoryText({ workspace: { notes: "", places: used }, personal: true }),
+    expect(memoryText({ workspace: { notes: "", places: again } })).toBe(
+      memoryText({ workspace: { notes: "", places: used } }),
     );
   });
 
@@ -578,7 +549,7 @@ describe("the memory section of the prompt", () => {
   });
 
   it("says the same thing twice for the same documents", () => {
-    const input = { workspace: { notes: "Use pnpm.", places: [bb150k] }, personal: true };
+    const input = { workspace: { notes: "Use pnpm.", places: [bb150k] } };
     expect(memoryText(input)).toBe(memoryText(structuredClone(input)));
   });
 });

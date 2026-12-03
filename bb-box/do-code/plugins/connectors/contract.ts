@@ -16,7 +16,6 @@ export const MAX_APP_RESULT_CHARS = 64_000;
  * happened; the page itself is read with `connectors.appResource` when someone asks to see it.
  */
 export type ConnectorAppDetail = {
-  workspaceId: string;
   connectorId: string;
   /** The `ui://` address of the page, as the tool declared it. */
   uri: string;
@@ -71,26 +70,23 @@ export const ConnectorToolShape = Type.Object({
 });
 export type ConnectorTool = Static<typeof ConnectorToolShape>;
 
-// Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String());
 const connectorId = Type.String();
 
 export const connectors = contract("connectors", {
   list: op({
-    scope: "workspace",
-    input: Type.Object({ workspaceId }),
+    scope: "store",
+    input: Type.Object({}),
     output: Type.Object({ connectors: Type.Array(ConnectorShape) }),
-    description: "The workspace's connectors and how each is doing",
+    description: "The server's connectors and how each is doing",
     doors: {
       http: { method: "GET", path: "/connectors" },
-      cli: { path: "connector list", summary: "List the workspace's connectors" },
+      cli: { path: "connector list", summary: "List the server's connectors" },
     },
   }),
   add: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Type.Object({
-      workspaceId,
       name: Type.String(),
       url: Type.String({ description: "The address of the service's MCP server" }),
       token: Type.Optional(
@@ -107,9 +103,9 @@ export const connectors = contract("connectors", {
     doors: { http: { method: "POST", path: "/connectors", status: 201 } },
   }),
   connect: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, connectorId }),
+    input: Type.Object({ connectorId }),
     output: ConnectorResultShape,
     description:
       "Connect again and refresh the tools. Starts a sign-in where the service wants one: " +
@@ -117,47 +113,45 @@ export const connectors = contract("connectors", {
     doors: { http: { method: "POST", path: "/connectors/:connectorId/connect" } },
   }),
   authorize: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, code: Type.String(), state: Type.String() }),
+    input: Type.Object({ code: Type.String(), state: Type.String() }),
     output: ConnectorResultShape,
     secret: ["code", "state"],
     description: "Finish a sign-in with the code and state the service sent the person back with",
     doors: { http: { method: "POST", path: "/connectors/authorize" } },
   }),
-  /** Where a service sends the person's browser back to. It finds the workspace in `state`. */
+  /** Where a service sends the person's browser back to. */
   callback: op({
     scope: "app",
     kind: "write",
-    // `workspaceId` is in the address the service was given, for a workspace that is not the
-    // person's own: the gateway admits them to it, or refuses, before this runs.
-    input: Type.Object({ workspaceId, code: Type.String(), state: Type.String() }),
+    input: Type.Object({ code: Type.String(), state: Type.String() }),
     output: ConnectorResultShape,
     secret: ["code", "state"],
     description: "The return from a service's sign-in page",
     doors: { http: { method: "GET", path: "/connectors/callback" } },
   }),
   setEnabled: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, connectorId, enabled: Type.Boolean() }),
+    input: Type.Object({ connectorId, enabled: Type.Boolean() }),
     output: ConnectorShape,
     description: "Turn a connector on or off. Off, its tools are no thread's",
     doors: { http: { method: "PATCH", path: "/connectors/:connectorId" } },
   }),
   remove: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, connectorId }),
+    input: Type.Object({ connectorId }),
     output: Type.Object({ removed: Type.Boolean() }),
     description: "Remove a connector, and its credentials with it",
     doors: { http: { method: "DELETE", path: "/connectors/:connectorId" } },
   }),
   /** The tools of every enabled, connected connector: what a thread offers its agent. */
   tools: op({
-    scope: "workspace",
+    scope: "store",
     internal: true,
-    input: Type.Object({ workspaceId }),
+    input: Type.Object({}),
     output: Type.Object({
       tools: Type.Array(ConnectorToolShape),
       // Every connector, working or not, for what the agent is told of them.
@@ -165,16 +159,15 @@ export const connectors = contract("connectors", {
     }),
   }),
   /**
-   * Call a connector's tool. It runs in the workspace because the credentials are there: a
+   * Call a connector's tool. It runs in the server's store because the credentials are there: a
    * thread gets the result and never the token.
    */
   callTool: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     audit: false,
     input: Type.Object({
-      workspaceId,
       connectorId,
       tool: Type.String(),
       arguments: Type.Record(Type.String(), Type.Unknown()),
@@ -190,22 +183,21 @@ export const connectors = contract("connectors", {
    * show its results. It is only ever shown in a frame with no network and no way to this app.
    */
   appResource: op({
-    scope: "workspace",
-    input: Type.Object({ workspaceId, connectorId, uri: Type.String() }),
+    scope: "store",
+    input: Type.Object({ connectorId, uri: Type.String() }),
     output: Type.Object({ html: Type.String() }),
     description: "The HTML of an MCP App a connector's tool declares, by its ui:// address",
     doors: { http: { method: "GET", path: "/connectors/:connectorId/app" } },
   }),
   /**
    * A call of a connector's tool made by its MCP App, for the person looking at it. It is held
-   * to the workspace's permissions as the agent is, except that it cannot ask: a call that would
+   * to the server's rules as the agent is, except that it cannot ask: a call that would
    * need approval is refused.
    */
   appCallTool: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Type.Object({
-      workspaceId,
       connectorId,
       /** The name the service knows the tool by. */
       tool: Type.String(),
@@ -216,7 +208,8 @@ export const connectors = contract("connectors", {
       isError: Type.Boolean(),
       structuredContent: Type.Optional(Type.Unknown()),
     }),
-    description: "Call a connector's tool from its MCP App, where the workspace allows the tool",
+    description:
+      "Call a connector's tool from its MCP App, where the server's rules allow the tool",
     doors: { http: { method: "POST", path: "/connectors/:connectorId/app/call" } },
   }),
   /**
@@ -228,7 +221,7 @@ export const connectors = contract("connectors", {
     scope: "thread",
     kind: "write",
     person: true,
-    // What is typed goes to the workspace's credentials and nowhere else.
+    // What is typed goes to the server's credentials and nowhere else.
     secret: ["values"],
     input: Type.Object({
       threadId: Type.String(),
@@ -253,5 +246,5 @@ export const connectors = contract("connectors", {
     input: Type.Object({ threadId: Type.String(), connector: ConnectorShape }),
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
-  changed: event(Type.Object({ workspaceId: Type.String() })),
+  changed: event(Type.Object({})),
 });

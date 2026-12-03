@@ -1,5 +1,5 @@
-// The page's host in bb box's frame (bb-box/docs/protocol/4-frames.md): who is signed in and
-// the workspace from the platform's `init`, Do Code's operations by name through app-kit's
+// The page's host in bb box's frame (bb-box/docs/protocol/4-frames.md): who is signed in from
+// the platform's `init`, Do Code's operations by name through app-kit's
 // client (the web app names them as Do Code does, `model-access.list`; the catalog, and so the
 // platform, as `modelAccess.list`: `catalogOperationName`), its two topics as app-kit subscriptions (subscribe first, then read; read again on
 // `gone`), and the frame's link to the platform from `onState`. Reconnecting the event
@@ -69,8 +69,6 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   const notYet = (op: string) => new NotServed(op, NOT_AVAILABLE_YET);
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
-    workspace: bb.home,
-    workspaceName: bb.workspaces.find((workspace) => workspace.id === bb.home)?.name,
     serves: (op) => offered.has(catalogOperationName(op)),
     installed: served !== undefined,
     async call(op, input) {

@@ -12,7 +12,7 @@ import {
   threads,
   timeline,
   Type,
-  type WorkspaceApi,
+  type StoreApi,
 } from "@do-code/plugin";
 import {
   type ChatState,
@@ -39,7 +39,6 @@ import {
   MESSAGE_IMAGE_TYPES,
   type ModelOption,
   type PendingRequest,
-  personalWorkspaceId,
   type Resource,
   type ThreadEvent,
   threadFacts,
@@ -82,7 +81,8 @@ import { parseModel, threadModels } from "../models.ts";
 import { maskedRecord } from "../audit.ts";
 import { createRealm, type RealmHost, realmLog } from "../realm.ts";
 import { callActor, pluginCaller, serveOp, tell } from "../rpc.ts";
-import { DEFAULT_THREAD_TITLE, ThreadDoc, type ThreadRecord } from "./docs.ts";
+import { DEFAULT_THREAD_TITLE, isSetUp, ThreadDoc, type ThreadRecord } from "./docs.ts";
+import { personStore, SERVER_STORE } from "../store/ids.ts";
 import { generateTitle, type TitleSource } from "./title.ts";
 import {
   MESSAGE_ENTRY,
@@ -200,7 +200,7 @@ type SendResult = { submissionId: string; messageId?: string; queued?: boolean }
 /** What the thread's actor asks the deployment for: the directory it is listed in. */
 export type ThreadDirectory = {
   /**
-   * Write what a list shows of the thread, and tell the workspace's open tabs. Called whenever
+   * Write what a list shows of the thread, and tell the open pages. Called whenever
    * one of these changes, so that a list never has to wake a thread to ask.
    */
   update(
@@ -226,8 +226,8 @@ export type ThreadDirectory = {
   ): Promise<void>;
   /** A person by id: their name, for what the model is told about who is speaking. */
   person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined>;
-  /** The workspace a thread is in, for a call from one thread to another. */
-  workspaceOf(threadId: string): Promise<string | undefined>;
+  /** Whether there is such a thread, for a call from one thread to another. */
+  exists(threadId: string): Promise<boolean>;
   /**
    * Why a call from a thread's agent may not reach another thread, or null when it may: what
    * the person it answers cannot read (`agentRefusal`).
@@ -258,8 +258,8 @@ export type ThreadActorOptions = {
   /** The plugins compiled into the deployment. */
   readonly plugins: readonly PluginDefinition[];
   readonly directory: ThreadDirectory;
-  /** One actor per workspace, named by the workspace's id. */
-  readonly workspaces: ActorNamespace;
+  /** The stores: the server's, and each person's own (`store/ids.ts`). */
+  readonly stores: ActorNamespace;
   /** The threads' own namespace, for a thread that calls another. A function: it holds this actor. */
   readonly threads: () => ActorNamespace;
   readonly app: () => AppCalls;
@@ -409,8 +409,6 @@ export class ThreadActor implements Actor {
   /** Open event streams, each told when the thread's status changes. */
   readonly #statusListeners = new Set<(status: ThreadStatus) => void>();
   readonly #people = new Map<string, { id: string; name: string }>();
-  /** The workspace the thread is in. Empty until the gateway has set the thread up. */
-  #workspaceId = "";
   /** The messages that wait to start runs of their own. */
   readonly #queue: ThreadQueue;
   /** Open event streams, each told when the queue changes. */
@@ -500,34 +498,21 @@ export class ThreadActor implements Actor {
       // eslint-disable-next-line prefer-const
       let harness: Harness;
       const record = async () => (await (await ready.promise).snapshot(ThreadDoc, context))!;
-      const workspaceStub = async () => this.#options.workspaces.get((await record()).workspaceId);
-      // The workspace is known only once the thread is set up, so its handle finds it on each use.
-      const self = this;
-      const workspace: WorkspaceApi = {
-        get id() {
-          return self.#workspaceId;
-        },
-        doc: (def) => {
-          const handle = (stub: Awaited<ReturnType<typeof workspaceStub>>) =>
-            remoteDoc(() => stub, def);
-          return {
-            get: async () => handle(await workspaceStub()).get(),
-            update: async (change) => handle(await workspaceStub()).update(change),
-          };
-        },
+      const serverStore = this.#options.stores.get(SERVER_STORE);
+      // What every thread shares: the server's store, reached from here.
+      const store: StoreApi = {
+        id: SERVER_STORE,
+        person: null,
+        doc: (def) => remoteDoc(() => serverStore, def),
       };
       /** What the plugins put into the registry, to be taken out again when they are unloaded. */
       const installed: Extension[] = [];
       const thread: ThreadApi = {
         id: this.#id,
-        get workspaceId() {
-          return self.#workspaceId;
-        },
         info: async () => {
           const doc = await record();
           return {
             id: this.#id,
-            workspaceId: doc.workspaceId,
             title: doc.title,
             createdBy: doc.createdBy,
             answering: doc.answering,
@@ -645,7 +630,6 @@ export class ThreadActor implements Actor {
         registry.install(drained.extension);
         void harness.closed.then(drained.leave, drained.leave);
       }
-      this.#workspaceId = (await harness.snapshot(ThreadDoc, context))?.workspaceId ?? "";
       await this.#queue.open();
       this.#idle.attach(harness);
       ready.resolve(harness);
@@ -668,24 +652,23 @@ export class ThreadActor implements Actor {
             if (op.scope === "app") {
               return this.#options.app().call(call.caller, op, input, call.signal);
             }
-            if (op.scope === "workspace") {
-              // The thread's own workspace, or the personal one of whoever started the thread:
-              // what that person keeps for themselves goes with the threads they start.
-              const mine = await record();
-              const wanted = (input as { workspaceId?: unknown } | null)?.workspaceId;
-              const own = mine.createdBy === null ? null : personalWorkspaceId(mine.createdBy);
-              if (typeof wanted === "string" && wanted !== mine.workspaceId) {
-                if (wanted !== own) fail("not_found", "There is no such workspace for this thread");
-                return callActor(this.#options.workspaces.get(wanted), op, input, call);
+            if (op.scope === "store") {
+              // The server's store, or the own one of whoever started the thread: what that
+              // person keeps for themselves goes with the threads they start.
+              const own = op.own?.(input as never) ?? false;
+              if (own === false) return callActor(serverStore, op, input, call);
+              const person =
+                typeof own === "string" && op.internal ? own : (await record()).createdBy;
+              if (person === null) {
+                fail("not_found", "Nobody started this thread, so it has no person's own store");
               }
-              return callActor(await workspaceStub(), op, input, call);
+              return callActor(this.#options.stores.get(personStore(person!)), op, input, call);
             }
-            // Another thread, which has to be one of the same workspace.
+            // Another thread.
             const other = (input as { threadId?: unknown } | null)?.threadId;
             if (typeof other !== "string") fail("invalid", `${op.name} needs a threadId`);
-            const theirs = await this.#options.directory.workspaceOf(other as string);
-            if (theirs === undefined || theirs !== (await record()).workspaceId) {
-              fail("not_found", "There is no such thread in this workspace");
+            if (!(await this.#options.directory.exists(other as string))) {
+              fail("not_found", "There is no such thread");
             }
             const refused = await this.#options.directory.agentRefusal(
               call.caller,
@@ -695,15 +678,11 @@ export class ThreadActor implements Actor {
             return callActor(this.#options.threads().get(other as string), op, input, call);
           },
           changed: (name, userId) =>
-            void workspaceStub().then((stub) =>
-              tell(stub, "/changed", { name, userId }, this.#report),
-            ),
+            void tell(serverStore, "/changed", { name, userId }, this.#report),
           emitted: (event, payload, userId) =>
-            void workspaceStub().then((stub) =>
-              tell(stub, "/emit", { name: event.name, payload, userId }, this.#report),
-            ),
+            void tell(serverStore, "/emit", { name: event.name, payload, userId }, this.#report),
           thread,
-          workspace,
+          store,
           harness: () => ready.promise,
           actor: { name: this.#id, sql: this.#host.sql, blobs: this.#host.blobs },
           person: (userId) => this.#person(userId),
@@ -814,7 +793,7 @@ export class ThreadActor implements Actor {
     for (const { op, offered } of realm.kernel.ops()) {
       const door = op.doors.agent;
       if (door === undefined) continue;
-      const context_ = { threadId: this.#id, workspaceId: "" };
+      const context_ = { threadId: this.#id };
       if (door.enabledFor?.(context_) === false || offered?.(context_) === false) continue;
       // The thread a tool is called in is known, so the model is not asked to name it.
       const properties = (op.input as { properties?: Record<string, unknown> }).properties ?? {};
@@ -960,7 +939,6 @@ export class ThreadActor implements Actor {
       user: doc?.answering ?? null,
       role: "member",
       door: "agent",
-      workspace: doc?.workspaceId ?? null,
       thread: this.#id,
       // Only a conversation with a person can start what costs money or widens the agent's reach.
       person: doc?.kind === "chat" && (doc.answering ?? null) !== null,
@@ -970,7 +948,7 @@ export class ThreadActor implements Actor {
 
   async #record(harness: Harness): Promise<Readonly<ThreadRecord>> {
     const doc = await harness.snapshot(ThreadDoc, context);
-    if (doc === undefined || doc.workspaceId === "") {
+    if (!isSetUp(doc)) {
       fail("conflict", "The thread is not set up", { reason: "not_initialized" });
     }
     return doc as Readonly<ThreadRecord>;
@@ -1016,8 +994,7 @@ export class ThreadActor implements Actor {
       await harness.commit(async (tx) => {
         const doc = await tx.doc(ThreadDoc);
         // Setting a thread up twice changes nothing.
-        if (doc.workspaceId !== "") return;
-        doc.workspaceId = input.workspaceId;
+        if (doc.createdAt !== 0) return;
         doc.kind = input.kind;
         doc.createdBy = input.createdBy;
         doc.parentId = input.parentId;
@@ -1027,8 +1004,6 @@ export class ThreadActor implements Actor {
         doc.interactionMode = input.interactionMode ?? DEFAULT_INTERACTION_MODE;
         doc.createdAt = this.#host.now();
       }, context);
-      // Plugins loaded before the thread was set up learn here which workspace it is in.
-      this.#workspaceId = input.workspaceId;
       if (input.interactionMode === "plan") await this.#withhold(harness, realm, "plan");
       // Whoever follows it hears from here on: there was nothing to tell before it was set up.
       void this.#publishFrom({ harness, realm });
@@ -1990,7 +1965,6 @@ export class ThreadActor implements Actor {
     const doc = await this.#record(harness);
     return {
       id: this.#id,
-      workspaceId: doc.workspaceId,
       title: doc.title,
       kind: doc.kind,
       private: doc.private,
@@ -2150,7 +2124,7 @@ export class ThreadActor implements Actor {
   async #resumed({ harness, realm }: Opened): Promise<void> {
     try {
       const record = await harness.snapshot(ThreadDoc, context);
-      if (record === undefined || record.workspaceId === "") return;
+      if (!isSetUp(record)) return;
       if (record.told === "working") {
         await this.#whileLive(harness, realm, () => harness.waitForIdle(context));
         await this.#rest(harness, realm);
@@ -2230,16 +2204,15 @@ export class ThreadActor implements Actor {
     await this.#rearm();
   }
 
-  /** Hand a line of the audit log to the workspace, which keeps it. */
+  /** Hand a line of the audit log to the server's store, which keeps it. */
   async #audit(given: AuditRecord): Promise<void> {
     try {
       const { harness, realm } = await this.#open();
-      const workspaceId = (await harness.snapshot(ThreadDoc, context))?.workspaceId;
-      if (workspaceId === undefined || workspaceId === "") return;
+      if (!isSetUp(await harness.snapshot(ThreadDoc, context))) return;
       // Masked here with all the thread could hold, its owner's own among it, which the
-      // workspace that keeps the line cannot open; the workspace masks it again with its own.
+      // server's store that keeps the line cannot open; it masks it again with its own.
       const entry = await maskedRecord(given, realm, this.#report);
-      await tell(this.#options.workspaces.get(workspaceId), "/audit", { entry }, this.#report);
+      await tell(this.#options.stores.get(SERVER_STORE), "/audit", { entry }, this.#report);
     } catch (error) {
       this.#report(error);
     }
@@ -2709,7 +2682,7 @@ export class ThreadActor implements Actor {
       }
     }
     // A thread at rest wakes once more, when it is due to settle by itself.
-    if (!live && !elsewhere && (await harness.snapshot(ThreadDoc, context))?.workspaceId) {
+    if (!live && !elsewhere && isSetUp(await harness.snapshot(ThreadDoc, context))) {
       const settleAt = await this.#settleTime();
       if (settleAt !== null && (scheduled === null || settleAt < scheduled)) scheduled = settleAt;
     }
@@ -2753,7 +2726,7 @@ export class ThreadActor implements Actor {
 
   /** The host itself, asking the gateway something on this thread's behalf. */
   #hostCaller(): Caller {
-    return { ...SYSTEM_CALLER, workspace: this.#workspaceId || null, thread: this.#id };
+    return { ...SYSTEM_CALLER, thread: this.#id };
   }
 
   /** Tell the directory a person wrote here themselves, and take when the thread now settles. */
@@ -2923,7 +2896,7 @@ export class ThreadActor implements Actor {
       }
     }
     // A run that ended while nobody was watching is told of here at the latest.
-    if ((await harness.snapshot(ThreadDoc, context))?.workspaceId) {
+    if (isSetUp(await harness.snapshot(ThreadDoc, context))) {
       await this.#rest(harness, realm).catch(this.#report);
       await this.#settleIfDue(harness, realm).catch(this.#report);
       // After the queue was drained: a message that started a run holds the compaction off.
@@ -3275,5 +3248,4 @@ export function createThreadActor(host: ActorHost, options: ThreadActorOptions):
 }
 
 /** A caller for work a thread does with nobody behind it, such as a plugin's wake-up. */
-export const threadPluginCaller = (workspaceId: string, threadId: string) =>
-  pluginCaller(workspaceId, threadId);
+export const threadPluginCaller = (threadId: string) => pluginCaller(threadId);

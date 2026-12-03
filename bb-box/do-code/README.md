@@ -11,8 +11,8 @@ so that no import changed. The bb box app that serves it is `apps/do-code`.
 |---|---|
 | `packages/protocol` | Do Code's types, shared by the server and the daemon |
 | `packages/plugin` | The kernel the features are written against: contracts, realms, hooks, slots, documents |
-| `packages/runtime` | One actor (its own SQLite, an alarm, blobs, sockets) per thread, workspace and computer |
-| `packages/server` | The adapter the bb box app calls (`deployment.ts`), the thread's actor (pi-durable) and what it publishes, the workspace's actor, the app database |
+| `packages/runtime` | One actor (its own SQLite, an alarm, blobs, sockets) per thread, store (the server's, and each person's own) and computer |
+| `packages/server` | The adapter the bb box app calls (`deployment.ts`), the thread's actor (pi-durable) and what it publishes, the stores' actor, the app database |
 | `packages/sandbox`, `packages/computers` | Machines: the interface and its providers; the link to a daemon |
 | `apps/daemon` | The daemon: the machine's side of every connector |
 | `apps/server` | Tests of machines through a real HTTP server their daemons dial: the routes that become the app's open and raw routes in later slices |

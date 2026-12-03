@@ -921,7 +921,7 @@ export class IdleCompaction {
       ...("failure" in outcome ? { failure: outcome.failure } : {}),
     };
     // What it cost is the thread's, as any request of the thread's is, under the model it used:
-    // the usage plugin counts it against the thread's and the workspace's limits.
+    // the usage plugin counts it against the thread's and the server's limits.
     await harness.commit(async (tx) => {
       const usage = await tx.doc(UsageDoc, api.conversationId);
       const key = record.model;

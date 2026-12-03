@@ -107,7 +107,6 @@ describe("a thread's modes", () => {
     const calls: { op: string; input: Record<string, unknown> }[] = [];
     const answer = (op: string, input: Record<string, unknown>): unknown => {
       const id = String(input.threadId ?? input.id ?? "");
-      if (op === "workspaces.list") return { workspaces: [] };
       if (op === "threads.list")
         return { threads: input.archived === true ? [] : [...threads.values()] };
       if (op === "threads.create") {
@@ -170,6 +169,7 @@ describe("a thread's modes", () => {
           model: "anthropic/claude",
           requestId: expect.any(String),
           interactionMode: "plan",
+          private: false,
         },
       },
     ]);
@@ -211,7 +211,6 @@ describe("answering a request", () => {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
         calls.push({ op, input });
-        if (op === "workspaces.list") return { workspaces: [] };
         if (op === "threads.list") return { threads: input.archived === true ? [] : [summaryOf()] };
         if (op === "threads.get") return summaryOf();
         if (op === "threads.state") return { ...emptyState(), requests: [question] };
@@ -263,12 +262,11 @@ describe("a thread nobody follows any more", () => {
       get events() {
         return counts.open;
       },
-      workspaces: 0,
+      members: 0,
     };
     const viewer = {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
-        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
         if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] };
         if (op === "threads.get") return thread;
         return { ok: true };
@@ -278,9 +276,9 @@ describe("a thread nobody follows any more", () => {
       pollMs: 60_000,
       lingerMs: 0,
       threadEvents: events,
-      followWorkspace: async () => {
-        open.workspaces++;
-        return () => void open.workspaces--;
+      followMember: async () => {
+        open.members++;
+        return () => void open.members--;
       },
     }).views(viewer);
     return { views, open };
@@ -295,7 +293,7 @@ describe("a thread nobody follows any more", () => {
     expect(open.events).toBe(1);
     streams[2]!();
     await expect.poll(() => open.events, { timeout: 2_000 }).toBe(0);
-    await expect.poll(() => open.workspaces, { timeout: 2_000 }).toBe(0);
+    await expect.poll(() => open.members, { timeout: 2_000 }).toBe(0);
   });
 });
 
@@ -319,7 +317,6 @@ describe("a message that begins a run", () => {
     const viewer = {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
-        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
         if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] };
         if (op === "threads.get") return thread;
         return { ok: true };
@@ -329,7 +326,7 @@ describe("a message that begins a run", () => {
       pollMs: 60_000,
       lingerMs: 0,
       threadEvents: told.events,
-      followWorkspace: async () => () => {},
+      followMember: async () => () => {},
       ...(runBeginsWithinMs === undefined ? {} : { runBeginsWithinMs }),
     }).views(viewer);
     type Shown = {
@@ -479,7 +476,6 @@ describe("a thread the person may not read", () => {
       user: { id: "user_1" },
       call: async (op: string) => {
         asked.push(op);
-        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
         if (op === "threads.list") {
           await followAnswered;
           return { threads: [] };
@@ -503,7 +499,7 @@ describe("a thread the person may not read", () => {
       pollMs: 60_000,
       lingerMs: 0,
       threadEvents: events,
-      followWorkspace: async () => () => {},
+      followMember: async () => () => {},
     }).views(viewer);
     const gets = () => asked.filter((op) => op === "threads.get").length;
     return { views, gets };

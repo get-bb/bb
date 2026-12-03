@@ -284,12 +284,12 @@ const threadTools: McpTool[] = [
     name: "list_threads",
     title: "List threads",
     description:
-      "List Do Code threads (each is an agent working on something), newest first: your inbox by default, or every thread of the workspace you may read. Shows each thread's id, title, status (idle, working, waiting on a person, error) and place.",
+      "List Do Code threads (each is an agent working on something), newest first: your inbox by default, or every thread you may read. Shows each thread's id, title, status (idle, working, waiting on a person, error) and place.",
     inputSchema: object({
       scope: str(
-        "`inbox` (default): threads you own, watch or wrote in. `workspace`: every thread you may read.",
+        "`inbox` (default): threads you own, watch or wrote in. `all`: every thread you may read.",
         {
-          enum: ["inbox", "workspace"],
+          enum: ["inbox", "all"],
         },
       ),
       archived: bool("List archived threads instead."),
@@ -305,7 +305,7 @@ const threadTools: McpTool[] = [
       const { threads } = (await context.call(
         "threads.list",
         {
-          scope: args.scope === "workspace" ? "workspace" : "inbox",
+          scope: args.scope === "all" ? "all" : "inbox",
           ...(args.archived === true ? { archived: true } : {}),
         },
         context.signal,
@@ -617,7 +617,7 @@ const threadTools: McpTool[] = [
 
 /**
  * What Do Code's own agents keep and look up between threads, offered as the operations they
- * are. The workspace is the one the agent signed in to, so it is never asked for.
+ * are.
  */
 const OPERATION_TOOLS: readonly {
   name: string;
@@ -659,17 +659,9 @@ const OPERATION_TOOLS: readonly {
   { name: "list_machines", op: "machines.list", title: "List machines" },
 ];
 
-/** An operation's input as a tool's: its JSON Schema, without the workspace. */
+/** An operation's input as a tool's: its JSON Schema. */
 function inputOf(op: Op): JsonSchema {
-  const schema = JSON.parse(JSON.stringify(op.input)) as JsonSchema & {
-    properties?: Record<string, unknown>;
-    required?: string[];
-  };
-  if (schema.properties !== undefined) delete schema.properties.workspaceId;
-  if (schema.required !== undefined) {
-    schema.required = schema.required.filter((field) => field !== "workspaceId");
-    if (schema.required.length === 0) delete schema.required;
-  }
+  const schema = JSON.parse(JSON.stringify(op.input)) as JsonSchema;
   return { ...schema, type: "object" };
 }
 
@@ -684,8 +676,7 @@ function operationTool(entry: (typeof OPERATION_TOOLS)[number], op: Op): McpTool
     writes,
     needs: [op.name],
     async run(args, context) {
-      const { workspaceId: _ignored, ...input } = args;
-      const result = await context.call(op.name, input, context.signal);
+      const result = await context.call(op.name, args, context.signal);
       return JSON.stringify(result, null, 2);
     },
   };

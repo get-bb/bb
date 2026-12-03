@@ -19,14 +19,16 @@ export {
   type ThreadActorOptions,
   type ThreadDirectory,
 } from "./thread/actor.ts";
-export { createWorkspaceActor, WorkspaceActor } from "./workspace/actor.ts";
+export { createStoreActor, StoreActor } from "./store/actor.ts";
+export { personStore, SERVER_STORE, storeOwner } from "./store/ids.ts";
 export {
+  isMember,
+  listPeople,
   readableFrom,
   readersOfThread,
-  roleIn,
-  type TheWorkspace,
+  type Role,
   threadAccess,
-} from "./app/teams.ts";
+} from "./app/access.ts";
 export {
   type Preview,
   type PreviewClientSocket,

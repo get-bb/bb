@@ -112,14 +112,14 @@ describe("a thread's id", () => {
     ).toBe(409);
   });
 
-  it("is not taken in a workspace its caller is not in, and stays free", async () => {
+  it("is not taken by a start that was refused, and stays free", async () => {
     const id = "not.in.there-1";
     const refused = await bb.request("sawyer", "POST", "/api/v1/threads", {
       id,
       requestId: "elsewhere",
-      workspaceId: "ws_nobody_has",
+      model: "nobody/no-such-model",
     });
-    expect(refused.status).toBe(404);
+    expect(refused.status).toBe(400);
     expect((await bb.request("sawyer", "GET", `/api/v1/threads/${id}`)).status).toBe(404);
     // The refusal set nothing up under the id: it is still free to start a thread with.
     const thread = await start({ id, requestId: "here", text: "hello" });

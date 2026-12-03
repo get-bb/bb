@@ -56,7 +56,7 @@ const spawnPlugin = definePlugin({
 });
 
 /**
- * What asks first with no rule set: keeping a new machine for the workspace costs money, and a
+ * What asks first with no rule set: keeping a new machine for everyone costs money, and a
  * forced push overwrites what is on the remote.
  */
 const ASKS = { "tool:machines-keep": "ask", "github:force-push": "ask" };
@@ -71,11 +71,10 @@ describe("approvals", () => {
 
   const ALLOW_ALL = { "tool:bash": "allow", "tool:files": "allow", "tool:read": "allow" } as const;
 
-  /** Set a workspace's rules back to allowing everything, then to `change`. */
-  const setRules = (change: Record<string, ApprovalRule>, workspaceId?: string) =>
+  /** Set the server's rules back to allowing everything, then to `change`. */
+  const setRules = (change: Record<string, ApprovalRule>) =>
     bb.api<RulesState>("sawyer", "PUT", "/api/v1/approvals/rules", {
       rules: { ...ALLOW_ALL, ...change },
-      ...(workspaceId === undefined ? {} : { workspaceId }),
     });
   const stateOf = (threadId: string, user = "sawyer") =>
     bb.api<ThreadState>(user, "GET", `/api/v1/threads/${threadId}/state`);
@@ -163,7 +162,7 @@ describe("approvals", () => {
     expect(after.state.requests).toHaveLength(1);
   });
 
-  it("stops asking in every thread of the workspace when the answer is always", async () => {
+  it("stops asking in every thread of the person's when the answer is always", async () => {
     // A rule about changing files governs commands too, which can change files.
     await setRules({ "tool:files": "ask" });
     const thread = await newThread(bb);
@@ -270,7 +269,7 @@ describe("approvals", () => {
     expect(sub.requests[0]).toMatchObject({ plugin: "approvals", kind: "approval" });
   });
 
-  it("keeps a bounded number of rules, a person's own and a workspace's", async () => {
+  it("keeps a bounded number of rules, a person's own and the server's", async () => {
     const made = (from: number, count: number) =>
       Object.fromEntries(
         Array.from({ length: count }, (_, index) => [`tool:made-up ${from + index}`, "ask"]),
@@ -288,26 +287,29 @@ describe("approvals", () => {
     await personal(
       Object.fromEntries(Object.keys(made(0, MAX_RULES + 1)).map((subject) => [subject, "allow"])),
     );
-    const workspace = await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
+    const everyones = await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
       rules: made(0, MAX_RULES + 1),
     });
-    expect(workspace.status).toBe(400);
+    expect(everyones.status).toBe(400);
   });
 
   it("lets every member answer in a shared thread, and says who did", async () => {
-    const team = { id: bb.workspaceId };
     await setRules({});
-    const teamRules = await setRules({ "tool:bash": "ask" }, team.id);
-    expect(teamRules.rules).toEqual({ ...ASKS, "tool:bash": "ask" });
-    // The rules are the team's: the person's own workspace is as it was.
-    const mine = await bb.api<RulesState>("sawyer", "GET", "/api/v1/approvals/rules");
-    expect(mine.rules).toEqual(ASKS);
+    const everyones = await setRules({ "tool:bash": "ask" });
+    expect(everyones.rules).toMatchObject({ "tool:bash": "ask" });
+    // The rules are the server's: the person's own are as they were.
+    const mine = await bb.api<RulesState>(
+      "sawyer",
+      "GET",
+      "/api/v1/approvals/rules?scope=personal",
+    );
+    expect(mine.rules["tool:bash"]).toBeUndefined();
 
-    const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
+    const thread = await newThread(bb, "sawyer", { private: false });
     const asked = await callTool(bb, thread.id, "bash", { command: "echo team" });
     expect(asked.state.requests).toHaveLength(1);
-    // Maya sees the request. Answering is writing in the thread, and a shared thread is the
-    // workspace's: she answers, uninvited.
+    // Maya sees the request. Answering is writing in the thread, and a shared thread is every
+    // member's: she answers, uninvited.
     const seen = await stateOf(thread.id, "maya");
     expect(seen.requests).toHaveLength(1);
     const turns = callsOf(seen);
@@ -315,7 +317,7 @@ describe("approvals", () => {
     const told = await afterAnswer(thread.id, turns);
     expect(JSON.stringify(told.messages)).toContain("Maya allowed: Run commands");
     expect(told.requests).toEqual([]);
-    // Someone outside the workspace cannot.
+    // Someone who is not a member cannot.
     expect((await callTool(bb, thread.id, "bash", { command: "echo team" })).call.status).toBe(
       "done",
     );

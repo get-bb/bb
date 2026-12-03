@@ -1,13 +1,13 @@
-// One socket per workspace for everything a page hears of it: the sidebar's rows
-// (`createThreadRows`) follow a workspace, and with this each follower hears the one socket the
-// first of them opened. It is closed when the last lets
+// One socket per person for everything a page hears of the member's events: the sidebar's rows
+// (`createThreadRows`) follow them, and with this each follower hears the one socket the first
+// of them opened. It is closed when the last lets
 // go, and an end of its own is told to everyone that was hearing it, each of whom opens it
 // again (the first to do so opens it for the rest).
-import type { WorkspaceEvent } from "@do-code/protocol";
-import type { FollowWorkspace } from "./hub.ts";
+import type { MemberEvent } from "@do-code/protocol";
+import type { FollowMember } from "./hub.ts";
 import type { Viewer } from "./viewer.ts";
 
-type Handlers = { event(event: WorkspaceEvent): void; closed(): void };
+type Handlers = { event(event: MemberEvent): void; closed(): void };
 
 type Shared = {
   readonly hearers: Set<Handlers>;
@@ -17,11 +17,11 @@ type Shared = {
   ended: boolean;
 };
 
-/** `follow`, shared: one socket per person and workspace, however many follow it. */
-export function shareFollow(follow: FollowWorkspace): FollowWorkspace {
+/** `follow`, shared: one socket per person, however many follow it. */
+export function shareFollow(follow: FollowMember): FollowMember {
   const open = new Map<string, Shared>();
-  return async (viewer: Viewer, workspaceId: string, handlers: Handlers) => {
-    const key = `${viewer.user.id}\u0000${workspaceId}`;
+  return async (viewer: Viewer, handlers: Handlers) => {
+    const key = viewer.user.id;
     let shared = open.get(key);
     if (shared === undefined) {
       const hearers = new Set<Handlers>();
@@ -29,7 +29,7 @@ export function shareFollow(follow: FollowWorkspace): FollowWorkspace {
         hearers,
         stop: undefined,
         ended: false,
-        opening: follow(viewer, workspaceId, {
+        opening: follow(viewer, {
           event(event) {
             for (const hearer of [...hearers]) hearer.event(event);
           },

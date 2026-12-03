@@ -12,7 +12,6 @@ import { hook, section, ToolTask } from "@do-code/plugin/agent";
 import {
   type PendingRequest,
   PLAN_MODE_TOOLS,
-  personalWorkspaceId,
   planModeAllows,
   planModeRefusal,
 } from "@do-code/protocol";
@@ -24,7 +23,6 @@ import {
   type ApprovalRule,
   approvals,
   type ListedTool,
-  type RulesScope,
   type RulesState,
   type Subject,
   type ToolSource,
@@ -38,8 +36,8 @@ const GRANT_TTL_MS = 15 * 60_000;
 const MAX_RESOLVED = 50;
 const MAX_DETAIL = 600;
 /**
- * How long a thread takes the workspace's rules as still so. The guard runs before every tool
- * call and the rules are kept in the workspace, so they are not fetched for each one.
+ * How long a thread takes the server's rules as still so. The guard runs before every tool
+ * call and the rules are kept in the server's store, so they are not fetched for each one.
  */
 const RULES_TTL_MS = 3_000;
 
@@ -63,16 +61,16 @@ type StoredRequest = {
 type Grant = { subjects: string[]; expiresAt: number };
 
 /**
- * The workspace's rules. They outlast its threads, so they are not kept in one. A person's own
- * rules are kept in their own workspace, beside that workspace's: they go with the person, to
- * the threads they own anywhere.
+ * The server's rules (`rules`, `locked`), kept in its store: they outlast its threads, so they
+ * are not kept in one. A person's own (`personal`) are kept in their own store, and go to the
+ * threads they own.
  */
 const RulesDoc = doc<{ rules: Rules; locked?: string[]; personal?: Rules }>(
   "approvals.rules",
   () => ({ rules: {} }),
 );
 
-/** The rules a thread answers to: its workspace's, what is locked there, and its owner's own. */
+/** The rules a thread answers to: the server's, what is locked there, and its owner's own. */
 type Held = { rules: Rules; locked: readonly string[]; personal: Rules };
 
 /** What a thread has asked for, and what it has been let through once. */
@@ -82,7 +80,7 @@ const RequestsDoc = doc<{
   grants: Record<string, Grant>;
   /**
    * What "always allow" lifted of a rule that asks, for this thread alone: where the rule was
-   * not the answerer's to change, which is a member's answer to the workspace's rule, and
+   * not the answerer's to change, which is a member's answer to the server's rule, and
    * anyone's to the owner's own.
    */
   allowed?: string[];
@@ -127,7 +125,7 @@ const MACHINE_TOOLS = new Set(["bash", "read", "write", "edit"]);
 const RULES: readonly ApprovalRule[] = ["allow", "ask", "deny", "off"];
 const SUBJECT = /^(tool|machine):[\w. -]{1,80}$/;
 /**
- * The most rules one set of them keeps: a workspace's, or one person's own. Far more than there
+ * The most rules one set of them keeps: the server's, or one person's own. Far more than there
  * are tools and machines, and a bound on what is kept for names nothing has.
  */
 export const MAX_RULES = 256;
@@ -162,7 +160,7 @@ type Answered = { title: string; detail: string; decision: ApprovalDecision; by:
 
 /**
  * Limits on what the agent does without asking. A rule can be set for something the agent can
- * do, or for one of the workspace's machines: allow, ask first, or never. With no rules, which is
+ * do, or for one of the server's machines: allow, ask first, or never. With no rules, which is
  * the default, the agent is trusted with everything but the abilities that ask first until
  * someone says otherwise: the ones that spend money or give it more reach.
  *
@@ -205,13 +203,13 @@ export const approvalsPlugin = definePlugin({
     const ruleOf = (rules: Readonly<Rules>, subject: string): ApprovalRule =>
       own(rules, subject) ?? defaultRule(subject);
     /**
-     * What holds for a subject before a thread's modes: the workspace is the ceiling, so the
+     * What holds for a subject before a thread's modes: the server is the ceiling, so the
      * stricter of its rule and the owner's own, and its rule alone where it is locked.
      */
     const effectiveOf = (held: Held, subject: string): ApprovalRule => {
-      const workspace = ruleOf(held.rules, subject);
+      const server = ruleOf(held.rules, subject);
       const personal = held.locked.includes(subject) ? undefined : own(held.personal, subject);
-      return personal === undefined ? workspace : strictest([workspace, personal]);
+      return personal === undefined ? server : strictest([server, personal]);
     };
     /** The abilities every call of a tool exercises, whatever its arguments. */
     const wholeOf = (name: string): string[] => {
@@ -235,7 +233,7 @@ export const approvalsPlugin = definePlugin({
         description,
         ability: abilities.includes(`tool:${name}`) ? `tool:${name}` : abilities[0]!,
         abilities,
-        workspaceRule: strictest(abilities.map((id) => ruleOf(held.rules, id))),
+        serverRule: strictest(abilities.map((id) => ruleOf(held.rules, id))),
         personalRule: personal.length === 0 ? null : strictest(personal),
         effective: strictest(abilities.map((id) => effectiveOf(held, id))),
         locked: abilities.some((id) => held.locked.includes(id)),
@@ -244,26 +242,24 @@ export const approvalsPlugin = definePlugin({
 
     if (bb.realm === "app") {
       // The list is asked of a thread, since a thread is where tools are: the one named, or the
-      // caller's latest in the workspace. With none, what can be said without one is said.
-      bb.implement(tools.list, async ({ workspaceId, threadId }, { caller }) => {
+      // caller's latest. With none, what can be said without one is said.
+      bb.implement(tools.list, async ({ threadId }, { caller }) => {
         if (threadId !== undefined) return bb.call(tools.thread, { threadId });
         const mine = await bb
-          .call(threads.list, { ...(workspaceId === undefined ? {} : { workspaceId }) })
+          .call(threads.list, { scope: "all" })
           .then((result) => result.threads.find((thread) => thread.createdBy === caller.user))
           .catch(() => undefined);
         if (mine !== undefined) {
           const found = await bb.call(tools.thread, { threadId: mine.id }).catch(() => undefined);
           if (found !== undefined) return found;
         }
-        const [workspace, personal] = await Promise.all([
-          bb.call(approvals.rules, { ...(workspaceId === undefined ? {} : { workspaceId }) }),
-          caller.user === null
-            ? undefined
-            : bb.call(approvals.held, { workspaceId: personalWorkspaceId(caller.user) }),
+        const [server, personal] = await Promise.all([
+          bb.call(approvals.rules, {}),
+          caller.user === null ? undefined : bb.call(approvals.held, {}),
         ]);
         const held: Held = {
-          rules: workspace.rules,
-          locked: workspace.locked,
+          rules: server.rules,
+          locked: server.locked,
           personal: (personal?.personal ?? {}) as Rules,
         };
         const labels = new Map(
@@ -284,33 +280,23 @@ export const approvalsPlugin = definePlugin({
       });
     }
 
-    if (bb.realm === "workspace" && bb.workspace !== null) workspacePart(bb, bb.workspace);
-    if (bb.realm === "thread" && bb.thread !== null && bb.workspace !== null) {
-      threadPart(bb, bb.thread, bb.workspace);
+    if (bb.realm === "store" && bb.store !== null) storePart(bb, bb.store);
+    if (bb.realm === "thread" && bb.thread !== null && bb.store !== null) {
+      threadPart(bb, bb.thread, bb.store);
     }
 
-    function workspacePart(bb: ServerApi, workspace: NonNullable<ServerApi["workspace"]>) {
-      const rulesDoc = workspace.doc(RulesDoc);
-
-      /** A person's own rules are theirs alone, and kept in their own workspace. */
-      const mine = (scope: RulesScope | undefined, user: string | null): RulesScope => {
-        if (scope !== "personal") return "workspace";
-        if (user === null || workspace.id !== personalWorkspaceId(user)) {
-          fail(
-            "invalid",
-            "A person's own rules are kept in their own workspace: ask with that workspace's id, or with none.",
-          );
-        }
-        return "personal";
-      };
+    function storePart(bb: ServerApi, store: NonNullable<ServerApi["store"]>) {
+      const rulesDoc = store.doc(RulesDoc);
+      /** A person's own store keeps their own rules; the server's keeps the server's. */
+      const scope = store.person === null ? "workspace" : "personal";
 
       /** Everything a rule can be set for right now, with the rules that are set. */
-      const state = async (scope: RulesScope = "workspace"): Promise<RulesState> => {
+      const state = async (): Promise<RulesState> => {
         const kept = await rulesDoc.get();
         const set = scope === "personal" ? (kept.personal ?? {}) : kept.rules;
         // A machine nobody can list is still shown where it has a rule, so the rule can be lifted.
         const listed = await bb
-          .call(machines.list, { workspaceId: workspace.id })
+          .call(machines.list, {})
           .then((result) => result.machines.map((machine) => machine.name))
           .catch(() => [] as string[]);
         const ruled = Object.keys(set).flatMap((id) =>
@@ -342,24 +328,23 @@ export const approvalsPlugin = definePlugin({
         return { scope, rules, locked: [...(kept.locked ?? [])], subjects };
       };
 
-      bb.implement(approvals.rules, ({ scope }, { caller }) => state(mine(scope, caller.user)));
+      bb.implement(approvals.rules, () => state());
 
       bb.implement(approvals.held, async () => ({
         personal: { ...((await rulesDoc.get()).personal ?? {}) },
       }));
 
-      bb.implement(approvals.setRules, async ({ rules: change, scope, locked }, { caller }) => {
+      bb.implement(approvals.setRules, async ({ rules: change, locked }, { caller }) => {
         // The rules are for people to set: the agent does not lift its own.
         if (caller.door === "agent" || caller.user === null) {
           deny("Only a person can change what the agent may do without asking.");
         }
-        const whose = mine(scope, caller.user);
-        // The workspace's rules bind everyone in it, so they are an admin's to set.
-        if (whose === "workspace" && caller.role === "member") {
-          deny("Only an admin may change a workspace's rules. Your own rules are yours to set.");
+        // The server's rules bind everyone, so they are the owner's to set.
+        if (scope === "workspace" && caller.role === "member") {
+          deny("Only the owner may change the server's rules. Your own rules are yours to set.");
         }
-        if (whose === "personal" && locked !== undefined) {
-          fail("invalid", "Only a workspace's rule can be locked.");
+        if (scope === "personal" && locked !== undefined) {
+          fail("invalid", "Only a rule of the server's can be locked.");
         }
         for (const subject of Object.keys(locked ?? {})) {
           if (!SUBJECT.test(subject)) {
@@ -378,10 +363,10 @@ export const approvalsPlugin = definePlugin({
         const tooMany = () =>
           fail("invalid", `At most ${MAX_RULES} rules are kept; take some away to set others.`);
         await rulesDoc.update((doc) => {
-          if (whose === "personal") {
+          if (scope === "personal") {
             const personal = { ...doc.personal };
             for (const [subject, rule] of Object.entries(change)) {
-              // "Allow" is no opinion of one's own: the workspace's rule is the ceiling anyway.
+              // "Allow" is no opinion of one's own: the server's rule is the ceiling anyway.
               if (rule === "allow") delete personal[subject];
               else personal[subject] = rule;
             }
@@ -404,40 +389,38 @@ export const approvalsPlugin = definePlugin({
           doc.rules = rules;
           doc.locked = [...held].sort();
         });
-        bb.emit(approvals.changed, { workspaceId: workspace.id });
+        bb.emit(approvals.changed, {});
         bb.changed(approvals.rules);
-        return state(whose);
+        return state();
       });
     }
 
     function threadPart(
       bb: ServerApi,
       thread: NonNullable<ServerApi["thread"]>,
-      workspace: NonNullable<ServerApi["workspace"]>,
+      store: NonNullable<ServerApi["store"]>,
     ) {
       const threadId = thread.id;
-      const rulesDoc = workspace.doc(RulesDoc);
+      const rulesDoc = store.doc(RulesDoc);
       const requestsDoc = thread.doc(RequestsDoc);
 
       let cached: { at: number; held: Held } | undefined;
-      /** The rules this thread answers to: its workspace's, and its owner's own. */
+      /** The rules this thread answers to: the server's, and its owner's own. */
       const rulesNow = async (fresh = false): Promise<Held> => {
         if (!fresh && cached !== undefined && bb.now() - cached.at < RULES_TTL_MS) {
           return cached.held;
         }
         const kept = await rulesDoc.get();
         const info = await thread.info();
-        const home = info.createdBy === null ? null : personalWorkspaceId(info.createdBy);
-        let personal: Rules = {};
-        if (home === info.workspaceId) personal = { ...(kept.personal ?? {}) };
-        else if (home !== null) {
-          // Its owner's rules could not be read: the last that were are kept to, and the
-          // workspace's hold either way.
-          personal = await bb
-            .call(approvals.held, { workspaceId: home })
-            .then((result) => result.personal as Rules)
-            .catch(() => cached?.held.personal ?? {});
-        }
+        // Its owner's rules could not be read: the last that were are kept to, and the server's
+        // hold either way.
+        const personal =
+          info.createdBy === null
+            ? {}
+            : await bb
+                .call(approvals.held, {})
+                .then((result) => result.personal as Rules)
+                .catch(() => cached?.held.personal ?? {});
         const held = { rules: { ...kept.rules }, locked: [...(kept.locked ?? [])], personal };
         cached = { at: bb.now(), held };
         return held;
@@ -459,17 +442,11 @@ export const approvalsPlugin = definePlugin({
         const info = await thread.info();
         const kept = await requestsDoc.get();
         // A connector's tools are told apart by which connector they are of.
-        const home = info.createdBy === null ? null : personalWorkspaceId(info.createdBy);
-        const offered = await Promise.all(
-          [info.workspaceId, ...(home === null || home === info.workspaceId ? [] : [home])].map(
-            (workspaceId) =>
-              bb
-                .call(connectors.tools, { workspaceId })
-                .then((result) => result.tools)
-                .catch(() => []),
-          ),
-        );
-        const connectorOf = new Map(offered.flat().map((tool) => [tool.name, tool]));
+        const offered = await bb
+          .call(connectors.tools, {})
+          .then((result) => result.tools)
+          .catch(() => []);
+        const connectorOf = new Map(offered.map((tool) => [tool.name, tool]));
         const groups = new Map<string, { source: ToolSource; tools: ListedTool[] }>();
         for (const tool of await thread.tools()) {
           const connector =
@@ -558,7 +535,7 @@ export const approvalsPlugin = definePlugin({
           return { block: planModeRefusal(call.name) };
         }
         const held = await rulesNow();
-        // What holds by the rules, for everything either the workspace or the owner set one for.
+        // What holds by the rules, for everything either the server or the owner set one for.
         const base: Rules = {};
         for (const subject of new Set([
           ...Object.keys(held.rules),
@@ -573,7 +550,7 @@ export const approvalsPlugin = definePlugin({
           if (own(base, subject) === "ask") rules[subject] = "allow";
         }
         // No rules, and nothing that asks unless told otherwise: nothing to look up, which is
-        // nearly every call in a default workspace.
+        // nearly every call on a server with default rules.
         if (
           Object.keys(rules).length === 0 &&
           abilitiesOf(call).every((id) => defaultRule(id) === "allow")
@@ -595,8 +572,8 @@ export const approvalsPlugin = definePlugin({
         const decision = strictest(governed.map((subject) => ruleOf(rules, subject)));
         if (decision === "allow") return undefined;
         if (decision === "off") {
-          // Whose rule it is: the workspace's holds for everyone in it, and where it leaves
-          // the tool on, it is the rule the thread's owner set for their own threads.
+          // Whose rule it is: the server's holds for everyone, and where it leaves the tool on,
+          // it is the rule the thread's owner set for their own threads.
           const whose = governed.some((subject) => ruleOf(held.rules, subject) === "off")
             ? "the workspace's rule"
             : "the thread owner's own rule";
@@ -692,7 +669,7 @@ export const approvalsPlugin = definePlugin({
       /**
        * Record a person's answer and tell the agent, in the thread it asked from. An approval
        * lets its next attempt at the same kind of thing through; "always" also lifts the
-       * workspace's rules that asked. Anyone who can see the thread may answer, and the agent and
+       * server's rules that asked. Anyone who can see the thread may answer, and the agent and
        * the others are told who did.
        */
       bb.implement(approvals.answer, async ({ requestId, action: decision }, { caller }) => {
@@ -705,12 +682,12 @@ export const approvalsPlugin = definePlugin({
         if (asked === undefined) fail("not_found", "There is no such request in this thread.");
         if (asked!.status !== "pending")
           fail("conflict", "That request has already been answered.");
-        // What the workspace asked about is lifted in the workspace.
+        // What the server's rules asked about is lifted there.
         const ofRules = asked!.subjects;
         const held = decision === "always" && ofRules.length > 0 ? await rulesNow(true) : null;
-        // The workspace's rules are an admin's to change. Anyone else's "always" holds for this
+        // The server's rules are the owner's to change. Anyone else's "always" holds for this
         // thread, as does anyone's where it is the owner's own rule that asks.
-        const ofWorkspace =
+        const ofServer =
           held === null || caller.role === "member"
             ? []
             : ofRules.filter((subject) => ruleOf(held.rules, subject) === "ask");
@@ -719,7 +696,7 @@ export const approvalsPlugin = definePlugin({
             ? []
             : ofRules.filter(
                 (subject) =>
-                  !ofWorkspace.includes(subject) ||
+                  !ofServer.includes(subject) ||
                   effectiveOf(
                     { ...held, rules: { ...held.rules, [subject]: "allow" } },
                     subject,
@@ -730,19 +707,19 @@ export const approvalsPlugin = definePlugin({
             doc.allowed = [...new Set([...(doc.allowed ?? []), ...ofThread])];
           });
         }
-        if (decision === "always" && ofWorkspace.length > 0) {
+        if (decision === "always" && ofServer.length > 0) {
           const defaults = Object.fromEntries(
-            ofWorkspace.map((subject) => [subject, defaultRule(subject)]),
+            ofServer.map((subject) => [subject, defaultRule(subject)]),
           );
           await rulesDoc.update((doc) => {
-            for (const subject of ofWorkspace) {
+            for (const subject of ofServer) {
               // Allowed from here on: said outright where the default would ask again.
               if (defaults[subject] === "allow") delete doc.rules[subject];
               else doc.rules[subject] = "allow";
             }
           });
           cached = undefined;
-          bb.emit(approvals.changed, { workspaceId: workspace.id });
+          bb.emit(approvals.changed, {});
         }
         const now = bb.now();
         const request = await requestsDoc.update((doc) => {

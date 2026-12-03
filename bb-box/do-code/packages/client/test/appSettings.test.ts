@@ -76,18 +76,6 @@ describe("the catalog", () => {
   });
 });
 
-describe("the models offered", () => {
-  it("are asked for with the page's workspace, whose sign-ins count beside the person's own", async () => {
-    const gateway = server();
-    const settings = createAppSettings({ call: gateway.call, workspaceId: "ws_1" });
-    await settings.refresh();
-    expect(
-      gateway.calls.filter((call) => call.op === "models.list").map((call) => call.input),
-    ).toEqual([{ workspaceId: "ws_1" }]);
-    settings.close();
-  });
-});
-
 describe("the settings in effect", () => {
   const catalog = { models: MODELS, defaultModel: "openai/sol" };
   it("are the defaults with what was saved over them", () => {

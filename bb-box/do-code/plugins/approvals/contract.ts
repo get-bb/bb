@@ -27,7 +27,7 @@ export type Ability = {
   default: ApprovalRule;
 };
 
-/** Something a rule can be set for: an ability, or one of the workspace's machines. */
+/** Something a rule can be set for: an ability, or one of the server's machines. */
 export type Subject = {
   /** `tool:<name>` or `machine:<name>`. */
   id: string;
@@ -38,7 +38,7 @@ export type Subject = {
   default: ApprovalRule;
 };
 
-/** Whose rules: the workspace's, or a person's own for the threads they own. */
+/** Whose rules: the server's, or a person's own for the threads they own. */
 export type RulesScope = "workspace" | "personal";
 
 export type RulesState = {
@@ -46,10 +46,10 @@ export type RulesState = {
   /**
    * The rules that hold and are not "allow", by subject id. Everything else is allowed. A
    * person's own rules are only the ones they set: what they have not set, they leave to the
-   * workspace.
+   * server's.
    */
   rules: Record<string, ApprovalRule>;
-  /** The subjects whose workspace rule is decided there: a person's own rule for one is ignored. */
+  /** The subjects whose server rule is decided there: a person's own rule for one is ignored. */
   locked: string[];
   subjects: Subject[];
 };
@@ -62,8 +62,8 @@ export type ListedTool = {
   ability: string;
   /** Every subject the whole tool answers to: `bash` answers to `tool:files` as well. */
   abilities: string[];
-  workspaceRule: ApprovalRule;
-  /** The person's own rule, where they set one. It is ignored where the workspace's is locked. */
+  serverRule: ApprovalRule;
+  /** The person's own rule, where they set one. It is ignored where the server's is locked. */
   personalRule: ApprovalRule | null;
   /** What holds: the stricter of the two, then the thread's modes where a thread was named. */
   effective: ApprovalRule;
@@ -93,31 +93,32 @@ const State = Type.Unsafe<RulesState>(Type.Any());
 
 export const approvals = contract("approvals", {
   rules: op({
-    scope: "workspace",
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()), scope: Scope }),
+    scope: "store",
+    input: Type.Object({ scope: Scope }),
+    own: (input) => input.scope === "personal",
     output: State,
     description:
-      "Everything a rule can be set for in a workspace, with the rules that are set. With scope `personal`, asked of the caller's own workspace: the rules they set for the threads they own.",
+      "Everything a rule can be set for, with the rules that are set. With scope `personal`, the caller's own: the rules they set for the threads they own.",
     doors: { http: { method: "GET", path: "/approvals/rules" } },
   }),
   setRules: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Type.Object({
-      workspaceId: Type.Optional(Type.String()),
       /**
-       * `workspace` (the default) is an admin's to set. `personal` is anyone's, in their own
-       * workspace: it holds in the threads they own, in every workspace, and can only tighten.
+       * `workspace` (the default), the server's, is the owner's to set. `personal` is anyone's:
+       * it holds in the threads they own, and can only tighten.
        */
       scope: Scope,
       /** By subject id. A rule that is the subject's default is not kept. */
       rules: Type.Record(Type.String(), Rule),
-      /** By subject id, for the workspace's rules: whether a person's own rule is ignored. */
+      /** By subject id, for the server's rules: whether a person's own rule is ignored. */
       locked: Type.Optional(Type.Record(Type.String(), Type.Boolean())),
     }),
+    own: (input) => input.scope === "personal",
     output: State,
     description:
-      "Set what the agent may do without asking: allow, ask first, never (`deny`: offered, and refused when called) or off (`off`: not offered to the model at all, and refused if called anyway). The stricter of the workspace's rule and the thread owner's own holds, in the order allow, ask, deny, off; a locked workspace rule holds alone.",
+      "Set what the agent may do without asking: allow, ask first, never (`deny`: offered, and refused when called) or off (`off`: not offered to the model at all, and refused if called anyway). The stricter of the server's rule and the thread owner's own holds, in the order allow, ask, deny, off; a locked server rule holds alone.",
     doors: { http: { method: "PUT", path: "/approvals/rules" } },
   }),
   answer: op({
@@ -130,34 +131,32 @@ export const approvals = contract("approvals", {
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description:
-      "Answer something the agent asked to do. Whoever writes in the thread may: every member of the workspace in a shared thread, its owner and the people they invited in a private one. Others who can see it see who answered.",
+      "Answer something the agent asked to do. Whoever writes in the thread may: every member in a shared thread, its owner and the people they invited in a private one. Others who can see it see who answered.",
     doors: { http: { method: "POST", path: "/approvals/:threadId/requests/:requestId" } },
   }),
-  /** A person's own rules, as kept in their own workspace: for the threads they own. */
+  /** A person's own rules, as kept in their own store: for the threads they own. */
   held: op({
-    scope: "workspace",
+    scope: "store",
     internal: true,
     audit: false,
-    input: Type.Object({ workspaceId: Type.String() }),
+    input: Type.Object({}),
+    own: () => true,
     output: Type.Object({ personal: Type.Record(Type.String(), Rule) }),
   }),
   ability: slot<Ability>({
     key: "id",
     description: "Something the agent can do, to set a rule for",
   }),
-  changed: event(Type.Object({ workspaceId: Type.String() })),
+  changed: event(Type.Object({})),
 });
 
 export const tools = contract("tools", {
   list: op({
     scope: "app",
-    input: Type.Object({
-      workspaceId: Type.Optional(Type.String()),
-      threadId: Type.Optional(Type.String()),
-    }),
+    input: Type.Object({ threadId: Type.Optional(Type.String()) }),
     output: Type.Unsafe<ToolsList>(Type.Any()),
     description:
-      "Every tool a thread of the caller's in a workspace is offered, by where it comes from, with the workspace's rule, the caller's own and what holds. With a thread, that thread's tools and modes; without, those of the caller's latest thread there, or the built-in abilities where they have none.",
+      "Every tool a thread of the caller's is offered, by where it comes from, with the server's rule, the caller's own and what holds. With a thread, that thread's tools and modes; without, those of the caller's latest thread there, or the built-in abilities where they have none.",
     doors: { http: { method: "GET", path: "/tools" } },
   }),
   thread: op({

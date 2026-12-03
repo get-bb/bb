@@ -1,6 +1,6 @@
 import { definePlugin, fail, OpError, type ServerApi, threads, timeline } from "@do-code/plugin";
 import { GenerationTask, hook, section, ToolTask } from "@do-code/plugin/agent";
-import { type Json, personalWorkspaceId, type Resource } from "@do-code/protocol";
+import type { Json, Resource } from "@do-code/protocol";
 import { commands } from "../commands/contract.ts";
 import { machines } from "../machines/contract.ts";
 import { memory } from "../memory/contract.ts";
@@ -174,12 +174,11 @@ export const gitPlugin = definePlugin({
       await bb.call(machines.setCurrent, { ...context, machine: data.machine });
     };
 
-    /** Tell the workspace's index that a worktree is gone. Never a reason to fail. */
+    /** Tell the server's index that a worktree is gone. Never a reason to fail. */
     const forget = async (data: GitData) => {
       if (thread === null) return;
       await bb
         .call(git.forgetWorktree, {
-          workspaceId: thread.workspaceId,
           machine: data.machine,
           path: data.path,
         })
@@ -266,11 +265,7 @@ export const gitPlugin = definePlugin({
         );
         // The index keeps the rest, as a deleted thread's; any it made and took off its list
         // before, a person kept.
-        await bb.call(git.forgetWorktree, {
-          workspaceId: thread.workspaceId,
-          threadId,
-          tracked: kept,
-        });
+        await bb.call(git.forgetWorktree, { threadId, tracked: kept });
       } catch (error) {
         bb.log.warn("git: a deleted thread's worktrees were not looked at", {
           reason: String(error),
@@ -281,10 +276,10 @@ export const gitPlugin = definePlugin({
 
     /**
      * The places memory holds for a repository work is starting in: those whose path or clone
-     * address this is, on this machine, in the workspace's memory and in that of whoever started
-     * the thread. Each is marked as used, so that it counts as recent and stays in the prompt,
-     * and the first with a setup command gives the setup. A private thread reads the workspace's
-     * memory and marks nothing in it, since everyone reads that. Never a reason to fail: a
+     * address this is, on this machine, in the shared memory and in that of whoever started the
+     * thread. Each is marked as used, so that it counts as recent and stays in the prompt, and
+     * the first with a setup command gives the setup. A private thread reads the shared memory
+     * and marks nothing in it, since everyone reads that. Never a reason to fail: a
      * deployment without memory, or one that cannot be read just now, has no setup to add.
      */
     const usePlaces = async (
@@ -300,14 +295,11 @@ export const gitPlugin = definePlugin({
       let setup: string | undefined;
       try {
         const info = await thread.info();
-        const own = info.createdBy === null ? null : personalWorkspaceId(info.createdBy);
-        const homes = [
-          info.workspaceId,
-          ...(own === null || own === info.workspaceId ? [] : [own]),
-        ];
-        for (const home of homes) {
+        const scopes =
+          info.createdBy === null ? ["workspace" as const] : (["workspace", "person"] as const);
+        for (const scope of scopes) {
           try {
-            const { places } = await bb.call(memory.read, { workspaceId: home });
+            const { places } = await bb.call(memory.read, { scope });
             const matching = places.filter(
               (one) =>
                 (one.machine === undefined || one.machine === machine) &&
@@ -315,9 +307,9 @@ export const gitPlugin = definePlugin({
                   (one.clone !== undefined && same(one.clone) === same(given))),
             );
             setup ??= matching.find((one) => one.setup !== undefined)?.setup;
-            if (info.private && home !== own) continue;
+            if (info.private && scope === "workspace") continue;
             for (const one of matching) {
-              await bb.call(memory.usePlace, { workspaceId: home, name: one.name });
+              await bb.call(memory.usePlace, { scope, name: one.name });
             }
           } catch {
             // No memory to ask here, or none to write.
@@ -408,13 +400,12 @@ export const gitPlugin = definePlugin({
     };
 
     /**
-     * Tell the workspace's index of a worktree this thread made, which it keeps after the
+     * Tell the server's index of a worktree this thread made, which it keeps after the
      * thread is gone. Never a reason to fail.
      */
     const note = async (machineId: string, data: GitData) => {
       await bb
         .call(git.noteWorktree, {
-          workspaceId: thread.workspaceId,
           worktree: {
             machineId,
             machine: data.machine,

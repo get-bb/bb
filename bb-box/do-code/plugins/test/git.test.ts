@@ -229,14 +229,16 @@ describe("git on a machine with real programs", () => {
     await makeRepository(bb, thread.id, "repo-place");
     const pwd = await callTool(bb, thread.id, "bash", { command: "cd repo-place && pwd" });
     const path = String(pwd.call.output).trim().split("\n").at(-1)!;
+    // Kept for the person: a private thread like this one writes none of the shared memory.
     await bb.api("sawyer", "PUT", "/api/v1/memory/places", {
+      scope: "person",
       name: "repo-place",
       machine: "machine",
       path,
       setup: "echo from-memory > .setup-ran",
     });
     const touched = async () =>
-      (await bb.api<Memory>("sawyer", "GET", "/api/v1/memory")).places.find(
+      (await bb.api<Memory>("sawyer", "GET", "/api/v1/memory?scope=person")).places.find(
         (one) => one.name === "repo-place",
       )?.touchedAt ?? 0;
     const saved = await touched();

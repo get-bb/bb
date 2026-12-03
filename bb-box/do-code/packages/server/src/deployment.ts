@@ -15,31 +15,23 @@ import {
   threadNeed,
   threads,
   timeline,
+  server,
   uploads as uploadsContract,
   users,
-  workspaces,
 } from "@do-code/plugin";
-import {
-  BodyTooLarge,
-  CONNECT_PATH,
-  declaredTooLarge,
-  isPersonalWorkspace,
-  personalWorkspaceId,
-  readLimited,
-} from "@do-code/protocol";
+import { BodyTooLarge, CONNECT_PATH, declaredTooLarge, readLimited } from "@do-code/protocol";
 import type { Actor, ActorHost } from "@do-code/runtime";
 import { migrateAppDatabase } from "./app/schema.ts";
 import {
   admitMember,
-  removeFromWorkspace,
   agentRefusal,
-  ensureWorkspace,
+  listPeople,
   type Member,
   readersOfThread,
-  roleIn,
+  removeMember as forgetMember,
   threadAccess,
   threadRefusal,
-} from "./app/teams.ts";
+} from "./app/access.ts";
 import { accessEnded, endStreams } from "./gateway/streams.ts";
 import { implementCore } from "./gateway/core.ts";
 import { ReaderHolds } from "./gateway/holds.ts";
@@ -63,7 +55,8 @@ import {
 import { callActor, tell } from "./rpc.ts";
 import { type AppCalls, createThreadActor } from "./thread/actor.ts";
 import { idleTokensOf } from "./thread/idle-compaction.ts";
-import { createWorkspaceActor } from "./workspace/actor.ts";
+import { createStoreActor } from "./store/actor.ts";
+import { personStore, SERVER_STORE } from "./store/ids.ts";
 
 /** Whether an operation's input declares a field: an object schema that names it. */
 function declaresField(op: Op, field: string): boolean {
@@ -71,7 +64,7 @@ function declaresField(op: Op, field: string): boolean {
   return properties !== undefined && Object.hasOwn(properties, field);
 }
 
-export type { Member } from "./app/teams.ts";
+export type { Member } from "./app/access.ts";
 
 /** A message can carry a few scaled-down pictures with its words. */
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
@@ -88,7 +81,7 @@ const envFor = (platform: Platform): Readonly<Record<string, string | undefined>
 });
 
 const CORE_CONTRACTS = [
-  workspaces,
+  server,
   threads,
   models,
   users,
@@ -125,7 +118,7 @@ export type Deployment = {
   readonly platform: Platform;
   /**
    * Make one call as a member the platform vouched for (bb box's caller token). Decides what
-   * they are in the workspace and in the thread the call names, from the app database and never
+   * they are in the thread the call names, from the app database and never
    * from what the input says, and carries the call to where it runs. Throws `OpError`.
    */
   call(member: Member, name: string, input: unknown, signal?: AbortSignal): Promise<unknown>;
@@ -138,8 +131,8 @@ export type Deployment = {
    */
   admit(member: Member): Promise<boolean>;
   /**
-   * A member the platform removed: they are no longer in the workspace, and what they had open
-   * of its threads here (a terminal they followed) ends. The platform has ended their sign-ins
+   * A member the platform removed: they are no longer a member, and what they had open of its
+   * threads here (a terminal they followed) ends. The platform has ended their sign-ins
    * and every connection of theirs already.
    */
   removeMember(memberId: string): Promise<void>;
@@ -154,7 +147,7 @@ export type Deployment = {
    */
   serve(request: Request, member: Member | null): Promise<Response | undefined>;
   threadActor(host: ActorHost): Actor;
-  workspaceActor(host: ActorHost): Actor;
+  storeActor(host: ActorHost): Actor;
   /**
    * Check a daemon's request to connect, by the token it was given when its computer was paired.
    * Resolves with the computer whose link takes the socket, or undefined when the token is not
@@ -233,13 +226,10 @@ export function createDeployment(platform: Platform): Deployment {
   /** The app's public address, for a link handed to someone (bb box's `BB_OPEN_URL`). */
   const origin = platform.config.baseUrl ?? "http://localhost";
 
+  // What is done here is kept in the server's log. What is done in a person's own store is kept
+  // there, by that store.
   const audited = (entry: AuditRecord) => {
-    // What happens in a workspace is kept there. What has no workspace, such as starting one,
-    // is not kept: the workspace that results holds its own record from then on.
-    if (entry.caller.workspace === null) return;
-    later(
-      tell(platform.workspaces.get(entry.caller.workspace), "/audit", { entry }, platform.onReport),
-    );
+    later(tell(platform.stores.get(SERVER_STORE), "/audit", { entry }, platform.onReport));
   };
 
   const appRealm = async (): Promise<RealmHost> => {
@@ -264,20 +254,20 @@ export function createDeployment(platform: Platform): Deployment {
             if (refused !== null) throw new OpError(refused.code, refused.message);
             return callActor(platform.threads.get(threadId as string), op, input, call);
           }
-          const named = (input as { workspaceId?: string } | null)?.workspaceId;
-          // What a person keeps for themselves is in their own workspace, whichever workspace
-          // they are asking about: a plugin that names it there is taken at its word.
-          const own = call.caller.user !== null && named === personalWorkspaceId(call.caller.user);
-          const workspaceId = own ? named : (call.caller.workspace ?? named);
-          if (typeof workspaceId !== "string") fail("invalid", `${op.name} needs a workspace`);
-          return callActor(platform.workspaces.get(workspaceId as string), op, input, call);
+          // What a person keeps for themselves is in their own store: only theirs is reached,
+          // or, by an internal operation, the one it names.
+          const own = op.own?.(input as never) ?? false;
+          if (own !== false) {
+            const userId = typeof own === "string" && op.internal ? own : call.caller.user;
+            if (userId === null) fail("not_found", `${op.name} asks for a person's own store`);
+            return callActor(platform.stores.get(personStore(userId!)), op, input, call);
+          }
+          return callActor(platform.stores.get(SERVER_STORE), op, input, call);
         },
         emitted: (event, payload, userId) => {
-          const workspaceId = (payload as { workspaceId?: unknown } | null)?.workspaceId;
-          if (typeof workspaceId !== "string") return;
           later(
             tell(
-              platform.workspaces.get(workspaceId),
+              platform.stores.get(SERVER_STORE),
               "/emit",
               { name: event.name, payload, userId },
               platform.onReport,
@@ -325,17 +315,15 @@ export function createDeployment(platform: Platform): Deployment {
   const catalogued = async () => (known ??= await catalogue());
 
   /**
-   * The workspace's row, and each member as the platform last said they were: written before
-   * their first call, and again when their name, address or role is no longer what was written.
+   * Each member as the platform last said they were: written before their first call, and again
+   * when their name, address or role is no longer what was written.
    */
-  let workspaceReady: Promise<void> | undefined;
+  let tablesReady: Promise<void> | undefined;
   const ready = () =>
-    (workspaceReady ??= migrateAppDatabase(platform.db)
-      .then(() => ensureWorkspace(platform.db, platform.workspace))
-      .catch((error: unknown) => {
-        workspaceReady = undefined;
-        throw error;
-      }));
+    (tablesReady ??= migrateAppDatabase(platform.db).catch((error: unknown) => {
+      tablesReady = undefined;
+      throw error;
+    }));
   const admitted = new Map<string, string>();
   /** Removed in this process: a call admitted before its removal is not taken as admitted after. */
   const removed = new Set<string>();
@@ -344,7 +332,7 @@ export function createDeployment(platform: Platform): Deployment {
     await ready();
     const said = JSON.stringify([member.name, member.email, member.role]);
     if (admitted.get(member.id) === said) return true;
-    if (!(await admitMember(platform.db, platform.workspace.id, member))) {
+    if (!(await admitMember(platform.db, member))) {
       removed.add(member.id);
       return false;
     }
@@ -354,16 +342,16 @@ export function createDeployment(platform: Platform): Deployment {
   };
   const admitOrRefuse = async (member: Member): Promise<void> => {
     if (!(await admit(member))) {
-      throw new OpError("forbidden", "You are no longer in this workspace.");
+      throw new OpError("forbidden", "You are no longer a member here.");
     }
   };
 
   /**
    * Who is calling, decided here from the member the platform vouched for and the app database,
-   * never from what the input says: which workspace the call is for, what the person is there,
-   * and whether they may reach the thread it names. The thread and the workspace are read only
-   * from fields the operation declares, in input its contract has already accepted: the platform
-   * lets other fields through, and a stray one must not choose where a call runs.
+   * never from what the input says: what the person is (the platform's role), and whether they
+   * may reach the thread it names. The thread is read only from a field the operation declares,
+   * in input its contract has already accepted: the platform lets other fields through, and a
+   * stray one must not choose where a call runs.
    */
   const callerFor = async (
     member: Member,
@@ -384,30 +372,14 @@ export function createDeployment(platform: Platform): Deployment {
       if (refused !== null) throw new OpError("forbidden", refused);
       return {
         user: member.id,
-        role: access!.role,
+        role: member.role,
         door: "app",
-        workspace: access!.workspaceId,
         thread: threadId,
         person: true,
         via: [],
       };
     }
-    // A call that names no workspace is about what the person keeps for themselves, in their
-    // own store (`personal:<id>`): their memory, credentials, sign-ins, GitHub connection. Where
-    // a thread is started and listed is the one workspace, whatever the call names
-    // (`threads.create`, `threads.list`).
-    const workspaceId = declared("workspaceId") ?? personalWorkspaceId(member.id);
-    const role = await roleIn(platform.db, member.id, workspaceId);
-    if (role === undefined) fail("not_found", "There is no such workspace");
-    return {
-      user: member.id,
-      role: role!,
-      door: "app",
-      workspace: workspaceId,
-      thread: null,
-      person: true,
-      via: [],
-    };
+    return { user: member.id, role: member.role, door: "app", thread: null, person: true, via: [] };
   };
 
   const call: Deployment["call"] = async (member, name, input, signal) => {
@@ -434,26 +406,22 @@ export function createDeployment(platform: Platform): Deployment {
   };
 
   /**
-   * Stop every run that goes on in a removed member's name: in the threads they own or started
-   * in the workspace, the ones that answer them, and their own workspace's. Each queue is held,
-   * so nothing waiting in it starts as them; the workspace's owner can resume one they take on.
+   * Stop every run that goes on in a removed member's name: in the threads they own or started,
+   * and the ones that answer them. Each queue is held, so nothing waiting in it starts as them;
+   * the owner can resume one they take on.
    */
   const stopWorkOf = async (memberId: string) => {
-    const going = await platform.db.all<{ id: string; workspace_id: string }>(
-      `SELECT id, workspace_id FROM docode_threads
-        WHERE status <> 'idle'
-          AND ((workspace_id = ? AND (owner_id = ? OR created_by = ? OR answering = ?))
-               OR workspace_id = ?)`,
-      platform.workspace.id,
+    const going = await platform.db.all<{ id: string }>(
+      `SELECT id FROM docode_threads
+        WHERE status <> 'idle' AND (owner_id = ? OR created_by = ? OR answering = ?)`,
       memberId,
       memberId,
       memberId,
-      personalWorkspaceId(memberId),
     );
     await Promise.all(
-      going.map(({ id, workspace_id }) =>
+      going.map(({ id }) =>
         app
-          .call({ ...SYSTEM_CALLER, workspace: workspace_id, thread: id }, threads.stop, {
+          .call({ ...SYSTEM_CALLER, thread: id }, threads.stop, {
             threadId: id,
             holdQueue: true,
           })
@@ -463,20 +431,19 @@ export function createDeployment(platform: Platform): Deployment {
   };
 
   const removeMember: Deployment["removeMember"] = async (memberId) => {
-    const workspaceId = platform.workspace.id;
     removed.add(memberId);
     admitted.delete(memberId);
     await ready();
-    await removeFromWorkspace(platform.db, workspaceId, memberId);
+    await forgetMember(platform.db, memberId);
     await stopWorkOf(memberId);
     await tell(
-      platform.workspaces.get(workspaceId),
+      platform.stores.get(SERVER_STORE),
       "/remove",
       { userId: memberId },
       platform.onReport,
     );
-    await endStreams(platform, { workspaceId, userId: memberId });
-    await announceReaders(platform, workspaceId);
+    await endStreams(platform, { userId: memberId });
+    await announceReaders(platform);
   };
 
   const mayRead: Deployment["mayRead"] = async (member, threadId) => {
@@ -606,15 +573,13 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
   /** A member as a caller of a door that reads one thread: following a terminal, a port. */
   const reader = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
     if (member === null) return refuse(401, "Sign in first", "unauthenticated");
-    if (!(await admit(member)))
-      return refuse(403, "You are no longer in this workspace", "forbidden");
+    if (!(await admit(member))) return refuse(403, "You are no longer a member here", "forbidden");
     const access = await threadAccess(platform.db, member.id, threadId);
     if (access === undefined) return refuse(404, "There is no such thread", "not_found");
     return {
       user: member.id,
-      role: access.role,
+      role: member.role,
       door: "app",
-      workspace: access.workspaceId,
       thread: threadId,
       person: true,
       via: [],
@@ -700,7 +665,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         ...(platform.drain === undefined ? {} : { drain: platform.drain }),
         plugins: platform.plugins,
         directory,
-        workspaces: platform.workspaces,
+        stores: platform.stores,
         threads: () => platform.threads,
         app: () => app,
         env: pluginEnv,
@@ -743,8 +708,8 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
             }
           : {}),
       }),
-    workspaceActor: (host) =>
-      createWorkspaceActor(host, {
+    storeActor: (host) =>
+      createStoreActor(host, {
         plugins: platform.plugins,
         threads: () => platform.threads,
         app: () => app,
@@ -753,14 +718,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         readers: (threadId) => readersOfThread(platform.db, threadId),
         onReport: (error) => platform.onReport?.(error),
         ...(platform.live === undefined ? {} : { tell: platform.live.member }),
-        people: async (workspaceId) => {
-          if (isPersonalWorkspace(workspaceId)) return [workspaceId.slice("personal:".length)];
-          const rows = await platform.db.all<{ user_id: string }>(
-            "SELECT user_id FROM docode_members WHERE workspace_id = ? ORDER BY created_at",
-            workspaceId,
-          );
-          return rows.map((row) => row.user_id);
-        },
+        people: async () => (await listPeople(platform.db)).map((person) => person.id),
       }),
   };
 }

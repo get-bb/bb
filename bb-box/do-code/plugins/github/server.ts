@@ -2,12 +2,7 @@ import { definePlugin, deny, doc, fail, threads } from "@do-code/plugin";
 import { defineTool, GenerationTask, hook, section, ToolTask, Type } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
-import {
-  type Json,
-  PULL_REQUEST_KIND,
-  personalWorkspaceId,
-  type Resource,
-} from "@do-code/protocol";
+import { type Json, PULL_REQUEST_KIND, type Resource } from "@do-code/protocol";
 import { approvals } from "../approvals/contract.ts";
 import { credentials } from "../credentials/contract.ts";
 import { git } from "../git/contract.ts";
@@ -54,7 +49,7 @@ type Profile = {
 type Kept = { token: string; profile: Profile };
 
 /**
- * A person's connection, kept with their personal workspace. `sealed` opens only with the
+ * A person's connection, kept in their own store (every operation of `github` is `own`). `sealed` opens only with the
  * deployment's secret; the profile beside it is what `connection` answers with. `device` is a
  * sign-in by code that is under way: its device code is sealed too.
  */
@@ -99,7 +94,7 @@ const NOT_CONNECTED =
 /** A command that may have opened, pushed to or merged a pull request. */
 const MENTIONS = /\bgh\s+pr\b|\bgit\s+push\b|\bmerge\b/;
 
-const holderOf = (workspaceId: string) => `github:${workspaceId}`;
+const holderOf = (store: string) => `github:${store}`;
 
 /** The caller's pull requests: a page's size, how long one is kept, and how deep search goes. */
 const PR_PAGE_SIZE = 30;
@@ -161,18 +156,18 @@ export const githubPlugin = definePlugin({
       default: "ask",
     });
 
-    // ---- The person's connection, in their personal workspace ---------------------------
-    const workspace = bb.workspace;
-    if (bb.realm === "workspace" && workspace !== null) {
-      const store = workspace.doc(ConnectionDoc);
-      const holder = holderOf(workspace.id);
+    // ---- The person's connection, in their own store -------------------------------------
+    const home = bb.store;
+    if (bb.realm === "store" && home !== null) {
+      const store = home.doc(ConnectionDoc);
+      const holder = holderOf(home.id);
       /** A connection as it is answered: who, and whether a code can be had here. */
       const told = (profile: Profile | null): GithubConnection => ({
         ...shown(profile),
         deviceFlow: clientId !== "",
       });
       const mine = (caller: { user: string | null }) => {
-        if (caller.user === null || workspace.id !== personalWorkspaceId(caller.user)) {
+        if (caller.user === null || home.person !== caller.user) {
           deny("A person's GitHub connection is theirs alone.");
         }
       };
@@ -316,7 +311,10 @@ export const githubPlugin = definePlugin({
           status: answer.error === "access_denied" ? ("denied" as const) : ("expired" as const),
         };
       });
-      bb.implement(github.sealed, async () => ({ sealed: (await store.get()).sealed }));
+      bb.implement(github.sealed, async () => ({
+        sealed: (await store.get()).sealed,
+        store: home.id,
+      }));
 
       // The person's own pull requests, for the new thread page.
       bb.implement(github.pullRequests, async ({ page: asked, mergedSince }, { caller }) => {
@@ -387,13 +385,12 @@ export const githubPlugin = definePlugin({
       const kept = (async () => {
         const info = await thread!.info();
         if (info.createdBy === null) return null;
-        const workspaceId = personalWorkspaceId(info.createdBy);
-        const { sealed } = await bb.call(github.sealed, { workspaceId });
+        const { sealed, store } = await bb.call(github.sealed, {});
         if (sealed === null) return null;
         try {
-          return await open<Kept>(secret, holderOf(workspaceId), sealed);
+          return await open<Kept>(secret, holderOf(store), sealed);
         } catch {
-          bb.log.warn("A GitHub connection could not be opened", { workspaceId });
+          bb.log.warn("A GitHub connection could not be opened", { store });
           return null;
         }
       })();
@@ -526,7 +523,7 @@ export const githubPlugin = definePlugin({
           GIT_COMMITTER_NAME: name,
           GIT_COMMITTER_EMAIL: email,
         };
-        // The token only on a machine that is this thread's alone. On one the workspace
+        // The token only on a machine that is this thread's alone. On one everyone
         // shares, a teammate's thread could read it out of a command's environment: there
         // commits are still the owner's, and pushing and pull requests go through the tools,
         // which keep the token here.

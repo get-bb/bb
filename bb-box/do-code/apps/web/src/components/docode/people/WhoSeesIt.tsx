@@ -1,6 +1,7 @@
 /**
- * do-code: who sees a new thread, at the right of the new thread's header: everyone in the
- * workspace, or only its person (private). Not drawn for someone with no team.
+ * do-code: who sees a new thread, at the right of the new thread's header: everyone here
+ * (shared, as every thread starts), or only its person and whom they invite (private). Chosen
+ * for this draft's thread alone.
  */
 import { LockIcon, UsersIcon } from "~/lib/icons";
 import {
@@ -10,11 +11,10 @@ import {
   type ComposerControlSize,
 } from "~/components/chat/ComposerControl";
 import { ChoiceMenu } from "../../common/ChoiceMenu";
-import { useEffect } from "react";
-import { homeOfDraft, pinDraftHome, setDraftHome, teamsOf, usePeople } from "./store";
+import { privateOfDraft, setDraftPrivate, usePeople } from "./store";
 
 /** `size` is the size of the composer row's other controls, which this one is drawn as. */
-export function WhereItLives({
+export function WhoSeesIt({
   draftThreadId,
   size = "sm",
 }: {
@@ -22,18 +22,8 @@ export function WhereItLives({
   size?: ComposerControlSize;
 }) {
   const people = usePeople();
-  const teams = teamsOf(people);
-  const inTeam = people.ready && teams.length > 0;
-  // The draft keeps what it shows from here on: another tab's choice is for its own drafts.
-  useEffect(() => {
-    if (inTeam) pinDraftHome(draftThreadId);
-  }, [draftThreadId, inTeam]);
-  if (!inTeam) return null;
-  const home = homeOfDraft(people, draftThreadId);
-  const setHome = (next: typeof home) => setDraftHome(draftThreadId, next);
-  // One workspace: the platform's. A home said before there was one is that workspace.
-  const team = teams.find((candidate) => candidate.id === home.workspaceId) ?? teams[0]!;
-  const hidden = home.private;
+  if (!people.ready) return null;
+  const hidden = privateOfDraft(people, draftThreadId);
   return (
     <ChoiceMenu
       alignment="end"
@@ -42,13 +32,12 @@ export function WhereItLives({
           {...props}
           size={size}
           className="aria-expanded:bg-accent"
-          data-people-home={team.name}
           data-people-private={hidden ? "" : undefined}
           aria-label="Who sees this thread"
         >
           <ComposerControlIcon icon={hidden ? LockIcon : UsersIcon} size={size} />
           <span data-composer-control-label className="max-w-32 truncate">
-            {hidden ? "Private" : team.name}
+            {hidden ? "Private" : "Shared"}
           </span>
           <ComposerControlChevron size={size} />
         </ComposerControl>
@@ -58,12 +47,11 @@ export function WhereItLives({
           kind: "choice" as const,
           id: "who",
           label: "Who sees it",
-          value: hidden ? "private" : "team",
+          value: hidden ? "private" : "shared",
           hasCloseOnSelect: false,
-          onChange: (value: string) =>
-            setHome({ workspaceId: team.id, private: value === "private" }),
+          onChange: (value: string) => setDraftPrivate(draftThreadId, value === "private"),
           options: [
-            { value: "team", label: `Everyone in ${team.name}` },
+            { value: "shared", label: "Everyone here" },
             { value: "private", label: "Private" },
           ],
         },

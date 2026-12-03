@@ -400,6 +400,50 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
       PRIMARY KEY (thread_id, token)
     )`,
   ],
+  [
+    // Do Code has no workspace of its own: one bb box server is one workspace, the platform's.
+    // A thread is shared (every member's) or private (its owner's and the people they invite),
+    // and nothing says which workspace anything is in. What the platform last said of a person
+    // includes their role.
+    "ALTER TABLE docode_people ADD COLUMN role TEXT NOT NULL DEFAULT 'member'",
+    `UPDATE docode_people SET role = 'owner' WHERE id IN (
+       SELECT user_id FROM docode_members WHERE role IN ('owner', 'admin'))`,
+    "DROP TABLE docode_members",
+    "DROP TABLE docode_workspaces",
+    // What was someone's own space is their private threads.
+    `UPDATE docode_threads SET private = 1, owner_id = COALESCE(owner_id, substr(workspace_id, 10))
+      WHERE workspace_id LIKE 'personal:%'`,
+    "DROP INDEX docode_threads_by_workspace",
+    "DROP INDEX docode_threads_by_request",
+    "ALTER TABLE docode_threads DROP COLUMN workspace_id",
+    "CREATE INDEX docode_threads_by_updated ON docode_threads (updated_at)",
+    "CREATE UNIQUE INDEX docode_threads_by_request ON docode_threads (created_by, request_id) WHERE request_id IS NOT NULL",
+    // What the server has chosen for all its threads: one row, the team's. No row is the defaults.
+    `CREATE TABLE docode_server_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      auto_settle_after_days REAL,
+      auto_settle_on_merge INTEGER NOT NULL
+    )`,
+    `INSERT INTO docode_server_settings (id, auto_settle_after_days, auto_settle_on_merge)
+       SELECT 1, auto_settle_after_days, auto_settle_on_merge FROM docode_workspace_settings
+        WHERE workspace_id NOT LIKE 'personal:%' LIMIT 1`,
+    "DROP TABLE docode_workspace_settings",
+    // Whether a person's new threads start private: what was the privacy of where they started.
+    "ALTER TABLE docode_user_settings DROP COLUMN home_workspace_id",
+    "ALTER TABLE docode_user_settings RENAME COLUMN home_private TO default_private",
+    "ALTER TABLE docode_thread_destinations DROP COLUMN workspace_id",
+    // A computer in someone's own space served only their threads.
+    "UPDATE docode_computers SET shared = 0 WHERE workspace_id LIKE 'personal:%'",
+    "DROP INDEX docode_computers_by_workspace",
+    "ALTER TABLE docode_computers DROP COLUMN workspace_id",
+    "DROP INDEX docode_api_tokens_by_workspace",
+    "ALTER TABLE docode_api_tokens DROP COLUMN workspace_id",
+    "CREATE INDEX docode_api_tokens_by_user ON docode_api_tokens (user_id, created_at)",
+    "DROP INDEX docode_mcp_grants_by_user",
+    "ALTER TABLE docode_mcp_grants DROP COLUMN workspace_id",
+    "CREATE INDEX docode_mcp_grants_by_user ON docode_mcp_grants (user_id)",
+    "ALTER TABLE docode_mcp_codes DROP COLUMN workspace_id",
+  ],
 ];
 
 const VERSION_KEY = "schema_version";

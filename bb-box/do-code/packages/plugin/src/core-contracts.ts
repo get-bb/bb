@@ -9,10 +9,9 @@ import type {
   ThreadPanel,
   ThreadPart,
   ThreadStateAt,
+  ServerSettings,
   ThreadSummary,
   TranscriptPage,
-  WorkspaceSettings,
-  WorkspacesState,
   WhereHint,
 } from "@do-code/protocol";
 import { Type } from "typebox";
@@ -25,7 +24,7 @@ import { service } from "./contract.ts";
 import type { AuditRecord } from "./kernel.ts";
 
 /**
- * What core offers. Core has no private API: the gateway, the workspace's actor and the thread's
+ * What core offers. Core has no private API: the gateway, a store's actor and the thread's
  * actor implement these with the same verbs a plugin has, and a plugin may hook any of them.
  */
 
@@ -43,7 +42,6 @@ const Thinking = Type.Union([
   Type.Literal("xhigh"),
   Type.Literal("max"),
 ]);
-const WorkspaceId = Type.Object({ workspaceId: Type.String() });
 const ThreadId = Type.Object({ threadId: Type.String() });
 /**
  * An id the caller chose: for a thread, for a message. A client that mints its own ids (UUIDs,
@@ -65,43 +63,35 @@ const ChosenThreadId = Type.String({
 /** The most one person's web app settings may come to, in bytes of JSON (UTF-8). */
 export const MAX_APP_SETTINGS_BYTES = 256 * 1024;
 
-export const workspaces = contract("workspaces", {
-  list: op({
-    scope: "app",
-    input: Type.Object({}),
-    output: shaped<WorkspacesState>(),
-    description: "Every workspace the caller is in: their own, and the one this server is",
-    doors: { http: { method: "GET", path: "/workspaces" } },
-  }),
+/** What is the server's as a whole: what it has chosen for every thread, and who is here. */
+export const server = contract("server", {
   presence: op({
-    scope: "workspace",
-    input: WorkspaceId,
+    input: Type.Object({}),
     output: shaped<{ here: Presence[] }>(),
-    doors: { http: { method: "GET", path: "/workspaces/:workspaceId/presence" } },
+    doors: { http: { method: "GET", path: "/server/presence" } },
   }),
   settings: op({
     scope: "app",
-    input: WorkspaceId,
-    output: shaped<WorkspaceSettings>(),
-    description: "What the workspace has chosen for all its threads",
-    doors: { http: { method: "GET", path: "/workspaces/:workspaceId/settings" } },
+    input: Type.Object({}),
+    output: shaped<ServerSettings>(),
+    description: "What the server has chosen for all its threads",
+    doors: { http: { method: "GET", path: "/server/settings" } },
   }),
   setSettings: op({
     scope: "app",
     kind: "write",
-    allow: "admin",
+    allow: "owner",
     input: Type.Object({
-      workspaceId: Type.String(),
       /** Days without a person writing after which a thread settles by itself. Null: never. */
       autoSettleAfterDays: Type.Optional(
         Type.Union([Type.Number({ exclusiveMinimum: 0, maximum: 365 }), Type.Null()]),
       ),
       autoSettleOnMerge: Type.Optional(Type.Boolean()),
     }),
-    output: shaped<WorkspaceSettings>(),
-    doors: { http: { method: "PATCH", path: "/workspaces/:workspaceId/settings" } },
+    output: shaped<ServerSettings>(),
+    doors: { http: { method: "PATCH", path: "/server/settings" } },
   }),
-  changed: event(Type.Object({ workspaceId: Type.String() })),
+  changed: event(Type.Object({})),
 });
 
 /** A place in a hand-made order: a key the client works out, kept as given. */
@@ -203,30 +193,19 @@ export type CompactionFact = {
   next?: { afterMs: number; input: number; cacheRead: number; cacheWrite: number };
 };
 
-/** Where a new thread is started. `workspaceId` null: the person's own workspace. */
-export type NewThreadHome = { workspaceId: string | null; private: boolean };
-const HomeInput = Type.Object({
-  workspaceId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-  /** Only means something in a team. */
-  private: Type.Optional(Type.Boolean()),
-});
-
 export const threads = contract("threads", {
   list: op({
     scope: "app",
     input: Type.Object({
-      workspaceId: Type.Optional(Type.String()),
       archived: Type.Optional(Type.Boolean()),
       /**
-       * `workspace` (the default): every thread of one workspace the caller may read, which is
-       * the Team page. `inbox`: the threads the caller owns, watches or has written in, across
-       * all their workspaces, or in the one named.
+       * `all` (the default): every thread the caller may read. `inbox`: the threads the caller
+       * owns, watches or has written in.
        */
-      scope: Type.Optional(Type.Union([Type.Literal("inbox"), Type.Literal("workspace")])),
+      scope: Type.Optional(Type.Union([Type.Literal("inbox"), Type.Literal("all")])),
     }),
     output: shaped<{ threads: ThreadSummary[] }>(),
-    description:
-      "The threads of a workspace that the caller may read, or the caller's own inbox, newest first",
+    description: "The threads the caller may read, or the caller's own inbox, newest first",
     doors: {
       http: { method: "GET", path: "/threads" },
       cli: { path: "thread list", summary: "List threads" },
@@ -241,7 +220,6 @@ export const threads = contract("threads", {
        * it already, unless this is the request that made that thread, sent again.
        */
       id: Type.Optional(ChosenThreadId),
-      workspaceId: Type.Optional(Type.String()),
       text: Type.Optional(Type.String()),
       /** The id of the first message, where the caller chooses it: see `threads.send`. */
       messageId: Type.Optional(ClientId),
@@ -249,6 +227,7 @@ export const threads = contract("threads", {
       thinking: Type.Optional(Thinking),
       /** `plan` starts it planning rather than doing. */
       interactionMode: Type.Optional(InteractionModeSchema),
+      /** Only its owner and the people they invite read it. Absent: the person's default. */
       private: Type.Optional(Type.Boolean()),
       requestId: Type.Optional(Type.String({ maxLength: 100 })),
       /** The thread that is starting this one, which it reports back to. */
@@ -271,7 +250,7 @@ export const threads = contract("threads", {
     },
   }),
   /**
-   * Say where a thread the caller is about to start lives, before it exists: for the start
+   * Say whether a thread the caller is about to start is private, before it exists: for the start
    * that carries this first message (`messageId`), or for one made by a command (`command`).
    * `threads.create` is then given what was said, by whoever starts it for the caller; the
    * statement is dropped once a thread of that id is made. A client that starts its thread by
@@ -285,13 +264,13 @@ export const threads = contract("threads", {
       id: ClientId,
       messageId: Type.Optional(ClientId),
       command: Type.Optional(Type.Boolean()),
-      ...HomeInput.properties,
+      private: Type.Optional(Type.Boolean()),
     }),
-    output: shaped<{ home: NewThreadHome }>(),
-    description: "Say where a thread the caller is about to start lives",
+    output: Type.Object({ private: Type.Boolean() }),
+    description: "Say whether a thread the caller is about to start is private",
     doors: { http: { method: "PUT", path: "/threads/:id/destination" } },
   }),
-  /** What the caller said with `setDestination`: their own workspace when nothing was. */
+  /** What the caller said with `setDestination`: their default when nothing was. */
   destination: op({
     scope: "app",
     input: Type.Object({
@@ -299,8 +278,8 @@ export const threads = contract("threads", {
       messageId: Type.Optional(ClientId),
       command: Type.Optional(Type.Boolean()),
     }),
-    output: shaped<{ home: NewThreadHome }>(),
-    description: "Where the caller said a thread they are about to start lives",
+    output: Type.Object({ private: Type.Boolean() }),
+    description: "Whether the caller said a thread they are about to start is private",
     doors: { http: { method: "GET", path: "/threads/:id/destination" } },
   }),
   get: op({
@@ -464,19 +443,19 @@ export const threads = contract("threads", {
       people: { userId: string; name: string; role: Exclude<ThreadPart, "watcher"> }[];
     }>(),
     description:
-      "The thread's owner and the people invited to it. Invitations matter in a private thread: everyone in the workspace writes in a shared one",
+      "The thread's owner and the people invited to it. Invitations matter in a private thread: everyone writes in a shared one",
     doors: { http: { method: "GET", path: "/threads/:threadId/collaborators" } },
   }),
   // The owner alone invites, which the implementation checks: a collaborator reads and writes in
-  // the private thread, and does not decide who else does. A shared thread is the workspace's,
-  // and nobody is invited to it (`Conflict`).
+  // the private thread, and does not decide who else does. A shared thread is everyone's, and
+  // nobody is invited to it (`Conflict`).
   addCollaborator: op({
     scope: "app",
     kind: "write",
     input: Type.Object({ threadId: Type.String(), userId: Type.String() }),
     output: Ok,
     description:
-      "Invite a member of the workspace to a private thread, to read it and write in it. Refused for a shared thread, where everyone in the workspace writes",
+      "Invite a member to a private thread, to read it and write in it. Refused for a shared thread, where everyone writes",
     doors: { http: { method: "POST", path: "/threads/:threadId/collaborators" } },
   }),
   removeCollaborator: op({
@@ -600,7 +579,7 @@ export const threads = contract("threads", {
   stop: op({
     scope: "thread",
     kind: "write",
-    // Who writes in it, or an admin of its workspace: the workspace's owner can end any run.
+    // Who writes in it, or the owner of the server, who can end any run.
     thread: "manage",
     input: Type.Object({
       threadId: Type.String(),
@@ -771,7 +750,6 @@ export const threads = contract("threads", {
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
-      workspaceId: Type.String(),
       kind: Type.Union([Type.Literal("chat"), Type.Literal("sub"), Type.Literal("schedule")]),
       createdBy: Type.Union([Type.String(), Type.Null()]),
       parentId: Type.Union([Type.String(), Type.Null()]),
@@ -790,7 +768,7 @@ export const threads = contract("threads", {
     input: ThreadId,
     output: Ok,
   }),
-  created: event(Type.Object({ threadId: Type.String(), workspaceId: Type.String() })),
+  created: event(Type.Object({ threadId: Type.String() })),
   /** A run began. */
   active: event(Type.Object({ threadId: Type.String() })),
   /** A run came to rest. */
@@ -800,7 +778,6 @@ export const threads = contract("threads", {
   settled: event(
     Type.Object({
       threadId: Type.String(),
-      workspaceId: Type.String(),
       by: Type.Union([Type.Literal("owner"), Type.Literal("auto")]),
     }),
   ),
@@ -808,19 +785,16 @@ export const threads = contract("threads", {
   unsettled: event(
     Type.Object({
       threadId: Type.String(),
-      workspaceId: Type.String(),
       by: Type.Union([Type.Literal("owner"), Type.Literal("message")]),
     }),
   ),
-  deleted: event(Type.Object({ threadId: Type.String(), workspaceId: Type.String() })),
+  deleted: event(Type.Object({ threadId: Type.String() })),
 });
 
 export const models = contract("models", {
   list: op({
     scope: "app",
     input: Type.Object({
-      // The workspace whose sign-ins are offered beside the caller's own. Default: the caller's.
-      workspaceId: Type.Optional(Type.String()),
       /**
        * Instead: what the owner of this thread can run, for a picker of someone else's session,
        * asked by anyone who may write in it. Nothing else of their sign-ins is said: no
@@ -841,8 +815,8 @@ export type CurrentUser = {
   image: string | null;
   /** Their linked GitHub account's picture: none yet on bb box, so null. */
   githubImage: string | null;
-  /** What this person chose for threads they start. */
-  defaults: { model: string | null; thinking: string | null };
+  /** What this person chose for threads they start: their model, and whether they are private. */
+  defaults: { model: string | null; thinking: string | null; private: boolean };
 };
 
 /**
@@ -868,26 +842,22 @@ export const users = contract("users", {
     input: Type.Object({
       model: Type.Optional(Type.Union([Type.String(), Type.Null()])),
       thinking: Type.Optional(Type.Union([Thinking, Type.Null()])),
+      private: Type.Optional(Type.Boolean()),
     }),
     output: shaped<CurrentUser>(),
     doors: { http: { method: "PATCH", path: "/users/me/defaults" } },
   }),
-  /** Where this person's next thread is started, as they last chose it in the app. */
-  home: op({
+  /**
+   * Everyone here, as the platform last said them: for choosing whom to invite to a private
+   * thread. Until a page can ask the platform itself.
+   */
+  list: op({
     scope: "app",
+    audit: false,
     input: Type.Object({}),
-    output: shaped<{ home: NewThreadHome }>(),
-    description:
-      "Where the caller's next thread is started: a workspace of theirs, and whether it is private",
-    doors: { http: { method: "GET", path: "/users/me/home" } },
-  }),
-  setHome: op({
-    scope: "app",
-    kind: "write",
-    input: HomeInput,
-    output: shaped<{ home: NewThreadHome }>(),
-    description: "Choose where the caller's next thread is started",
-    doors: { http: { method: "PUT", path: "/users/me/home" } },
+    output: shaped<{ people: { id: string; name: string; email: string }[] }>(),
+    description: "Everyone here: their id, name and address",
+    doors: { http: { method: "GET", path: "/users" } },
   }),
   /**
    * The web app's own settings for the caller (`AppSettings`), as it last saved them: a value
@@ -941,7 +911,7 @@ export type PreviewRow = {
 
 /**
  * What an app frames: the panels beside a thread, and a thread's previews. Each page comes with a link signed for the caller, which serves it with no
- * cookie at `GET /api/v1/pages/<kind>/<thread or workspace>/<id>?u=&e=&s=` for fifteen minutes,
+ * cookie at `GET /api/v1/pages/<kind>/<thread>/<id>?u=&e=&s=` for fifteen minutes,
  * read again as the caller each time (see docs/plugin-api.md, "Pages under a link").
  */
 export const pages = contract("pages", {
@@ -1109,23 +1079,24 @@ export type StoredAuditRecord = AuditRecord & { id: number };
 
 export const audit = contract("audit", {
   list: op({
-    scope: "workspace",
-    allow: "admin",
+    // The server's log is its owner's to read; a person's own, of their own store, is theirs.
+    own: (input) => input.scope === "personal",
     input: Type.Object({
-      workspaceId: Type.String(),
+      scope: Type.Optional(Type.Union([Type.Literal("personal"), Type.Literal("workspace")])),
       before: Type.Optional(Type.Number()),
       limit: Type.Optional(Type.Number()),
       threadId: Type.Optional(Type.String()),
     }),
     output: shaped<{ records: StoredAuditRecord[] }>(),
-    description: "Who did what in this workspace, through which door and which plugins",
+    description:
+      "Who did what, through which door and which plugins: on the server, or (`personal`) in the caller's own store",
     doors: { http: { method: "GET", path: "/audit" } },
   }),
   /**
    * What takes stored values out of a line before it is kept: asked for a masker, which is
    * then given the line's input and its detail. Whatever keeps credentials provides it, in a
-   * thread for all that the thread could come to hold and in a workspace for the workspace's
-   * own store. Fields a contract marks `secret` never get this far: the kernel has already
+   * thread for all that the thread could come to hold, and in a store for that store's own
+   * values. Fields a contract marks `secret` never get this far: the kernel has already
    * written "[secret]" in their place, for an operation of any scope.
    */
   mask: service<() => Promise<(text: string) => string>>({

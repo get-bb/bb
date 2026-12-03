@@ -24,10 +24,10 @@ export interface PluginBase extends PluginVerbs {
 
 /**
  * Where a copy of a server part is running. A deployment has three kinds of place and loads a
- * plugin's server part in each: the gateway (`app`), a workspace's actor and a thread's actor.
+ * plugin's server part in each: the gateway (`app`), a store's actor and a thread's actor.
  * The part is the same function everywhere; what it registers takes effect where it belongs.
  */
-export type Realm = "app" | "workspace" | "thread";
+export type Realm = "app" | "store" | "thread";
 
 /** A document: typed JSON that is committed with whatever else changes in the same step. */
 export interface DocDef<T extends JsonObject = JsonObject> {
@@ -38,7 +38,7 @@ export interface DocDef<T extends JsonObject = JsonObject> {
 
 /**
  * Declare a document. Its kind is the plugin's to choose and should start with the plugin's id
- * (`notes.items`); the host keeps one per thread or per workspace, by where it is opened.
+ * (`notes.items`); the host keeps one per thread or per store, by where it is opened.
  */
 export function doc<T extends JsonObject>(
   kind: string,
@@ -58,7 +58,7 @@ export interface DocHandle<T extends JsonObject> {
   update<R>(change: (doc: T) => R): Promise<R>;
   /**
    * Call `listener` after every change. Resolves with how to stop. Only a document held where
-   * this copy runs can be watched: a thread's own in its thread, a workspace's in its workspace.
+   * this copy runs can be watched: a thread's own in its thread, a store's in its store.
    */
   watch?(listener: () => void): Promise<() => void>;
 }
@@ -68,7 +68,6 @@ export type AgentExtension = Omit<Extension, "name">;
 
 export interface ThreadInfo {
   readonly id: string;
-  readonly workspaceId: string;
   readonly title: string;
   /** The person who started it. Null for one a schedule or another thread started. */
   readonly createdBy: string | null;
@@ -100,7 +99,6 @@ export interface ReportInput {
 /** The thread a copy of a server part is running in. */
 export interface ThreadApi {
   readonly id: string;
-  readonly workspaceId: string;
   info(): Promise<ThreadInfo>;
   doc<T extends JsonObject>(def: DocDef<T>): DocHandle<T>;
   /** Report and nudge: how anything asynchronous comes back to a thread. */
@@ -125,9 +123,14 @@ export type ThreadTool = {
   source: { kind: "builtin" | "plugin"; id: string; name: string };
 };
 
-/** What the threads of a workspace share. */
-export interface WorkspaceApi {
+/**
+ * What is kept beyond one thread: the server's store, which every thread shares, or one
+ * person's own, which goes with the threads they start.
+ */
+export interface StoreApi {
   readonly id: string;
+  /** Whose own store this is. Null for the server's. */
+  readonly person: string | null;
   doc<T extends JsonObject>(def: DocDef<T>): DocHandle<T>;
 }
 
@@ -144,10 +147,10 @@ export interface ServerApi extends PluginBase {
    * it again replaces what was added before, which is how tools that come and go are kept current.
    */
   readonly agent: { extend(extension: AgentExtension): void };
-  /** The thread this copy runs in. Null in the gateway and in a workspace's actor. */
+  /** The thread this copy runs in. Null in the gateway and in a store's actor. */
   readonly thread: ThreadApi | null;
-  /** The workspace this copy runs for. Null in the gateway, which serves every workspace. */
-  readonly workspace: WorkspaceApi | null;
+  /** The store this copy runs for; in a thread, the server's. Null in the gateway. */
+  readonly store: StoreApi | null;
   /**
    * Do something after the current call, as the plugin itself with nobody behind it, and keep
    * this place loaded until it is done. For work that an operation sets off and must not carry

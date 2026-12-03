@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { isPersonalWorkspace } from "@do-code/protocol";
 import { migrateAppDatabase } from "../app/schema.ts";
-import { threadAccess } from "../app/teams.ts";
+import { listPeople, threadAccess } from "../app/access.ts";
 import type { Platform } from "../platform.ts";
 
 /**
@@ -38,9 +37,9 @@ type Held = {
  * a backend that stops meanwhile finds it again at its next start (`load`) and holds the thread
  * until the revokes have gone.
  *
- * Who is revoked is asked anew at each round, by the one rule (`threadAccess`): every member of
- * the thread's workspace who may not read it now, or everyone when it is gone. A member removed
- * from the workspace is not among them: the platform ends all they had open itself.
+ * Who is revoked is asked anew at each round, by the one rule (`threadAccess`): every member who
+ * may not read it now, or everyone when it is gone. A member removed is not among them: the
+ * platform ends all they had open itself.
  */
 export class ReaderHolds {
   readonly #platform: Platform;
@@ -198,21 +197,11 @@ export class ReaderHolds {
         return false;
       }
     };
-    const thread = await db.get<{ workspace_id: string }>(
-      "SELECT workspace_id FROM docode_threads WHERE id = ?",
-      threadId,
-    );
+    const thread = await db.get("SELECT 1 AS one FROM docode_threads WHERE id = ?", threadId);
     if (thread === undefined) return ask(null, "This thread is gone.");
-    // In a person's own workspace nobody else ever read it.
-    const people = isPersonalWorkspace(thread.workspace_id)
-      ? []
-      : await db.all<{ user_id: string }>(
-          "SELECT user_id FROM docode_members WHERE workspace_id = ?",
-          thread.workspace_id,
-        );
     let all = true;
     // Each on its own: one the platform did not take holds up nobody after it.
-    for (const { user_id: userId } of people) {
+    for (const { id: userId } of await listPeople(db)) {
       if ((await threadAccess(db, userId, threadId)) !== undefined) continue;
       if (!(await ask(userId, "This thread is no longer yours to read."))) all = false;
     }

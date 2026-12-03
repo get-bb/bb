@@ -89,9 +89,11 @@ const Opened = Type.Object({
   message: Type.String(),
 });
 
+/** Every store operation here is the person's own (`own`): from a page the caller's, from a thread its starter's. */
 export const github = contract("github", {
   connection: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     audit: false,
     input: Type.Object({}),
     output: ConnectionShape,
@@ -99,7 +101,8 @@ export const github = contract("github", {
     doors: { http: { method: "GET", path: "/github/connection" } },
   }),
   connect: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     kind: "write",
     secret: ["token"],
     input: Type.Object({ token: Type.String({ minLength: 1, maxLength: 1000 }) }),
@@ -108,7 +111,8 @@ export const github = contract("github", {
     doors: { http: { method: "POST", path: "/github/connection" } },
   }),
   startConnect: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     kind: "write",
     input: Type.Object({}),
     output: Type.Object({
@@ -122,7 +126,8 @@ export const github = contract("github", {
     doors: { http: { method: "POST", path: "/github/connection/device" } },
   }),
   pollConnect: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     kind: "write",
     input: Type.Object({}),
     output: Type.Object({
@@ -139,7 +144,8 @@ export const github = contract("github", {
     doors: { http: { method: "POST", path: "/github/connection/device/poll" } },
   }),
   disconnect: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     kind: "write",
     input: Type.Object({}),
     output: Type.Object({ ok: Type.Literal(true) }),
@@ -148,7 +154,8 @@ export const github = contract("github", {
   }),
   /** The caller's own pull requests across GitHub, newest change first, a page at a time. */
   pullRequests: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     audit: false,
     input: Type.Object({
       page: Type.Optional(Type.Number()),
@@ -161,11 +168,13 @@ export const github = contract("github", {
   }),
   /** A person's connection as it is kept, for the thread that is about to use it. */
   sealed: op({
-    scope: "workspace",
+    scope: "store",
+    own: () => true,
     internal: true,
     audit: false,
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()) }),
-    output: Type.Object({ sealed: Type.Union([Type.String(), Type.Null()]) }),
+    input: Type.Object({}),
+    // `store`: the store it is kept in, which what is sealed is bound to.
+    output: Type.Object({ sealed: Type.Union([Type.String(), Type.Null()]), store: Type.String() }),
   }),
 
   /** Whether the thread's owner is connected: what its pushes and pull requests would be as. */

@@ -2,7 +2,7 @@ import { contract, event, op, type Static, Type } from "@do-code/plugin";
 
 /** How many threads a month keeps by name. The rest are folded into "other", cheapest first. */
 export const THREADS_KEPT = 50;
-/** How many months a workspace keeps. Older ones are dropped, oldest first. */
+/** How many months the server keeps. Older ones are dropped, oldest first. */
 export const MONTHS_KEPT = 36;
 
 /**
@@ -21,7 +21,7 @@ export const ModelDeltaShape = Type.Object({
   output: Type.Number({ minimum: 0 }),
   cost: Type.Number({ minimum: 0 }),
   /**
-   * Whose sign-in paid: a person's own, their workspace's, or the deployment's key. Absent is
+   * Whose sign-in paid: a person's own, the server's, or the deployment's key. Absent is
    * the deployment. Only what the deployment paid counts against a spend limit.
    */
   paidBy: Type.Optional(
@@ -30,11 +30,11 @@ export const ModelDeltaShape = Type.Object({
 });
 export type ModelDelta = Static<typeof ModelDeltaShape>;
 
-/** The limit that holds for a workspace, where it comes from, and how the month stands against it. */
+/** The limit that holds on the server, where it comes from, and how the month stands against it. */
 export const BudgetShape = Type.Object({
   /** US dollars a calendar month (UTC). Null is no limit. */
   monthlyUsd: Type.Union([Type.Number(), Type.Null()]),
-  /** `workspace`: set for this workspace. `default`: the deployment's. `none`: no limit. */
+  /** `workspace`: set for this server. `default`: the deployment's. `none`: no limit. */
   source: Type.Union([Type.Literal("workspace"), Type.Literal("default"), Type.Literal("none")]),
   spentUsd: Type.Number(),
   /** Never below zero. Null when there is no limit. */
@@ -66,7 +66,6 @@ export const LimitsShape = Type.Object({
 export type Limits = Static<typeof LimitsShape>;
 
 const Left = Type.Object({
-  workspaceId: Type.String(),
   /** The month it is about, `YYYY-MM` (UTC). */
   month: Type.String(),
   budget: BudgetShape,
@@ -75,7 +74,6 @@ const Left = Type.Object({
 export type Left = Static<typeof Left>;
 
 export const SummaryShape = Type.Object({
-  workspaceId: Type.String(),
   month: Type.String(),
   total: TallyShape,
   /** Most spent first. `userId` is null for work nobody asked for: a schedule's, for example. */
@@ -102,7 +100,7 @@ export const SummaryShape = Type.Object({
   /** Every thread that is not in `threads`, together: the cheaper ones, and those not the caller's to read. */
   otherThreads: TallyShape,
   /**
-   * What ran on sign-ins and not on the deployment's key: people's own, and the workspace's.
+   * What ran on sign-ins and not on the deployment's key: people's own, and the server's.
    * It is in none of the totals above and counts against no limit. A subscription has no price
    * by the token, so its use is counted in tokens and its cost is 0; a key's cost is what the
    * provider's prices come to, paid by whoever's key it is.
@@ -113,50 +111,43 @@ export const SummaryShape = Type.Object({
 });
 export type Summary = Static<typeof SummaryShape>;
 
-// Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String());
-
 export const usage = contract("usage", {
   summary: op({
-    scope: "workspace",
+    scope: "store",
     audit: false,
     input: Type.Object({
-      workspaceId,
       /** `YYYY-MM` (UTC). Absent, the current month. */
       month: Type.Optional(Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" })),
     }),
     output: SummaryShape,
     description:
-      "What a workspace spent in a month: in all, by member, by model and by thread, and its budget",
+      "What was spent in a month: in all, by member, by model and by thread, and the budget",
     doors: { http: { method: "GET", path: "/usage" } },
   }),
   /** The cheap question a thread asks before it takes a message. */
   left: op({
-    scope: "workspace",
+    scope: "store",
     audit: false,
-    input: Type.Object({ workspaceId }),
+    input: Type.Object({}),
     output: Left,
-    description: "Whether a workspace has budget left this month",
+    description: "Whether there is budget left this month",
   }),
   setBudget: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    allow: "admin",
+    allow: "owner",
     input: Type.Object({
-      workspaceId,
       monthlyUsd: Type.Union([Type.Number({ minimum: 0, maximum: 1_000_000_000 }), Type.Null()]),
     }),
     output: Left,
-    description:
-      "Set a workspace's spend limit for a calendar month, in US dollars. Null is no limit",
+    description: "Set the spend limit for a calendar month, in US dollars. Null is no limit",
     doors: { http: { method: "PUT", path: "/usage/budget" } },
   }),
   setLimits: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    allow: "admin",
+    allow: "owner",
     input: Type.Object({
-      workspaceId,
       // One that is left out stays as it is, so that either can be set by itself.
       perRoundUsd: Type.Optional(
         Type.Union([Type.Number({ minimum: 0, maximum: 1_000_000_000 }), Type.Null()]),
@@ -167,19 +158,18 @@ export const usage = contract("usage", {
     }),
     output: Left,
     description:
-      "Set what one round and one thread of a workspace may cost, in US dollars. Null is no limit of its own; one left out is not changed",
+      "Set what one round and one thread may cost, in US dollars. Null is no limit of its own; one left out is not changed",
     doors: { http: { method: "PUT", path: "/usage/limits" } },
   }),
   /** A thread's word of what it spent since it last said. Answers with how the budget now stands. */
   record: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     // One for every run of every thread: the spend itself is the record.
     audit: false,
     input: Type.Object({
-      workspaceId,
-      /** Null: spent in no thread, as a plugin beside its workspace does. */
+      /** Null: spent in no thread, as a plugin does for itself. */
       threadId: Type.Union([Type.String(), Type.Null()]),
       /** Who it is spent for: the person the thread answers, else whoever started it. */
       userId: Type.Union([Type.String(), Type.Null()]),
@@ -190,6 +180,6 @@ export const usage = contract("usage", {
     output: Left,
     description: "Count what a thread spent",
   }),
-  /** A workspace's totals or its budget changed, so whatever shows them can read them again. */
-  changed: event(Type.Object({ workspaceId: Type.String() })),
+  /** The totals or the budget changed, so whatever shows them can read them again. */
+  changed: event(Type.Object({})),
 });

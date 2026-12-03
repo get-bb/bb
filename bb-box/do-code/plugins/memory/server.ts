@@ -1,6 +1,5 @@
 import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
-import { personalWorkspaceId } from "@do-code/protocol";
 import {
   type KeptPlace,
   type Memory,
@@ -20,8 +19,8 @@ import {
 } from "./prompt.ts";
 
 /**
- * One per workspace. A person's memory is this document in their personal workspace, which is
- * why there is one definition and no second store.
+ * One in the server's store, and a person's memory is this document in their own store, which
+ * is why there is one definition.
  */
 const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({ notes: "", places: [] }));
 
@@ -147,21 +146,16 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 
 const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
   description:
-    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace. Needed in a team workspace; leave it out where only one memory can be written (a personal workspace, a private thread, a thread no person started).',
+    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace. Needed where there are two; leave it out where only one memory can be written (a private thread, a thread no person started).',
 });
 
 /**
- * The scope a write means when none was given, where only one memory can be meant: in a
- * personal workspace both scopes are the person's memory; a private thread writes only the
- * person's; a thread no person started has only the workspace's. In a team thread everyone
- * reads there are two, and guessing would put a note where it was not meant, so it is asked.
+ * The scope a write means when none was given, where only one memory can be meant: a private
+ * thread writes only the person's; a thread no person started has only the shared one. In a
+ * thread everyone reads there are two, and guessing would put a note where it was not meant, so
+ * it is asked.
  */
-function implied(where: {
-  personal: boolean;
-  private: boolean;
-  person: string | null;
-}): Scope | undefined {
-  if (where.personal) return "person";
+function implied(where: { private: boolean; person: string | null }): Scope | undefined {
   if (where.person === null) return "workspace";
   if (where.private) return "person";
   return undefined;
@@ -170,7 +164,7 @@ function implied(where: {
 /**
  * Memory and places: what a thread knows before anyone says a word. A thread starts with a
  * model and a message and no project or machine picked, so this is how the agent knows where
- * work lives. There are two documents, one for the workspace and one for the person, each
+ * work lives. There are two documents, one everyone shares and one for the person, each
  * holding prose notes and a list of places; the agent reads both as a prompt section and
  * writes them with two tools, and the app shows and edits them over HTTP. A private thread
  * reads both and writes only the person's (`target`).
@@ -180,15 +174,16 @@ export const memoryPlugin = definePlugin({
     id: "memory",
     name: "Memory",
     description:
-      "What the agent remembers between threads, for a person and for a workspace: notes, and the places where work lives.",
+      "What the agent remembers between threads, for a person and for everyone: notes, and the places where work lives.",
   },
   contracts: [memory],
   server(bb: ServerApi) {
-    const workspace = bb.workspace;
-    if (bb.realm === "workspace" && workspace !== null) {
-      const notes = workspace.doc(NotesDoc);
+    const store = bb.store;
+    if (bb.realm === "store" && store !== null) {
+      const notes = store.doc(NotesDoc);
+      const scope: Scope = store.person === null ? "workspace" : "person";
       const view = (state: MemoryDoc): Memory => ({
-        workspaceId: workspace.id,
+        scope,
         notes: state.notes,
         places: state.places.map((place) => ({ ...place })),
         limits: { notes: NOTES_LIMIT },
@@ -196,14 +191,14 @@ export const memoryPlugin = definePlugin({
       const change = async (edit: (state: MemoryDoc) => Outcome): Promise<Memory> => {
         const outcome = await notes.update(edit);
         if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message);
-        bb.emit(memory.changed, { workspaceId: workspace.id });
+        bb.emit(memory.changed, { scope });
         return view(outcome.saved);
       };
 
       bb.implement(memory.read, async () => view(await notes.get()));
       bb.implement(memory.setNotes, (input) => change((state) => setNotes(state, input.notes)));
       bb.implement(memory.editNotes, (input) => change((state) => editNotes(state, input)));
-      bb.implement(memory.setPlace, ({ workspaceId: _workspaceId, ...place }) => {
+      bb.implement(memory.setPlace, ({ scope: _scope, ...place }) => {
         const at = bb.now();
         return change((state) => setPlace(state, place, at));
       });
@@ -211,7 +206,7 @@ export const memoryPlugin = definePlugin({
         const at = bb.now();
         const outcome = await notes.update((state) => usePlace(state, input.name, at));
         if ("problem" in outcome) return { used: false };
-        bb.emit(memory.changed, { workspaceId: workspace.id });
+        bb.emit(memory.changed, { scope });
         return { used: true };
       });
       bb.implement(memory.removePlace, (input) =>
@@ -222,40 +217,34 @@ export const memoryPlugin = definePlugin({
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
 
-    // Where a thread lives and who started it never change, so they are asked once. They are
-    // asked of `info()` and not read from `thread.workspaceId`, which is still empty in the
-    // copy that was loaded before the thread was set up.
-    let asked: Promise<{ home: string; createdBy: string | null }> | undefined;
-    const where = async () => {
-      asked ??= thread
-        .info()
-        .then((info) => ({ home: info.workspaceId, createdBy: info.createdBy }));
-      const { home, createdBy } = await asked.catch((error) => {
+    // Who started a thread never changes, so it is asked once. It is asked of `info()`, which a
+    // copy loaded before the thread was set up asks again.
+    let asked: Promise<string | null> | undefined;
+    const starter = async () => {
+      asked ??= thread.info().then((info) => info.createdBy);
+      return asked.catch((error) => {
         asked = undefined;
         throw error;
       });
-      const person = createdBy === null ? null : personalWorkspaceId(createdBy);
-      return { home, createdBy, person, personal: person === home };
     };
 
     // Sections are rendered before every model request: what was read is kept a few seconds.
-    const read = new Map<string, { at: number; value: Memory }>();
+    const read = new Map<Scope, { at: number; value: Memory }>();
     const keep = (value: Memory) => {
-      read.set(value.workspaceId, { at: bb.now(), value });
+      read.set(value.scope, { at: bb.now(), value });
       return value;
     };
-    const load = async (workspaceId: string): Promise<Memory> => {
-      const had = read.get(workspaceId);
+    const load = async (scope: Scope): Promise<Memory> => {
+      const had = read.get(scope);
       if (had !== undefined && bb.now() - had.at < FRESH_MS) return had.value;
       try {
-        const value = await bb.call(memory.read, { workspaceId });
-        return keep({ ...value, workspaceId });
+        return keep(await bb.call(memory.read, { scope }));
       } catch (error) {
         // A prompt is not worth failing a turn for: say what was known last, or nothing.
-        bb.log.warn("Memory could not be read", { workspaceId, reason: reason(error) });
+        bb.log.warn("Memory could not be read", { scope, reason: reason(error) });
         return (
           had?.value ?? {
-            workspaceId,
+            scope,
             notes: "",
             places: [],
             limits: { notes: NOTES_LIMIT },
@@ -267,12 +256,12 @@ export const memoryPlugin = definePlugin({
     /**
      * The document a scope means in this thread, or why there is none to write.
      *
-     * A private thread reads the workspace's memory and writes none of it: every thread in the
-     * workspace reads that memory, so a line written there would tell everyone what the thread
-     * was kept private for. What it adds with scope "workspace" goes to the memory of the
-     * person who started it instead, and the tool's answer says so (`moved`). What is already
-     * in the workspace's memory it cannot change or remove (`adds: false`): turned towards the
-     * person's memory, a rewrite would replace their notes with the workspace's. Whether a
+     * A private thread reads the shared memory and writes none of it: every thread reads that
+     * memory, so a line written there would tell everyone what the thread was kept private for.
+     * What it adds with scope "workspace" goes to the memory of the person who started it
+     * instead, and the tool's answer says so (`moved`). What is already in the shared memory it
+     * cannot change or remove (`adds: false`): turned towards the person's memory, a rewrite
+     * would replace their notes with the shared ones. Whether a
      * thread is private is asked each time, since it can change; what was written while it was
      * private stays where it was put.
      */
@@ -280,18 +269,18 @@ export const memoryPlugin = definePlugin({
       given: Scope | undefined,
       adds: boolean,
       action: string,
-    ): Promise<{ workspaceId: string; label: string; moved: string } | { error: string }> => {
-      const { home, createdBy, person, personal } = await where();
+    ): Promise<{ scope: Scope; label: string; moved: string } | { error: string }> => {
+      const person = await starter();
       const info = await thread.info();
-      const scope = given ?? implied({ personal, private: info.private, person });
+      const scope = given ?? implied({ private: info.private, person });
       if (scope === undefined) {
         return {
-          error: `"${action}" needs a scope in this workspace, which has two memories: "person" for the memory of the person who started this thread, or "workspace" for the one everyone in the workspace shares.`,
+          error: `"${action}" needs a scope here, where there are two memories: "person" for the memory of the person who started this thread, or "workspace" for the one everyone in the workspace shares.`,
         };
       }
-      const shared = scope === "workspace" && !personal;
+      const shared = scope === "workspace";
       if (shared && !info.private) {
-        return { workspaceId: home, label: "the workspace's memory", moved: "" };
+        return { scope, label: "the workspace's memory", moved: "" };
       }
       // From here on it is a person's memory that would be written, asked for or not.
       const kept = shared ? `${NOT_SHARED} ` : "";
@@ -309,7 +298,7 @@ export const memoryPlugin = definePlugin({
       }
       // A person's memory is theirs: someone else writing in their thread cannot have it changed,
       // or they could name that person's computer as a place and so have it used.
-      if (info.answering !== null && info.answering !== createdBy) {
+      if (info.answering !== null && info.answering !== person) {
         return {
           error: shared
             ? `${kept}The personal memory here belongs to the person who started this thread, and someone else is asking. Nothing was saved.`
@@ -317,7 +306,7 @@ export const memoryPlugin = definePlugin({
         };
       }
       return {
-        workspaceId: person,
+        scope: "person",
         label: "the person's memory",
         moved: shared ? ` ${MOVED}` : "",
       };
@@ -328,14 +317,13 @@ export const memoryPlugin = definePlugin({
     bb.agent.extend({
       sections: [
         section("memory", async () => {
-          const { home, person, personal } = await where();
-          const shared = await load(home);
+          const person = await starter();
+          const shared = await load("workspace");
           return memoryText({
             workspace: shared,
-            person: person === null || personal ? null : await load(person),
-            personal,
+            person: person === null ? null : await load("person"),
             // Asked each time: a thread can be made private, or stop being it.
-            private: !personal && (await thread.info()).private,
+            private: (await thread.info()).private,
           });
         }),
       ],
@@ -364,18 +352,16 @@ export const memoryPlugin = definePlugin({
           execute: async (args) => {
             const to = await target(args.scope, args.action === "add", args.action);
             if ("error" in to) return refused(to.error);
-            const { workspaceId } = to;
+            const { scope } = to;
             try {
               if (args.action === "rewrite") {
                 if (args.content === undefined) return refused('"rewrite" needs content.');
-                const now = keep(
-                  await bb.call(memory.setNotes, { workspaceId, notes: args.content }),
-                );
+                const now = keep(await bb.call(memory.setNotes, { scope, notes: args.content }));
                 return text(`Saved. All of ${to.label} was replaced: ${used(now)}.`);
               }
               const now = keep(
                 await bb.call(memory.editNotes, {
-                  workspaceId,
+                  scope,
                   action: args.action,
                   ...(args.content === undefined ? {} : { content: args.content }),
                   ...(args.match === undefined ? {} : { match: args.match }),
@@ -450,11 +436,11 @@ export const memoryPlugin = definePlugin({
           replay: "safe",
           execute: async (args) => {
             if (args.action === "list" || args.action === "search") {
-              const { home, person, personal } = await where();
+              const person = await starter();
               // Asked for, so read now: another thread may have saved one a moment ago.
               read.clear();
-              const shared = await load(home);
-              const own = person === null || personal ? null : await load(person);
+              const shared = await load("workspace");
+              const own = person === null ? null : await load("person");
               const known: ScopedPlace[] = [
                 ...shared.places.map((one): ScopedPlace =>
                   own === null ? { place: one } : { place: one, scope: "workspace" },
@@ -478,18 +464,16 @@ export const memoryPlugin = definePlugin({
             if (args.name === undefined) return refused(`"${args.action}" needs a name.`);
             const to = await target(args.scope, args.action === "save", args.action);
             if ("error" in to) return refused(to.error);
-            const { workspaceId } = to;
+            const { scope } = to;
             try {
               if (args.action === "remove") {
-                const now = keep(
-                  await bb.call(memory.removePlace, { workspaceId, name: args.name }),
-                );
+                const now = keep(await bb.call(memory.removePlace, { scope, name: args.name }));
                 return text(
                   `Removed "${args.name}" from ${to.label}, which now holds ${now.places.length} ${now.places.length === 1 ? "place" : "places"}.`,
                 );
               }
               const { action: _action, scope: _scope, query: _query, name, ...fields } = args;
-              const now = keep(await bb.call(memory.setPlace, { workspaceId, name, ...fields }));
+              const now = keep(await bb.call(memory.setPlace, { scope, name, ...fields }));
               const place = now.places.find(sameName(name!));
               return text(
                 `Saved to ${to.label} (${now.places.length} ${now.places.length === 1 ? "place" : "places"}):\n${

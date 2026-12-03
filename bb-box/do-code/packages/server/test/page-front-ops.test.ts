@@ -23,7 +23,7 @@ beforeAll(async () => {
   bb = await createTestDeployment();
   await bb.person("ada");
   await bb.person("eve");
-  // Hers alone, as a thread in what was her own workspace was.
+  // Hers alone: a private thread nobody is invited to.
   thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
     text: "hello",
     private: true,

@@ -26,7 +26,7 @@ export type StoredDoc = { value: JsonObject | null; rev: number };
 
 /**
  * The documents of one actor, kept in its pi-durable session beside whatever else it commits.
- * A plugin's document is the same kind of thing whether a thread or a workspace holds it.
+ * A plugin's document is the same kind of thing whether a thread or a store holds it.
  */
 export class DocStore {
   readonly #harness: () => Promise<Harness>;
@@ -127,7 +127,7 @@ export function remoteDoc<T extends JsonObject>(
   waitMs = REMOTE_DOC_WAIT_MS,
 ): DocHandle<T> {
   const path = `http://actor/docs/${encodeURIComponent(def.kind)}`;
-  // Read with a limit: a thread asks its workspace for its plugins as it opens and for its tool
+  // Read with a limit: a thread asks the server's store for its plugins as it opens and for its tool
   // rules before each tool, and an answer that never came would hold all of that for good.
   const read = (): Promise<{ value: T; rev: number }> =>
     within(

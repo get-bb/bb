@@ -1,7 +1,7 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { ServerApi } from "./server-api.ts";
 
-/** The app database as a trusted plugin sees it: accounts, workspaces, members and directories. */
+/** The app database as a trusted plugin sees it: people and directories. */
 export interface TrustedDatabase {
   run(sql: string, ...params: (null | number | string | Uint8Array)[]): Promise<void>;
   get<T extends object>(
@@ -43,7 +43,7 @@ export interface TrustedActor {
 export interface TrustedServerApi extends ServerApi {
   /** The deployment's app database. Null inside an actor, which reaches it through the gateway. */
   readonly db: TrustedDatabase | null;
-  /** The pi-durable harness of the thread or workspace this copy runs in. Null in the gateway. */
+  /** The pi-durable harness of the thread or store this copy runs in. Null in the gateway. */
   harness(): Promise<Harness> | null;
   /**
    * The actor this copy runs in: its name, its own database and its blobs. Null in the gateway.

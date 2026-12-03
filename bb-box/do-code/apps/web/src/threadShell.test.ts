@@ -9,7 +9,6 @@ const s = (n: number) => 1_700_000_000_000 + n * 1000;
 const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
   ({
     id: "t1",
-    workspaceId: "w1",
     title: "Fix the build",
     kind: "chat",
     status: "idle",

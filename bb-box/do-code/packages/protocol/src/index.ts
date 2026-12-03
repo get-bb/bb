@@ -18,4 +18,4 @@ export * from "./sse.ts";
 export * from "./thread.ts";
 export * from "./where.ts";
 export * from "./workplace.ts";
-export * from "./workspace.ts";
+export * from "./people.ts";

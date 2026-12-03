@@ -1,7 +1,7 @@
 // The composer's commands, made by the page on the gateway (docs/backend-for-front.md,
 // "Messages, queue, steer, stop"): `@do-code/client`'s plans (`threadCommands.ts`) with what the
 // page holds of the person's threads. A message takes the pictures and files uploaded for it
-// (uploads.ts); a new thread takes the workspace and visibility its tab said (people/home.ts)
+// (uploads.ts); a new thread is private or not as its tab said (home.ts)
 // and is said written before its row says so; each command reads the thread's row again
 // afterwards, so the sidebar shows it at once.
 import {
@@ -59,8 +59,8 @@ export type ComposerCommands = {
   /** A new thread under the page's id, with its first message. */
   launch(input: LaunchInput): Promise<void>;
   /**
-   * What a draft about to be launched shows (home.ts): a private thread, or one everyone in the
-   * workspace sees. Said by the tab that sends it, for that one launch or command.
+   * What a draft about to be launched shows (home.ts): a private thread, or one everyone here
+   * sees. Said by the tab that sends it, for that one launch or command.
    */
   sayPlace(threadId: string, what: PlaceFor, hidden: boolean): void;
   /** A new thread with no message yet ("Implement in a new thread" sends right after). */
@@ -101,8 +101,8 @@ export type ThreadCommandsDeps = {
   launching(threadId: string, messageId: string): void;
   /** The pictures and files uploaded for a message, and what lets go of them once it is sent. */
   attached(attachments: readonly SentAttachment[]): Promise<SentAttachments>;
-  /** The workspace and visibility said for a new thread, as `threads.create` takes them. */
-  place(threadId: string, what: PlaceFor): Record<string, unknown>;
+  /** Whether a new thread was said private, as `threads.create` takes it. */
+  place(threadId: string, what: PlaceFor): { private: boolean };
   /** Keep what was said of a new thread for its launch (home.ts). */
   say(threadId: string, what: PlaceFor, hidden: boolean): void;
   /** Make one call on the gateway as the person; a command's calls are `keepalive`. */
@@ -191,7 +191,7 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
         }),
       );
       deps.launching(input.threadId, input.messageId);
-      // do-code people: the workspace and the visibility the sending tab said for this launch.
+      // do-code people: the visibility the sending tab said for this launch.
       const create = {
         ...calls[0]!,
         input: {

@@ -162,6 +162,8 @@ describe("schedules", () => {
       (next) => rowsOf(next).length === rows && answeredAfterRow(next) && !next.busy,
     );
   /** Make a schedule from a thread, and say which it is. */
+  /** A thread every member reads: what its agent lists is every schedule of such a thread. */
+  const shared = () => newThread(bb, "sawyer", { private: false });
   const make = async (threadId: string, args: Record<string, unknown>, user = "sawyer") => {
     const before = new Set((await listOf(user, "")).map((schedule) => schedule.id));
     const { call } = await callTool(bb, threadId, "schedule", { action: "create", ...args }, user);
@@ -177,7 +179,7 @@ describe("schedules", () => {
   };
 
   it("lets the agent make a schedule, which is listed with its next run", async () => {
-    const thread = await newThread(bb);
+    const thread = await shared();
     const { call } = await make(thread.id, {
       schedule: "every 2h",
       prompt: "Look at the build",
@@ -202,7 +204,7 @@ describe("schedules", () => {
   });
 
   it("runs one now in a thread of its own, whose answer comes back as a row and a turn", async () => {
-    const thread = await newThread(bb);
+    const thread = await shared();
     await make(thread.id, { schedule: "every 1d", prompt: "Count the open issues" });
     const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
     const fired = await bb.api<ScheduleSummary>(
@@ -255,7 +257,7 @@ describe("schedules", () => {
       { enabled: false },
     );
     expect(paused.enabled).toBe(false);
-    const thread = await newThread(bb);
+    const thread = await shared();
     const listed = await callTool(bb, thread.id, "schedule", { action: "list" });
     expect(listed.call.output ?? "").toContain(`${first!.id}: `);
     expect(listed.call.output ?? "").toContain("paused");
@@ -272,7 +274,7 @@ describe("schedules", () => {
   });
 
   it("starts no run when a check prints nothing, and one when it prints something", async () => {
-    const thread = await newThread(bb);
+    const thread = await shared();
     await make(thread.id, { schedule: "every 1d", prompt: "Deal with the inbox", check: "true" });
     const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
     expect(made.check).toEqual({ command: "true", computer: null, wake: "output" });
@@ -315,33 +317,39 @@ describe("schedules", () => {
     expect(broken.lastRun!.reason).toContain("exit code 3");
   }, 60_000);
 
-  it("lets a second person of a team see and pause a schedule made in a team thread", async () => {
+  it("lets a second person see and pause a schedule made in a shared thread, and not one of a private thread", async () => {
     await bb.person("maya");
-    const team = { id: bb.workspaceId };
-    const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
+    const thread = await newThread(bb, "sawyer", { private: false });
     await make(thread.id, { schedule: "0 9 * * 1-5", prompt: "Morning summary" });
+    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
+    const hidden = await newThread(bb, "sawyer");
+    await make(hidden.id, { schedule: "0 8 * * 1-5", prompt: "Private summary" });
+    const kept = (await listOf()).find((schedule) => schedule.threadId === hidden.id)!;
 
-    const seen = await listOf("maya", `?workspaceId=${team.id}`);
+    const seen = (await listOf("maya")).filter((schedule) => schedule.id === made.id);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       title: "Morning summary",
       createdBy: "sawyer",
       timezone: null,
     });
-    // The team's schedules are not in either person's own workspace.
-    expect((await listOf()).some((schedule) => schedule.id === seen[0]!.id)).toBe(false);
-    expect(await listOf("maya")).toEqual([]);
+    // A private thread's schedule is its people's alone.
+    expect((await listOf("maya")).some((schedule) => schedule.id === kept.id)).toBe(false);
+    expect((await listOf()).some((schedule) => schedule.id === kept.id)).toBe(true);
+    expect(
+      (await bb.request("maya", "PATCH", `/api/v1/schedules/${kept.id}`, { enabled: false }))
+        .status,
+    ).toBe(404);
 
-    const paused = await bb.api<ScheduleSummary>(
-      "maya",
-      "PATCH",
-      `/api/v1/schedules/${seen[0]!.id}`,
-      { workspaceId: team.id, enabled: false },
-    );
+    const paused = await bb.api<ScheduleSummary>("maya", "PATCH", `/api/v1/schedules/${made.id}`, {
+      enabled: false,
+    });
     expect(paused.enabled).toBe(false);
-    expect((await listOf("sawyer", `?workspaceId=${team.id}`))[0]!.enabled).toBe(false);
-    // Someone outside the workspace sees nothing of it.
-    const outside = await bb.request("jon", "GET", `/api/v1/schedules?workspaceId=${team.id}`);
+    expect((await listOf("sawyer")).find((schedule) => schedule.id === made.id)!.enabled).toBe(
+      false,
+    );
+    // Someone who is not a member sees nothing of it.
+    const outside = await bb.request("jon", "GET", "/api/v1/schedules");
     expect(outside.ok).toBe(false);
   });
 });

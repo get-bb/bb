@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { THREAD_AWAY_MS, type ThreadEvent, type ThreadState } from "@do-code/protocol";
 import { CallError, Unreached } from "../../src/page/calls.ts";
 import type { PageHost, TopicHandlers } from "../../src/page/host.ts";
-import { followWorkspaceByTopic, threadEventsByTopic, WAITING_MAX } from "../../src/page/topics.ts";
+import { followMemberByTopic, threadEventsByTopic, WAITING_MAX } from "../../src/page/topics.ts";
 import type { Viewer } from "../../src/page/viewer.ts";
 import { createThreadRows } from "../../src/threadRows.ts";
 import { emptyState, THREAD } from "./harness.ts";
@@ -50,7 +50,6 @@ const backend = () => {
   };
   const host = {
     me: viewer.user,
-    workspace: "ws_1",
     call: viewer.call,
     subscribe: async (_topic: string, _key: string, given: TopicHandlers) => {
       await subscribing;
@@ -503,10 +502,9 @@ describe("the member's topic", () => {
     } as PageHost;
     const rows = createThreadRows({
       me: "user_1",
-      workspace: "ws_1",
+      everyThread: true,
       pollMs: 60_000,
       call: async (op) => {
-        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
         if (op === "threads.list") {
           lists.push(subscribed);
           return { threads: [] };
@@ -514,8 +512,7 @@ describe("the member's topic", () => {
         throw new Error(op);
       },
       statusOf: () => undefined,
-      follow: (workspaceId, given) =>
-        followWorkspaceByTopic(host)(thread.viewer, workspaceId, given),
+      follow: (given) => followMemberByTopic(host)(thread.viewer, given),
     });
     await rows.listed();
     const heard: string[] = [];

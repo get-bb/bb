@@ -1,8 +1,8 @@
 /**
- * Do Code's own: how a program on someone's own server works with a workspace
+ * Do Code's own: how a program on someone's own server works with the workspace
  * (`plugins/remote/contract.ts`, `docs/plugin-api.md`). It calls in with an API token, which
- * acts as the person who made it in this one workspace, and is called back with signed
- * webhooks, which are the workspace's and its admins' to set up. A token's secret and a
+ * acts as the person who made it, and is called back with signed webhooks, which are the
+ * owner's to set up. A token's secret and a
  * webhook's signing secret are shown once, when they are made.
  */
 import { CheckIcon, CopyIcon } from "~/lib/icons";
@@ -26,7 +26,8 @@ import {
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
-import type { DoCodeWorkspaces, WorkspaceSummary } from "./workspaces";
+import type { DoCodeMe } from "./me";
+import { usePeople } from "./people/store";
 
 type TokenScope = "read" | "write";
 
@@ -134,16 +135,10 @@ function CopyButton({ copied, onCopy }: { readonly copied: boolean; readonly onC
   );
 }
 
-function Tokens({
-  workspace,
-  state,
-}: {
-  readonly workspace: WorkspaceSummary;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const workspaceId = workspace.id;
-  const tokens = useApiQuery(`tokens:${workspaceId}`, (signal) =>
-    api.get<{ tokens: ApiToken[] }>("/tokens", { query: { workspaceId }, signal }),
+function Tokens({ state }: { readonly state: DoCodeMe }) {
+  const { members } = usePeople();
+  const tokens = useApiQuery("tokens", (signal) =>
+    api.get<{ tokens: ApiToken[] }>("/tokens", { signal }),
   );
   const [name, setName] = useState("");
   const [scope, setScope] = useState<TokenScope>("read");
@@ -155,8 +150,7 @@ function Tokens({
   const who = (userId: string) =>
     userId === state.me?.id
       ? "you"
-      : (workspace.members.find((member) => member.id === userId)?.name ??
-        "someone no longer here");
+      : (members.find((member) => member.id === userId)?.name ?? "someone no longer here");
 
   const create = async () => {
     setBusy(true);
@@ -164,7 +158,6 @@ function Tokens({
     try {
       setMade(
         await api.post<{ token: ApiToken; secret: string }>("/tokens", {
-          workspaceId,
           name: name.trim(),
           scope,
         }),
@@ -259,7 +252,7 @@ function Tokens({
         action="Revoke"
         onConfirm={async () => {
           if (revoking === null) return;
-          await api.delete(`/tokens/${revoking.id}`, { query: { workspaceId } });
+          await api.delete(`/tokens/${revoking.id}`);
           if (made?.token.id === revoking.id) setMade(null);
           await tokens.reload();
         }}
@@ -269,17 +262,10 @@ function Tokens({
   );
 }
 
-function Webhooks({
-  workspace,
-  state,
-}: {
-  readonly workspace: WorkspaceSummary;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const workspaceId = workspace.id;
-  // Only admins may read the list: a member asks for nothing and is told why.
-  const webhooks = useApiQuery(state.isAdmin ? `webhooks:${workspaceId}` : null, (signal) =>
-    api.get<{ webhooks: Webhook[] }>("/webhooks", { query: { workspaceId }, signal }),
+function Webhooks({ state }: { readonly state: DoCodeMe }) {
+  // Only the owner may read the list: a member asks for nothing and is told why.
+  const webhooks = useApiQuery(state.isOwner ? "webhooks" : null, (signal) =>
+    api.get<{ webhooks: Webhook[] }>("/webhooks", { signal }),
   );
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -290,7 +276,7 @@ function Webhooks({
   const [tested, setTested] = useState<Readonly<Record<string, Delivery | "sending">>>({});
   const [removing, setRemoving] = useState<Webhook | null>(null);
   const list = webhooks.data?.webhooks ?? [];
-  const reason = state.adminOnlyReason;
+  const reason = state.ownerOnlyReason;
 
   const create = async () => {
     setBusy(true);
@@ -298,7 +284,6 @@ function Webhooks({
     try {
       setMade(
         await api.post<{ webhook: Webhook; secret: string }>("/webhooks", {
-          workspaceId,
           name: name.trim(),
           url: url.trim(),
           // `ping` is what Test sends, so every webhook asks for it.
@@ -318,9 +303,10 @@ function Webhooks({
     setError(null);
     setTested((previous) => ({ ...previous, [webhook.id]: "sending" }));
     try {
-      const { delivery } = await api.post<{ delivery: Delivery }>(`/webhooks/${webhook.id}/test`, {
-        workspaceId,
-      });
+      const { delivery } = await api.post<{ delivery: Delivery }>(
+        `/webhooks/${webhook.id}/test`,
+        {},
+      );
       setTested((previous) => ({ ...previous, [webhook.id]: delivery }));
       await webhooks.reload();
     } catch (cause) {
@@ -341,10 +327,8 @@ function Webhooks({
 
   return (
     <SettingsSection title="Webhooks">
-      {!state.isAdmin ? (
-        <SettingsEmptyRow>
-          Only an owner or admin of this workspace can see and change its webhooks.
-        </SettingsEmptyRow>
+      {!state.isOwner ? (
+        <SettingsEmptyRow>Only the owner can see and change the webhooks.</SettingsEmptyRow>
       ) : webhooks.data === undefined ? (
         <SettingsEmptyRow>
           {webhooks.error ? webhooks.error.message : "Loading webhooks"}
@@ -492,7 +476,7 @@ function Webhooks({
         action="Remove"
         onConfirm={async () => {
           if (removing === null) return;
-          await api.delete(`/webhooks/${removing.id}`, { query: { workspaceId } });
+          await api.delete(`/webhooks/${removing.id}`);
           await webhooks.reload();
         }}
         onClose={() => setRemoving(null)}
@@ -503,7 +487,7 @@ function Webhooks({
 
 type McpAccess = "read-only" | "full-access";
 
-/** An agent outside Do Code signed in to this workspace through its MCP server (`plugins/mcp`). */
+/** An agent outside Do Code signed in to the workspace through its MCP server (`plugins/mcp`). */
 interface McpClient {
   readonly id: string;
   readonly name: string;
@@ -522,16 +506,10 @@ const ACCESS_LABEL: Record<McpAccess, string> = {
 /** Where an agent outside Do Code connects: this app's own address, at `/mcp`. */
 const mcpAddress = () => new URL("/mcp", window.location.href).href;
 
-function McpServer({
-  workspace,
-  state,
-}: {
-  readonly workspace: WorkspaceSummary;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const workspaceId = workspace.id;
-  const clients = useApiQuery(`mcp-clients:${workspaceId}`, (signal) =>
-    api.get<{ clients: McpClient[] }>("/mcp/clients", { query: { workspaceId }, signal }),
+function McpServer({ state }: { readonly state: DoCodeMe }) {
+  const { members } = usePeople();
+  const clients = useApiQuery("mcp-clients", (signal) =>
+    api.get<{ clients: McpClient[] }>("/mcp/clients", { signal }),
   );
   const [revoking, setRevoking] = useState<McpClient | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -544,14 +522,13 @@ function McpServer({
   const who = (userId: string) =>
     userId === state.me?.id
       ? "you"
-      : (workspace.members.find((member) => member.id === userId)?.name ??
-        "someone no longer here");
+      : (members.find((member) => member.id === userId)?.name ?? "someone no longer here");
 
   return (
     <SettingsSection title="MCP server">
       <div className="grid gap-2 px-3 py-3 sm:px-4" data-mcp-address>
         <Text type="body">
-          Claude Code, Codex, ChatGPT and other MCP clients can start, message and read this
+          Claude Code, Codex, ChatGPT and other MCP clients can start, message and read the
           workspace&apos;s threads. Add this address to one; it opens Do Code to sign in, and you
           choose what it may do.
         </Text>
@@ -611,7 +588,7 @@ function McpServer({
         action="Sign out"
         onConfirm={async () => {
           if (revoking === null) return;
-          await api.delete(`/mcp/clients/${revoking.id}`, { query: { workspaceId } });
+          await api.delete(`/mcp/clients/${revoking.id}`);
           await clients.reload();
         }}
         onClose={() => setRevoking(null)}
@@ -623,23 +600,21 @@ function McpServer({
 export function ApiSettings() {
   return (
     <DoCodeSettingsPage scope="workspace">
-      {(state) =>
-        state.workspace === null ? null : (
-          <>
-            <SettingsNote>
-              Programs outside a browser cannot reach Do Code here yet: the platform has no callers
-              but its members' pages. A token made here will act as the person who made it, in this
-              workspace only, once they can.{" "}
-              {state.workspace.kind === "team" && state.isAdmin
-                ? "As an admin you see everyone's tokens here, and can revoke them."
-                : "The list shows your tokens here."}
-            </SettingsNote>
-            <McpServer key={`m:${state.workspace.id}`} workspace={state.workspace} state={state} />
-            <Tokens key={`t:${state.workspace.id}`} workspace={state.workspace} state={state} />
-            <Webhooks key={`w:${state.workspace.id}`} workspace={state.workspace} state={state} />
-          </>
-        )
-      }
+      {(state) => (
+        <>
+          <SettingsNote>
+            Programs outside a browser cannot reach Do Code here yet: the platform has no callers
+            but its members' pages. A token made here will act as the person who made it, once they
+            can.{" "}
+            {state.isOwner
+              ? "As the owner you see everyone's tokens here, and can revoke them."
+              : "The list shows your tokens here."}
+          </SettingsNote>
+          <McpServer state={state} />
+          <Tokens state={state} />
+          <Webhooks state={state} />
+        </>
+      )}
     </DoCodeSettingsPage>
   );
 }

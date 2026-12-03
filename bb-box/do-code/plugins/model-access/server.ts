@@ -8,7 +8,8 @@ import {
 } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
-import { isPersonalWorkspace, type ModelOption, personalWorkspaceId } from "@do-code/protocol";
+import type { ModelOption } from "@do-code/protocol";
+import { listPeople } from "@do-code/server";
 import type { AuthEvent, AuthInteraction, AuthPrompt, Credential } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import {
@@ -70,7 +71,7 @@ type Book = {
   device: string | null;
   /**
    * The account a holder's threads use for a provider where they chose none. A person's may be
-   * an account of a workspace's (`workspaceId`), used by their threads in that workspace.
+   * an account of the server's (scope `workspace`).
    */
   defaults?: Record<string, AccountRef>;
 };
@@ -150,10 +151,10 @@ export type ModelAccessOptions = {
 };
 
 /**
- * Sign-ins to model providers: a person's own, kept with their personal workspace, and a
- * workspace's, for everyone in it. A thread runs on its owner's sign-in where there is one,
- * else its workspace's, else the deployment's key. Its owner's only for what its owner asks:
- * what another member asks in it runs on the workspace's.
+ * Sign-ins to model providers: a person's own, kept in their own store, and the server's, for
+ * everyone. A thread runs on its owner's sign-in where there is one, else the server's, else the
+ * deployment's key. Its owner's only for what its owner asks: what another member asks in it
+ * runs on the server's.
  */
 export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
   let catalog: readonly Provider[] | undefined;
@@ -173,7 +174,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       id: "model-access",
       name: "Model sign-ins",
       description:
-        "Sign-ins to model providers, a person's own and a workspace's: a Claude or ChatGPT subscription through the provider's own sign-in, or a key.",
+        "Sign-ins to model providers, a person's own and the server's: a Claude or ChatGPT subscription through the provider's own sign-in, or a key.",
     },
     contracts: [modelAccess],
     server(api) {
@@ -181,7 +182,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       settings = bb.env;
       const secret = () => bb.env.DOCODE_AUTH_SECRET ?? "";
       if (bb.realm === "app") return gateway(bb);
-      if (bb.realm === "workspace") return holder(bb, secret);
+      if (bb.realm === "store") return holder(bb, secret);
       return thread(bb, secret);
     },
   });
@@ -190,20 +191,19 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
   function gateway(bb: TrustedServerApi) {
     const db = bb.db;
     if (db === null) return;
-    /** As the plugin itself, so the call goes to the workspace it names and not the caller's. */
+    /** As the plugin itself, so the call goes to the store it names and not the caller's. */
     const held = <T>(input: Parameters<typeof call>[0]): Promise<T> =>
       new Promise<T>((resolve, reject) =>
         bb.background(() => call(input).then((out) => resolve(out as T), reject)),
       );
     const call = (input: {
-      workspaceId: string;
       action: string;
       scope: Scope;
+      person?: string;
       provider?: string;
       kind?: "subscription" | "key";
       accountId?: string;
       label?: string;
-      threadWorkspace?: string;
       peek?: boolean;
       account?: AccountRef | null;
       value?: string;
@@ -224,17 +224,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         bb.background(() => bb.call(modelAccess.choice, input).then(resolve, reject)),
       );
 
-    const roleIn = async (userId: string, workspaceId: string) => {
-      if (isPersonalWorkspace(workspaceId)) {
-        return workspaceId === personalWorkspaceId(userId) ? "owner" : undefined;
-      }
-      const row = await db.get<{ role: string }>(
-        "SELECT role FROM docode_members WHERE workspace_id = ? AND user_id = ?",
-        workspaceId,
-        userId,
-      );
-      return row?.role;
-    };
     // The people the models a deployment added are for, by the addresses of their accounts;
     // `*` names everyone.
     const extraFor = listed(bb.env.DOCODE_EXTRA_MODELS_FOR).map((email) => email.toLowerCase());
@@ -245,53 +234,39 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       account.email !== null &&
       (extraForEveryone || extraFor.includes(account.email.toLowerCase()));
     /**
-     * Whether a workspace is offered the models the deployment added to a provider's list:
-     * where everyone in it is someone they are for, a person's own workspace or a team of such
-     * people alone. Asked each time, so that it stops being so the moment someone else joins.
+     * Whether a holder is offered the models the deployment added to a provider's list: a
+     * person who is someone they are for, or the server where everyone is. Asked each time, so
+     * that it stops being so the moment someone else joins.
      */
-    const offersExtra = async (workspaceId: string): Promise<boolean> => {
+    const offersExtra = async (person: string | undefined): Promise<boolean> => {
       if (extraFor.length === 0) return false;
-      const accounts = isPersonalWorkspace(workspaceId)
-        ? await db.all<Account>(
-            "SELECT email FROM docode_people WHERE id = ?",
-            workspaceId.slice(personalWorkspaceId("").length),
-          )
-        : await db.all<Account>(
-            `SELECT u.email
-               FROM docode_members m LEFT JOIN docode_people u ON u.id = m.user_id
-              WHERE m.workspace_id = ?`,
-            workspaceId,
-          );
+      const accounts =
+        person === undefined
+          ? await listPeople(db as never)
+          : await db.all<Account>("SELECT email FROM docode_people WHERE id = ?", person);
       return accounts.length > 0 && accounts.every(namedForExtra);
     };
+    /** A holder: a person's own sign-ins, or the server's (no `person`). */
+    type Holder = { scope: Scope; person?: string };
+    const personal = (person: string): Holder => ({ scope: "personal", person });
+    const SERVER: Holder = { scope: "workspace" };
     /** The holder a call is about, once the caller is seen to be allowed it. */
     const holderOf = async (
-      caller: { user: string | null; workspace: string | null },
-      input: { scope: Scope; workspaceId?: string },
+      caller: { user: string | null; role: string },
+      input: { scope: Scope },
       write: boolean,
     ) => {
       const user = caller.user;
       if (user === null) return deny("Only a person can manage sign-ins.");
       if (input.scope === "personal") {
-        const own = personalWorkspaceId(user);
-        return { workspaceId: own, scope: input.scope, user, extra: await offersExtra(own) };
+        return { ...personal(user), user, extra: await offersExtra(user) };
       }
-      const workspaceId = input.workspaceId ?? caller.workspace;
-      if (workspaceId == null) return fail("invalid", "Say which workspace.");
-      const role = await roleIn(user, workspaceId);
-      if (role === undefined) return fail("not_found", "There is no such workspace.");
-      // A person's own workspace has nobody to share a sign-in with, and its threads use
-      // their owner's own: one kept as the workspace's would be used by nothing.
-      if (write && isPersonalWorkspace(workspaceId)) {
-        return fail(
-          "invalid",
-          "This is your own workspace: sign in for yourself (scope \"personal\"). A workspace's sign-ins are for a team's.",
+      if (write && caller.role !== "owner") {
+        return deny(
+          'Only the owner can change the server\'s sign-ins. Sign in for yourself instead (scope "personal").',
         );
       }
-      if (write && role !== "owner" && role !== "admin") {
-        return deny("Only an admin of the workspace can change its sign-ins.");
-      }
-      return { workspaceId, scope: input.scope, user, extra: await offersExtra(workspaceId) };
+      return { ...SERVER, user, extra: await offersExtra(undefined) };
     };
     const byOf = async (userId: string): Promise<By> => ({
       id: userId,
@@ -308,10 +283,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     }));
     bb.implement(modelAccess.list, async (input, { caller }) => {
       const at = await holderOf(caller, input, false);
-      return {
-        workspaceId: at.workspaceId,
-        signIns: await held<SignIn[]>({ ...at, action: "list" }),
-      };
+      return { signIns: await held<SignIn[]>({ ...at, action: "list" }) };
     });
     bb.implement(modelAccess.startSignIn, async (input, { caller }) => {
       const at = await holderOf(caller, input, true);
@@ -395,18 +367,17 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       return { signIn };
     });
 
-    type Row = { owner_id: string | null; workspace_id: string; parent_id: string | null };
-    type Found = { accountId: string; sealed?: string; subscription: boolean };
+    type Row = { owner_id: string | null; parent_id: string | null };
+    type Found = { accountId: string; holder: string; sealed?: string; subscription: boolean };
     type Picked = { source: Scope; holder: string; account: AccountRef; found: Found };
     /**
      * The account a thread's requests to a provider are made with: the one it chose (or its
-     * parent did), else its owner's default, else its workspace's. A choice that is not there
+     * parent did), else its owner's default, else the server's. A choice that is not there
      * any more gives way to the defaults. `peek`: which, without the credential.
      *
      * `owners`: whether the owner's own accounts may serve, which is only when what is run is
-     * for the owner (`ownersOwn`). Everyone in a workspace writes in a shared thread, and a
-     * person's own account is theirs alone: what another member asks of the thread runs on the
-     * workspace's.
+     * for the owner (`ownersOwn`). Every member writes in a shared thread, and a person's own
+     * account is theirs alone: what another member asks of the thread runs on the server's.
      */
     const pick = async (
       row: Row,
@@ -415,35 +386,24 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       peek: boolean,
       owners = true,
     ): Promise<Picked | null> => {
-      const own = row.owner_id === null || !owners ? null : personalWorkspaceId(row.owner_id);
-      const team =
-        row.owner_id !== null && row.workspace_id === personalWorkspaceId(row.owner_id)
-          ? null
-          : row.workspace_id;
-      const ask = async (holder: string, scope: Scope, accountId?: string) =>
+      const own = row.owner_id === null || !owners ? null : personal(row.owner_id);
+      const ask = async (holder: Holder, accountId?: string) =>
         held<Found | { use: AccountRef; fallback: Found | null } | null>({
-          workspaceId: holder,
-          scope,
+          ...holder,
           action: "credential",
           provider: providerId,
           ...(accountId === undefined ? {} : { accountId }),
           ...(peek ? { peek } : {}),
-          ...(scope === "personal" ? { threadWorkspace: row.workspace_id } : {}),
         });
       const exact = async (ref: AccountRef): Promise<Picked | null> => {
-        // A person's own account serves their threads; a workspace's, the threads in it.
-        const holder =
-          ref.scope === "personal"
-            ? own
-            : ref.workspaceId === undefined || ref.workspaceId === team
-              ? team
-              : null;
+        // A person's own account serves their threads; the server's, every thread.
+        const holder = ref.scope === "personal" ? own : SERVER;
         if (holder === null) return null;
-        const found = await ask(holder, ref.scope, ref.accountId);
+        const found = await ask(holder, ref.accountId);
         if (found === null || "use" in found) return null;
         return {
           source: ref.scope,
-          holder,
+          holder: found.holder,
           account: { scope: ref.scope, accountId: ref.accountId },
           found,
         };
@@ -453,7 +413,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         if (found !== null) return found;
       }
       if (own !== null) {
-        const found = await ask(own, "personal");
+        const found = await ask(own);
         if (found !== null && "use" in found) {
           const used = await exact(found.use);
           if (used !== null) return used;
@@ -462,46 +422,40 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         if (mine !== null) {
           return {
             source: "personal",
-            holder: own,
+            holder: mine.holder,
             account: { scope: "personal", accountId: mine.accountId },
             found: mine,
           };
         }
       }
-      if (team !== null) {
-        const found = await ask(team, "workspace");
-        const theirs = found !== null && "use" in found ? found.fallback : found;
-        if (theirs !== null) {
-          return {
-            source: "workspace",
-            holder: team,
-            account: { scope: "workspace", accountId: theirs.accountId },
-            found: theirs,
-          };
-        }
+      const found = await ask(SERVER);
+      const theirs = found !== null && "use" in found ? found.fallback : found;
+      if (theirs !== null) {
+        return {
+          source: "workspace",
+          holder: theirs.holder,
+          account: { scope: "workspace", accountId: theirs.accountId },
+          found: theirs,
+        };
       }
       return null;
     };
     const threadOf = async (threadId: string) => {
       const row = await db.get<Row>(
-        "SELECT owner_id, workspace_id, parent_id FROM docode_threads WHERE id = ?",
+        "SELECT owner_id, parent_id FROM docode_threads WHERE id = ?",
         threadId,
       );
       if (row === undefined) return fail("not_found", "There is no such thread.");
       return row;
     };
     type Listed = { accounts: AccountOption[]; preferred: AccountRef | null };
-    const accountsIn = (workspaceId: string, scope: Scope, providerId: string) =>
-      held<Listed>({ workspaceId, scope, action: "accounts", provider: providerId });
-    /** The accounts someone may choose from for a thread of theirs in `workspaceId`. */
-    const choosable = async (user: string, workspaceId: string, providerId: string) => {
-      const own = personalWorkspaceId(user);
-      const mine = await accountsIn(own, "personal", providerId);
-      const team =
-        workspaceId === own || (await roleIn(user, workspaceId)) === undefined
-          ? { accounts: [], preferred: null }
-          : await accountsIn(workspaceId, "workspace", providerId);
-      return { own, mine, team, accounts: [...mine.accounts, ...team.accounts] };
+    const accountsIn = (holder: Holder, providerId: string) =>
+      held<Listed>({ ...holder, action: "accounts", provider: providerId });
+    /** The accounts someone may choose from for a thread of theirs. */
+    const choosable = async (user: string, providerId: string) => {
+      const mine = await accountsIn(personal(user), providerId);
+      const server = await accountsIn(SERVER, providerId);
+      return { mine, accounts: [...mine.accounts, ...server.accounts] };
     };
     const known = (accounts: readonly AccountOption[], ref: AccountRef) =>
       accounts.some((one) => one.scope === ref.scope && one.accountId === ref.accountId);
@@ -524,7 +478,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         const row = await threadOf(input.threadId);
         // Whose sign-ins a thread runs on is its owner's to see and to say.
         if (row.owner_id !== user) return nothing;
-        const { accounts } = await choosable(user, row.workspace_id, from.id);
+        const { accounts } = await choosable(user, from.id);
         const choice = await choiceOf({ threadId: input.threadId, provider: from.id });
         const inUse = await pick(row, from.id, choice.account, true);
         const byDefault = choice.account === null ? inUse : await pick(row, from.id, null, true);
@@ -541,19 +495,13 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           canChoose: true,
         };
       }
-      const workspaceId = input.workspaceId ?? caller.workspace ?? personalWorkspaceId(user);
-      if ((await roleIn(user, workspaceId)) === undefined) {
-        return fail("not_found", "There is no such workspace.");
-      }
-      const { accounts, mine } = await choosable(user, workspaceId, from.id);
-      const row: Row = { owner_id: user, workspace_id: workspaceId, parent_id: null };
+      const { accounts, mine } = await choosable(user, from.id);
+      const row: Row = { owner_id: user, parent_id: null };
       const inUse = await pick(row, from.id, null, true);
-      // What the person chose for their new threads, where it applies to this workspace.
+      // What the person chose for their new threads.
       const preferred = mine.preferred;
       const chosen =
-        preferred !== null &&
-        (preferred.workspaceId === undefined || preferred.workspaceId === workspaceId) &&
-        known(accounts, preferred)
+        preferred !== null && known(accounts, preferred)
           ? { scope: preferred.scope, accountId: preferred.accountId }
           : null;
       return {
@@ -576,7 +524,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           return deny("Only the thread's owner can choose the account it runs on.");
         }
         if (ref !== null) {
-          const { accounts } = await choosable(user, row.workspace_id, from.id);
+          const { accounts } = await choosable(user, from.id);
           if (!known(accounts, ref)) return fail("not_found", "There is no such account.");
         }
         await choiceOf({
@@ -588,24 +536,14 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         return { ok: true };
       }
       // No thread yet: the account the person's new threads start on.
-      const workspaceId = input.workspaceId ?? caller.workspace ?? personalWorkspaceId(user);
-      if ((await roleIn(user, workspaceId)) === undefined) {
-        return fail("not_found", "There is no such workspace.");
-      }
-      const { own, accounts } = await choosable(user, workspaceId, from.id);
+      const { accounts } = await choosable(user, from.id);
       if (ref !== null && !known(accounts, ref))
         return fail("not_found", "There is no such account.");
       await held({
-        workspaceId: own,
-        scope: "personal",
+        ...personal(user),
         action: "prefer",
         provider: from.id,
-        account:
-          ref === null
-            ? null
-            : ref.scope === "workspace"
-              ? { scope: "workspace", workspaceId, accountId: ref.accountId }
-              : { scope: "personal", accountId: ref.accountId },
+        account: ref === null ? null : { scope: ref.scope, accountId: ref.accountId },
       });
       bb.changed(modelsContract.list);
       return { ok: true };
@@ -620,7 +558,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       row.owner_id !== null && (asking === null || asking === row.owner_id);
 
     // A thread asks, before each request to a model: the account it chose, else its owner's
-    // default, else its workspace's. Its owner's only for its owner.
+    // default, else the server's. Its owner's only for its owner.
     bb.implement(
       modelAccess.resolve,
       async ({ threadId, provider: id, account, asking }): Promise<Resolved> => {
@@ -646,7 +584,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       },
     );
 
-    // What a person is offered: their own sign-ins' models, then their workspace's, then the
+    // What a person is offered: their own sign-ins' models, then the server's, then the
     // deployment's. The echo model only when there is nothing else.
     bb.on(modelsContract.list, async (input, next) => {
       // Core says first whether the caller may ask about this thread at all.
@@ -658,12 +596,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       if (input.threadId !== undefined) {
         const row = await threadOf(input.threadId);
         if (row.owner_id === null) return deployment;
-        const theirs = await offeredFor(
-          row.owner_id,
-          row.workspace_id,
-          deployment,
-          ownersOwn(row, caller.user),
-        );
+        const theirs = await offeredFor(row.owner_id, deployment, ownersOwn(row, caller.user));
         return {
           ...theirs,
           models: theirs.models.map(
@@ -671,33 +604,23 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           ),
         };
       }
-      return offeredFor(caller.user, input.workspaceId ?? caller.workspace, deployment);
+      return offeredFor(caller.user, deployment);
     });
     /**
-     * What a person is offered in a workspace: their own sign-ins' (unless not `withOwn`), its,
-     * then the deployment's.
+     * What a person is offered: their own sign-ins' (unless not `withOwn`), the server's, then
+     * the deployment's.
      */
     const offeredFor = async (
       user: string,
-      workspaceId: string | null | undefined,
       deployment: { models: ModelOption[]; default: string },
       withOwn = true,
     ) => {
-      const offered = (workspaceId: string, scope: Scope, extra: boolean) =>
-        held<ModelOption[]>({ workspaceId, scope, action: "models", extra }).catch(
-          (): ModelOption[] => [],
-        );
-      const personal = personalWorkspaceId(user);
-      const team =
-        workspaceId != null &&
-        workspaceId !== personal &&
-        (await roleIn(user, workspaceId)) !== undefined
-          ? workspaceId
-          : null;
-      // A model the deployment added is offered where everyone who would see a thread on it
-      // is someone it is for: in a team, that is the whole team.
-      const extra = await offersExtra(team ?? personal);
-      const list = withOwn ? await offered(personal, "personal", extra) : [];
+      const offered = (holder: Holder, extra: boolean) =>
+        held<ModelOption[]>({ ...holder, action: "models", extra }).catch((): ModelOption[] => []);
+      // A model the deployment added is offered where everyone who could see a thread on it
+      // is someone it is for: every member.
+      const extra = await offersExtra(undefined);
+      const list = withOwn ? await offered(personal(user), extra) : [];
       const seen = new Set(list.map((option) => option.id));
       const add = (more: readonly ModelOption[]) => {
         for (const option of more) {
@@ -706,7 +629,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           list.push(option);
         }
       };
-      if (team !== null) add(await offered(team, "workspace", extra));
+      add(await offered(SERVER, extra));
       if (list.length === 0) return deployment;
       add(deployment.models.filter((option) => !option.id.startsWith("echo/")));
       const first = list.find((option) => option.id === deployment.default) ?? list[0]!;
@@ -714,11 +637,13 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     };
   }
 
-  /** A holder: the actor of a person's own workspace, or of a team's. */
+  /** A holder: the actor of a person's own store, or of the server's. */
   function holder(bb: TrustedServerApi, secret: () => string) {
-    const workspace = bb.workspace;
-    if (workspace === null) return;
-    const book = workspace.doc(BookDoc);
+    const store = bb.store;
+    if (store === null) return;
+    const book = store.doc(BookDoc);
+    /** Whose sign-ins these are, as an account names them. */
+    const here: Scope = store.person === null ? "workspace" : "personal";
     const chains = new Map<string, Promise<unknown>>();
     // Sign-ins under way, by provider: one at a time for each provider.
     const running = new Map<string, Running>();
@@ -733,7 +658,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     };
     const read = async (id: string): Promise<Credential | undefined> => {
       const kept = (await book.get()).items[id];
-      return kept === undefined ? undefined : open<Credential>(secret(), workspace.id, kept.sealed);
+      return kept === undefined ? undefined : open<Credential>(secret(), store.id, kept.sealed);
     };
     const write = async (
       id: string,
@@ -742,7 +667,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       by?: By,
       label?: string,
     ) => {
-      const sealed = await seal(secret(), workspace.id, credential);
+      const sealed = await seal(secret(), store.id, credential);
       const at = bb.now();
       await book.update((state) => {
         const before = state.items[id];
@@ -779,7 +704,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
               delete state.items[id];
               // A default that named it names nothing now.
               const chosen = state.defaults?.[provider];
-              if (chosen?.accountId === id && chosen.workspaceId === undefined) {
+              if (chosen?.accountId === id && chosen.scope === here) {
                 delete state.defaults![provider];
               }
             }),
@@ -801,7 +726,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       const chosen = state.defaults?.[providerId];
       if (
         chosen !== undefined &&
-        chosen.workspaceId === undefined &&
+        chosen.scope === here &&
         accounts.some(([id]) => id === chosen.accountId)
       ) {
         return chosen.accountId;
@@ -878,6 +803,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         ? null
         : {
             accountId: id,
+            holder: store.id,
             ...(peek ? {} : { sealed: kept.sealed }),
             subscription: isSubscription(from, kept),
           };
@@ -1133,7 +1059,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         });
       }
       if (action === "prefer") {
-        // The account a person's new threads use for the provider, which may be a workspace's.
+        // The account a person's new threads use for the provider, which may be the server's.
         const providerId = provider(input.provider).id;
         const chosen = input.account ?? null;
         await book.update((next) => {
@@ -1165,16 +1091,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           if (kept === undefined || providerOfKept(input.accountId, kept) !== from.id) return null;
           return credentialFor(from, input.accountId, peek);
         }
-        // A person's default may be an account of the workspace the thread is in.
+        // A person's default may be an account of the server's.
         const preferred = state.defaults?.[from.id];
         const own = defaultOf(state, from.id);
         const fallback = own === undefined ? null : await credentialFor(from, own, peek);
-        if (
-          preferred?.workspaceId !== undefined &&
-          preferred.scope === "workspace" &&
-          preferred.workspaceId === input.threadWorkspace
-        ) {
-          return { use: { ...preferred }, fallback };
+        if (preferred !== undefined && preferred.scope !== here) {
+          return { use: { scope: preferred.scope, accountId: preferred.accountId }, fallback };
         }
         return fallback;
       }

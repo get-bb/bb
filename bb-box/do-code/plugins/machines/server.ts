@@ -17,11 +17,10 @@ import {
   messageFileNameOf,
   messageFilePrefix,
   type PendingRequest,
-  personalWorkspaceId,
   SAVE_ATTACHMENT_TOOL,
 } from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
-import { previewAddress, previewStore, readableFrom, readConfig, roleIn } from "@do-code/server";
+import { isMember, previewAddress, previewStore, readableFrom, readConfig } from "@do-code/server";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   createBashTool,
@@ -86,12 +85,13 @@ const BOOT_COMMAND =
   'mkdir -p "$HOME/.do-code/bin" && curl -fsSL "$DOCODE_SERVER/daemon.js" -o "$HOME/.do-code/bin/daemon.cjs" && exec node "$HOME/.do-code/bin/daemon.cjs"';
 /** The entries a thread's timeline gets from here. */
 const STARTED = "machines.started";
+/** The machine a server with none its threads could use is given (`machines.usable`). */
+const SHARED_MACHINE = "mch_server";
 const ANSWERED = "machines.request";
 
 type MachineRow = {
   id: string;
   owner_id: string;
-  workspace_id: string;
   kind: string;
   name: string;
   machine_key: string | null;
@@ -197,8 +197,8 @@ function randomId(prefix: string): string {
 }
 
 /**
- * Machines: where a thread's tools run. A thread has none built in. It may use the machines of
- * its workspace, the sandboxes it or its parents started, and the computers of whoever started
+ * Machines: where a thread's tools run. A thread has none built in. It may use the server's
+ * machines, the sandboxes it or its parents started, and the computers of whoever started
  * it; it says which on a call when there is more than one, and whether it may is looked up
  * before every use. What kind a machine is never decides anything here: its traits do.
  */
@@ -206,8 +206,7 @@ export const machinesPlugin = definePlugin({
   manifest: {
     id: "machines",
     name: "Machines",
-    description:
-      "The machines a workspace's threads work on, and the file and shell tools' way onto them.",
+    description: "The machines threads work on, and the file and shell tools' way onto them.",
     core: true,
   },
   contracts: [machines],
@@ -251,7 +250,7 @@ export const machinesPlugin = definePlugin({
       }
       return undefined;
     };
-    // Said once where the deployment starts, as well as to the admins in Settings, Machines.
+    // Said once where the deployment starts, as well as to the owner in Settings, Machines.
     if (bb.realm === "app") {
       bb.onStart(() => {
         const said = misnamed();
@@ -307,7 +306,6 @@ export const machinesPlugin = definePlugin({
         traits,
         owner,
         ...(row.external_id === null ? {} : { externalId: row.external_id }),
-        workspaceId: row.workspace_id,
         ownerId: row.owner_id === "" ? null : row.owner_id,
         personal: rules.neverByDefault({ traits, owner }) && owner.startsWith("user:"),
         realPrograms:
@@ -321,7 +319,7 @@ export const machinesPlugin = definePlugin({
         home: row.home,
       };
     };
-    const select = `SELECT c.id, c.owner_id, c.workspace_id, c.kind, c.name, c.machine_key, c.home,
+    const select = `SELECT c.id, c.owner_id, c.kind, c.name, c.machine_key, c.home,
         c.read_only, c.shared, c.created_at, f.external_id, f.traits, f.owner, f.report
       FROM docode_computers c LEFT JOIN machines_facts f ON f.id = c.id`;
 
@@ -347,9 +345,11 @@ export const machinesPlugin = definePlugin({
                 PRIMARY KEY (machine_id, thread_id)) STRICT`,
             },
             {
-              sql: `CREATE TABLE IF NOT EXISTS machines_defaults (workspace_id TEXT PRIMARY KEY,
+              sql: `CREATE TABLE IF NOT EXISTS machines_default (id INTEGER PRIMARY KEY CHECK (id = 1),
                 kind TEXT NOT NULL) STRICT`,
             },
+            // A choice for each workspace, from before there was one server: chosen again.
+            { sql: "DROP TABLE IF EXISTS machines_defaults" },
           ])
           .then(() => {}));
       const rowOf = async (id: string) => {
@@ -377,14 +377,11 @@ export const machinesPlugin = definePlugin({
           { sql: "DELETE FROM machines_grants WHERE machine_id = ?", params: [id] },
         ]);
       };
-      const freeName = async (workspaceId: string, wanted: string): Promise<string> => {
+      const freeName = async (wanted: string): Promise<string> => {
         const taken = new Set(
-          (
-            await db.all<{ name: string }>(
-              "SELECT name FROM docode_computers WHERE workspace_id = ?",
-              workspaceId,
-            )
-          ).map((row) => row.name.toLowerCase()),
+          (await db.all<{ name: string }>("SELECT name FROM docode_computers")).map((row) =>
+            row.name.toLowerCase(),
+          ),
         );
         let name = wanted;
         for (let suffix = 2; taken.has(name.toLowerCase()); suffix++) name = `${wanted}-${suffix}`;
@@ -392,11 +389,10 @@ export const machinesPlugin = definePlugin({
       };
       /** A thread, and the threads above it: a sub-thread works where its parent does. */
       const lineageOf = async (threadId: string) => {
-        const thread = await db.get<{
-          workspace_id: string;
-          created_by: string | null;
-          parent_id: string | null;
-        }>("SELECT workspace_id, created_by, parent_id FROM docode_threads WHERE id = ?", threadId);
+        const thread = await db.get<{ created_by: string | null; parent_id: string | null }>(
+          "SELECT created_by, parent_id FROM docode_threads WHERE id = ?",
+          threadId,
+        );
         if (thread === undefined) return undefined;
         const lineage = [threadId];
         for (let parent = thread.parent_id; parent !== null && lineage.length < 10;) {
@@ -607,14 +603,10 @@ export const machinesPlugin = definePlugin({
         return { computerId: found.id, name: row.name, token: linkToken };
       });
 
-      /** The connector a workspace's threads get their own sandbox from: its choice, or ours. */
-      const defaultOf = async (workspaceId: string | undefined): Promise<string> => {
-        if (workspaceId === undefined) return config.sandbox;
+      /** The connector threads get their own sandbox from: the owner's choice, or ours. */
+      const defaultOf = async (): Promise<string> => {
         await ready();
-        const chosen = await db.get<{ kind: string }>(
-          "SELECT kind FROM machines_defaults WHERE workspace_id = ?",
-          workspaceId,
-        );
+        const chosen = await db.get<{ kind: string }>("SELECT kind FROM machines_default");
         // A choice whose connector the deployment no longer offers is no choice.
         return chosen !== undefined && (chosen.kind === NONE || givesAThreadOne(chosen.kind))
           ? chosen.kind
@@ -628,7 +620,7 @@ export const machinesPlugin = definePlugin({
         );
       };
 
-      bb.implement(machines.kinds, async ({ workspaceId }, { caller }) => {
+      bb.implement(machines.kinds, async () => {
         const kinds: MachineKind[] = offered().map((connector) => ({
           id: connector.id,
           label: connector.label,
@@ -637,32 +629,23 @@ export const machinesPlugin = definePlugin({
           // What `create` refuses is said here, so that nobody is offered it.
           addable: !(isDirect(connector) && connector.perThread === true),
         }));
-        // A thread asks for its own workspace; a person, for one they are in.
-        const mine =
-          workspaceId !== undefined &&
-          (caller.user === null ||
-            (await roleIn(db as never, caller.user, workspaceId)) !== undefined);
         const wrong = misnamed();
         return {
           kinds,
-          default: await defaultOf(mine ? workspaceId : undefined),
+          default: await defaultOf(),
           deploymentDefault: config.sandbox,
           ...(wrong === undefined ? {} : { misnamed: wrong }),
         };
       });
 
-      bb.implement(machines.setDefault, async ({ workspaceId, kind }, { caller }) => {
-        const role =
-          caller.user === null ? undefined : await roleIn(db as never, caller.user, workspaceId);
-        if (caller.door === "agent" || role === undefined) {
-          return fail("not_found", "There is no such workspace");
-        }
-        if (role === "member") {
-          throw new OpError("forbidden", "Only an admin may choose a workspace's sandbox");
+      // The owner's alone, which the contract says (`allow`).
+      bb.implement(machines.setDefault, async ({ kind }, { caller }) => {
+        if (caller.door === "agent") {
+          throw new OpError("forbidden", "Only a person chooses where threads get a sandbox");
         }
         await ready();
         if (kind === null) {
-          await db.run("DELETE FROM machines_defaults WHERE workspace_id = ?", workspaceId);
+          await db.run("DELETE FROM machines_default");
         } else {
           if (kind !== NONE && !givesAThreadOne(kind)) {
             fail(
@@ -671,29 +654,23 @@ export const machinesPlugin = definePlugin({
             );
           }
           await db.run(
-            `INSERT INTO machines_defaults (workspace_id, kind) VALUES (?, ?)
-               ON CONFLICT (workspace_id) DO UPDATE SET kind = excluded.kind`,
-            workspaceId,
+            `INSERT INTO machines_default (id, kind) VALUES (1, ?)
+               ON CONFLICT (id) DO UPDATE SET kind = excluded.kind`,
             kind,
           );
         }
         bb.changed(machines.kinds);
-        return { default: await defaultOf(workspaceId) };
+        return { default: await defaultOf() };
       });
 
       bb.implement(machines.list, async (_input, { caller }) => {
         await ready();
-        const rows = await db.all<MachineRow>(
-          `${select} WHERE c.workspace_id = ? OR c.owner_id = ? ORDER BY c.created_at`,
-          caller.workspace ?? "",
-          caller.user ?? "",
-        );
+        const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
         const listed = rows.map(toMachine).filter((machine) =>
-          // The workspace's machines and what its people share; a person's own, wherever they are.
+          // The server's machines and what people share; a person's own.
           machine.owner.startsWith("user:")
-            ? machine.ownerId === caller.user ||
-              (machine.shared && machine.workspaceId === caller.workspace)
-            : machine.owner === "workspace" && machine.workspaceId === caller.workspace,
+            ? machine.ownerId === caller.user || machine.shared
+            : machine.owner === "workspace",
         );
         return { machines: await Promise.all(listed.map(withOnline)) };
       });
@@ -715,20 +692,19 @@ export const machinesPlugin = definePlugin({
       /** Make a machine's row, with what the rules will go by. */
       const record = async (
         connector: MachineConnector,
-        about: { workspaceId: string; ownerId: string; name: string; owner: MachineOwner },
+        about: { ownerId: string; name: string; owner: MachineOwner },
         thread: string | null,
       ): Promise<string> => {
         await ready();
         const id = randomId("mch");
         await db.batch([
           {
-            sql: `INSERT INTO docode_computers (id, owner_id, workspace_id, kind, name, platform,
-                    hostname, machine_key, read_only, shared, added_by_thread, created_at)
-                  VALUES (?, ?, ?, ?, ?, 'linux', '', ?, 0, ?, ?, ?)`,
+            sql: `INSERT INTO docode_computers (id, owner_id, kind, name, platform, hostname,
+                    machine_key, read_only, shared, added_by_thread, created_at)
+                  VALUES (?, ?, ?, ?, 'linux', '', ?, 0, ?, ?, ?)`,
             params: [
               id,
               about.ownerId,
-              about.workspaceId,
               connector.id,
               about.name,
               id,
@@ -752,7 +728,7 @@ export const machinesPlugin = definePlugin({
        */
       const startSandbox = async (
         connector: MachineConnector & { create: unknown },
-        about: { workspaceId: string; ownerId: string; name: string; owner: MachineOwner },
+        about: { ownerId: string; name: string; owner: MachineOwner },
         thread: string | null,
         watch: Stopwatch = stopwatch(),
       ): Promise<Machine> => {
@@ -786,7 +762,7 @@ export const machinesPlugin = definePlugin({
           ok = true;
         } catch (error) {
           // Deleted at its provider, asked twice. One that cannot be deleted keeps its record,
-          // so that it is still somebody's: its thread's, deleted with it, or the workspace's.
+          // so that it is still somebody's: its thread's, deleted with it, or the server's.
           let gone = externalId === undefined;
           if (externalId !== undefined) {
             const delete_ = () => bounded(connector.destroy(externalId!), "deleting the sandbox");
@@ -818,9 +794,8 @@ export const machinesPlugin = definePlugin({
       };
 
       bb.implement(machines.create, async (input, { caller }) => {
-        const workspaceId = caller.workspace;
-        if (workspaceId === null || caller.user === null) {
-          throw new OpError("forbidden", "A machine is added to a workspace, by one of its people");
+        if (caller.user === null) {
+          throw new OpError("forbidden", "A machine is added by a person");
         }
         const connector = offered().find((one) => one.id === input.kind);
         if (connector === undefined)
@@ -833,9 +808,8 @@ export const machinesPlugin = definePlugin({
         }
         const base = (input.name ?? connector.id).trim().replace(/\s+/g, "-") || connector.id;
         const about = {
-          workspaceId,
           ownerId: caller.user,
-          name: await freeName(workspaceId, base),
+          name: await freeName(base),
           owner: "workspace" as const,
         };
         if (isProvisioned(connector)) return startSandbox(connector, about, caller.thread);
@@ -849,8 +823,8 @@ export const machinesPlugin = definePlugin({
         const thread = await lineageOf(input.threadId);
         if (thread === undefined) return fail("not_found", "There is no such thread");
         const can = offered().filter((one) => rules.agentMayAdd(one.traits));
-        // The workspace's choice of where its threads' own sandboxes come from, or ours.
-        const chosenFor = await defaultOf(thread.workspace_id);
+        // The owner's choice of where threads' own sandboxes come from, or ours.
+        const chosenFor = await defaultOf();
         const connector =
           input.connector === undefined
             ? (can.find((one) => one.id === chosenFor) ?? can[0])
@@ -882,11 +856,11 @@ export const machinesPlugin = definePlugin({
           .trim()
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-");
-        const name = await freeName(thread.workspace_id, base.replace(/^-+|-+$/g, "") || "sandbox");
+        const name = await freeName(base.replace(/^-+|-+$/g, "") || "sandbox");
         watch.lap("prepare");
         return startSandbox(
           connector as MachineConnector & { create: unknown },
-          { workspaceId: thread.workspace_id, ownerId: thread.created_by ?? "", name, owner },
+          { ownerId: thread.created_by ?? "", name, owner },
           input.threadId,
           watch,
         );
@@ -957,7 +931,7 @@ export const machinesPlugin = definePlugin({
           if (error instanceof OpError) throw error;
           fail(
             "unavailable",
-            `${machine.name} could not be ${to === "stopped" ? "stopped" : "started"}: ${reason(error)}${to === "stopped" ? "" : ". It is still this thread's or workspace's machine, and the call can be tried again"}`,
+            `${machine.name} could not be ${to === "stopped" ? "stopped" : "started"}: ${reason(error)}${to === "stopped" ? "" : ". It is still this thread's or the server's machine, and the call can be tried again"}`,
           );
         }
         if (woken) started("wake", machineId, connector.id, machine.externalId, true, watch);
@@ -969,16 +943,10 @@ export const machinesPlugin = definePlugin({
         const row = await rowOf(input.machineId);
         const machine = row === undefined ? undefined : toMachine(row);
         if (machine === undefined) return fail("not_found", "There is no such machine");
+        // A computer of someone who is no longer a member is not run on.
         const member =
-          machine.workspaceId === input.workspaceId ||
-          (machine.owner.startsWith("user:") &&
-            machine.ownerId !== null &&
-            (input.workspaceId === personalWorkspaceId(machine.ownerId) ||
-              (await db.get(
-                "SELECT 1 AS one FROM docode_members WHERE workspace_id = ? AND user_id = ?",
-                input.workspaceId,
-                machine.ownerId,
-              )) !== undefined));
+          !machine.owner.startsWith("user:") ||
+          (machine.ownerId !== null && (await isMember(db as never, machine.ownerId)));
         if (!member) return fail("not_found", "There is no such machine");
         if (machine.readOnly) return fail("conflict", `${machine.name} is read-only`);
         if (!machine.realPrograms)
@@ -1074,23 +1042,19 @@ export const machinesPlugin = definePlugin({
           machine !== undefined &&
           caller.thread !== null &&
           rules.endsWithThread(machine, caller.thread);
-        const role =
-          machine === undefined || caller.user === null
-            ? undefined
-            : await roleIn(db as never, caller.user, machine.workspaceId);
-        if (machine === undefined || (role === undefined && !ofThread)) {
+        // Somebody else's unshared computer is not theirs to know of.
+        const known =
+          machine !== undefined &&
+          caller.user !== null &&
+          (!machine.owner.startsWith("user:") || machine.ownerId === caller.user || machine.shared);
+        if (machine === undefined || (!known && !ofThread)) {
           return fail("not_found", "There is no such machine");
         }
-        // Whoever added a machine may remove it, and so may the workspace's admins.
-        if (
-          !ofThread &&
-          caller.role !== "system" &&
-          row!.owner_id !== caller.user &&
-          role === "member"
-        ) {
+        // Whoever added a machine may remove it, and so may the owner.
+        if (!ofThread && caller.role === "member" && row!.owner_id !== caller.user) {
           throw new OpError(
             "forbidden",
-            "Only whoever added a machine, or an admin, can delete it",
+            "Only whoever added a machine, or the owner, can delete it",
           );
         }
         await remove(machine);
@@ -1148,11 +1112,7 @@ export const machinesPlugin = definePlugin({
         const thread = await lineageOf(threadId);
         if (thread === undefined) return undefined;
         await ready();
-        const rows = await db.all<MachineRow>(
-          `${select} WHERE c.workspace_id = ? OR c.owner_id = ? ORDER BY c.created_at`,
-          thread.workspace_id,
-          thread.created_by ?? "",
-        );
+        const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
         const granted = new Set(
           (
             await db.all<{ machine_id: string }>(
@@ -1164,22 +1124,18 @@ export const machinesPlugin = definePlugin({
         const usable: UsableMachine[] = [];
         const askable: UsableMachine[] = [];
         for (const machine of rows.map(toMachine)) {
-          const here = machine.workspaceId === thread.workspace_id;
-          if (machine.owner === "workspace") {
-            if (here) usable.push(machine);
-          } else if (machine.owner.startsWith("thread:")) {
+          if (machine.owner === "workspace") usable.push(machine);
+          else if (machine.owner.startsWith("thread:")) {
             // A thread's own sandbox serves it and the threads it starts, and nobody else.
             if (thread.lineage.includes(machine.owner.slice("thread:".length)))
               usable.push(machine);
           } else if (machine.ownerId === thread.created_by) {
-            // A person's machines serve the threads they start, wherever those are.
+            // A person's machines serve the threads they start.
             usable.push(machine);
-          } else if (here && machine.ownerId !== null) {
-            // Sharing, and being asked, end when its owner leaves the workspace, whatever the
+          } else if (machine.ownerId !== null) {
+            // Sharing, and being asked, end when its owner is no longer a member, whatever the
             // record still says.
-            if ((await roleIn(db as never, machine.ownerId, machine.workspaceId)) === undefined) {
-              continue;
-            }
+            if (!(await isMember(db as never, machine.ownerId))) continue;
             if (machine.shared || granted.has(machine.id)) usable.push(machine);
             else askable.push(machine);
           }
@@ -1191,28 +1147,21 @@ export const machinesPlugin = definePlugin({
         let found = await reach(threadId);
         if (found === undefined) return { machines: [] };
         const { thread } = found;
-        const chosen = await defaultOf(thread.workspace_id);
+        const chosen = await defaultOf();
         const fallback = chosen === NONE ? null : connectorOf(chosen);
         const own: UsableMachine[] = [];
         const has = found.usable.some((one) => !one.owner.startsWith("user:"));
         if (!has && fallback !== null && isDirect(fallback)) {
           if (fallback.perThread !== true) {
-            // A workspace with no machine its threads could use is given one, which they share.
-            // Named after the workspace, so that two threads asking at once get the same one.
-            const id = `mch_${(await sha(thread.workspace_id)).slice(0, 20)}`;
+            // A server with no machine its threads could use is given one, which they share. It
+            // has one id, so that two threads asking at once get the same one.
+            const id = SHARED_MACHINE;
             await db.batch([
               {
-                sql: `INSERT OR IGNORE INTO docode_computers (id, owner_id, workspace_id, kind, name,
-                        platform, hostname, machine_key, read_only, shared, created_at)
-                      VALUES (?, ?, ?, ?, 'machine', 'linux', '', ?, 0, 1, ?)`,
-                params: [
-                  id,
-                  thread.created_by ?? "",
-                  thread.workspace_id,
-                  fallback.id,
-                  id,
-                  bb.now(),
-                ],
+                sql: `INSERT OR IGNORE INTO docode_computers (id, owner_id, kind, name, platform,
+                        hostname, machine_key, read_only, shared, created_at)
+                      VALUES (?, ?, ?, 'machine', 'linux', '', ?, 0, 1, ?)`,
+                params: [id, thread.created_by ?? "", fallback.id, id, bb.now()],
               },
               {
                 sql: "INSERT OR IGNORE INTO machines_facts (id, traits, owner) VALUES (?, ?, 'workspace')",
@@ -1229,7 +1178,6 @@ export const machinesPlugin = definePlugin({
               kind: fallback.id,
               traits: fallback.traits,
               owner: `thread:${threadId}`,
-              workspaceId: thread.workspace_id,
               ownerId: null,
               personal: false,
               realPrograms: fallback.realPrograms,
@@ -1255,11 +1203,10 @@ export const machinesPlugin = definePlugin({
         const found = await reach(threadId);
         if (found === undefined) return { machines: [] };
         const { machines: usable } = await bb.call(machines.usable, { threadId });
-        // Who is working where: what the workspace's other live threads have on their lists.
+        // Who is working where: what the other live threads have on their lists.
         const others = await db.all<{ id: string; title: string }>(
-          `SELECT id, title FROM docode_threads WHERE workspace_id = ? AND archived_at IS NULL
+          `SELECT id, title FROM docode_threads WHERE archived_at IS NULL
               AND id != ? ORDER BY updated_at DESC LIMIT ${MAX_THREADS_ASKED}`,
-          found.thread.workspace_id,
           threadId,
         );
         // A thread is named here, with where it works, only if everyone who reads the thread
@@ -1389,14 +1336,14 @@ export const machinesPlugin = definePlugin({
     if (bb.realm !== "thread" || thread === null) return;
     const threadId = thread.id;
     /**
-     * The connector this thread's workspace gets its threads' own sandboxes from, asked for
+     * The connector threads get their own sandboxes from, asked for
      * again after a moment. Until it has been asked, and where it cannot be, the deployment's.
      */
     let ownKind: { at: number; kind: string } | undefined;
     const ownSandbox = async (): Promise<MachineConnector | undefined> => {
       if (ownKind === undefined || bb.now() - ownKind.at > 15_000) {
         const kind = await bb
-          .call(machines.kinds, { workspaceId: thread.workspaceId })
+          .call(machines.kinds, {})
           .then((result) => result.default)
           .catch(() => ownKind?.kind ?? config.sandbox);
         ownKind = { at: bb.now(), kind };
@@ -1433,7 +1380,7 @@ export const machinesPlugin = definePlugin({
       return sandbox;
     };
     /**
-     * The machine as this thread works on it: with what its owner and its workspace stored put
+     * The machine as this thread works on it: with what its owner and the server stored put
      * in place, where the machine's traits say stored credentials go, and with stored values
      * masked in what comes back. Without the credentials plugin it is the machine as it is.
      */

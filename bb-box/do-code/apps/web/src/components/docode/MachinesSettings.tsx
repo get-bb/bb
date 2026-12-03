@@ -1,8 +1,8 @@
 /**
- * Do Code's own: the machines of a workspace. What each is (its connector and traits, said in
- * words), whether it is up, who added it; adding one from the kinds the deployment lets a
- * workspace add, and deleting one. Anyone in the workspace may add; whoever added a machine, or
- * an admin, deletes. An admin also chooses what a thread's own sandbox is made from.
+ * Do Code's own: the workspace's machines. What each is (its connector and traits, said in
+ * words), whether it is up, who added it; adding one from the kinds the deployment offers, and
+ * deleting one. Anyone here may add; whoever added a machine, or the owner, deletes. The owner
+ * also chooses what a thread's own sandbox is made from.
  */
 import { PlusIcon } from "~/lib/icons";
 import { Button } from "@astryxdesign/core/Button";
@@ -42,40 +42,28 @@ import {
   type MachineKinds,
 } from "./MachinesModel";
 import { TaskDialog } from "./settingsDialog";
-import { workspaceLabel, type DoCodeWorkspaces, type WorkspaceSummary } from "./workspaces";
+import type { DoCodeMe } from "./me";
+import { usePeople, type PeopleMember } from "./people/store";
 
 const REFRESH_MS = 5_000;
-const DELETE_REASON = "Only whoever added a machine, or an admin, can delete it.";
+const DELETE_REASON = "Only whoever added a machine, or the owner, can delete it.";
 const NO_KINDS_REASON = "This deployment offers no kind of machine to add.";
 
 export function MachinesSettings() {
   return (
     <DoCodeSettingsPage scope="workspace">
-      {(state) =>
-        state.workspace === null ? null : (
-          <MachinesPage key={state.workspace.id} state={state} workspace={state.workspace} />
-        )
-      }
+      {(state) => <MachinesPage state={state} />}
     </DoCodeSettingsPage>
   );
 }
 
-const personName = (workspace: WorkspaceSummary, id: string | null): string =>
-  workspace.members.find((member) => member.id === id)?.name ?? "someone no longer here";
+const personName = (members: ReadonlyArray<PeopleMember>, id: string | null): string =>
+  members.find((member) => member.id === id)?.name ?? "someone no longer here";
 
-function MachinesPage({
-  state,
-  workspace,
-}: {
-  readonly state: DoCodeWorkspaces;
-  readonly workspace: WorkspaceSummary;
-}) {
-  const list = useApiQuery(`machines:${workspace.id}`, (signal) =>
-    machinesApi.list(workspace.id, signal),
-  );
-  const kinds = useApiQuery(`machine-kinds:${workspace.id}`, (signal) =>
-    machinesApi.kinds(workspace.id, signal),
-  );
+function MachinesPage({ state }: { readonly state: DoCodeMe }) {
+  const { members } = usePeople();
+  const list = useApiQuery("machines", (signal) => machinesApi.list(signal));
+  const kinds = useApiQuery("machine-kinds", (signal) => machinesApi.kinds(signal));
   const { reload } = list;
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -89,7 +77,7 @@ function MachinesPage({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const all = (list.data?.machines ?? []).filter((machine) => machine.workspaceId === workspace.id);
+  const all = list.data?.machines ?? [];
   const owned = all.filter((machine) => machine.owner === "workspace");
   const shared = all.filter((machine) => isPersonsComputer(machine) && machine.shared);
   const offered = kinds.data?.kinds ?? [];
@@ -116,9 +104,7 @@ function MachinesPage({
 
   return (
     <>
-      <SettingsNote>
-        Machines of {workspaceLabel(workspace)} are there for every thread in it.
-      </SettingsNote>
+      <SettingsNote>The workspace's machines are there for every thread.</SettingsNote>
       <SettingsSection
         title="Machines"
         headerAction={
@@ -140,11 +126,11 @@ function MachinesPage({
             <SettingsEmptyRow>Loading</SettingsEmptyRow>
           ) : null
         ) : owned.length === 0 ? (
-          <SettingsEmptyRow>This workspace has no machines of its own.</SettingsEmptyRow>
+          <SettingsEmptyRow>The workspace has no machines of its own.</SettingsEmptyRow>
         ) : (
           <MachinesList label="Workspace machines">
             {owned.map((machine) => {
-              const mayDelete = state.isAdmin || machine.ownerId === state.me?.id;
+              const mayDelete = state.isOwner || machine.ownerId === state.me?.id;
               return (
                 <MachinesListRow
                   key={machine.id}
@@ -153,7 +139,7 @@ function MachinesPage({
                   lines={[
                     `${labelOf(machine)} · ${traitsInWords(machine.traits)}`,
                     capabilitiesInWords(machine.report),
-                    `Added by ${personName(workspace, machine.ownerId)} on ${addedOn(machine.createdAt)}`,
+                    `Added by ${personName(members, machine.ownerId)} on ${addedOn(machine.createdAt)}`,
                   ]}
                   controls={
                     <DisabledReason reason={mayDelete ? null : DELETE_REASON}>
@@ -180,9 +166,8 @@ function MachinesPage({
 
       {kinds.data !== undefined ? (
         <SandboxDefaultSection
-          workspace={workspace}
           kinds={kinds.data}
-          adminOnlyReason={state.adminOnlyReason}
+          ownerOnlyReason={state.ownerOnlyReason}
           onSaved={(chosen) => kinds.setData({ ...kinds.data!, default: chosen })}
         />
       ) : null}
@@ -201,7 +186,7 @@ function MachinesPage({
                   </>
                 }
                 lines={[
-                  `${personName(workspace, machine.ownerId)}'s computer · ${traitsInWords(machine.traits)}`,
+                  `${personName(members, machine.ownerId)}'s computer · ${traitsInWords(machine.traits)}`,
                   machine.ownerId === state.me?.id
                     ? "Yours: change who can use it under Computers."
                     : "Its owner decides who can use it.",
@@ -214,7 +199,6 @@ function MachinesPage({
 
       {adding ? (
         <AddMachineDialog
-          workspace={workspace}
           kinds={addable}
           onClose={() => setAdding(false)}
           onAdded={async () => {
@@ -239,17 +223,15 @@ function MachinesPage({
 
 /**
  * What a thread that is given no machine starts for itself: the deployment's kind unless the
- * workspace's admins chose another, or none at all.
+ * owner chose another, or none at all.
  */
 function SandboxDefaultSection({
-  workspace,
   kinds,
-  adminOnlyReason,
+  ownerOnlyReason,
   onSaved,
 }: {
-  readonly workspace: WorkspaceSummary;
   readonly kinds: MachineKinds;
-  readonly adminOnlyReason: string | null;
+  readonly ownerOnlyReason: string | null;
   readonly onSaved: (chosen: string) => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -263,7 +245,7 @@ function SandboxDefaultSection({
     setSaving(true);
     setError(null);
     try {
-      const saved = await machinesApi.setDefault({ workspaceId: workspace.id, kind: choice.kind });
+      const saved = await machinesApi.setDefault({ kind: choice.kind });
       onSaved(saved.default);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -282,14 +264,14 @@ function SandboxDefaultSection({
             : "A thread that is given no machine starts a sandbox of its own, of this kind."
         }
         control={
-          <DisabledReason reason={adminOnlyReason}>
+          <DisabledReason reason={ownerOnlyReason}>
             <Selector
               presentation="adaptive"
               size="sm"
               label="Default for new threads' sandboxes"
               isLabelHidden
               value={chosen.value}
-              isDisabled={adminOnlyReason !== null || saving}
+              isDisabled={ownerOnlyReason !== null || saving}
               options={choices.map((choice) => ({ value: choice.value, label: choice.label }))}
               onChange={(value) => void choose(value)}
             />
@@ -302,12 +284,10 @@ function SandboxDefaultSection({
 }
 
 function AddMachineDialog({
-  workspace,
   kinds,
   onClose,
   onAdded,
 }: {
-  readonly workspace: WorkspaceSummary;
   readonly kinds: ReadonlyArray<MachineKind>;
   readonly onClose: () => void;
   readonly onAdded: () => Promise<void>;
@@ -325,7 +305,6 @@ function AddMachineDialog({
     try {
       const wanted = name.trim();
       await machinesApi.create({
-        workspaceId: workspace.id,
         kind: kind.id,
         ...(wanted.length > 0 ? { name: wanted } : {}),
       });
@@ -343,7 +322,7 @@ function AddMachineDialog({
         if (!open && !busy) onClose();
       }}
       title="Add a machine"
-      subtitle={`It is added to ${workspaceLabel(workspace)}, for every thread in it.`}
+      subtitle="It is added to the workspace, for every thread."
       onSubmit={() => void add()}
       footer={
         <>

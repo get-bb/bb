@@ -1,6 +1,6 @@
 /**
  * Do Code's own: the computers a person has paired. Which are online, who else may use them,
- * renaming them, moving them to another of the person's workspaces and removing them, and how
+ * renaming and removing them, and how
  * another is connected: the one-line command the server hands out, or a pairing code typed by
  * hand. Read-only is the server's word: paired so, or said so by the computer's daemon.
  */
@@ -12,7 +12,6 @@ import { useEffect, useState } from "react";
 
 import { errorMessage, useApiQuery } from "./api";
 import {
-  DisabledReason,
   DoCodeSettingsPage,
   SettingsEmptyRow,
   SettingsError,
@@ -34,17 +33,14 @@ import {
   MACHINE_NAME_HINT,
   machinesApi,
   platformLabel,
-  workspaceNameOf,
   type Machine,
 } from "./MachinesModel";
 import { TaskDialog } from "./settingsDialog";
-import { workspaceLabel, type DoCodeWorkspaces, type WorkspaceSummary } from "./workspaces";
+import type { DoCodeMe } from "./me";
 
 /** How often the list is asked again, so that "Online" follows the computer. */
 const REFRESH_MS = 5_000;
 
-const PERSONAL_SHARING_REASON =
-  "This computer is in your personal workspace, where there is nobody to share it with. Move it to a team to share it there.";
 /**
  * How long a computer that was told to update is shown as updating. Its daemon waits up to
  * fifteen minutes for a command a thread is waiting on; after that it did not take, and the
@@ -53,7 +49,6 @@ const PERSONAL_SHARING_REASON =
 const UPDATE_GIVEN_MS = 16 * 60_000;
 const UPDATE_OFFLINE_REASON =
   "This computer is offline. It updates by itself when it next connects.";
-const NOWHERE_TO_MOVE_REASON = "You are in no other workspace to move it to.";
 
 export function ComputersSettings() {
   return (
@@ -63,8 +58,8 @@ export function ComputersSettings() {
   );
 }
 
-function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
-  const list = useApiQuery("computers", (signal) => machinesApi.list(undefined, signal));
+function ComputersPage({ state }: { readonly state: DoCodeMe }) {
+  const list = useApiQuery("computers", (signal) => machinesApi.list(signal));
   const { reload } = list;
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -74,7 +69,6 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
   }, [reload]);
 
   const [renaming, setRenaming] = useState<Machine | null>(null);
-  const [moving, setMoving] = useState<Machine | null>(null);
   const [removing, setRemoving] = useState<Machine | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -150,10 +144,6 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
         ) : (
           <MachinesList label="Your computers">
             {mine.map((machine) => {
-              const workspace = state.workspaces.find((item) => item.id === machine.workspaceId);
-              const team = workspace !== undefined && workspace.kind === "team" ? workspace : null;
-              const where = workspaceNameOf(state.workspaces, machine.workspaceId);
-              const elsewhere = state.workspaces.some((item) => item.id !== machine.workspaceId);
               const behind = machine.daemon === "updating" || machine.daemon === "outdated";
               // Told, and not yet back as the current one: it restarts once it is not busy.
               const updating =
@@ -166,9 +156,7 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
                     <>
                       <MachinesStatus online={machine.online ?? false} on="Online" off="Offline" />
                       {machine.readOnly ? <Mark variant="warning">Read-only</Mark> : null}
-                      {machine.shared && team !== null ? (
-                        <Mark variant="info">{`Shared with ${team.name}`}</Mark>
-                      ) : null}
+                      {machine.shared ? <Mark variant="info">Shared</Mark> : null}
                       {behind ? (
                         <Mark variant="warning">{updating ? "Updating" : "Update available"}</Mark>
                       ) : null}
@@ -178,8 +166,7 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
                     machine.report
                       ? `${platformLabel(machine.report.platform)} · ${machine.report.home}`
                       : null,
-                    // Where it is now, which a move changes, and when it was paired, which stands.
-                    `In ${where} · paired on ${addedOn(machine.createdAt)}`,
+                    `Paired on ${addedOn(machine.createdAt)}`,
                     machine.readOnly
                       ? "Threads can read files here but not change them or run commands."
                       : capabilitiesInWords(machine.report),
@@ -208,36 +195,26 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
                           {updating ? "Updating" : "Update now"}
                         </Button>
                       ) : null}
-                      <DisabledReason reason={team === null ? PERSONAL_SHARING_REASON : null}>
-                        <Selector
-                          presentation="adaptive"
-                          size="sm"
-                          variant="secondary"
-                          label={`Who can use ${machine.name}`}
-                          isLabelHidden
-                          value={machine.shared && team !== null ? "shared" : "private"}
-                          isDisabled={team === null || sharingId === machine.id}
-                          options={[
-                            { value: "private", label: "Only my threads" },
-                            ...(team !== null
-                              ? [{ value: "shared", label: `Everyone in ${team.name}` }]
-                              : []),
-                          ]}
-                          onChange={(value) => void share(machine, value === "shared")}
-                        />
-                      </DisabledReason>
+                      <Selector
+                        presentation="adaptive"
+                        size="sm"
+                        variant="secondary"
+                        label={`Who can use ${machine.name}`}
+                        isLabelHidden
+                        value={machine.shared ? "shared" : "private"}
+                        isDisabled={sharingId === machine.id}
+                        options={[
+                          { value: "private", label: "Only my threads" },
+                          { value: "shared", label: "Everyone's threads" },
+                        ]}
+                        onChange={(value) => void share(machine, value === "shared")}
+                      />
                       <MoreMenu
                         size="sm"
                         label={`More actions for ${machine.name}`}
                         alignment="end"
                         items={[
                           { label: "Rename", onClick: () => setRenaming(machine) },
-                          {
-                            label: "Move",
-                            isDisabled: !elsewhere,
-                            ...(elsewhere ? {} : { description: NOWHERE_TO_MOVE_REASON }),
-                            onClick: () => setMoving(machine),
-                          },
                           { type: "divider" },
                           {
                             label: "Remove",
@@ -268,18 +245,6 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
           onRenamed={async () => {
             await reload();
             setRenaming(null);
-          }}
-        />
-      ) : null}
-      {moving !== null ? (
-        <MoveDialog
-          key={moving.id}
-          machine={moving}
-          workspaces={state.workspaces}
-          onClose={() => setMoving(null)}
-          onMoved={async () => {
-            await reload();
-            setMoving(null);
           }}
         />
       ) : null}
@@ -366,84 +331,6 @@ function RenameDialog({
         hasSpellCheck={false}
         value={name}
         onChange={(value) => setName(value.slice(0, 40))}
-      />
-      {error !== null ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          {error}
-        </p>
-      ) : null}
-    </TaskDialog>
-  );
-}
-
-/** Moves a paired computer to another workspace its owner is in. */
-function MoveDialog({
-  machine,
-  workspaces,
-  onClose,
-  onMoved,
-}: {
-  readonly machine: Machine;
-  readonly workspaces: ReadonlyArray<WorkspaceSummary>;
-  readonly onClose: () => void;
-  readonly onMoved: () => Promise<void>;
-}) {
-  const others = workspaces.filter((workspace) => workspace.id !== machine.workspaceId);
-  const [workspaceId, setWorkspaceId] = useState(others[0]?.id ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const target = others.find((workspace) => workspace.id === workspaceId) ?? null;
-
-  const move = async () => {
-    if (target === null || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await machinesApi.update(machine.id, { workspaceId: target.id });
-      await onMoved();
-    } catch (cause) {
-      setError(errorMessage(cause));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <TaskDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      width={400}
-      title={`Move ${machine.name}`}
-      subtitle={`Threads in ${workspaceNameOf(workspaces, machine.workspaceId)} can no longer work on it. Where it goes, only your threads can use it until you share it there.`}
-      onSubmit={() => void move()}
-      footer={
-        <>
-          <Button variant="ghost" label="Cancel" isDisabled={busy} onClick={onClose} />
-          <Button
-            type="submit"
-            variant="primary"
-            label="Move"
-            isLoading={busy}
-            isDisabled={target === null}
-          />
-        </>
-      }
-    >
-      <Selector
-        presentation="adaptive"
-        label="Move to"
-        value={workspaceId}
-        isDisabled={busy}
-        placeholder="Choose a workspace"
-        options={others.map((workspace) => ({
-          value: workspace.id,
-          label: workspaceLabel(workspace),
-        }))}
-        onChange={(value) => {
-          setWorkspaceId(value);
-          setError(null);
-        }}
       />
       {error !== null ? (
         <p role="alert" className="text-sm text-destructive-foreground">

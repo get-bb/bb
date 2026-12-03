@@ -149,7 +149,6 @@ describe("what a provider's error says", () => {
 
 describe("model sign-ins", () => {
   let bb: Bb;
-  let team: string;
   const one = standIn("standin", "Stand-in");
   const plan = standIn("plan", "Plan");
   /** Everything any operation answered, to see that no credential is in it. */
@@ -162,14 +161,8 @@ describe("model sign-ins", () => {
     answered.push(text);
     return { status: response.status, body: (text === "" ? null : JSON.parse(text)) as T };
   };
-  const offered = async (user: string, workspaceId?: string) =>
-    (
-      await call<{ models: ModelOption[]; default: string }>(
-        user,
-        "GET",
-        workspaceId === undefined ? "/models" : `/models?workspaceId=${workspaceId}`,
-      )
-    ).body;
+  const offered = async (user: string) =>
+    (await call<{ models: ModelOption[]; default: string }>(user, "GET", "/models")).body;
   const say = async (user: string, threadId: string, text = "hello"): Promise<ThreadState> => {
     const before = (
       await bb.api<{ messages: unknown[] }>(user, "GET", `/api/v1/threads/${threadId}/state`)
@@ -193,8 +186,6 @@ describe("model sign-ins", () => {
       createModelAccessPlugin({ providers: () => [one.provider, plan.provider] }),
     ]);
     await bb.person("maya");
-    const made = { id: bb.workspaceId };
-    team = made.id;
   });
   afterAll(() => bb.close());
 
@@ -250,22 +241,20 @@ describe("model sign-ins", () => {
       by: { id: "sawyer", name: "Sawyer" },
       models: 1,
     });
-    const mine = await offered("sawyer", team);
+    const mine = await offered("sawyer");
     expect(mine.models.map((option) => [option.id, option.source])).toEqual([[MODEL, "personal"]]);
     expect(mine.default).toBe(MODEL);
-    expect((await offered("maya", team)).models.map((option) => option.id)).toEqual([
-      "echo/echo-1",
-    ]);
+    expect((await offered("maya")).models.map((option) => option.id)).toEqual(["echo/echo-1"]);
 
     // A new thread with no model chosen runs on the first one its starter is offered.
-    const thread = await newThread(bb, "sawyer", { workspaceId: team });
+    const thread = await newThread(bb, "sawyer", { private: false });
     expect(thread.model).toBe(MODEL);
     one.seen.keys.length = 0;
     expect(text(await say("sawyer", thread.id))).toBe("This is Stand-in answering.");
     expect(one.seen.keys).toEqual(["sk-sawyer-own"]);
 
-    // A teammate is not offered it, and a thread of theirs cannot be started on it.
-    const refused = await call("maya", "POST", "/threads", { workspaceId: team, model: MODEL });
+    // Another member is not offered it, and a thread of theirs cannot be started on it.
+    const refused = await call("maya", "POST", "/threads", { model: MODEL });
     expect(refused.status).toBe(400);
 
     // She writes in his thread, which is shared, but his own key is his alone: she is not
@@ -289,68 +278,69 @@ describe("model sign-ins", () => {
   });
 
   it("counts what a person's own sign-in spent apart, and against no limit", async () => {
-    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { workspaceId: team, monthlyUsd: 0.5 });
-    const thread = await newThread(bb, "sawyer", { workspaceId: team, model: MODEL });
+    // What the deployment's model cost the server so far, in the tests before, and half a
+    // dollar more.
+    const spent = (await bb.api<Summary>("sawyer", "GET", "/api/v1/usage")).total.cost;
+    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: spent + 0.5 });
+    const thread = await newThread(bb, "sawyer", { private: false, model: MODEL });
     await say("sawyer", thread.id);
     const until = Date.now() + 10_000;
     let summary: Summary;
     for (;;) {
       await bb.api("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
-      summary = await bb.api<Summary>("sawyer", "GET", `/api/v1/usage?workspaceId=${team}`);
+      summary = await bb.api<Summary>("sawyer", "GET", "/api/v1/usage");
       if (summary.signIns.personal.output > 0 || Date.now() > until) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     // Priced at a dollar a token here, so the deployment's key would be far past half a dollar.
     expect(summary.signIns.personal.cost).toBeGreaterThan(0.5);
-    expect(summary.total.cost).toBe(0);
+    expect(summary.total.cost).toBe(spent);
     expect(summary.budget.reached).toBe(false);
     await say("sawyer", thread.id, "and again");
-    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { workspaceId: team, monthlyUsd: null });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: null });
   });
 
-  it("serves everyone's threads in a workspace that is signed in, a person's own first", async () => {
+  it("serves everyone's threads once the server is signed in, a person's own first", async () => {
     const member = await call("maya", "PUT", "/model-access/sign-ins/key", {
       scope: "workspace",
-      workspaceId: team,
       provider: "standin",
       key: "sk-maya-tries",
     });
     expect(member.status).toBe(403);
     const set = await call("sawyer", "PUT", "/model-access/sign-ins/key", {
       scope: "workspace",
-      workspaceId: team,
       provider: "standin",
       key: "sk-team-shared",
     });
     expect(set.status).toBe(200);
-    // Members read a workspace's sign-ins. Nobody reads another person's.
+    // Members read the server's sign-ins. Nobody reads another person's.
     const read = await call<{ signIns: SignIn[] }>(
       "maya",
       "GET",
-      `/model-access/sign-ins?scope=workspace&workspaceId=${team}`,
+      "/model-access/sign-ins?scope=workspace",
     );
     expect(read.body.signIns.map((signIn) => [signIn.provider, signIn.by.name])).toEqual([
       ["standin", "Sawyer"],
     ]);
-    expect((await offered("maya", team)).models.map((o) => [o.id, o.source])).toEqual([
+    expect((await offered("maya")).models.map((o) => [o.id, o.source])).toEqual([
       [MODEL, "workspace"],
     ]);
-    expect((await offered("sawyer", team)).models.map((o) => [o.id, o.source])).toEqual([
+    expect((await offered("sawyer")).models.map((o) => [o.id, o.source])).toEqual([
       [MODEL, "personal"],
     ]);
 
     one.seen.keys.length = 0;
-    const hers = await newThread(bb, "maya", { workspaceId: team });
+    const hers = await newThread(bb, "maya", { private: false });
     expect(hers.model).toBe(MODEL);
     await say("maya", hers.id);
     expect(one.seen.keys).toEqual(["sk-team-shared"]);
 
     one.seen.keys.length = 0;
-    const his = await newThread(bb, "sawyer", { workspaceId: team });
+    const his = await newThread(bb, "sawyer", { private: false });
     await say("sawyer", his.id);
     expect(one.seen.keys).toEqual(["sk-sawyer-own"]);
 
-    // What she asks in his thread runs on the workspace's account, never on his own.
+    // What she asks in his thread runs on the server's account, never on his own.
     one.seen.keys.length = 0;
     await say("maya", his.id, "from maya");
     expect(one.seen.keys).toEqual(["sk-team-shared"]);
@@ -365,12 +355,15 @@ describe("model sign-ins", () => {
   it("fails a run in words when the sign-in its model needs is gone", async () => {
     const thread = await newThread(bb, "sawyer", { model: MODEL });
     await say("sawyer", thread.id);
-    const out = await call(
-      "sawyer",
-      "DELETE",
-      "/model-access/sign-ins?scope=personal&provider=standin",
-    );
-    expect(out.status).toBe(200);
+    // His own sign-in, and the server's, which would answer for him without it.
+    for (const scope of ["personal", "workspace"]) {
+      const out = await call(
+        "sawyer",
+        "DELETE",
+        `/model-access/sign-ins?scope=${scope}&provider=standin`,
+      );
+      expect(out.status).toBe(200);
+    }
     one.seen.keys.length = 0;
     const state = await say("sawyer", thread.id, "still there?");
     expect(last(state).status).toBe("error");
@@ -406,14 +399,14 @@ describe("model sign-ins", () => {
     expect(done.body.step).toMatchObject({ status: "done" });
   });
 
-  it("refuses a workspace's sign-in in a person's own workspace, and says what to do", async () => {
+  it("refuses the server's sign-in to anyone but the owner, and says what to do", async () => {
     const refused = await call<{ error: string }>("maya", "POST", "/model-access/sign-ins/start", {
       scope: "workspace",
       provider: "plan",
       kind: "subscription",
     });
-    expect(refused.status).toBe(400);
-    expect(refused.body.error).toContain("sign in for yourself");
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toContain("Sign in for yourself");
   });
 
   it("signs in with a subscription, and exchanges a token that ran out once", async () => {
@@ -433,7 +426,6 @@ describe("model sign-ins", () => {
     // Somebody else cannot answer it.
     const other = await call("maya", "POST", "/model-access/sign-ins/complete", {
       scope: "workspace",
-      workspaceId: team,
       provider: "plan",
       code: "good-code",
     });
@@ -473,7 +465,7 @@ describe("model sign-ins", () => {
 
   it("returns no credential from any operation, and keeps the thread's door shut", async () => {
     // What was written is in the audit log, by name, without what was typed.
-    const log = await call<unknown>("sawyer", "GET", `/audit?workspaceId=${team}`);
+    const log = await call<unknown>("sawyer", "GET", "/audit");
     expect(log.status).toBe(200);
     expect(JSON.stringify(log.body)).toContain("model-access.setKey");
     await call<unknown>("sawyer", "GET", "/audit");
@@ -485,7 +477,6 @@ describe("model sign-ins", () => {
       const response = await bb.request("sawyer", "POST", `/api/v1/ops/${name}`, {
         threadId: "x",
         ownerId: "sawyer",
-        workspaceId: team,
         action: "credential",
         scope: "workspace",
         provider: "standin",
@@ -497,7 +488,6 @@ describe("model sign-ins", () => {
 
 describe("several accounts with one provider", () => {
   let bb: Bb;
-  let team: string;
   const one = standIn("standin", "Stand-in");
   let sent = 0;
   let echoParent: string;
@@ -538,8 +528,6 @@ describe("several accounts with one provider", () => {
       createModelAccessPlugin({ providers: () => [one.provider] }),
     ]);
     await bb.person("maya");
-    const made = { id: bb.workspaceId };
-    team = made.id;
     // Made while nothing is signed in, so on the echo model, which can start a sub-thread.
     echoParent = (await newThread(bb, "sawyer")).id;
   });
@@ -582,16 +570,11 @@ describe("several accounts with one provider", () => {
     );
     await keyed("sawyer", {
       scope: "workspace",
-      workspaceId: team,
       provider: "standin",
       key: "sk-team",
     });
     // One model for the provider, however many accounts.
-    const offered = await bb.api<{ models: ModelOption[] }>(
-      "sawyer",
-      "GET",
-      `/api/v1/models?workspaceId=${team}`,
-    );
+    const offered = await bb.api<{ models: ModelOption[] }>("sawyer", "GET", "/api/v1/models");
     expect(offered.models.map((option) => option.id)).toEqual([MODEL]);
   });
 
@@ -630,7 +613,7 @@ describe("several accounts with one provider", () => {
   });
 
   it("runs a thread on the account chosen for it, from its next request on", async () => {
-    const thread = await newThread(bb, "sawyer", { workspaceId: team, model: MODEL });
+    const thread = await newThread(bb, "sawyer", { private: false, model: MODEL });
     expect(await keysOf(() => say("sawyer", thread.id))).toEqual(["sk-a"]);
     const before = await accounts("sawyer", `threadId=${thread.id}`);
     expect(before.accounts.map((account) => [account.scope, account.label])).toEqual([
@@ -675,22 +658,21 @@ describe("several accounts with one provider", () => {
   });
 
   it("starts new threads on the account the person chose for them", async () => {
-    const before = await accounts("sawyer", `workspaceId=${team}`);
+    const before = await accounts("sawyer", "");
     expect(before.inUse).toEqual({ scope: "personal", accountId: "standin" });
-    await choose("sawyer", {
-      workspaceId: team,
-      account: { scope: "workspace", accountId: "standin" },
-    });
-    expect((await accounts("sawyer", `workspaceId=${team}`)).inUse).toEqual({
+    await choose("sawyer", { account: { scope: "workspace", accountId: "standin" } });
+    expect((await accounts("sawyer", "")).inUse).toEqual({
       scope: "workspace",
       accountId: "standin",
     });
-    const thread = await newThread(bb, "sawyer", { workspaceId: team, model: MODEL });
+    const thread = await newThread(bb, "sawyer", { private: false, model: MODEL });
     expect(await keysOf(() => say("sawyer", thread.id))).toEqual(["sk-team"]);
-    // A workspace's account serves only the threads in it.
+    // The choice is the person's, for every new thread of theirs, a private one too.
     const own = await newThread(bb, "sawyer", { model: MODEL });
-    expect(await keysOf(() => say("sawyer", own.id))).toEqual(["sk-a"]);
-    await choose("sawyer", { workspaceId: team, account: null });
+    expect(await keysOf(() => say("sawyer", own.id))).toEqual(["sk-team"]);
+    await choose("sawyer", { account: null });
+    const after = await newThread(bb, "sawyer", { model: MODEL });
+    expect(await keysOf(() => say("sawyer", after.id))).toEqual(["sk-a"]);
   });
 
   it("falls back to the default when the chosen account is signed out", async () => {

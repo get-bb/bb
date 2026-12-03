@@ -1,6 +1,6 @@
 // Where the page runs: in bb box's frame, reaching Do Code's backend as the signed-in member
 // through the platform. Everything the page needs of the backend is one of its operations, by
-// name, or one of its two topics: the member's (what a workspace's socket said: rows, presence,
+// name, or one of its two topics: the member's (rows, presence,
 // "ask again") and a thread's (what a thread's socket said, after a snapshot). So the host is
 // those two doors and who is signed in, and nothing more. A frame's is `frameHost` (frame.ts);
 // a test gives its own. The client imports nothing that runs from @do-code/server and no Node
@@ -31,10 +31,6 @@ export type CallOptions = {
 export type PageHost = {
   /** Who is signed in: from the platform's `init`, so there is nothing to ask. */
   me: SessionUser;
-  /** The workspace the frame was opened in: the one workspace. */
-  workspace: string;
-  /** What the platform calls that workspace, where it said. */
-  workspaceName?: string | undefined;
   /**
    * An operation of Do Code's API, by name, as the member: its answer, a `CallError` with the
    * backend's or the platform's refusal, or an `Unreached` when the backend could not be reached.

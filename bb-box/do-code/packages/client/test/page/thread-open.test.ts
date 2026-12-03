@@ -103,12 +103,7 @@ describe("a thread opened in the page", () => {
   it("is deleted where the thread is not there, with nothing of it held", async () => {
     let opened = 0;
     const thread = openThread(THREAD_ID, {
-      answer: (op) =>
-        op === "threads.list"
-          ? { threads: [] }
-          : op === "workspaces.list"
-            ? { workspaces: [] }
-            : undefined,
+      answer: (op) => (op === "threads.list" ? { threads: [] } : undefined),
       // The thread's topic refuses it: not there.
       options: {
         threadEvents: async () => {

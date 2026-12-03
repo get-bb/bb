@@ -1,6 +1,6 @@
 import type { Caller } from "@do-code/plugin";
 import { readSse } from "@do-code/protocol";
-import { threadAccess } from "../app/teams.ts";
+import { threadAccess } from "../app/access.ts";
 import { CALLER_HEADER, encodeCaller } from "../caller.ts";
 import type { Platform } from "../platform.ts";
 
@@ -17,8 +17,8 @@ import type { Platform } from "../platform.ts";
 export type StreamScope =
   /** These threads: who reads them changed. */
   | { threadIds: readonly string[] }
-  /** Every thread of a workspace, for one person: what they are in it changed. */
-  | { workspaceId: string; userId: string };
+  /** Every thread, for one person: what they are changed (they were removed). */
+  | { userId: string };
 
 type StreamRow = { thread_id: string; user_id: string };
 
@@ -42,11 +42,8 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
   } else {
     rows.push(
       ...(await db.all<StreamRow>(
-        `SELECT s.thread_id, s.user_id FROM docode_thread_streams s
-           JOIN docode_threads t ON t.id = s.thread_id
-          WHERE s.user_id = ? AND t.workspace_id = ?`,
+        "SELECT thread_id, user_id FROM docode_thread_streams WHERE user_id = ?",
         scope.userId,
-        scope.workspaceId,
       )),
     );
   }

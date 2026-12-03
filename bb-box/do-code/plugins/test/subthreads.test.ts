@@ -105,14 +105,13 @@ describe("sub-threads", () => {
     expect(child).toMatchObject({
       kind: "sub",
       parentId: parent.id,
-      workspaceId: parent.workspaceId,
       createdBy: "sawyer",
       title: "Count files",
     });
     const { threads } = await bb.api<{ threads: ThreadSummary[] }>(
       "sawyer",
       "GET",
-      `/api/v1/threads?workspaceId=${parent.workspaceId}`,
+      "/api/v1/threads",
     );
     expect(threads.find((thread) => thread.id === started.id)?.parentId).toBe(parent.id);
 
@@ -256,7 +255,7 @@ describe("sub-threads", () => {
     const { threads } = await bb.api<{ threads: ThreadSummary[] }>(
       "sawyer",
       "GET",
-      `/api/v1/threads?workspaceId=${parent.workspaceId}`,
+      "/api/v1/threads",
     );
     expect(threads.filter((thread) => thread.parentId === parent.id)).toEqual([]);
   });

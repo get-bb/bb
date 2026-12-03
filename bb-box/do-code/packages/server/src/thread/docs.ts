@@ -6,8 +6,6 @@ export const DEFAULT_THREAD_TITLE = "New thread";
 
 /** What a thread knows about itself. Who may reach it is the gateway's to say, not this. */
 export type ThreadRecord = {
-  /** Empty until the gateway has set the thread up. */
-  workspaceId: string;
   kind: ThreadKind;
   title: string;
   /** The person who started it. Null for one a schedule or another thread started. */
@@ -33,6 +31,7 @@ export type ThreadRecord = {
    * the tool was deferred goes on being offered it. A tool deferred later is looked for then.
    */
   deferredSeen?: string[];
+  /** When the gateway set the thread up: 0 until then. */
   createdAt: number;
   /** The status the directory was last told, so that it is told only of changes. */
   told: ThreadStatus;
@@ -46,7 +45,6 @@ export const ThreadDoc = defineDoc<ThreadRecord>({
   scope: "session",
   checkpointWhen: checkpointDocument,
   initial: () => ({
-    workspaceId: "",
     kind: "chat",
     title: DEFAULT_THREAD_TITLE,
     createdBy: null,
@@ -60,3 +58,8 @@ export const ThreadDoc = defineDoc<ThreadRecord>({
     timezone: null,
   }),
 });
+
+/** Whether the gateway has set the thread up (`threads.init`). */
+export const isSetUp = (
+  record: Readonly<ThreadRecord> | undefined,
+): record is Readonly<ThreadRecord> => record !== undefined && record.createdAt !== 0;

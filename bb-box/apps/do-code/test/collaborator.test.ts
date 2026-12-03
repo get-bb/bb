@@ -57,11 +57,10 @@ const replied = (text: string) => (state: Parameters<typeof settled>[0]) =>
 
 test("a collaborator taken out of a private thread stops hearing it, and may not read it", async () => {
   const thread = await ada.ok("threads.create", {
-    workspaceId: ws,
     private: true,
     requestId: requestId(),
   });
-  expect(thread).toMatchObject({ workspaceId: ws, private: true });
+  expect(thread).toMatchObject({ private: true });
   const { id: beaId } = await bea.ok("users.current", {});
   // Private: Bea may not read it until Ada adds her. (An app's refusal comes as 422, by name.)
   const before = await bea.call("threads.state", { threadId: thread.id });
@@ -107,7 +106,6 @@ test("a collaborator taken out of a private thread stops hearing it, and may not
 /** Ada's private thread, Bea its collaborator, both following it, and a first reply seen. */
 async function together(): Promise<{ threadId: string; beaId: string; mine: View; theirs: View }> {
   const thread = await ada.ok("threads.create", {
-    workspaceId: ws,
     private: true,
     requestId: requestId(),
   });

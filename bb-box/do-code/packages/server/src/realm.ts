@@ -18,7 +18,7 @@ import {
   SYSTEM_CALLER,
   type ThreadApi,
   type ThreadTool,
-  type WorkspaceApi,
+  type StoreApi,
 } from "@do-code/plugin";
 import type { TrustedDatabase, TrustedServerApi } from "@do-code/plugin/trusted";
 import type { ActorNamespace } from "@do-code/runtime";
@@ -48,7 +48,7 @@ export type RealmOptions = {
   changed?(name: string, userId?: string): void;
   emitted?(event: EventDef, payload: unknown, userId?: string): void;
   readonly thread?: ThreadApi;
-  readonly workspace?: WorkspaceApi;
+  readonly store?: StoreApi;
   readonly db?: TrustedDatabase;
   harness?(): Promise<Harness>;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -73,7 +73,7 @@ export type RealmOptions = {
 };
 
 /**
- * One place plugins run: the gateway, a workspace's actor or a thread's. It holds the kernel of
+ * One place plugins run: the gateway, a store's actor or a thread's. It holds the kernel of
  * that place and a copy of every plugin's server part, each given a handle scoped to its plugin.
  */
 export type RealmHost = {
@@ -246,7 +246,7 @@ export function createRealm(options: RealmOptions): RealmHost {
         },
       },
       thread: options.thread ?? null,
-      workspace: options.workspace ?? null,
+      store: options.store ?? null,
       wake: (wake) => void wakes.push({ plugin: id, ...wake }),
       background: (work) =>
         track(

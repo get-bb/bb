@@ -39,7 +39,6 @@ afterAll(async () => {
 
 const start = (title: string, body: Record<string, unknown> = {}) =>
   bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
-    workspaceId: bb.workspaceId,
     title,
     ...body,
   });

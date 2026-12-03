@@ -2,7 +2,7 @@
 // commands and the answers to requests as calls on the gateway. One hub per person reads their
 // threads' summaries from the page's rows (`createThreadRows`). See DESIGN.md, "Translating a
 // thread" and "The sidebar: the page's rows".
-import type { WorkspaceEvent } from "@do-code/protocol";
+import type { MemberEvent } from "@do-code/protocol";
 import { createThreadRows, type ThreadRows } from "../threadRows.ts";
 import { createThreads, type Threads } from "../thread.ts";
 import type { SentAttachments, Uploads } from "./uploads.ts";
@@ -17,15 +17,14 @@ import { noteRequestResponse } from "./aliases.ts";
 import { createThreadViews, RUN_BEGINS_WITHIN_MS, type ThreadViews } from "./threadViews.ts";
 
 /**
- * Hear a workspace's events as this person, the way an open tab does over its socket. A
- * runtime gives this: on Node an in-memory socket on the workspace's actor. Resolves with what
- * stops it, or undefined when the workspace is not theirs. `closed` is told once if it ends by
- * itself. Without one the hub asks for the list again every `pollMs`.
+ * Hear the member's events as this person, the way an open tab does over its socket (the
+ * `member` topic). Resolves with what stops it, or undefined when it could not be heard.
+ * `closed` is told once if it ends by itself. Without one the hub asks for the list again
+ * every `pollMs`.
  */
-export type FollowWorkspace = (
+export type FollowMember = (
   viewer: Viewer,
-  workspaceId: string,
-  handlers: { event(event: WorkspaceEvent): void; closed(): void },
+  handlers: { event(event: MemberEvent): void; closed(): void },
 ) => Promise<(() => void) | undefined>;
 
 /**
@@ -46,9 +45,9 @@ export type PersonHubsOptions = {
    * says its connection is down, so that it says it is reconnecting and tries again.
    */
   unreachable?: () => void;
-  followWorkspace?: FollowWorkspace;
+  followMember?: FollowMember;
   threadEvents?: ThreadEvents;
-  /** How often a hub with no `followWorkspace` asks for the list again. */
+  /** How often a hub with no `followMember` asks for the list again. */
   pollMs?: number;
   /** How long a person's hub outlives the last thing that held it. */
   lingerMs?: number;
@@ -94,7 +93,7 @@ function createHub(
   gone: () => void,
 ) {
   let viewer = first;
-  const follow = options.followWorkspace;
+  const follow = options.followMember;
   /** The person's rows: the page's own (`options.rows`), or this hub's. */
   const rows: ThreadRows =
     options.rows?.(first) ??
@@ -102,12 +101,10 @@ function createHub(
       me: first.user.id,
       call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
-      ...(follow === undefined
-        ? {}
-        : { follow: (workspaceId, handlers) => follow(viewer, workspaceId, handlers) }),
+      ...(follow === undefined ? {} : { follow: (handlers) => follow(viewer, handlers) }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
-      workspace: first.workspace,
+      everyThread: true,
     });
   const ownsRows = options.rows === undefined;
   /** The threads the person follows: the page's own (`options.threads`), or this hub's. */
@@ -224,7 +221,7 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
   const places = new Map<string, Places>();
   const placesOf = (viewer: Viewer): Places => {
     let made = places.get(viewer.user.id);
-    if (made === undefined) places.set(viewer.user.id, (made = createPlaces(viewer)));
+    if (made === undefined) places.set(viewer.user.id, (made = createPlaces()));
     return made;
   };
   const hubOf = (viewer: Viewer): Hub => {

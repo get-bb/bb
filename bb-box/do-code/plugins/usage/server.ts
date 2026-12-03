@@ -21,7 +21,7 @@ const FRESH_MS = 5_000;
 const REPORT_EVERY_MS = 30_000;
 /** How long a thread that owes a report and could not make it waits before it tries again. */
 const RETRY_MS = 5_000;
-/** How many reports a workspace remembers the names of, to count one that is sent twice once. */
+/** How many reports the server remembers the names of, to count one that is sent twice once. */
 const SEEN_KEPT = 500;
 /** How many models a month keeps by name: far more than are used, and still a bound. */
 const MODELS_KEPT = 200;
@@ -41,7 +41,7 @@ type Month = {
   other: Tally;
 };
 
-/** One per workspace: its limit, and what each month came to. */
+/** In the server's store: its limit, and what each month came to. */
 export type Book = {
   budget: number | null;
   /**
@@ -57,15 +57,15 @@ const BookDoc = doc<Book>("usage.book", () => ({ budget: null, months: {}, seen:
 
 type Report = { id: string; userId: string | null; models: ModelDelta[] };
 /**
- * One per thread: the totals it has told the workspace about, and the report that is on its way.
+ * One per thread: the totals it has told the server about, and the report that is on its way.
  * The report is written down before it is sent and crossed out after, so a thread that is
- * unloaded in between sends the same one again, and the workspace knows it by its name.
+ * unloaded in between sends the same one again, and the server knows it by its name.
  */
 type Ledger = {
   reported: Record<string, Tally>;
   pending: Report | null;
   /**
-   * A run began and the workspace has not been told all of it yet: what a thread that was
+   * A run began and the server has not been told all of it yet: what a thread that was
    * unloaded before it could report finds on waking.
    */
   owed: boolean;
@@ -194,19 +194,19 @@ type Stopped = { limit: "round" | "thread"; usd: number };
 const stoppedSentence = ({ limit, usd }: Stopped) =>
   limit === "round"
     ? `Stopped: this round reached its limit of $${money(usd)}. Send another message to carry on.`
-    : `Stopped: this thread reached its limit of $${money(usd)}. An admin can raise it under Settings.`;
+    : `Stopped: this thread reached its limit of $${money(usd)}. The owner can raise it under Settings.`;
 const threadSentence = (usd: number) =>
-  `This thread has reached its spend limit of $${money(usd)}. Start a new thread, or an admin can raise the limit under Settings.`;
+  `This thread has reached its spend limit of $${money(usd)}. Start a new thread, or the owner can raise the limit under Settings.`;
 
 const sentence = (monthlyUsd: number) =>
-  `This workspace has reached its spend limit of $${money(monthlyUsd)} for the month. An admin can raise it under Settings.`;
+  `This workspace has reached its spend limit of $${money(monthlyUsd)} for the month. The owner can raise it under Settings.`;
 
 export const usagePlugin = definePlugin({
   manifest: {
     id: "usage",
     name: "Usage and budgets",
     description:
-      "What a workspace spends, by member, model and thread, a monthly limit that stops new work, and limits on what one round and one thread may cost.",
+      "What is spent, by member, model and thread, a monthly limit that stops new work, and limits on what one round and one thread may cost.",
     core: true,
   },
   contracts: [usage],
@@ -237,10 +237,11 @@ export const usagePlugin = definePlugin({
       },
     });
 
-    const workspace = bb.workspace;
-    if (bb.realm === "workspace" && workspace !== null) {
-      const book = workspace.doc(BookDoc);
-      // The deployment's limit for a workspace that has none of its own.
+    // Kept in the server's store alone.
+    const store = bb.store;
+    if (bb.realm === "store" && store !== null && store.person === null) {
+      const book = store.doc(BookDoc);
+      // The deployment's limit, where the owner set none.
       const fallback = amount(bb.env?.DOCODE_DEFAULT_BUDGET_USD);
 
       const budgetOf = (state: Readonly<Book>, month: string): Budget => {
@@ -254,7 +255,7 @@ export const usagePlugin = definePlugin({
           reached: monthlyUsd !== null && spentUsd >= monthlyUsd,
         };
       };
-      // The deployment's limits for a round and a thread, for a workspace with none of its own.
+      // The deployment's limits for a round and a thread, where the owner set none.
       const roundFallback = amount(bb.env?.DOCODE_DEFAULT_ROUND_USD);
       const threadFallback = amount(bb.env?.DOCODE_DEFAULT_THREAD_USD);
       const from = (set: number | null, otherwise: number | null) =>
@@ -272,14 +273,13 @@ export const usagePlugin = definePlugin({
       const left = (state: Readonly<Book>): Left => {
         const month = monthOf(bb.now());
         return {
-          workspaceId: workspace.id,
           month,
           budget: budgetOf(state, month),
           limits: limitsOf(state),
         };
       };
       const tell = () => {
-        bb.emit(usage.changed, { workspaceId: workspace.id });
+        bb.emit(usage.changed, {});
         bb.changed(usage.summary);
       };
 
@@ -293,10 +293,8 @@ export const usagePlugin = definePlugin({
       });
 
       bb.implement(usage.setBudget, async ({ monthlyUsd }, { caller }) => {
-        // The operation asks for an admin already. This says why to a member who gets here.
-        if (caller.role === "member") {
-          deny("Only an admin or the owner of a workspace can set its spend limit.");
-        }
+        // The operation asks for the owner already. This says why to a member who gets here.
+        if (caller.role === "member") deny("Only the owner can set the spend limit.");
         await book.update((state) => {
           state.budget = monthlyUsd;
         });
@@ -305,9 +303,7 @@ export const usagePlugin = definePlugin({
       });
 
       bb.implement(usage.setLimits, async ({ perRoundUsd, perThreadUsd }, { caller }) => {
-        if (caller.role === "member") {
-          deny("Only an admin or the owner of a workspace can set its spend limits.");
-        }
+        if (caller.role === "member") deny("Only the owner can set the spend limits.");
         await book.update((state) => {
           if (perRoundUsd !== undefined) state.round = perRoundUsd;
           if (perThreadUsd !== undefined) state.thread = perThreadUsd;
@@ -338,7 +334,7 @@ export const usagePlugin = definePlugin({
         if (Object.keys(kept?.threads ?? {}).length > 0) {
           for (const archived of [false, true]) {
             const listed = await bb
-              .call(threads.list, { workspaceId: workspace.id, archived })
+              .call(threads.list, { scope: "all", archived })
               .catch(() => ({ threads: [] }));
             for (const thread of listed.threads) titles.set(thread.id, thread.title);
           }
@@ -348,7 +344,6 @@ export const usagePlugin = definePlugin({
           if (!titles.has(threadId)) add(others, tally);
         }
         return {
-          workspaceId: workspace.id,
           month,
           total: shown(kept?.total ?? zero()),
           members,
@@ -379,7 +374,7 @@ export const usagePlugin = definePlugin({
     // own cost is zero.
     const price = amount(bb.env?.DOCODE_TEST_PRICE_PER_MTOK) ?? 0;
 
-    // What the workspace said last. Only "there is budget left" is believed for a while: a
+    // What the server's store said last. Only "there is budget left" is believed for a while: a
     // refusal is asked about again, so that a raised limit is felt by the next message.
     let known: { at: number; left: Left } | undefined;
     const keep = (left: Left) => {
@@ -437,7 +432,7 @@ export const usagePlugin = definePlugin({
         0,
       );
 
-    /** Whether the thread's model is paid for by a sign-in, its owner's or its workspace's. */
+    /** Whether the thread's model is paid for by a sign-in, its owner's or the server's. */
     const paidBySignIn = async () => {
       const payer = bb.pick(modelAccess.payer);
       const { model } = await thread.info();
@@ -525,7 +520,7 @@ export const usagePlugin = definePlugin({
       });
     };
 
-    /** Tell the workspace what was spent since it was last told. */
+    /** Tell the server's store what was spent since it was last told. */
     const report = async () => {
       // A report that was written down and not crossed out: it may or may not have arrived.
       const waiting = (await ledger.get()).pending;
@@ -649,8 +644,8 @@ export const usagePlugin = definePlugin({
           bb.log.warn("A stopped round could not be said", { reason: String(error) }),
         );
       }
-      // A thread that has run since the workspace was last told has spent since: its own run,
-      // and a plugin of its that asked a model and said so to the workspace itself. "There is
+      // A thread that has run since the store was last told has spent since: its own run,
+      // and a plugin of its that asked a model and said so to the store itself. "There is
       // budget left" was said before that, so it is not believed. The report is made first,
       // which brings the answer with it, and one that had nothing to say leaves the question to
       // be asked. Without this a message sent as a run ends was taken or refused by whether the
@@ -661,7 +656,7 @@ export const usagePlugin = definePlugin({
         if (known === before) known = undefined;
       }
       const { month, budget, limits } = await ask();
-      // The limits are on the deployment's key: a thread its owner's or its workspace's
+      // The limits are on the deployment's key: a thread its owner's or the server's
       // sign-in pays for is held to none of them.
       if (await paidBySignIn()) return next(input);
       if (budget.reached && budget.monthlyUsd !== null) {

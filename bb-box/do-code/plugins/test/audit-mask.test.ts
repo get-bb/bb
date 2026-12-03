@@ -1,4 +1,3 @@
-import { personalWorkspaceId } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { auditMasker } from "../credentials/mask.ts";
 import { type Bb, deployment, newThread, settled } from "./helpers.ts";
@@ -7,7 +6,6 @@ type Line = { op: string; input: string | null; caller: { thread: string | null 
 
 describe("a line of the audit log, for a call of any scope", () => {
   let bb: Bb;
-  let teamId: string;
   const TEAMS = "npm_team_value_0123456789";
   const FILE = "file_value_abcdef0123";
   const OWN = "ghp_sawyers_own_value_42";
@@ -15,38 +13,37 @@ describe("a line of the audit log, for a call of any scope", () => {
 
   beforeAll(async () => {
     bb = await deployment({ DOCODE_SANDBOX: "local" });
-    teamId = bb.workspaceId;
   });
   afterAll(() => bb.close());
 
-  /** The workspace's log once it holds a line of each of these operations. */
-  const lines = async (workspaceId: string, ...ops: string[]): Promise<Line[]> =>
+  type Scope = "workspace" | "personal";
+  /** A log, the server's or Sawyer's own, once it holds a line of each of these operations. */
+  const lines = async (scope: Scope, ...ops: string[]): Promise<Line[]> =>
     vi.waitFor(async () => {
       const { records } = await bb.api<{ records: Line[] }>(
         "sawyer",
         "GET",
-        `/api/v1/audit?workspaceId=${encodeURIComponent(workspaceId)}&limit=500`,
+        `/api/v1/audit?scope=${scope}&limit=500`,
       );
       for (const op of ops) expect(records.map((one) => one.op)).toContain(op);
       return records;
     });
-  const store = (workspaceId: string, scope: "workspace" | "personal", item: object) =>
+  const store = (scope: Scope, item: object) =>
     bb.api("sawyer", "PUT", "/api/v1/credentials", {
       scope,
-      workspaceId,
       inject: "always",
       ...item,
     });
-  const notes = (workspaceId: string, text: string) =>
-    bb.api("sawyer", "PUT", "/api/v1/memory/notes", { workspaceId, notes: text });
+  const notes = (scope: "workspace" | "person", text: string) =>
+    bb.api("sawyer", "PUT", "/api/v1/memory/notes", { scope, notes: text });
 
-  it("keeps neither a field its contract marks secret nor a stored value typed elsewhere, where the call is the workspace's", async () => {
-    // Storing a credential is a call beside the workspace, and its value is a `secret` field.
-    await store(teamId, "workspace", { kind: "env", name: "NPM_TOKEN", value: TEAMS });
-    await store(teamId, "workspace", { kind: "file", path: "~/.env", content: CONTENT });
-    // So is writing the workspace's notes, whose text is no secret field: free text.
-    await notes(teamId, `Publish with ${TEAMS}, and the key is ${FILE}.`);
-    const kept = await lines(teamId, "credentials.set", "memory.setNotes");
+  it("keeps neither a field its contract marks secret nor a stored value typed elsewhere, where the call is the server's", async () => {
+    // Storing a credential is a call beside the server's store, and its value is a `secret` field.
+    await store("workspace", { kind: "env", name: "NPM_TOKEN", value: TEAMS });
+    await store("workspace", { kind: "file", path: "~/.env", content: CONTENT });
+    // So is writing the shared notes, whose text is no secret field: free text.
+    await notes("workspace", `Publish with ${TEAMS}, and the key is ${FILE}.`);
+    const kept = await lines("workspace", "credentials.set", "memory.setNotes");
     const all = JSON.stringify(kept);
     expect(all).not.toContain(TEAMS);
     expect(all).not.toContain(FILE);
@@ -62,9 +59,9 @@ describe("a line of the audit log, for a call of any scope", () => {
     );
 
     // A file's whole content, line breaks and all, as JSON writes it.
-    await notes(teamId, `The file reads:\n${CONTENT}`);
+    await notes("workspace", `The file reads:\n${CONTENT}`);
     await vi.waitFor(async () => {
-      const again = (await lines(teamId)).filter((one) => one.op === "memory.setNotes");
+      const again = (await lines("workspace")).filter((one) => one.op === "memory.setNotes");
       expect(again).toHaveLength(2);
       expect(JSON.stringify(again)).not.toContain(FILE);
       expect(JSON.stringify(again)).not.toContain("eu-west-1");
@@ -72,12 +69,8 @@ describe("a line of the audit log, for a call of any scope", () => {
   });
 
   it("keeps none where the call is a thread's, the thread owner's own values among them", async () => {
-    await store(personalWorkspaceId("sawyer"), "personal", {
-      kind: "env",
-      name: "GH_PAT",
-      value: OWN,
-    });
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await store("personal", { kind: "env", name: "GH_PAT", value: OWN });
+    const thread = await newThread(bb, "sawyer", { private: false });
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: `Use ${OWN} and ${TEAMS}.`,
       requestId: "audit-mask-1",
@@ -85,7 +78,7 @@ describe("a line of the audit log, for a call of any scope", () => {
     await bb.follow("sawyer", thread.id, settled);
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { title: `About ${TEAMS}` });
     const kept = await vi.waitFor(async () => {
-      const found = (await lines(teamId)).filter((one) => one.caller.thread === thread.id);
+      const found = (await lines("workspace")).filter((one) => one.caller.thread === thread.id);
       expect(found.map((one) => one.op)).toEqual(
         expect.arrayContaining(["threads.send", "threads.update"]),
       );
@@ -101,10 +94,9 @@ describe("a line of the audit log, for a call of any scope", () => {
     );
   });
 
-  it("keeps none in a person's own workspace, whose store is their own", async () => {
-    const own = personalWorkspaceId("sawyer");
-    await notes(own, `My token is ${OWN}.`);
-    const kept = await lines(own, "memory.setNotes");
+  it("keeps none in a person's own store, whose values are their own", async () => {
+    await notes("person", `My token is ${OWN}.`);
+    const kept = await lines("personal", "memory.setNotes");
     expect(JSON.stringify(kept)).not.toContain(OWN);
     expect(JSON.parse(kept.find((one) => one.op === "memory.setNotes")!.input!).notes).toBe(
       "My token is ‹GH_PAT›.",

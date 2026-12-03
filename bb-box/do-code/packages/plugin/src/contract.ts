@@ -4,24 +4,25 @@ export type OpKind = "read" | "write";
 export type HookPower = "observe" | "rewrite" | "answer";
 
 /**
- * Who may call an operation: any member of the workspace, an admin, or its owner. Checked against
- * the caller's role, which the gateway reads from the app database on every request.
+ * Who may call an operation: any member, or the owner. Checked against the caller's role, which
+ * the platform says with every call.
  */
-export type Allow = "member" | "admin" | "owner";
+export type Allow = "member" | "owner";
 
 /**
  * Where an operation's implementation runs. `app` is the gateway, beside the app database;
- * `workspace` is the workspace's actor; `thread` is the thread's actor, and such an operation's
- * input names the thread in `threadId`. A call made anywhere else is carried to the right place.
+ * `store` is a store's actor: the server's, or one person's own (`own`); `thread` is the thread's
+ * actor, and such an operation's input names the thread in `threadId`. A call made anywhere else
+ * is carried to the right place.
  */
-export type OpScope = "app" | "workspace" | "thread";
+export type OpScope = "app" | "store" | "thread";
 
 /**
  * What a person must be in the thread an operation's input names. `read`: anyone who may read
- * it. `write`: in a shared thread, every member of its workspace (it is the workspace's); in a
- * private one, its owner and the people the owner invited (its collaborators). `manage`: those,
- * and an admin of its workspace. An operation that says nothing needs what its kind is, so a
- * write to a thread is its writers' unless it says it is about the caller's own row.
+ * it. `write`: in a shared thread, every member; in a private one, its owner and the people the
+ * owner invited (its collaborators). `manage`: those, and the owner of the server. An operation
+ * that says nothing needs what its kind is, so a write to a thread is its writers' unless it says
+ * it is about the caller's own row.
  */
 export type ThreadNeed = "read" | "write" | "manage";
 
@@ -31,7 +32,6 @@ export const threadNeed = (op: Pick<Op, "kind" | "thread">): ThreadNeed =>
 /** What a door's `enabledFor` and an implementation's `offered` are told about the thread. */
 export interface DoorContext {
   threadId: string;
-  workspaceId: string;
 }
 
 export interface AgentDoor {
@@ -41,7 +41,7 @@ export interface AgentDoor {
   enabledFor?(context: DoorContext): boolean;
 }
 
-export type CliContextField = "cwd" | "workspaceId" | "threadId";
+export type CliContextField = "cwd" | "threadId";
 
 export interface CliDoor<Input = unknown, Output = unknown> {
   /** The words after the program's name, for example `thread list`. */
@@ -81,6 +81,13 @@ export interface Op<Input extends TSchema = TSchema, Output extends TSchema = TS
   readonly scope: OpScope;
   readonly hooks: HookPower;
   readonly allow: Allow;
+  /**
+   * For an operation in a store: whether this input asks for a person's own store rather than
+   * the server's. The caller's own, asked from a page; the starter's, asked from a thread. An
+   * internal operation may name the person instead, by their id, for work the plugin does for
+   * someone who is not the caller. Absent: always the server's.
+   */
+  readonly own?: (input: never) => boolean | string;
   /** What the caller must be in the thread it names, where that is not what its kind says. */
   readonly thread?: ThreadNeed;
   /**
@@ -152,6 +159,7 @@ export interface OpOptions<Input extends TSchema, Output extends TSchema> {
   scope?: OpScope;
   hooks?: HookPower;
   allow?: Allow;
+  own?: (input: Static<Input>) => boolean | string;
   thread?: ThreadNeed;
   person?: boolean;
   secret?: readonly string[];
@@ -165,7 +173,7 @@ export function op<Input extends TSchema, Output extends TSchema>(
   options: OpOptions<Input, Output>,
 ): Op<Input, Output> {
   const { input, output } = options;
-  const { kind = "read", scope = "workspace", hooks = "rewrite", allow = "member" } = options;
+  const { kind = "read", scope = "store", hooks = "rewrite", allow = "member" } = options;
   const { person = false, secret = [], internal = false, audit = true } = options;
   const doors = (options.doors ?? {}) as Doors;
   return {
@@ -177,6 +185,9 @@ export function op<Input extends TSchema, Output extends TSchema>(
     scope,
     hooks,
     allow,
+    ...(options.own === undefined
+      ? {}
+      : { own: options.own as (input: never) => boolean | string }),
     ...(options.thread === undefined ? {} : { thread: options.thread }),
     person,
     secret,

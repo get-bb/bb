@@ -1,34 +1,19 @@
-/** do-code: small marks for people: their picture or initials, a stack of them, and whose a sidebar row is. */
-import { useState } from "react";
+/** do-code: small marks for people: their initials, a stack of them, and whose a sidebar row is. */
 import { cn } from "~/lib/utils";
-import { hereIn, initialsOf, usePeople, usePictureOf, type PeopleMember } from "./store";
-
-/**
- * A person's picture by their id, as the people store knows it, or null to draw their initials:
- * with none, before the store has read them, or once it failed to load.
- */
-export function useShownPicture(userId: string | null | undefined) {
-  const src = usePictureOf(userId);
-  const [failed, setFailed] = useState<string | null>(null);
-  return { src: src !== null && src !== failed ? src : null, onError: () => setFailed(src) };
-}
+import { hereIn, initialsOf, usePeople, type PeopleMember } from "./store";
 
 /** `md` is for a thread's header and its Share panel, where there is room to read them. */
 type InitialsSize = "sm" | "md";
 
 export function Initials({
   name,
-  userId,
   className,
   size = "sm",
 }: {
   name: string;
-  /** Whose: their picture is drawn in place of the letters when they have one. */
-  userId?: string | null | undefined;
   className?: string;
   size?: InitialsSize;
 }) {
-  const picture = useShownPicture(userId);
   return (
     <span
       title={name}
@@ -42,16 +27,7 @@ export function Initials({
         className,
       )}
     >
-      {picture.src !== null ? (
-        <img
-          src={picture.src}
-          alt=""
-          className="size-full object-cover"
-          onError={picture.onError}
-        />
-      ) : (
-        initialsOf(name)
-      )}
+      {initialsOf(name)}
     </span>
   );
 }
@@ -78,7 +54,6 @@ export function InitialsStack({
       {people.slice(0, 3).map((person) => (
         <Initials
           key={person.id}
-          userId={person.id}
           name={person.name}
           size={size}
           className={size === "md" ? "ring-2 ring-background" : "ring-1 ring-background"}
@@ -111,7 +86,7 @@ export function SidebarRowPeople({ threadId }: { threadId: string }) {
         data-people-row-owner={name}
         title={`${name}'s thread`}
       >
-        <Initials userId={thread.ownerId} name={name} />
+        <Initials name={name} />
       </span>
     );
   }

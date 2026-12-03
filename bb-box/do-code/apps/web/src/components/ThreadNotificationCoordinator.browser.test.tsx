@@ -39,7 +39,6 @@ function mockThreadShell() {
   const failed = state.sessionError || state.turnError || state.limited;
   return threadShellOf({
     id: "thread-1",
-    workspaceId: "workspace",
     title: "Fix the login form",
     kind: "chat",
     status: "idle",

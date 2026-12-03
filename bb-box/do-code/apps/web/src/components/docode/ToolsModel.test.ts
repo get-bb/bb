@@ -42,7 +42,7 @@ const tool = (name: string, ability: string, over: Partial<ListedTool> = {}): Li
   description: `${name} does its thing.`,
   ability,
   abilities: [ability],
-  workspaceRule: "allow",
+  serverRule: "allow",
   personalRule: null,
   effective: "allow",
   locked: false,
@@ -125,7 +125,7 @@ describe("the personal Tools page: the workspace is the ceiling", () => {
 });
 
 describe("the workspace Tools page", () => {
-  it("offers an admin every rule and marks the default", () => {
+  it("offers the owner every rule and marks the default", () => {
     const choices = workspaceChoices(row({ workspaceRule: "ask" }), null);
     expect(choices).toMatchObject({ value: "ask", closed: null, limited: null });
     expect(choices.choices.map((choice) => [choice.label, choice.disabled])).toEqual([
@@ -137,11 +137,8 @@ describe("the workspace Tools page", () => {
   });
 
   it("is read-only for a member, with the reason", () => {
-    const choices = workspaceChoices(
-      row(),
-      "Only an owner or admin of this workspace can change this.",
-    );
-    expect(choices.closed).toBe("Only an owner or admin of this workspace can change this.");
+    const choices = workspaceChoices(row(), "Only the owner can change this.");
+    expect(choices.closed).toBe("Only the owner can change this.");
     expect(choices.choices.every((choice) => choice.disabled)).toBe(true);
   });
 
@@ -154,7 +151,7 @@ describe("the workspace Tools page", () => {
       follows: ["Create and change files"],
     });
     expect(workspaceChoices(bash, null).value).toBe("ask");
-    expect(workspaceSummary(bash)).toBe("Set for this workspace. The default is Allow.");
+    expect(workspaceSummary(bash)).toBe("Set for the workspace. The default is Allow.");
     expect(followsSummary(bash, "workspace")).toBe(
       "Also answers to the rule for: Create and change files. That one is stricter, so Never holds. It is locked there.",
     );
@@ -172,7 +169,7 @@ describe("the workspace Tools page", () => {
   it("says whether a rule is set, and whether it is locked", () => {
     expect(workspaceSummary(row())).toBe("No rule is set, so the default holds: Allow.");
     expect(workspaceSummary(row({ workspaceRule: "deny", locked: true }))).toBe(
-      "Set for this workspace. The default is Allow. Locked: people's own rules are not used.",
+      "Set for the workspace. The default is Allow. Locked: people's own rules are not used.",
     );
   });
 });
@@ -186,7 +183,7 @@ describe("the sections of a Tools page", () => {
         tools: [
           tool("bash", "tool:bash", {
             abilities: ["tool:bash", "tool:files"],
-            workspaceRule: "ask",
+            serverRule: "ask",
           }),
           tool("write", "tool:files"),
           tool("edit", "tool:files", { personalRule: "off", locked: true }),
@@ -229,7 +226,7 @@ describe("the sections of a Tools page", () => {
       ["Do Code", "Built in"],
       ["Linear", "Connector"],
       ["More the agent can do", null],
-      ["This workspace's machines", null],
+      ["The workspace's machines", null],
     ]);
     const [core, , more, machines] = sections;
     expect(core!.rows.map((item) => [item.name, item.subject, item.shares, item.follows])).toEqual([

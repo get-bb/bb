@@ -645,7 +645,7 @@ export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
   // do-code: a teammate who was not invited reads; nothing that writes is offered to them.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
-  // do-code: but the workspace's owner or an admin may stop a run in any thread they can see.
+  // do-code: but the owner may stop a run in any thread they can see.
   const doCodeMayStop = usePeopleMayStop(routeKind === "server" ? threadId : null);
   const canOperateThread =
     useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess !== "read";
@@ -2023,8 +2023,8 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const onInterruptStable = useStableCallback(onInterrupt);
-  // do-code: Stop for an owner or admin who reads a thread they may not write in.
-  const canStopAsAdmin =
+  // do-code: Stop for the owner who reads a thread they may not write in.
+  const canStopAsOwner =
     doCodeAccess === "read" &&
     doCodeMayStop &&
     deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
@@ -5366,7 +5366,7 @@ export default function ChatView(props: ChatViewProps) {
                           {doCodeAccess === "read" && !showProviderSubagentBar ? (
                             <ThreadReadOnlyBar
                               threadId={threadId}
-                              onStop={canStopAsAdmin ? onInterruptStable : undefined}
+                              onStop={canStopAsOwner ? onInterruptStable : undefined}
                             />
                           ) : null}
                           {!composerMounted ? null : (

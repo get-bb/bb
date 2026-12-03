@@ -2,7 +2,7 @@ import type { ThinkingLevel } from "./agent.ts";
 import { type ChatEvent, type ChatState, type Json, reduceChat } from "./chat.ts";
 import type { ThreadFacts } from "./facts.ts";
 import type { InteractionMode, Plan } from "./modes.ts";
-import type { Presence } from "./workspace.ts";
+import type { Presence } from "./people.ts";
 
 /**
  * What a thread is doing, as the sidebar says it. `waiting` is for a person: an approval, a
@@ -17,7 +17,7 @@ export type ThreadStatus = "idle" | "working" | "waiting" | "error";
 export type ThreadKind = "chat" | "sub" | "schedule";
 
 /** A thread as a list shows it. The last two fields are the signed-in person's own. */
-/** What a person is in a thread, beyond a member of its workspace who may read it. */
+/** What a person is in a thread, beyond a member who may read it. */
 export type ThreadPart = "owner" | "collaborator" | "watcher";
 
 /**
@@ -58,22 +58,21 @@ export const NO_VIEWER: ThreadViewer = {
   visitedAt: null,
 };
 
-/** What a workspace has chosen for all its threads. */
-export type WorkspaceSettings = {
+/** What the server has chosen for all its threads. */
+export type ServerSettings = {
   /** A thread nobody has written in for this many days settles by itself. Null: never. */
   autoSettleAfterDays: number | null;
   /** Settle a thread when its pull request is merged. */
   autoSettleOnMerge: boolean;
 };
 
-export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
+export const DEFAULT_SERVER_SETTINGS: ServerSettings = {
   autoSettleAfterDays: 3,
   autoSettleOnMerge: true,
 };
 
 export type ThreadSummary = {
   id: string;
-  workspaceId: string;
   title: string;
   kind: ThreadKind;
   status: ThreadStatus;
@@ -211,7 +210,6 @@ export type PendingRequest = {
 /** What a thread's info sidebar shows above its resources. */
 export type ThreadInfo = {
   id: string;
-  workspaceId: string;
   title: string;
   kind: ThreadKind;
   private: boolean;
@@ -255,7 +253,7 @@ export type ThreadEvent =
   | { type: "panels"; panels: ThreadPanel[] }
   /**
    * The last frame of a stream that ends because the person following may no longer read the
-   * thread: it was made private, or they were taken out of it or of its workspace. Asking again
+   * thread: it was made private, or they were taken out of it or removed. Asking again
    * is answered as for a thread that is not there.
    */
   | { type: "closed"; reason: "access" };
@@ -342,8 +340,8 @@ export function placeThreadItem(
   return "apply";
 }
 
-/** What a workspace's socket tells every open tab. */
-export type WorkspaceEvent =
+/** What a member's open pages are told, on their `member` topic. */
+export type MemberEvent =
   /** Everyone who is here, one entry for each thread a person has open. */
   | { type: "presence"; here: Presence[] }
   /** A thread was made or changed, as far as a list shows it. Without per-person fields. */
@@ -352,8 +350,7 @@ export type WorkspaceEvent =
       thread: Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">;
     }
   /**
-   * The person's own row for a thread changed. Told to that person's tabs alone, in the
-   * thread's workspace.
+   * The person's own row for a thread changed. Told to that person's pages alone.
    */
   | { type: "thread.viewer"; threadId: string; viewer: ThreadViewer }
   | { type: "thread.deleted"; threadId: string }
@@ -372,8 +369,6 @@ export type WorkspaceEvent =
 export type CreateThreadRequest = {
   /** The thread's id, where the client mints it: 1 to 128 characters of `A-Z a-z 0-9 _ . -`. */
   id?: string;
-  /** The workspace to start it in. Absent: the person's own. */
-  workspaceId?: string;
   /** The first message. Absent: an empty thread. */
   text?: string;
   /** `provider/model`. Absent: the person's default, else the deployment's. */

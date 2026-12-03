@@ -44,7 +44,7 @@ export const NO_RULES: WorktreeRules = {
   keepAtMost: null,
 };
 
-/** What the workspace knows of a worktree a thread made, kept after the thread is gone. */
+/** What the server knows of a worktree a thread made, kept after the thread is gone. */
 export type IndexedWorktree = {
   machineId: string;
   machine: string;
@@ -268,15 +268,14 @@ export const git = contract("git", {
     },
   }),
   /**
-   * Every worktree a thread of the workspace made, and those found under `~/worktrees` on its
+   * Every worktree a thread made, and those found under `~/worktrees` on the server's
    * machines, with what each machine says of them now.
    */
   listWorktrees: op({
-    scope: "workspace",
-    allow: "admin",
+    scope: "store",
+    allow: "owner",
     audit: false,
     input: Type.Object({
-      workspaceId: Type.String(),
       /** Measure each one's size too, which takes longer. */
       sizes: Type.Optional(Type.Boolean()),
     }),
@@ -287,16 +286,15 @@ export const git = contract("git", {
       rules: Type.Unsafe<WorktreeRules>(Type.Any()),
       lastRun: Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()]),
     }),
-    description: "The worktrees of a workspace's threads, on every machine",
+    description: "The worktrees of every thread, on every machine",
     doors: { http: { method: "GET", path: "/worktrees" } },
   }),
   /** Remove worktrees, each only where nothing in it would be lost. */
   removeWorktrees: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    allow: "admin",
+    allow: "owner",
     input: Type.Object({
-      workspaceId: Type.String(),
       worktrees: Type.Array(Type.Object({ machineId: Type.String(), path: Type.String() }), {
         maxItems: 500,
       }),
@@ -306,11 +304,10 @@ export const git = contract("git", {
     doors: { http: { method: "POST", path: "/worktrees/remove" } },
   }),
   setWorktreeRules: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    allow: "admin",
+    allow: "owner",
     input: Type.Object({
-      workspaceId: Type.String(),
       rules: Type.Object({
         threadDeleted: Type.Boolean(),
         archivedDays: Type.Union([Type.Integer({ minimum: 0, maximum: 3650 }), Type.Null()]),
@@ -325,22 +322,21 @@ export const git = contract("git", {
   }),
   /** Apply the rules now, instead of at the next hourly sweep. */
   sweepWorktrees: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    allow: "admin",
-    input: Type.Object({ workspaceId: Type.String() }),
+    allow: "owner",
+    input: Type.Object({}),
     output: Type.Unsafe<WorktreeReport>(Type.Any()),
-    description: "Clean up worktrees by the workspace's rules now",
+    description: "Clean up worktrees by the server's rules now",
     doors: { http: { method: "POST", path: "/worktrees/sweep" } },
   }),
-  /** A thread made a worktree, or still has it: the workspace's index is told. */
+  /** A thread made a worktree, or still has it: the server's index is told. */
   noteWorktree: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     audit: false,
     input: Type.Object({
-      workspaceId: Type.String(),
       worktree: Type.Unsafe<IndexedWorktree>(Type.Any()),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
@@ -350,12 +346,11 @@ export const git = contract("git", {
    * the others it made were taken off its list, which is a person keeping them.
    */
   forgetWorktree: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     audit: false,
     input: Type.Object({
-      workspaceId: Type.String(),
       /** The machine, by name, as the thread knows it. */
       machine: Type.Optional(Type.String()),
       path: Type.Optional(Type.String()),

@@ -1,4 +1,4 @@
-import { personalWorkspaceId, type ThreadState, type ThreadSummary } from "@do-code/protocol";
+import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Search } from "../history/contract.ts";
 import type { Memory } from "../memory/contract.ts";
@@ -8,28 +8,24 @@ import type { Summary } from "../usage/contract.ts";
 import { type Bb, callTool, deployment, settled } from "./helpers.ts";
 
 /**
- * A private thread is its owner's and its collaborators'. A team of three has one: Sawyer owns
- * it, Maya is invited to it, and Jon, an admin of the team, is not. Every plugin that shows
- * something across the threads of a workspace is asked what Jon, and an agent whose thread Jon
- * reads, learns of it.
+ * A private thread is its owner's and its collaborators'. Three members have one: Sawyer owns
+ * it, Maya is invited to it, and Jon, the server's owner, is not. Every plugin that shows
+ * something across the threads is asked what Jon, and an agent whose thread Jon reads, learns
+ * of it.
  */
 describe("a private thread, across the plugins", () => {
   let bb: Bb;
-  let teamId: string;
   /** Sawyer's private thread, with Maya invited. */
   let secret: ThreadSummary;
-  /** A thread of Sawyer's that everyone in the team reads. */
+  /** A thread of Sawyer's that every member reads. */
   let open: ThreadSummary;
   /** A private thread of Sawyer's alone. */
   let alone: ThreadSummary;
-  /** A thread of Jon's that everyone in the team reads. */
+  /** A thread of Jon's that every member reads. */
   let jons: ThreadSummary;
 
   const said = async (user: string, body: Record<string, unknown>) => {
-    const thread = await bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", {
-      workspaceId: teamId,
-      ...body,
-    });
+    const thread = await bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", body);
     await bb.follow(user, thread.id, settled);
     return thread;
   };
@@ -39,7 +35,6 @@ describe("a private thread, across the plugins", () => {
   beforeAll(async () => {
     bb = await deployment();
     for (const id of ["maya", "jon"]) await bb.person(id);
-    teamId = bb.workspaceId;
     await bb.person("jon", undefined, "owner");
 
     secret = await said("sawyer", {
@@ -57,7 +52,7 @@ describe("a private thread, across the plugins", () => {
   afterAll(() => bb.close());
 
   it("is not found by a search, by a person or by an agent whose thread others read", async () => {
-    const search = `/api/v1/history/search?workspaceId=${teamId}&query=osprey`;
+    const search = "/api/v1/history/search?query=osprey";
     const threadsOf = (found: Search) => [...new Set(found.hits.map((hit) => hit.threadId))].sort();
     for (const who of ["sawyer", "maya"]) {
       expect(threadsOf(await bb.api<Search>(who, "GET", search))).toEqual(
@@ -94,9 +89,8 @@ describe("a private thread, across the plugins", () => {
     expect(back.call.output).not.toContain(alone.id);
   });
 
-  it("is counted in what a workspace spent, and named only to who may read it", async () => {
-    const summaryOf = (user: string) =>
-      bb.api<Summary>(user, "GET", `/api/v1/usage?workspaceId=${teamId}`);
+  it("is counted in what the server spent, and named only to who may read it", async () => {
+    const summaryOf = (user: string) => bb.api<Summary>(user, "GET", "/api/v1/usage");
     // A thread reports what it spent a moment after it comes to rest.
     await vi.waitFor(
       async () => {
@@ -161,13 +155,7 @@ describe("a private thread, across the plugins", () => {
 
   it("keeps the schedules made in it, and what they report, to who may read it", async () => {
     const listOf = async (user: string) =>
-      (
-        await bb.api<{ schedules: ScheduleSummary[] }>(
-          user,
-          "GET",
-          `/api/v1/schedules?workspaceId=${teamId}`,
-        )
-      ).schedules;
+      (await bb.api<{ schedules: ScheduleSummary[] }>(user, "GET", "/api/v1/schedules")).schedules;
     const hidden = await callTool(bb, secret.id, "schedule", {
       action: "create",
       schedule: "every 2h",
@@ -192,16 +180,12 @@ describe("a private thread, across the plugins", () => {
     expect(JSON.stringify(his)).not.toContain(secret.id);
     // Nor is it his to change, run or take away by an id he was never given.
     expect(
-      await status("jon", "PATCH", `/api/v1/schedules/${made.id}?workspaceId=${teamId}`, {
+      await status("jon", "PATCH", `/api/v1/schedules/${made.id}`, {
         enabled: false,
       }),
     ).toBe(404);
-    expect(
-      await status("jon", "POST", `/api/v1/schedules/${made.id}/run?workspaceId=${teamId}`),
-    ).toBe(404);
-    expect(
-      await status("jon", "DELETE", `/api/v1/schedules/${made.id}?workspaceId=${teamId}`),
-    ).toBe(404);
+    expect(await status("jon", "POST", `/api/v1/schedules/${made.id}/run`)).toBe(404);
+    expect(await status("jon", "DELETE", `/api/v1/schedules/${made.id}`)).toBe(404);
     expect((await listOf("sawyer")).find((schedule) => schedule.id === made.id)).toMatchObject({
       enabled: true,
       runCount: 0,
@@ -235,7 +219,7 @@ describe("a private thread, across the plugins", () => {
     };
     const child = await under("The heron ledger is audited in June.", secret.id);
     const grandchild = await under("The heron ledger has a gap in April.", child.id);
-    const search = `/api/v1/history/search?workspaceId=${teamId}&query=heron`;
+    const search = "/api/v1/history/search?query=heron";
     const found = async (who: string) =>
       [
         ...new Set((await bb.api<Search>(who, "GET", search)).hits.map((hit) => hit.threadId)),
@@ -261,10 +245,9 @@ describe("a private thread, across the plugins", () => {
     expect(asked.call.output).not.toContain("gap in April");
   });
 
-  it("reads the workspace's memory and writes only its owner's, and says where a note went", async () => {
-    const memoryOf = (user: string, workspaceId: string) =>
-      bb.api<Memory>(user, "GET", `/api/v1/memory?workspaceId=${encodeURIComponent(workspaceId)}`);
-    const own = personalWorkspaceId("sawyer");
+  it("reads the shared memory and writes only its owner's, and says where a note went", async () => {
+    const memoryOf = (user: string, scope: "person" | "workspace") =>
+      bb.api<Memory>(user, "GET", `/api/v1/memory?scope=${scope}`);
     /** The memory section as a thread's agent is shown it. Slow: about twenty seconds each. */
     const shown = async (user: string, threadId: string) => {
       const before = (await bb.api<ThreadState>(user, "GET", `/api/v1/threads/${threadId}/state`))
@@ -290,7 +273,7 @@ describe("a private thread, across the plugins", () => {
     expect(team.call.status, team.call.output).toBe("done");
     expect(team.call.output).toContain("Saved to the workspace's memory");
     expect(team.call.output).not.toContain("private");
-    expect((await memoryOf("jon", teamId)).notes).toBe("Deploys go out on Tuesdays.");
+    expect((await memoryOf("jon", "workspace")).notes).toBe("Deploys go out on Tuesdays.");
 
     // A private one reads it, and is told what happens to what it saves.
     const quiet = await said("sawyer", { text: "Kestrel, between us.", private: true });
@@ -318,10 +301,10 @@ describe("a private thread, across the plugins", () => {
     expect(place.call.status, place.call.output).toBe("done");
     expect(place.call.output).toContain("Saved to the person's memory (1 place)");
     expect(place.call.output).toContain(MOVED);
-    expect((await memoryOf("jon", teamId)).notes).toBe("Deploys go out on Tuesdays.");
-    expect((await memoryOf("jon", teamId)).places).toEqual([]);
-    expect((await memoryOf("sawyer", own)).notes).toBe("The Kestrel deal closes in March.");
-    expect((await memoryOf("sawyer", own)).places.map((one) => one.name)).toEqual([
+    expect((await memoryOf("jon", "workspace")).notes).toBe("Deploys go out on Tuesdays.");
+    expect((await memoryOf("jon", "workspace")).places).toEqual([]);
+    expect((await memoryOf("sawyer", "person")).notes).toBe("The Kestrel deal closes in March.");
+    expect((await memoryOf("sawyer", "person")).places.map((one) => one.name)).toEqual([
       "kestrel-ledgers",
     ]);
     // Asked for the person's memory, it says nothing more than it did.
@@ -340,9 +323,7 @@ describe("a private thread, across the plugins", () => {
     expect(his).not.toContain("kestrel");
     const listed = await callTool(bb, others.id, "places", { action: "list" }, "jon");
     expect(listed.call.output).not.toContain("kestrel");
-    expect(
-      await status("jon", "GET", `/api/v1/memory?workspaceId=${encodeURIComponent(own)}`),
-    ).toBe(404);
+    expect(JSON.stringify(await memoryOf("jon", "person"))).not.toContain("Kestrel");
     // The owner's other threads do, the ones everyone reads among them: it is his memory.
     const next = await said("sawyer", { text: "Where were we?" });
     const mine = await shown("sawyer", next.id);
@@ -368,9 +349,11 @@ describe("a private thread, across the plugins", () => {
     });
     expect(kept.call.status).toBe("error");
     expect(kept.call.output).toContain(NOT_SHARED);
-    expect((await memoryOf("jon", teamId)).notes).toBe("Deploys go out on Tuesdays.");
-    expect((await memoryOf("sawyer", own)).notes).toContain("The Kestrel deal closes in March.");
-    expect((await memoryOf("sawyer", own)).places).toHaveLength(1);
+    expect((await memoryOf("jon", "workspace")).notes).toBe("Deploys go out on Tuesdays.");
+    expect((await memoryOf("sawyer", "person")).notes).toContain(
+      "The Kestrel deal closes in March.",
+    );
+    expect((await memoryOf("sawyer", "person")).places).toHaveLength(1);
 
     // Someone the owner invited cannot have the owner's memory written, so nothing is saved.
     const guest = await callTool(
@@ -383,14 +366,16 @@ describe("a private thread, across the plugins", () => {
     expect(guest.call.status).toBe("error");
     expect(guest.call.output).toContain(NOT_SHARED);
     expect(guest.call.output).toContain("someone else is asking. Nothing was saved.");
-    expect((await memoryOf("jon", teamId)).notes).not.toContain("Maya");
-    expect((await memoryOf("sawyer", own)).notes).not.toContain("Maya");
+    expect((await memoryOf("jon", "workspace")).notes).not.toContain("Maya");
+    expect((await memoryOf("sawyer", "person")).notes).not.toContain("Maya");
 
     // Made public later, nothing it wrote moves; what it writes from then on is the workspace's.
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${quiet.id}`, { private: false });
-    expect((await memoryOf("jon", teamId)).notes).toBe("Deploys go out on Tuesdays.");
-    expect((await memoryOf("jon", teamId)).places).toEqual([]);
-    expect((await memoryOf("sawyer", own)).notes).toContain("The Kestrel deal closes in March.");
+    expect((await memoryOf("jon", "workspace")).notes).toBe("Deploys go out on Tuesdays.");
+    expect((await memoryOf("jon", "workspace")).places).toEqual([]);
+    expect((await memoryOf("sawyer", "person")).notes).toContain(
+      "The Kestrel deal closes in March.",
+    );
     const after = await callTool(bb, quiet.id, "memory", {
       action: "add",
       scope: "workspace",
@@ -398,7 +383,9 @@ describe("a private thread, across the plugins", () => {
     });
     expect(after.call.output).toContain("Saved to the workspace's memory");
     expect(after.call.output).not.toContain("private");
-    expect((await memoryOf("jon", teamId)).notes).toBe("Deploys go out on Tuesdays.\nUse pnpm.");
+    expect((await memoryOf("jon", "workspace")).notes).toBe(
+      "Deploys go out on Tuesdays.\nUse pnpm.",
+    );
     // The echo model says a prompt section at a model's pace, and the memory section is long.
   }, 120_000);
 

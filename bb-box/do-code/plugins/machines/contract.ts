@@ -31,7 +31,7 @@ export type MachineKind = {
   description: string;
   traits: ConnectorTraits;
   /**
-   * Whether a workspace can add one with `machines.create`. Not so for a kind that is one
+   * Whether one can be added with `machines.create`. Not so for a kind that is one
    * thread's alone, such as the built-in shell: every thread already has its own.
    */
   addable: boolean;
@@ -51,11 +51,10 @@ export type Machine = {
   kind: string;
   /** The connector's traits as they were when the machine was made: the rules go by these. */
   traits: ConnectorTraits;
-  /** The thread that started it, the person who enrolled it, or the workspace. */
+  /** The thread that started it, the person who enrolled it, or the server (`workspace`). */
   owner: MachineOwner;
   /** What its provider knows it as, where it has one. */
   externalId?: string;
-  workspaceId: string;
   /** Whoever added or enrolled it. */
   ownerId: string | null;
   /**
@@ -67,8 +66,8 @@ export type Machine = {
   realPrograms: boolean;
   readOnly: boolean;
   /**
-   * Whether the threads of its workspace may use it. A machine of the workspace always is. A
-   * person's machine that is not serves only the threads its owner starts.
+   * Whether every thread may use it. A machine of the server's always is. A person's machine
+   * that is not serves only the threads its owner starts.
    */
   shared: boolean;
   /** A machine reached through its daemon: whether the daemon is connected right now. */
@@ -132,7 +131,7 @@ export type OpenPreview = {
 export const machines = contract("machines", {
   kinds: op({
     scope: "app",
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()) }),
+    input: Type.Object({}),
     output: Type.Unsafe<{
       kinds: MachineKind[];
       default: string;
@@ -141,42 +140,40 @@ export const machines = contract("machines", {
       misnamed?: string;
     }>(Type.Any()),
     description:
-      "The connectors this deployment offers, and the one a thread's own sandbox is started from: the workspace's choice where one is named and has chosen, the deployment's otherwise",
+      "The connectors this deployment offers, and the one a thread's own sandbox is started from: the owner's choice where there is one, the deployment's otherwise",
     doors: { http: { method: "GET", path: "/machines/kinds" } },
   }),
   setDefault: op({
     scope: "app",
     kind: "write",
+    allow: "owner",
     input: Type.Object({
-      workspaceId: Type.String(),
       /** A connector that starts a sandbox for a thread, `none`, or null for the deployment's. */
       kind: Type.Union([Type.String(), Type.Null()]),
     }),
     output: Type.Object({ default: Type.String() }),
-    description:
-      "Choose the connector a workspace's threads get a sandbox of their own from. An admin's.",
+    description: "Choose the connector threads get a sandbox of their own from. The owner's.",
     doors: { http: { method: "PUT", path: "/machines/default" } },
   }),
   list: op({
     scope: "app",
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()) }),
+    input: Type.Object({}),
     output: Type.Object({ machines: Type.Array(MachineShape) }),
-    description: "The machines of a workspace, and the caller's own computers",
+    description: "The server's machines, what people share, and the caller's own computers",
     doors: { http: { method: "GET", path: "/machines" } },
   }),
   create: op({
     scope: "app",
     kind: "write",
-    // Adding to the workspace from its settings is a person's. The agent adds through its
-    // `machines` tool, where a machine kept for the workspace is asked about first.
+    // Adding a machine from settings is a person's. The agent adds through its `machines`
+    // tool, where a machine kept for everyone is asked about first.
     person: true,
     input: Type.Object({
-      workspaceId: Type.Optional(Type.String()),
       kind: Type.String(),
       name: Type.Optional(Type.String({ maxLength: 40 })),
     }),
     output: MachineShape,
-    description: "Add a machine to a workspace",
+    description: "Add a machine for every thread",
     doors: { http: { method: "POST", path: "/machines", status: 201 } },
   }),
   delete: op({
@@ -273,9 +270,8 @@ export const machines = contract("machines", {
     person: true,
     input: Type.Object({
       code: Type.String(),
-      workspaceId: Type.Optional(Type.String()),
       name: Type.Optional(Type.String({ maxLength: 40 })),
-      /** True: the workspace's threads may use it. False: only threads its owner starts. */
+      /** True: every thread may use it. False: only threads its owner starts. */
       shared: Type.Optional(Type.Boolean()),
     }),
     output: MachineShape,
@@ -290,12 +286,9 @@ export const machines = contract("machines", {
       machineId: Type.String(),
       name: Type.Optional(Type.String({ maxLength: 40 })),
       shared: Type.Optional(Type.Boolean()),
-      /** Another workspace its owner is in, to move it to. It is no longer shared after. */
-      workspaceId: Type.Optional(Type.String()),
     }),
     output: MachineShape,
-    description:
-      "Rename a paired computer, say whether its workspace's threads may use it, or move it to another workspace its owner is in (sharing is then off until it is switched on there)",
+    description: "Rename a paired computer, or say whether every thread may use it",
     doors: { http: { method: "PATCH", path: "/machines/:machineId" } },
   }),
   /**
@@ -341,7 +334,7 @@ export const machines = contract("machines", {
   }),
   /**
    * Start a sandbox through a connector the app can make machines with. For a thread, the
-   * sandbox is the thread's own; for a workspace, it is one of the workspace's machines.
+   * sandbox is the thread's own; kept (`workspace`), it is one of the server's machines.
    * Resolves once its daemon has dialled in, or says why it did not.
    */
   provision: op({
@@ -383,9 +376,8 @@ export const machines = contract("machines", {
     output: Type.Object({ told: Type.Boolean() }),
   }),
   /**
-   * Run a command on a machine with no thread behind it: for a plugin's own upkeep of a
-   * workspace, such as the git plugin's worktree sweep. Only a machine of the workspace, or a
-   * computer of one of its members. Never wakes one: a machine that is not up is unavailable.
+   * Run a command on a machine with no thread behind it: for a plugin's own upkeep, such as the
+   * git plugin's worktree sweep. Not a computer of someone who is no longer a member. Never wakes one: a machine that is not up is unavailable.
    */
   run: op({
     scope: "app",
@@ -393,7 +385,6 @@ export const machines = contract("machines", {
     internal: true,
     audit: false,
     input: Type.Object({
-      workspaceId: Type.String(),
       machineId: Type.String(),
       command: Type.String(),
       cwd: Type.Optional(Type.String()),

@@ -1,20 +1,20 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { personalWorkspaceId } from "@do-code/protocol";
 import { openNodeAppDatabase } from "@do-code/runtime/node";
 import { describe, expect, it } from "vitest";
 import { migrateAppDatabase } from "../src/app/schema.ts";
 import {
   admitMember,
-  ensureWorkspace,
-  listWorkspaces,
+  isMember,
+  listPeople,
   type Member,
   mayRemoveThread,
   peopleOfThread,
+  removeMember,
   threadAccess,
   threadRefusal,
-} from "../src/app/teams.ts";
+} from "../src/app/access.ts";
 
 const person = (id: string, role: Member["role"] = "member"): Member => ({
   id,
@@ -33,51 +33,45 @@ async function database() {
   return app;
 }
 
-/** The one workspace, with Maya its owner and Sawyer and Jon members, as the platform says. */
+/** The server's members, with Maya its owner and Sawyer and Jon members, as the platform says. */
 async function team(db: Awaited<ReturnType<typeof database>>) {
-  const id = "ws_tidewater";
-  await ensureWorkspace(db, { id, name: "Tidewater" }, 500);
-  for (const [at, who] of [maya, sawyer, jon].entries()) await admitMember(db, id, who, 1_000 + at);
-  return id;
+  for (const [at, who] of [maya, sawyer, jon].entries()) await admitMember(db, who, 1_000 + at);
 }
 
-describe("the workspace", () => {
-  it("is the one workspace, with everyone the platform has said is in it, after their own", async () => {
+describe("the members", () => {
+  it("are everyone the platform has said is a member, with the role it said last", async () => {
     const db = await database();
-    const id = await team(db);
-    const [own, tidewater, ...others] = await listWorkspaces(db, jon);
-    expect(own).toMatchObject({ id: personalWorkspaceId("jon"), kind: "personal", role: "owner" });
-    expect(others).toEqual([]);
-    expect(tidewater).toMatchObject({ id, name: "Tidewater", kind: "team", role: "member" });
-    expect(tidewater!.members.map((member) => [member.name, member.email, member.role])).toEqual([
-      ["Maya", "maya@example.com", "owner"],
-      ["Sawyer", "sawyer@example.com", "member"],
-      ["Jon", "jon@example.com", "member"],
+    await team(db);
+    expect((await listPeople(db)).map((member) => [member.name, member.email])).toEqual([
+      ["Maya", "maya@example.com"],
+      ["Sawyer", "sawyer@example.com"],
+      ["Jon", "jon@example.com"],
     ]);
-    // Someone the platform has not said is in it has their own and nothing more.
-    expect(await listWorkspaces(db, priya)).toHaveLength(1);
+    // Someone the platform has not said is a member is not one.
+    expect(await isMember(db, priya.id)).toBe(false);
+    expect(await isMember(db, "jon")).toBe(true);
     // What the platform says next is what is kept: a new name, a new role.
-    await admitMember(db, id, { ...jon, name: "Jonathan", role: "owner" });
-    const [, again] = await listWorkspaces(db, jon);
-    expect(again).toMatchObject({ role: "owner" });
-    expect(again!.members.find((member) => member.id === "jon")).toMatchObject({
+    await admitMember(db, { ...jon, name: "Jonathan", role: "owner" });
+    expect((await listPeople(db)).find((member) => member.id === "jon")).toMatchObject({
       name: "Jonathan",
-      role: "owner",
     });
-    // And its name is the platform's.
-    await ensureWorkspace(db, { id, name: "Tidewater Co" });
-    expect((await listWorkspaces(db, jon))[1]).toMatchObject({ name: "Tidewater Co" });
+    const role = await db.get<{ role: string }>("SELECT role FROM docode_people WHERE id = 'jon'");
+    expect(role?.role).toBe("owner");
+    // Someone it removed is not listed, and nothing it says after admits them again.
+    await removeMember(db, "jon");
+    expect(await isMember(db, "jon")).toBe(false);
+    expect(await admitMember(db, jon)).toBe(false);
+    expect((await listPeople(db)).map((member) => member.id)).toEqual(["maya", "sawyer"]);
   });
 
-  it("lets the members of a thread's workspace reach it, a private one only whoever started it", async () => {
+  it("all reach a shared thread, and a private one only whoever started it and their invited", async () => {
     const db = await database();
-    const id = await team(db);
-    const thread = (threadId: string, workspaceId: string, createdBy: string, hidden = 0) =>
+    await team(db);
+    const thread = (threadId: string, createdBy: string, hidden = 0) =>
       db.run(
-        `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by, owner_id,
-           model, thinking, created_at, updated_at) VALUES (?, ?, 'chat', 't', 'idle', ?, ?, ?, 'echo/echo-1', 'medium', 1, 1)`,
+        `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
+           model, thinking, created_at, updated_at) VALUES (?, 'chat', 't', 'idle', ?, ?, ?, 'echo/echo-1', 'medium', 1, 1)`,
         threadId,
-        workspaceId,
         hidden,
         createdBy,
         createdBy,
@@ -89,15 +83,14 @@ describe("the workspace", () => {
         userId,
         role,
       );
-    await thread("shared", id, "sawyer");
-    await thread("mine", personalWorkspaceId("sawyer"), "sawyer");
-    await thread("secret", id, "jon", 1);
+    await thread("shared", "sawyer");
+    await thread("mine", "sawyer", 1);
+    await thread("secret", "jon", 1);
 
-    // A team's thread that is not private is the team's: every member reads it and writes in
-    // it, invited or not.
+    // A thread that is not private is everyone's: every member reads it and writes in it,
+    // invited or not.
     expect(await threadAccess(db, "jon", "shared")).toMatchObject({
       role: "member",
-      workspaceId: id,
       part: null,
       writes: true,
     });
@@ -112,14 +105,14 @@ describe("the workspace", () => {
     expect(threadRefusal((await threadAccess(db, "jon", "shared"))!, "manage")).toBeNull();
     expect(await threadAccess(db, "priya", "shared")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "mine")).toMatchObject({
-      role: "owner",
+      role: "member",
       part: "owner",
       writes: true,
     });
     expect(await threadAccess(db, "maya", "mine")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "nothing")).toBeUndefined();
 
-    // A private thread is its owner's and its collaborators': not even the workspace's owner reads it,
+    // A private thread is its owner's and its collaborators': not even the server's owner reads it,
     // and watching it is not enough.
     expect(await threadAccess(db, "jon", "secret")).toMatchObject({ private: true });
     expect(await threadAccess(db, "maya", "secret")).toBeUndefined();
@@ -150,22 +143,22 @@ describe("the workspace", () => {
     });
     await db.run("UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'shared'");
     expect(await threadAccess(db, "jon", "shared")).toMatchObject({ writes: true });
-    await thread("child", id, "sawyer");
+    await thread("child", "sawyer");
     await db.run("UPDATE docode_threads SET parent_id = 'shared', kind = 'sub' WHERE id = 'child'");
     expect(await threadAccess(db, "jon", "child")).toMatchObject({ part: "collaborator" });
     expect(await threadAccess(db, "sawyer", "child")).toMatchObject({ part: "owner" });
     expect(await threadAccess(db, "maya", "child")).toMatchObject({ part: null, writes: true });
     await db.run("DELETE FROM docode_thread_users WHERE thread_id = 'shared'");
 
-    // Deleting a thread is for whoever started it and for the workspace's owner.
+    // Deleting a thread is for whoever started it and for the server's owner.
     expect(mayRemoveThread((await threadAccess(db, "jon", "shared"))!)).toBe(false);
     expect(mayRemoveThread((await threadAccess(db, "sawyer", "shared"))!)).toBe(true);
     expect(mayRemoveThread((await threadAccess(db, "maya", "shared"))!)).toBe(true);
     expect((await peopleOfThread(db, "shared")).sort()).toEqual(["jon", "maya", "sawyer"]);
     expect(await peopleOfThread(db, "mine")).toEqual(["sawyer"]);
 
-    // Out of the workspace, out of its threads, their own private ones included.
-    await db.run("DELETE FROM docode_members WHERE workspace_id = ? AND user_id = 'jon'", id);
+    // Removed, out of every thread, their own private ones included.
+    await removeMember(db, "jon");
     expect(await threadAccess(db, "jon", "shared")).toBeUndefined();
     expect(await threadAccess(db, "jon", "secret")).toBeUndefined();
   });

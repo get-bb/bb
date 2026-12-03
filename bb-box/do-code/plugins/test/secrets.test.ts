@@ -99,7 +99,7 @@ describe("secrets", () => {
     String((await callTool(bb, threadId, "bash", { command })).call.output);
   /** A thread that has asked for secrets, and the request that made. */
   const asked = async (path?: string) => {
-    // The threads of a workspace work on one machine, so each test saves to a file of its own.
+    // The threads work on one machine, so each test saves to a file of its own.
     const args = path === undefined ? ASK : { ...ASK, path };
     const thread = await newThread(bb);
     const { state, call } = await callTool(bb, thread.id, "request_secret", args);
@@ -141,7 +141,7 @@ describe("secrets", () => {
   });
 
   it("writes what is typed to the dotenv file and tells the agent only the names", async () => {
-    const { thread, threadId, request } = await asked("written.env");
+    const { threadId, request } = await asked("written.env");
     expect((await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } })).status).toBe(
       200,
     );
@@ -160,11 +160,9 @@ describe("secrets", () => {
     expect(rows.map((row) => row.data)).toEqual([
       expect.objectContaining({ requestId: request.id, names: ["OPENAI_API_KEY"], saved: true }),
     ]);
-    // The value is nowhere in the thread, nor in the workspace's audit log.
+    // The value is nowhere in the thread, nor in the server's audit log.
     expect(text).not.toContain(KEY);
-    const audit = JSON.stringify(
-      await bb.api("sawyer", "GET", `/api/v1/audit?workspaceId=${thread.workspaceId}`),
-    );
+    const audit = JSON.stringify(await bb.api("sawyer", "GET", "/api/v1/audit"));
     expect(audit).toContain("secrets.answer");
     expect(audit).toContain("[secret]");
     expect(audit).not.toContain(KEY);

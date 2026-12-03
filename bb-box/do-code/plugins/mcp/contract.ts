@@ -2,12 +2,11 @@ import { contract, op, type Static, Type } from "@do-code/plugin";
 
 /**
  * The MCP server's sign-ins: agents outside Do Code (Claude Code, Codex, ChatGPT, any MCP
- * client) that a person let into one workspace through OAuth. The gateway speaks the protocols
+ * client) that a person let in through OAuth. The gateway speaks the protocols
  * (`/mcp`, `/oauth/mcp/*`, the `.well-known` metadata, in `@do-code/server`'s `mcp/`) and asks
  * these operations, by name, for everything that is kept.
  */
 
-const InWorkspace = { workspaceId: Type.Optional(Type.String()) };
 const Ok = Type.Object({ ok: Type.Boolean() });
 const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) =>
   Type.Union([schema, Type.Null()]);
@@ -24,7 +23,6 @@ export const McpClient = Type.Object({
   /** Where its sign-in went back to: a port on someone's computer, or a hosted agent's server. */
   redirectHost: Type.String(),
   access: McpAccess,
-  workspaceId: Type.String(),
   createdBy: Type.String(),
   createdAt: Type.Number(),
   lastUsedAt: Nullable(Type.Number()),
@@ -35,7 +33,7 @@ export type McpClient = Static<typeof McpClient>;
 export const MCP_TOKEN_PREFIX = "docode_mcp_";
 /** What every refresh token starts with. Never accepted as a bearer. */
 export const MCP_REFRESH_PREFIX = "docoderefresh_";
-/** How many agents one person may have signed in to one workspace. The oldest goes first. */
+/** How many agents one person may have signed in. The oldest goes first. */
 export const MAX_MCP_CLIENTS = 50;
 
 const Issued = Type.Object({
@@ -57,10 +55,9 @@ export type McpRefused = Static<typeof Refused>;
 export const mcp = contract("mcp", {
   clients: op({
     scope: "app",
-    input: Type.Object(InWorkspace),
+    input: Type.Object({}),
     output: Type.Object({ clients: Type.Array(McpClient) }),
-    description:
-      "The agents you signed in to this workspace through its MCP server. An admin sees everyone's.",
+    description: "The agents you signed in through the MCP server. The owner sees everyone's.",
     doors: {
       http: { method: "GET", path: "/mcp/clients" },
       cli: { path: "mcp clients", summary: "List agents signed in over MCP" },
@@ -70,10 +67,9 @@ export const mcp = contract("mcp", {
     scope: "app",
     kind: "write",
     person: true,
-    input: Type.Object({ ...InWorkspace, clientId: Type.String() }),
+    input: Type.Object({ clientId: Type.String() }),
     output: Ok,
-    description:
-      "Sign an agent out of this workspace's MCP server: your own, or anyone's as an admin.",
+    description: "Sign an agent out of the MCP server: your own, or anyone's as the owner.",
     doors: { http: { method: "DELETE", path: "/mcp/clients/:clientId" } },
   }),
   /** The gateway's, once a person approved a sign-in: a code the agent trades for tokens. */
@@ -84,7 +80,6 @@ export const mcp = contract("mcp", {
     audit: false,
     input: Type.Object({
       userId: Type.String(),
-      workspaceId: Type.String(),
       clientId: Type.String(),
       clientName: Type.String(),
       redirectUri: Type.String(),
@@ -131,7 +126,6 @@ export const mcp = contract("mcp", {
       Type.Object({
         tokenId: Type.String(),
         userId: Type.String(),
-        workspaceId: Type.String(),
         scope: Type.Union([Type.Literal("read"), Type.Literal("write")]),
         access: McpAccess,
         clientName: Type.String(),

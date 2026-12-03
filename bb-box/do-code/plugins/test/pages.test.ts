@@ -138,8 +138,7 @@ describe("a panel: a page pinned beside the thread", () => {
 
   it("reaches someone else who is watching the thread, as it happens", async () => {
     await bb.person("maya");
-    const team = { id: bb.workspaceId };
-    const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
+    const thread = await newThread(bb, "sawyer", { private: false });
 
     // Maya has the thread open before anything is pinned, and is told of each change.
     const seesOpen = bb.follow("maya", thread.id, (state) => state.panels.length === 1);
@@ -172,7 +171,7 @@ describe("a panel: a page pinned beside the thread", () => {
     await bb.api("sawyer", "DELETE", `/api/v1/panels/${thread.id}/board`);
     await seesClose;
 
-    // Someone outside the workspace is told nothing.
+    // Someone who is not a member is told nothing.
     await expect(pageOf(thread.id, "board", "jon")).rejects.toThrow();
     await expect(bb.api("jon", "GET", `/api/v1/panels/${thread.id}`)).rejects.toThrow();
   });

@@ -4,44 +4,42 @@ import {
   type CallContext,
   type Caller,
   type CurrentUser,
-  type NewThreadHome,
   fail,
   type In,
   MAX_APP_SETTINGS_BYTES,
   models,
   OpError,
   push,
+  server,
   SYSTEM_CALLER,
   threads,
   users,
-  workspaces,
 } from "@do-code/plugin";
 import {
   type AppSettings,
   DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
   isThinkingLevel,
-  personalWorkspaceId,
   type ThinkingLevel,
   type ThreadSummary,
 } from "@do-code/protocol";
 import { attendFor, forgetDevice, registerDevice, sendTestPush } from "../app/push.ts";
 import { readSubscription, vapidKeys } from "../app/web-push.ts";
 import {
-  listWorkspaces,
+  isMember,
+  listPeople,
   mayManageThread,
   mayRemoveThread,
   MAX_PARENTS,
-  roleIn,
   readersOfThread,
   type ThreadAccess,
   threadAccess,
   type Who,
-  workspaceIdsOf,
-} from "../app/teams.ts";
+} from "../app/access.ts";
 import type { Platform } from "../platform.ts";
 import type { RealmHost } from "../realm.ts";
 import { tell } from "../rpc.ts";
+import { SERVER_STORE } from "../store/ids.ts";
 import { DEFAULT_THREAD_TITLE } from "../thread/docs.ts";
 import {
   announceReaders,
@@ -55,8 +53,8 @@ import {
   threadRow,
   VIEWER_COLUMNS,
   type ViewerRow,
+  serverSettings,
   viewerOf,
-  workspaceSettings,
 } from "./directory.ts";
 
 /** How many threads a list returns. Older ones are reached by searching. */
@@ -133,15 +131,12 @@ const reachOf = (scope: string) => `chain (id, anc, level) AS (
 /** After MINE: what `reachOf` found of each thread. */
 const REACH = "JOIN reach r ON r.id = t.id";
 
-/**
- * Whether the person reads the thread, over MINE and REACH: it is in their own workspace, or
- * they write in it, or nothing makes it private. Takes the id of their personal workspace.
- */
-const READABLE = `(t.workspace_id = ? OR r.writes = 1 OR r.hidden = 0)`;
+/** Whether the person reads the thread, over MINE and REACH: they write in it, or nothing makes it private. */
+const READABLE = "(r.writes = 1 OR r.hidden = 0)";
 
 /**
- * What core implements in the gateway, beside the app database: workspaces and their people, and
- * the directory of threads. Written with the verbs any plugin has.
+ * What core implements in the gateway, beside the app database: the people, the server's
+ * settings, and the directory of threads. Written with the verbs any plugin has.
  */
 export function implementCore(realm: RealmHost, platform: Platform, holds: ReaderHolds): void {
   const { db } = platform;
@@ -158,11 +153,12 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return row;
   };
 
-  // The one workspace, and everyone in it. Who is in it, and joining and leaving it, are the
+  // Everyone here, as the platform last said. Who is a member, and joining and leaving, are the
   // platform's.
-  core.implement(workspaces.list, async (_input, { caller }) => ({
-    workspaces: await listWorkspaces(db, await who(caller)),
-  }));
+  core.implement(users.list, async (_input, { caller }) => {
+    await who(caller);
+    return { people: await listPeople(db) };
+  });
 
   // The deployment's own. A plugin that keeps sign-ins adds theirs ahead of these. Asked for
   // what a thread's owner can run, only by someone who may write in it.
@@ -171,17 +167,22 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return { models: [...platform.models.options], default: platform.models.defaultModel };
   });
   /** What a caller may run a thread on: the deployment's models and those of their sign-ins. */
-  const offeredTo = async (caller: Caller, workspaceId?: string) => {
+  const offeredTo = async (caller: Caller) => {
     if (caller.user === null) {
       return { models: [...platform.models.options], default: platform.models.defaultModel };
     }
-    return realm.call(caller, models.list, workspaceId === undefined ? {} : { workspaceId });
+    return realm.call(caller, models.list, {});
   };
 
-  type DefaultsRow = { default_model: string | null; default_thinking: string | null };
+  type DefaultsRow = {
+    default_model: string | null;
+    default_thinking: string | null;
+    default_private: number | null;
+  };
   const defaultsRowOf = (userId: string) =>
     db.get<DefaultsRow>(
-      "SELECT default_model, default_thinking FROM docode_user_settings WHERE user_id = ?",
+      `SELECT default_model, default_thinking, default_private FROM docode_user_settings
+        WHERE user_id = ?`,
       userId,
     );
   const defaultsOf = async (userId: string, offered?: readonly { id: string }[]) =>
@@ -193,7 +194,11 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       (offered ?? platform.models.options).some((option) => option.id === row.default_model)
         ? row.default_model
         : null;
-    return { model, thinking: row?.default_thinking ?? null };
+    return {
+      model,
+      thinking: row?.default_thinking ?? null,
+      private: row?.default_private === 1,
+    };
   };
   const current = async (caller: Caller): Promise<CurrentUser> => {
     const person = await who(caller);
@@ -216,13 +221,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const before = await defaultsOf(person.id, offered);
     const model = input.model === undefined ? before.model : input.model;
     const thinking = input.thinking === undefined ? before.thinking : input.thinking;
+    const hidden = input.private ?? before.private;
     await db.run(
-      `INSERT INTO docode_user_settings (user_id, default_model, default_thinking) VALUES (?, ?, ?)
+      `INSERT INTO docode_user_settings (user_id, default_model, default_thinking, default_private)
+       VALUES (?, ?, ?, ?)
        ON CONFLICT (user_id) DO UPDATE SET default_model = excluded.default_model,
-         default_thinking = excluded.default_thinking`,
+         default_thinking = excluded.default_thinking, default_private = excluded.default_private`,
       person.id,
       model,
       thinking,
+      hidden ? 1 : 0,
     );
     return current(caller);
   });
@@ -256,33 +264,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return { ok: true as const };
   });
 
-  // Where a person's next thread is started: the workspace and the privacy they last chose,
-  // and what a tab said for one start before the thread exists (`threads.setDestination`). A
-  // workspace they are no longer in is not anyone's home: they start in their own.
-  const homeOf = async (
-    workspaceId: string | null | undefined,
-    hidden: unknown,
-    userId: string,
-  ): Promise<NewThreadHome> => {
-    if (
-      typeof workspaceId !== "string" ||
-      workspaceId === "" ||
-      workspaceId === personalWorkspaceId(userId)
-    ) {
-      return { workspaceId: null, private: false };
-    }
-    if ((await roleIn(db, userId, workspaceId)) === undefined)
-      return { workspaceId: null, private: false };
-    return { workspaceId, private: hidden === true || hidden === 1 };
-  };
-  core.implement(users.home, async (_input, { caller }) => {
-    const person = await who(caller);
-    const row = await db.get<{ home_workspace_id: string | null; home_private: number | null }>(
-      "SELECT home_workspace_id, home_private FROM docode_user_settings WHERE user_id = ?",
-      person.id,
-    );
-    return { home: await homeOf(row?.home_workspace_id, row?.home_private, person.id) };
-  });
   // What a person wrote, counted by the hour: a year at most, so one answer stays small.
   core.implement(users.activity, async (input, { caller }) => {
     const person = await who(caller);
@@ -294,19 +275,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       Math.floor(since / HOUR_MS) * HOUR_MS,
     );
     return { since, hours: rows.map((row) => [row.hour, row.messages] as [number, number]) };
-  });
-  core.implement(users.setHome, async (input, { caller }) => {
-    const person = await who(caller);
-    const home = await homeOf(input.workspaceId, input.private, person.id);
-    await db.run(
-      `INSERT INTO docode_user_settings (user_id, home_workspace_id, home_private) VALUES (?, ?, ?)
-       ON CONFLICT (user_id) DO UPDATE SET home_workspace_id = excluded.home_workspace_id,
-         home_private = excluded.home_private`,
-      person.id,
-      home.workspaceId,
-      home.private ? 1 : 0,
-    );
-    return { home };
   });
   /** One statement per start: the first message's id, or `c` for a thread made by a command. */
   const startOf = (input: { messageId?: string | undefined; command?: boolean | undefined }) =>
@@ -321,42 +289,44 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // A statement for a draft rather than for one start could be another tab's.
     if (start === undefined)
       fail("invalid", "Say which message starts the thread, or that a command does");
-    const home = await homeOf(input.workspaceId, input.private, person.id);
-    // Their own workspace is what a start with no statement gets: nothing to keep.
-    if (home.workspaceId === null) {
+    // Saying nothing is what a start with no statement gets: their default, nothing to keep.
+    if (input.private === undefined) {
       await db.run(
         "DELETE FROM docode_thread_destinations WHERE user_id = ? AND thread_id = ? AND start = ?",
         person.id,
         input.id,
         start!,
       );
-    } else {
-      await db.run(
-        `INSERT INTO docode_thread_destinations (user_id, thread_id, start, workspace_id, private, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, thread_id, start) DO UPDATE SET workspace_id = excluded.workspace_id,
-           private = excluded.private, created_at = excluded.created_at`,
-        person.id,
-        input.id,
-        start!,
-        home.workspaceId,
-        home.private ? 1 : 0,
-        now(),
-      );
+      return { private: (await defaultsOf(person.id)).private };
     }
-    return { home };
+    await db.run(
+      `INSERT INTO docode_thread_destinations (user_id, thread_id, start, private, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, thread_id, start) DO UPDATE SET private = excluded.private,
+         created_at = excluded.created_at`,
+      person.id,
+      input.id,
+      start!,
+      input.private ? 1 : 0,
+      now(),
+    );
+    return { private: input.private };
   });
   core.implement(threads.destination, async (input, { caller }) => {
     const person = await who(caller);
     const start = startOf(input);
-    if (start === undefined) return { home: { workspaceId: null, private: false } };
-    const row = await db.get<{ workspace_id: string; private: number }>(
-      "SELECT workspace_id, private FROM docode_thread_destinations WHERE user_id = ? AND thread_id = ? AND start = ?",
-      person.id,
-      input.id,
-      start,
-    );
-    return { home: await homeOf(row?.workspace_id, row?.private, person.id) };
+    const row =
+      start === undefined
+        ? undefined
+        : await db.get<{ private: number }>(
+            "SELECT private FROM docode_thread_destinations WHERE user_id = ? AND thread_id = ? AND start = ?",
+            person.id,
+            input.id,
+            start,
+          );
+    return {
+      private: row === undefined ? (await defaultsOf(person.id)).private : row.private === 1,
+    };
   });
 
   // Notifications on a person's own devices. The key pair is made the first time it is asked
@@ -404,7 +374,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       if (row === undefined) fail("not_found", "There is no such thread");
       return {
         id: threadId,
-        workspaceId: row!.workspace_id,
         createdBy: row!.created_by,
         ownerId: row!.owner_id,
         private: row!.private === 1,
@@ -471,7 +440,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   /** Settle the thread itself or bring it back, tell everyone, and tell the plugins. */
   const settleThread = async (
     threadId: string,
-    workspaceId: string,
     change: { settled: true; by: "owner" | "auto" } | { settled: false; by: "owner" | "message" },
   ): Promise<boolean> => {
     const before = await threadRow(platform, threadId);
@@ -495,37 +463,26 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     }
     const row = await threadRow(platform, threadId);
     if (row !== undefined) await announceThread(platform, row);
-    if (change.settled) core.emit(threads.settled, { threadId, workspaceId, by: change.by });
-    else core.emit(threads.unsettled, { threadId, workspaceId, by: change.by });
+    if (change.settled) core.emit(threads.settled, { threadId, by: change.by });
+    else core.emit(threads.unsettled, { threadId, by: change.by });
     // A thread that asked for this itself is answered with what it needs, and not called back.
-    if (change.by === "owner") await resync(threadId, workspaceId);
+    if (change.by === "owner") await resync(threadId);
     return true;
   };
 
   /** The thread works out again when it would settle by itself: what that hangs on changed here. */
-  const resync = (threadId: string, workspaceId: string) =>
+  const resync = (threadId: string) =>
     realm
-      .call({ ...SYSTEM_CALLER, workspace: workspaceId, thread: threadId }, threads.sync, {
+      .call({ ...SYSTEM_CALLER, thread: threadId }, threads.sync, {
         threadId,
       })
       .then(() => undefined)
       .catch((error: unknown) => platform.onReport?.(error));
 
-  core.implement(workspaces.settings, async ({ workspaceId }, { caller }) => {
-    if (caller.role !== "system") {
-      if (caller.user === null || (await roleIn(db, caller.user, workspaceId)) === undefined) {
-        fail("not_found", "There is no such workspace");
-      }
-    }
-    return workspaceSettings(platform, workspaceId);
-  });
-  core.implement(workspaces.setSettings, async ({ workspaceId, ...input }, { caller }) => {
-    if (caller.role !== "system") {
-      const role = caller.user === null ? undefined : await roleIn(db, caller.user, workspaceId);
-      if (role === undefined) fail("not_found", "There is no such workspace");
-      if (role === "member") throw new OpError("forbidden", "Only an admin can change that");
-    }
-    const before = await workspaceSettings(platform, workspaceId);
+  core.implement(server.settings, () => serverSettings(platform));
+  // The owner's alone, which the contract says (`allow`).
+  core.implement(server.setSettings, async (input) => {
+    const before = await serverSettings(platform);
     const next = {
       autoSettleAfterDays:
         input.autoSettleAfterDays === undefined
@@ -534,19 +491,18 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       autoSettleOnMerge: input.autoSettleOnMerge ?? before.autoSettleOnMerge,
     };
     await db.run(
-      `INSERT INTO docode_workspace_settings (workspace_id, auto_settle_after_days, auto_settle_on_merge)
-       VALUES (?, ?, ?)
-       ON CONFLICT (workspace_id) DO UPDATE SET
+      `INSERT INTO docode_server_settings (id, auto_settle_after_days, auto_settle_on_merge)
+       VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
          auto_settle_after_days = excluded.auto_settle_after_days,
          auto_settle_on_merge = excluded.auto_settle_on_merge`,
-      workspaceId,
       next.autoSettleAfterDays,
       next.autoSettleOnMerge ? 1 : 0,
     );
     await tell(
-      platform.workspaces.get(workspaceId),
+      platform.stores.get(SERVER_STORE),
       "/changed",
-      { name: workspaces.settings.name },
+      { name: server.settings.name },
       platform.onReport,
     );
     return next;
@@ -556,14 +512,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     if (caller.user === null) throw new OpError("forbidden", "Sign in first");
     const archived = `t.archived_at IS ${input.archived === true ? "NOT NULL" : "NULL"}`;
     if (input.scope === "inbox") {
-      // A token is for one workspace, and so is the inbox it is shown.
-      const only = input.workspaceId ?? caller.token?.workspaceId;
-      const mine = await workspaceIdsOf(db, caller.user);
-      const within = only === undefined ? mine : mine.filter((id) => id === only);
-      if (within.length === 0) fail("not_found", "There is no such workspace");
       // The threads in the person's inbox, and under each the threads it started. A thread they
-      // can no longer read (made private, or its workspace left) is not in it, and neither is
-      // what such a thread started.
+      // can no longer read (made private) is not in it, and neither is what such a thread
+      // started.
       const rows = await db.all<ThreadUserRow>(
         `WITH RECURSIVE inbox (id) AS (
            SELECT i.thread_id FROM docode_thread_users i
@@ -575,7 +526,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
          ${MINE}
          ${REACH}
           WHERE t.id IN (SELECT id FROM inbox)
-            AND t.workspace_id IN (${within.map(() => "?").join(", ")})
             AND ${READABLE}
             AND ${archived}
           ORDER BY t.updated_at DESC LIMIT ?`,
@@ -583,30 +533,20 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         caller.user,
         caller.user,
         caller.user,
-        ...within,
-        personalWorkspaceId(caller.user),
         LIST_LIMIT,
       );
       return { threads: rows.map(summary) };
     }
-    const workspaceId = input.workspaceId ?? caller.workspace ?? personalWorkspaceId(caller.user);
-    if ((await roleIn(db, caller.user, workspaceId)) === undefined) {
-      fail("not_found", "There is no such workspace");
-    }
     const rows = await db.all<ThreadUserRow>(
-      `WITH RECURSIVE ${reachOf("t.workspace_id = ?")}
+      `WITH RECURSIVE ${reachOf(archived)}
         ${MINE}
         ${REACH}
-        WHERE t.workspace_id = ?
-          AND ${READABLE}
+        WHERE ${READABLE}
           AND ${archived}
         ORDER BY t.updated_at DESC LIMIT ?`,
-      workspaceId,
       caller.user,
       caller.user,
       caller.user,
-      workspaceId,
-      personalWorkspaceId(caller.user),
       LIST_LIMIT,
     );
     return { threads: rows.map(summary) };
@@ -619,8 +559,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   ): Promise<ThreadSummary> => {
     const { caller } = context;
     const userId = caller.user;
-    const workspaceId =
-      input.workspaceId ?? caller.workspace ?? (userId === null ? "" : personalWorkspaceId(userId));
     // A thread another thread starts is that thread's to write in, and reports back to it.
     const parentId =
       caller.door === "agent" || caller.role === "system" ? input.parentId : undefined;
@@ -634,10 +572,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       asked.catch(() => undefined);
       return asked;
     };
-    const role =
-      caller.role === "system" || userId === null
-        ? undefined
-        : ask(() => roleIn(db, userId, workspaceId));
+    const member =
+      caller.role === "system" || userId === null ? undefined : ask(() => isMember(db, userId));
     // Sending the same request twice starts one thread.
     const requestId = input.requestId;
     const known =
@@ -645,8 +581,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         ? undefined
         : ask(() =>
             db.get<{ id: string }>(
-              "SELECT id FROM docode_threads WHERE workspace_id = ? AND created_by = ? AND request_id = ?",
-              workspaceId,
+              "SELECT id FROM docode_threads WHERE created_by = ? AND request_id = ?",
               userId,
               requestId,
             ),
@@ -656,12 +591,12 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       chosen === undefined
         ? undefined
         : ask(() => db.get<{ id: string }>("SELECT id FROM docode_threads WHERE id = ?", chosen));
-    const offering = ask(() => offeredTo(caller, workspaceId));
+    const offering = ask(() => offeredTo(caller));
     const choices = userId === null ? undefined : ask(() => defaultsRowOf(userId));
     const parenting = parentId === undefined ? undefined : ask(() => threadRow(platform, parentId));
     if (caller.role !== "system") {
-      if (userId === null || (await role) === undefined) {
-        fail("not_found", "There is no such workspace");
+      if (userId === null || (await member) !== true) {
+        throw new OpError("forbidden", "You are no longer a member here.");
       }
     }
     const knownId = (await known)?.id;
@@ -673,13 +608,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // most of what setting it up waits for. Only
     // for a thread this caller may start, under an id nobody has.
     const warming = warmThread(id);
-    // A person starts a thread on what they are offered in its workspace: their default if it
+    // A person starts a thread on what they are offered: their default if it
     // is still there, else the first. Work nobody asked for runs on what it is given, which the
     // thread checks to be a model there is.
     const offered = await offering;
     const defaults =
       choices === undefined
-        ? { model: null, thinking: null }
+        ? { model: null, thinking: null, private: false }
         : defaultsFrom(await choices, offered.models);
     const model = input.model ?? defaults.model ?? offered.default;
     if (userId !== null && !offered.models.some((option) => option.id === model)) {
@@ -706,16 +641,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const ownerId =
       (input.kind === "schedule" ? said : undefined) ?? parent?.owner_id ?? userId ?? said ?? null;
     // What a private thread starts is private too, whatever was asked for.
-    const hidden = input.private === true || parent?.private === 1;
+    // Asked for nothing, a person's thread is as private as they said their threads start.
+    const hidden = (input.private ?? defaults.private) || parent?.private === 1;
     const insert = db.batch([
       {
-        sql: `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by,
-                owner_id, answering, parent_id, model, thinking, request_id, created_at, updated_at,
+        sql: `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
+                answering, parent_id, model, thinking, request_id, created_at, updated_at,
                 interaction_mode)
-              VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              VALUES (?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           id,
-          workspaceId,
           kind,
           DEFAULT_THREAD_TITLE,
           hidden ? 1 : 0,
@@ -753,9 +688,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       });
     }
     try {
-      await realm.call({ ...SYSTEM_CALLER, workspace: workspaceId, thread: id }, threads.init, {
+      await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.init, {
         threadId: id,
-        workspaceId,
         kind,
         createdBy: userId,
         parentId: parentId ?? null,
@@ -790,7 +724,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
             .catch(() => undefined),
     ]);
     await announceThread(platform, row!, { readers });
-    core.emit(threads.created, { threadId: id, workspaceId });
+    core.emit(threads.created, { threadId: id });
     if (input.text !== undefined && input.text.trim() !== "") {
       // The first message is sent like any other, so a hook that rewrites or refuses sends sees it.
       // A thread another thread starts is written in by that thread, which the host vouches for:
@@ -798,7 +732,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       const sender: Caller =
         kind === "chat" ? caller : { ...caller, role: "system", door: "system", person: false };
       await realm.call(
-        { ...sender, workspace: workspaceId, thread: id },
+        { ...sender, thread: id },
         threads.send,
         {
           threadId: id,
@@ -840,11 +774,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       await update(input.threadId, "title = ?", title);
     }
     if (input.retitle === true) {
-      await realm.call(
-        { ...SYSTEM_CALLER, workspace: access.workspaceId, thread: input.threadId },
-        threads.retitle,
-        { threadId: input.threadId },
-      );
+      await realm.call({ ...SYSTEM_CALLER, thread: input.threadId }, threads.retitle, {
+        threadId: input.threadId,
+      });
     }
     if (input.place !== undefined) {
       await update(input.threadId, "place = ?", input.place === null ? null : input.place.trim());
@@ -868,16 +800,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         // It is gone from everyone else's list. They could read it until now, so its id is
         // nothing new to them.
         await tell(
-          platform.workspaces.get(access.workspaceId),
+          platform.stores.get(SERVER_STORE),
           "/thread-deleted",
-          // Everyone in the workspace, said so: an event with no audience is told to nobody.
+          // Every member, said so: an event with no audience is told to nobody.
           { threadId, only: null },
           platform.onReport,
         );
         const row = await threadRow(platform, threadId);
         if (row !== undefined) await announceThread(platform, row);
       }
-      await announceReaders(platform, access.workspaceId);
+      await announceReaders(platform);
       // Whoever had it open and may no longer read it has their stream ended, by the thread.
       if (input.private) await endStreams(platform, { threadIds: ids });
     }
@@ -886,14 +818,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       const row = await threadRow(platform, input.threadId);
       const sync = (threadId: string, change: { title?: string; private?: boolean }) =>
         realm
-          .call(
-            { ...SYSTEM_CALLER, workspace: access.workspaceId, thread: threadId },
-            threads.sync,
-            {
-              threadId,
-              ...change,
-            },
-          )
+          .call({ ...SYSTEM_CALLER, thread: threadId }, threads.sync, {
+            threadId,
+            ...change,
+          })
           .catch((error: unknown) => platform.onReport?.(error));
       await sync(input.threadId, {
         ...(input.title === undefined || row === undefined ? {} : { title: row.title }),
@@ -913,7 +841,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     if (!mayManageThread(access)) {
       throw new OpError(
         "forbidden",
-        "Only a private thread's owner, the people they invited, or an admin can do that",
+        "Only a private thread's owner, the people they invited, or the owner can do that",
       );
     }
     return access;
@@ -924,34 +852,34 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       : mine(threadId, caller.user);
 
   core.implement(threads.archive, async ({ threadId }, { caller }) => {
-    const access = await manage(caller, threadId);
+    await manage(caller, threadId);
     await update(threadId, "archived_at = ?", now());
     core.emit(threads.archived, { threadId });
-    await resync(threadId, access.workspaceId);
+    await resync(threadId);
     return after(caller, threadId);
   });
   core.implement(threads.unarchive, async ({ threadId }, { caller }) => {
-    const access = await manage(caller, threadId);
+    await manage(caller, threadId);
     await update(threadId, "archived_at = NULL");
-    await resync(threadId, access.workspaceId);
+    await resync(threadId);
     return after(caller, threadId);
   });
 
   core.implement(threads.delete, async ({ threadId }, { caller }) => {
     const access = await reach(caller, threadId);
     if (!mayRemoveThread(access)) {
-      throw new OpError("forbidden", "Only a thread's owner, or an admin, can delete it");
+      throw new OpError("forbidden", "Only a thread's owner, or the owner here, can delete it");
     }
     // What the thread started goes with it, before it: a sub-thread is no row of anybody's list,
     // so once the thread above it is gone nobody could find it, or the sandbox it was given, to
     // delete them.
-    await removeThread(threadId, access.workspaceId);
-    await announceReaders(platform, access.workspaceId);
+    await removeThread(threadId);
+    await announceReaders(platform);
     return OK;
   });
 
   /** Delete a thread, and what it started before it, from its store and the directory. */
-  const removeThread = async (threadId: string, workspaceId: string) => {
+  const removeThread = async (threadId: string) => {
     const below = (await threadAndBelow(platform, threadId)).slice(1).reverse();
     const order = [...below, threadId];
     const told = new Map<string, string[] | null>();
@@ -964,11 +892,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         // told to them alone, so that nobody else learns there was one.
         told.set(id, (await readersOfThread(db, id))?.only ?? null);
         // The thread's own store first, while the directory still says where it is.
-        await realm.call(
-          { ...SYSTEM_CALLER, workspace: workspaceId, thread: id },
-          threads.destroy,
-          { threadId: id },
-        );
+        await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.destroy, { threadId: id });
         await db.batch([
           { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
           { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
@@ -977,12 +901,12 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     });
     for (const id of order) {
       await tell(
-        platform.workspaces.get(workspaceId),
+        platform.stores.get(SERVER_STORE),
         "/thread-deleted",
         { threadId: id, only: told.get(id) ?? null },
         platform.onReport,
       );
-      core.emit(threads.deleted, { threadId: id, workspaceId });
+      core.emit(threads.deleted, { threadId: id });
     }
   };
 
@@ -1030,7 +954,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       snoozed_at: null,
     });
     if (access.part === "owner") {
-      await settleThread(threadId, access.workspaceId, { settled: false, by: "owner" });
+      await settleThread(threadId, { settled: false, by: "owner" });
     }
     return mine(threadId, userId);
   });
@@ -1075,7 +999,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     if (access.part === "owner") {
       await settleThread(
         threadId,
-        access.workspaceId,
         settled ? { settled: true, by: "owner" } : { settled: false, by: "owner" },
       );
     }
@@ -1112,9 +1035,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   });
 
   core.implement(threads.setAutoSettle, async ({ threadId, enabled }, { caller }) => {
-    const access = await write(caller, threadId);
+    await write(caller, threadId);
     await update(threadId, "auto_settle_disabled_at = ?", enabled ? null : now());
-    await resync(threadId, access.workspaceId);
+    await resync(threadId);
     return after(caller, threadId);
   });
 
@@ -1148,15 +1071,15 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   };
   core.implement(threads.addCollaborator, async ({ threadId, userId }, { caller }) => {
     const access = await owning(caller, threadId);
-    if ((await roleIn(db, userId, access.workspaceId)) === undefined) {
-      fail("invalid", "Only a member of the thread's workspace can be invited to it");
+    if (!(await isMember(db, userId))) {
+      fail("invalid", "Only a member can be invited to it");
     }
     if (userId === access.ownerId) fail("conflict", "The thread is theirs already");
-    // A shared thread is the workspace's: everyone in it writes there already.
+    // A shared thread is everyone's: every member writes there already.
     if (!access.private) {
       fail(
         "conflict",
-        "Everyone in the workspace writes in a shared thread. Make it private to choose who does.",
+        "Every member writes in a shared thread. Make it private to choose who does.",
       );
     }
     // Someone watching keeps it in their inbox. Someone new gets it there once they write.
@@ -1168,7 +1091,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         const row = await threadRow(platform, id);
         if (row !== undefined) await announceThread(platform, row);
       }
-      await announceReaders(platform, access.workspaceId);
+      await announceReaders(platform);
     }
     return OK;
   });
@@ -1202,13 +1125,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       for (const id of ids) {
         if ((await threadAccess(db, userId, id)) !== undefined) continue;
         await tell(
-          platform.workspaces.get(access.workspaceId),
+          platform.stores.get(SERVER_STORE),
           "/thread-deleted",
           { threadId: id, only: [userId] },
           platform.onReport,
         );
       }
-      await announceReaders(platform, access.workspaceId);
+      await announceReaders(platform);
       await endStreams(platform, { threadIds: ids });
     }
     return OK;
@@ -1258,7 +1181,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         Math.floor(at / HOUR_MS) * HOUR_MS,
       ),
     ]);
-    await settleThread(threadId, row.workspace_id, { settled: false, by: "message" });
+    await settleThread(threadId, { settled: false, by: "message" });
     const fresh = await threadRow(platform, threadId);
     return { settleAt: fresh === undefined ? null : await settleTime(platform, fresh) };
   });
@@ -1280,7 +1203,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       const retry = platform.config.autoSettleMs ?? SETTLE_HELD_MS;
       return { settled: false, settleAt: now() + retry, threadSettled };
     }
-    const settled = await settleThread(threadId, row.workspace_id, { settled: true, by: "auto" });
+    const settled = await settleThread(threadId, { settled: true, by: "auto" });
     return { settled, settleAt: null, threadSettled: true };
   });
 }

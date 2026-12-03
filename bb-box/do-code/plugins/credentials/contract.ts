@@ -5,7 +5,7 @@ import type { Masker, Secret } from "./mask.ts";
 
 /** When an item is on a sandbox: on every one its threads use, or only where its owner says. */
 export type Inject = "always" | "ask";
-/** Whose store: a person's own, or a workspace's, which its admins keep. */
+/** Whose store: a person's own, or the server's (`workspace`), which its owner keeps. */
 export type Scope = "personal" | "workspace";
 
 /** What a file item's content may be at most, in bytes of UTF-8. */
@@ -70,7 +70,6 @@ export type CredentialSource = {
   secrets(): Promise<Secret[]>;
 };
 
-const workspaceId = Type.Optional(Type.String());
 const ScopeShape = Type.Union([Type.Literal("personal"), Type.Literal("workspace")]);
 const InjectShape = Type.Union([Type.Literal("always"), Type.Literal("ask")]);
 const ItemShape = Type.Unsafe<CredentialItem>(Type.Any());
@@ -91,22 +90,22 @@ export function homePath(path: string): string | null {
 
 export const credentials = contract("credentials", {
   list: op({
-    scope: "workspace",
+    scope: "store",
     audit: false,
-    input: Type.Object({ scope: ScopeShape, workspaceId }),
+    input: Type.Object({ scope: ScopeShape }),
+    own: (input) => input.scope === "personal",
     output: Listed,
     description:
-      "The stored credentials of a person (`personal`) or of a workspace: what each is called and when it is used. Values are never returned.",
+      "The stored credentials of a person (`personal`) or of the server (`workspace`): what each is called and when it is used. Values are never returned.",
     doors: { http: { method: "GET", path: "/credentials" } },
   }),
   set: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     // What is typed is sealed into the store and nowhere else: the audit log keeps "[secret]".
     secret: ["value", "content"],
     input: Type.Object({
       scope: ScopeShape,
-      workspaceId,
       /** The item to replace. Absent: the one of this name or path, or a new one. */
       id: Type.Optional(Type.String()),
       kind: Type.Union([Type.Literal("env"), Type.Literal("file")]),
@@ -118,23 +117,26 @@ export const credentials = contract("credentials", {
       inject: InjectShape,
       label: Type.Optional(Type.String({ maxLength: 120 })),
     }),
+    own: (input) => input.scope === "personal",
     output: Type.Object({ item: ItemShape }),
     description:
-      "Store an environment variable or a file, or replace one. A workspace's store is changed by its admins.",
+      "Store an environment variable or a file, or replace one. The server's store is changed by its owner.",
     doors: { http: { method: "PUT", path: "/credentials" } },
   }),
   setInject: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ scope: ScopeShape, workspaceId, id: Type.String(), inject: InjectShape }),
+    input: Type.Object({ scope: ScopeShape, id: Type.String(), inject: InjectShape }),
+    own: (input) => input.scope === "personal",
     output: Type.Object({ item: ItemShape }),
     description: "Say when an item is on a sandbox: always, or only where its owner says",
     doors: { http: { method: "POST", path: "/credentials/:id/inject" } },
   }),
   remove: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ scope: ScopeShape, workspaceId, id: Type.String() }),
+    input: Type.Object({ scope: ScopeShape, id: Type.String() }),
+    own: (input) => input.scope === "personal",
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Take an item out of a store",
     doors: { http: { method: "DELETE", path: "/credentials/:id" } },
@@ -161,28 +163,29 @@ export const credentials = contract("credentials", {
    * ciphertext: the thread opens it with the deployment's key, where a command is about to run.
    */
   sealed: op({
-    scope: "workspace",
+    scope: "store",
     internal: true,
     audit: false,
-    input: Type.Object({ workspaceId }),
+    input: Type.Object({ scope: ScopeShape }),
+    own: (input) => input.scope === "personal",
     output: Type.Unsafe<StoredCredentials>(Type.Any()),
   }),
   /** Keep what a person typed into the agent's form as env items of their own, used always. */
   keep: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     secret: ["values"],
     input: Type.Object({
-      workspaceId,
       by: Type.String(),
       values: Type.Record(Type.String(), Type.String()),
     }),
+    own: () => true,
     output: Type.Object({ kept: Type.Array(Type.String()) }),
   }),
   /**
    * The record of a use: which items, by name, were given to which machine for a thread. It
-   * does nothing but be written down, which is what puts it in the workspace's audit log.
+   * does nothing but be written down, which is what puts it in the server's audit log.
    */
   used: op({
     scope: "thread",
@@ -201,9 +204,9 @@ export const credentials = contract("credentials", {
   /**
    * What goes onto a machine for the thread this is asked in. Asked by whatever reaches
    * machines, before a command runs or a file is touched. For a machine that is not blank it is
-   * always nothing: a person's own computer has its owner's own logins. On a machine a whole
-   * workspace shares it is the workspace's items only: what a person stored for themselves is
-   * not put where their teammates' threads work.
+   * always nothing: a person's own computer has its owner's own logins. On a machine everyone
+   * shares it is the server's items only: what a person stored for themselves is not put where
+   * their teammates' threads work.
    */
   forThread: service<
     (machine: {

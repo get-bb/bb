@@ -36,7 +36,7 @@ describe("the page while its backend is away", () => {
   it("holds a read until the backend is heard from", async () => {
     vi.useFakeTimers();
     const { backend, page } = await awayPage();
-    await page.followWorkspace("ws_1", { event() {}, closed() {} });
+    await page.followMember({ event() {}, closed() {} });
     const before = backend.sentOf("threads.list").length;
     const reading = page.call("threads.list", {});
     await vi.advanceTimersByTimeAsync(1_000);

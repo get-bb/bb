@@ -238,9 +238,9 @@ describe("telling a person's devices of a thread", () => {
     } = {},
   ) =>
     db.run(
-      `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, model, thinking,
+      `INSERT INTO docode_threads (id, kind, title, status, private, model, thinking,
          created_at, updated_at, owner_id, parent_id, archived_at)
-       VALUES (?, 'w1', ?, ?, ?, 0, 'echo', 'off', 1, 1, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 0, 'echo', 'off', 1, 1, ?, ?, ?)`,
       id,
       over.parent == null ? "chat" : "sub",
       `Title of ${id}`,

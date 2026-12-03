@@ -33,20 +33,17 @@ const FAILURES_UNTIL_DISABLED = 20;
 type TokenRow = {
   id: string;
   user_id: string;
-  workspace_id: string;
   name: string;
   scope: string;
   created_at: number;
   expires_at: number | null;
   last_used_at: number | null;
 };
-const TOKEN_COLUMNS =
-  "id, user_id, workspace_id, name, scope, created_at, expires_at, last_used_at";
+const TOKEN_COLUMNS = "id, user_id, name, scope, created_at, expires_at, last_used_at";
 const toToken = (row: TokenRow): ApiToken => ({
   id: row.id,
   name: row.name,
   scope: row.scope === "write" ? "write" : "read",
-  workspaceId: row.workspace_id,
   createdBy: row.user_id,
   createdAt: row.created_at,
   expiresAt: row.expires_at,
@@ -82,7 +79,7 @@ const shownDelivery = (item: StoredDelivery): Delivery => ({
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
-  const isAdmin = (role: string) => role !== "member";
+  const isOwner = (role: string) => role !== "member";
   /** A token cannot make, list or revoke tokens, whatever door the call came through. */
   const notByToken = (caller: { token?: unknown; via: readonly string[] }) => {
     if (caller.token !== undefined || caller.via.some((step) => step.startsWith("token:"))) {
@@ -92,11 +89,10 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
 
   bb.implement(tokens.create, async (input, { caller }) => {
     notByToken(caller);
-    const { user, workspace } = caller;
-    if (user === null || workspace === null) return fail("invalid", "Only a person has tokens");
+    const { user } = caller;
+    if (user === null) return fail("invalid", "Only a person has tokens");
     const held = await db.get<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM docode_api_tokens WHERE workspace_id = ? AND user_id = ?",
-      workspace,
+      "SELECT COUNT(*) AS n FROM docode_api_tokens WHERE user_id = ?",
       user,
     );
     if ((held?.n ?? 0) >= MAX_TOKENS) {
@@ -107,7 +103,6 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
     const row: TokenRow = {
       id: `tok_${randomToken(9)}`,
       user_id: user,
-      workspace_id: workspace,
       name: input.name.trim() || "Token",
       scope: input.scope,
       created_at: now,
@@ -115,12 +110,11 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
       last_used_at: null,
     };
     await db.run(
-      `INSERT INTO docode_api_tokens (id, token_hash, user_id, workspace_id, name, scope, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO docode_api_tokens (id, token_hash, user_id, name, scope, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       row.id,
       await sha256(secret),
       row.user_id,
-      row.workspace_id,
       row.name,
       row.scope,
       row.created_at,
@@ -134,10 +128,9 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
     notByToken(caller);
     const rows = await db.all<TokenRow>(
       `SELECT ${TOKEN_COLUMNS} FROM docode_api_tokens
-        WHERE workspace_id = ? AND (user_id = ? OR ? = 1) ORDER BY created_at`,
-      caller.workspace ?? "",
+        WHERE user_id = ? OR ? = 1 ORDER BY created_at`,
       caller.user ?? "",
-      isAdmin(caller.role) ? 1 : 0,
+      isOwner(caller.role) ? 1 : 0,
     );
     return { tokens: rows.map(toToken) };
   });
@@ -145,11 +138,10 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
   bb.implement(tokens.revoke, async ({ tokenId }, { caller }) => {
     notByToken(caller);
     const row = await db.get<TokenRow>(
-      `SELECT ${TOKEN_COLUMNS} FROM docode_api_tokens WHERE id = ? AND workspace_id = ?`,
+      `SELECT ${TOKEN_COLUMNS} FROM docode_api_tokens WHERE id = ?`,
       tokenId,
-      caller.workspace ?? "",
     );
-    if (row === undefined || (row.user_id !== caller.user && !isAdmin(caller.role))) {
+    if (row === undefined || (row.user_id !== caller.user && !isOwner(caller.role))) {
       return fail("not_found", "There is no such token");
     }
     await db.run("DELETE FROM docode_api_tokens WHERE id = ?", row.id);
@@ -171,7 +163,6 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
     return {
       tokenId: row.id,
       userId: row.user_id,
-      workspaceId: row.workspace_id,
       scope: row.scope === "write" ? ("write" as const) : ("read" as const),
     };
   });
@@ -188,19 +179,20 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
       id: "remote",
       name: "API tokens and webhooks",
       description:
-        "How a program on your own server works with a workspace: it calls in with a scoped API token, and is told what happens by signed webhooks.",
+        "How a program on your own server works with Do Code: it calls in with a scoped API token, and is told what happens by signed webhooks.",
     },
     contracts: [tokens, webhooks],
     server(bb: TrustedServerApi) {
       if (bb.realm === "app" && bb.db !== null) implementTokens(bb, bb.db);
 
-      const workspace = bb.workspace;
-      if (bb.realm !== "workspace" || workspace === null) return;
+      // Webhooks are the server's, kept in its store.
+      const store = bb.store;
+      if (bb.realm !== "store" || store === null || store.person !== null) return;
       const allowPrivate = readConfig(bb.env).allowPrivateHosts;
       // Checked again at every delivery, and at every redirect: a name can come to point inside.
       const send = guardedFetch((input, init) => fetch(input, init), allowPrivate);
-      const hooks = workspace.doc(HooksDoc);
-      const deliveries = workspace.doc(DeliveriesDoc);
+      const hooks = store.doc(HooksDoc);
+      const deliveries = store.doc(DeliveriesDoc);
 
       const find = async (webhookId: string): Promise<StoredHook> => {
         const state = await hooks.get();
@@ -340,7 +332,7 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
             at,
             status: "pending",
             attempts: 0,
-            body: JSON.stringify({ id, event, workspaceId: workspace.id, at, data }),
+            body: JSON.stringify({ id, event, at, data }),
             nextAt: at,
           };
         });
@@ -442,7 +434,7 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
           full = Object.keys(state.hooks).length >= MAX_WEBHOOKS;
           if (!full) state.hooks[hook.id] = hook;
         });
-        if (full) fail("conflict", `A workspace has at most ${MAX_WEBHOOKS} webhooks`);
+        if (full) fail("conflict", `There are at most ${MAX_WEBHOOKS} webhooks`);
         bb.changed(webhooks.list);
         return { webhook: shownHook(hook), secret: hook.secret };
       });

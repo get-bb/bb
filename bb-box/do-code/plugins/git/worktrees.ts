@@ -54,22 +54,22 @@ const atWork = (look: ThreadLook) =>
   look !== null && look !== "gone" && (look.status === "working" || look.status === "waiting");
 
 /**
- * The workspace's index of the worktrees its threads made, which outlives the threads, and what
- * is done with it: the Worktrees page's list and removals, and the hourly sweep by the
- * workspace's rules. Every removal is `removeScript`'s, which keeps anything with work in it.
+ * The server's index of the worktrees threads made, which outlives the threads, and what is
+ * done with it: the Worktrees page's list and removals, and the hourly sweep by the server's
+ * rules. Every removal is `removeScript`'s, which keeps anything with work in it. Kept in the
+ * server's store alone.
  */
 export function implementWorktreeIndex(bb: ServerApi): void {
-  const workspace = bb.workspace;
-  if (bb.realm !== "workspace" || workspace === null) return;
-  const index = workspace.doc(IndexDoc);
-  const workspaceId = workspace.id;
+  const store = bb.store;
+  if (bb.realm !== "store" || store === null || store.person !== null) return;
+  const index = store.doc(IndexDoc);
 
   /** As the plugin itself: a thread's state is the same whoever opened the page. */
   const asPlugin = <T>(work: () => Promise<T>): Promise<T> =>
     new Promise<T>((resolve, reject) => bb.background(() => work().then(resolve, reject)));
 
   const run = (machineId: string, command: string, timeoutMs: number) =>
-    asPlugin(() => bb.call(machines.run, { workspaceId, machineId, command, cwd: "/", timeoutMs }));
+    asPlugin(() => bb.call(machines.run, { machineId, command, cwd: "/", timeoutMs }));
 
   const lookAt = async (threadId: string): Promise<ThreadLook> => {
     try {
@@ -262,7 +262,7 @@ export function implementWorktreeIndex(bb: ServerApi): void {
 
   bb.implement(git.listWorktrees, async ({ sizes }, { caller }) => {
     const state = await index.get();
-    // The machines to look on: those the index names, and the workspace's and the caller's own,
+    // The machines to look on: those the index names, and the shared ones and the caller's own,
     // where worktrees nobody wrote down are looked for too.
     const byMachine = new Map<string, { given: IndexedWorktree[]; discover: boolean }>();
     const names = new Map<string, string>();
@@ -272,7 +272,7 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       byMachine.set(entry.machineId, at);
       names.set(entry.machineId, entry.machine);
     }
-    const listed = await bb.call(machines.list, { workspaceId }).catch(() => ({ machines: [] }));
+    const listed = await bb.call(machines.list, {}).catch(() => ({ machines: [] }));
     for (const machine of listed.machines) {
       if (!machine.realPrograms || machine.readOnly || machine.owner.startsWith("thread:"))
         continue;

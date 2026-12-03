@@ -9,11 +9,11 @@ import {
   type Op,
   pages,
   push,
+  server,
   threads,
   timeline,
   uploads,
   users,
-  workspaces,
 } from "@do-code/plugin";
 import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
 import { catalogOperationName } from "@do-code/protocol";
@@ -23,24 +23,24 @@ export const API_NAME = "app.bb.docode";
 
 /**
  * What a page calls to draw the Inbox and one thread and to work in it: the thread directory and
- * the thread itself, the person and the workspace, and the features of this slice (approvals,
- * resources, the thread's own built-in shell). A shared thread is the workspace's: every member
- * writes in it. A private one is its owner's and the people they invite (its collaborators).
+ * the thread itself, the people and the server's settings, and the features of this slice
+ * (approvals, resources, the thread's own built-in shell). A shared thread is every member's:
+ * every member writes in it. A private one is its owner's and the people they invite (its
+ * collaborators). Do Code has no workspace of its own: the server is the one the platform runs
+ * it in, and a person's own things are kept for them on it.
  *
- * Model sign-ins (`model-access.*`): a person's own, which serve only what they ask, and a
- * workspace's, which its owner or an admin signs in and every member's requests run on. A
+ * Model sign-ins (`model-access.*`): a person's own, which serve only what they ask, and the
+ * server's, which its owner signs in and every member's requests run on. A
  * thread's model is changed with `threads.configure`. Not served: the models a deployment adds
  * for the email addresses it names (`DOCODE_EXTRA_MODELS_FOR`, left out in `main.ts`), since an
  * email here is not one anybody checked.
  */
 export const SERVED: readonly string[] = [
-  "workspaces.list",
-  "workspaces.settings",
-  "workspaces.setSettings",
+  "server.settings",
+  "server.setSettings",
   "users.current",
+  "users.list",
   "users.updateDefaults",
-  "users.home",
-  "users.setHome",
   "users.appSettings",
   "users.saveAppSettings",
   "models.list",
@@ -88,7 +88,7 @@ export const SERVED: readonly string[] = [
 /** Every operation Do Code declares, by name: core's and its features'. */
 export const allOperations = (): ReadonlyMap<string, Op> => {
   const contracts: Readonly<Record<string, unknown>>[] = [
-    workspaces,
+    server,
     threads,
     models,
     users,
