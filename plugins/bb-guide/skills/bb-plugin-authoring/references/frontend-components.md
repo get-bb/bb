@@ -33,7 +33,8 @@ message.role ? { label: title, run: () => run(message) } : null }`. The host own
   reasoning picker. Props:
   `{ value: { providerId, model, reasoningLevel, serviceTier? }, onChange,
 routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing` is
-  `{ kind: "host", hostId }` or `{ kind: "environment", environmentId }`.
+  `{ kind: "host", hostId }`, `{ kind: "environment", environmentId }`, or
+  `{ kind: "project", projectId }`.
   It uses the same live catalog, defaults, capability
   reconciliation, retired-model handling, search, and provider branding as
   bb's composers. Provider switches wait for the target provider's verified
@@ -65,7 +66,10 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   it defaults to `"start"`.
 
   Omit `routing` for server-machine discovery. Route by host for a selected
-  machine or by environment when the catalog depends on an existing workspace.
+  machine, by environment when the catalog depends on an existing workspace,
+  or by project for the machine new threads in that project default to (the
+  server machine when it has a checkout of the project, otherwise one that
+  does).
   This is intended for settings and other compact forms that need an execution
   preference without a composer; do not fetch and reconcile provider catalogs
   again in plugin RPC. The built-in Tasks presets and Automations editor are
@@ -78,8 +82,8 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   The host resolves the provider's supported modes and the routed machine's
   permission ceiling with the same policy as the composer; it emits a corrected
   mode when a provider or routing change makes `value` invalid. A provisional
-  or failed lookup never changes `value`. `routing` has the same host/environment
-  shape as `experimental_ProviderModelPicker`. `align` accepts `"start"`,
+  or failed lookup never changes `value`. `routing` has the same
+  host/environment/project shape as `experimental_ProviderModelPicker`. `align` accepts `"start"`,
   `"center"`, or `"end"` and defaults to `"end"`:
 
   ```tsx

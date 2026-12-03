@@ -1266,7 +1266,9 @@ function TestProviderModelPicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       data-disabled={disabled ? "true" : "false"}
       data-provider-change-allowed={allowProviderChange ? "true" : "false"}
@@ -1388,7 +1390,9 @@ function TestPermissionModePicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       className={className}
       onChange={(event) => {
