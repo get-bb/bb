@@ -584,6 +584,50 @@ describe("createNativeChromeStore", () => {
     },
   );
 
+  it.each([
+    ["subtitle", { detail: "Report A" }, { detail: "Report B" }],
+    ["label", { label: "Report" }, { label: "Invoice" }],
+    ["symbol", { symbol: "doc" }, { symbol: "trash" }],
+  ] as const)(
+    "discards an in-flight choice pick whose parent's %s changed",
+    (_field, before, after) => {
+      const store = createStore();
+      const first = vi.fn();
+      const second = vi.fn();
+      const menu = (
+        fields: Partial<NativeChromeMenuEntry>,
+        onPick: () => void,
+      ) =>
+        threadMenu("thread:A", [
+          [
+            {
+              key: "demo/report",
+              label: "Report",
+              onPick: () => undefined,
+              ...fields,
+              children: [{ key: "open", label: "Open", onPick }],
+            },
+          ],
+        ]);
+      const handle = store.register("thread-menu", menu(before, first));
+      handle.setElement(placeButton({ x: 302, y: 68, size: 36 }));
+      store.flush();
+      const oldRevision = published.at(-1)?.revision ?? 0;
+      handle.update(menu(after, second));
+      store.flush();
+
+      pick(oldRevision, "thread-menu", "demo%2Freport/open");
+      expect(first).not.toHaveBeenCalled();
+      expect(second).not.toHaveBeenCalled();
+      pick(
+        published.at(-1)?.revision ?? 0,
+        "thread-menu",
+        "demo%2Freport/open",
+      );
+      expect(second).toHaveBeenCalledOnce();
+    },
+  );
+
   it("discards an in-flight button tap whose label changed", () => {
     const store = createStore();
     const star = { ...sidebar, label: "Star", symbol: "star", order: 20 };
@@ -629,6 +673,11 @@ describe("createNativeChromeStore", () => {
     cover.remove();
     await Promise.resolve();
     runFrames();
+    expect(published.at(-1)?.items[0]?.hidden).toBe(true);
+
+    overlay.remove();
+    await Promise.resolve();
+    runFrames();
     expect(published.at(-1)?.items[0]?.hidden).toBe(false);
     release();
   });
@@ -670,8 +719,9 @@ describe("createNativeChromeStore", () => {
     ).toBe(false);
 
     const sheet = document.createElement("div");
-    sheet.getBoundingClientRect = () =>
-      DOMRect.fromRect({ x: 0, y: 900, width: 390, height: 300 });
+    sheet.style.opacity = "0";
+    sheet.style.transform = "translateY(100%)";
+    sheet.style.transition = "opacity 300ms 200ms, transform 300ms 200ms";
     const wrapper = document.createElement("div");
     wrapper.style.display = "contents";
     wrapper.append(sheet);
@@ -687,9 +737,6 @@ describe("createNativeChromeStore", () => {
 
     const drawer = document.createElement("div");
     drawer.setAttribute("data-state", "open");
-    let drawerTop = 416;
-    drawer.getBoundingClientRect = () =>
-      DOMRect.fromRect({ x: 0, y: drawerTop, width: 390, height: 428 });
     document.body.append(drawer);
     await Promise.resolve();
     runFrames();
@@ -698,11 +745,6 @@ describe("createNativeChromeStore", () => {
     drawer.setAttribute("data-state", "closed");
     drawer.setAttribute("aria-hidden", "true");
     await Promise.resolve();
-    runFrames();
-    expect(published.at(-1)?.items[0]?.hidden).toBe(true);
-
-    drawerTop = window.innerHeight;
-    drawer.dispatchEvent(new Event("transitionend", { bubbles: true }));
     runFrames();
     expect(published.at(-1)?.items[0]?.hidden).toBe(false);
     expect(
