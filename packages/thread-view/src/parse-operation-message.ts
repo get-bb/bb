@@ -630,6 +630,7 @@ export function parseOperationMessage(
             mcpSignIn: {
               server: decoded.mcpSignIn.server,
               scope: decoded.mcpSignIn.scope ?? null,
+              bbSignIn: decoded.mcpSignIn.bbSignIn === true,
             },
           }
         : {}),

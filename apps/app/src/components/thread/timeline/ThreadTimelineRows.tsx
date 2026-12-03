@@ -1733,7 +1733,7 @@ function TimelineRowView({
     row.kind === "system" &&
     row.systemKind === "operation" &&
     row.operationKind !== "parent-change" &&
-    row.mcpSignIn !== undefined
+    row.mcpSignIn?.bbSignIn === true
   ) {
     return (
       <McpSignInNoticeRow

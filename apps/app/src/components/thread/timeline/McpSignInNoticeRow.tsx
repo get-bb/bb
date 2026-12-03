@@ -73,6 +73,8 @@ export function McpSignInNoticeRow({
   const [signedIn, setSignedIn] = useState(false);
   const attemptRef = useRef(0);
   const deadlineRef = useRef(0);
+  const registration =
+    scope === null ? server : `${server} (environment ${scope})`;
   const authorizationUrl =
     signInState !== null &&
     signInState.phase !== "starting" &&
@@ -95,7 +97,7 @@ export function McpSignInNoticeRow({
     setSignedIn(true);
     setSignInState(null);
     setCallbackUrl("");
-    appToast.success(`Signed in to ${server}`);
+    appToast.success(`Signed in to ${registration}`);
   };
 
   const start = async () => {
@@ -122,7 +124,7 @@ export function McpSignInNoticeRow({
         url: null,
         message: getMutationErrorMessage({
           error,
-          fallbackMessage: `Couldn't start the sign-in to ${server}.`,
+          fallbackMessage: `Couldn't start the sign-in to ${registration}.`,
         }),
       });
     }
@@ -155,7 +157,7 @@ export function McpSignInNoticeRow({
         url: authorizationUrl,
         message: getMutationErrorMessage({
           error,
-          fallbackMessage: `Couldn't finish the sign-in to ${server}.`,
+          fallbackMessage: `Couldn't finish the sign-in to ${registration}.`,
         }),
       });
     }
@@ -167,10 +169,10 @@ export function McpSignInNoticeRow({
       phase: "expired",
       message:
         error === null
-          ? `The sign-in to ${server} didn't finish. Restart sign-in to try again.`
+          ? `The sign-in to ${registration} didn't finish. Restart sign-in to try again.`
           : getMutationErrorMessage({
               error,
-              fallbackMessage: `Couldn't check the sign-in to ${server}.`,
+              fallbackMessage: `Couldn't check the sign-in to ${registration}.`,
             }),
     });
   });
@@ -197,10 +199,7 @@ export function McpSignInNoticeRow({
       while (!stopped()) {
         await pause();
         if (stopped()) return;
-        if (Date.now() > deadlineRef.current) {
-          onPollStopped(null);
-          return;
-        }
+        const pastDeadline = Date.now() > deadlineRef.current;
         const result = await sdk.threads.experimental_mcpSignIn
           .complete({ threadId, server, scope })
           .then(
@@ -214,6 +213,10 @@ export function McpSignInNoticeRow({
         }
         if (result.value.signedIn) {
           onPolledSignIn();
+          return;
+        }
+        if (pastDeadline) {
+          onPollStopped(null);
           return;
         }
       }
@@ -248,6 +251,14 @@ export function McpSignInNoticeRow({
             style={leadingIconStyle}
           />
           <TimelineTitleView title={title} onTitleAction={onTitleAction} />
+          {scope !== null ? (
+            <span
+              className="max-w-2/5 shrink-0 truncate text-sm text-muted-foreground"
+              title={`Environment ${scope}`}
+            >
+              {scope}
+            </span>
+          ) : null}
           {signedIn ? (
             <span className="shrink-0 text-sm font-medium text-success-foreground">
               Signed in
@@ -256,7 +267,7 @@ export function McpSignInNoticeRow({
             <button
               type="button"
               disabled={signInState !== null}
-              aria-label={`Sign in to ${server}`}
+              aria-label={`Sign in to ${registration}`}
               onClick={() => void start()}
               className="shrink-0 cursor-pointer rounded-sm text-sm font-medium text-timeline-accent underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none pointer-coarse:-my-3 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-1.5"
             >
@@ -275,7 +286,7 @@ export function McpSignInNoticeRow({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="wrap-anywhere">
-              Sign in to {server}
+              Sign in to {registration}
             </DialogTitle>
             <DialogDescription>
               Approve access in your browser. If it runs on the machine running

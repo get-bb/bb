@@ -1765,6 +1765,7 @@ describe("codex error and warning translation", () => {
 
   it("warns once per server when an MCP server needs sign-in and ignores other startup states", () => {
     const harness = createHarness();
+    harness.translator.configureMcpSignIn(true);
     const startup = (params: Record<string, unknown>) =>
       harness.translate({
         jsonrpc: "2.0",
@@ -1796,7 +1797,7 @@ describe("codex error and warning translation", () => {
         summary: 'MCP server "linear" needs you to sign in again',
         details:
           "If Sign in doesn't work, run codex mcp login linear on the machine running this thread, then send a message.",
-        mcpSignIn: { server: "linear" },
+        mcpSignIn: { server: "linear", bbSignIn: true },
       }),
     );
     expect(startup(reauthFailure)).toEqual([]);
@@ -1810,7 +1811,7 @@ describe("codex error and warning translation", () => {
     ).toContainEqual(
       expect.objectContaining({
         type: "provider/warning",
-        mcpSignIn: { server: "notion" },
+        mcpSignIn: { server: "notion", bbSignIn: true },
       }),
     );
 
@@ -1820,7 +1821,7 @@ describe("codex error and warning translation", () => {
     expect(startup(reauthFailure)).toContainEqual(
       expect.objectContaining({
         type: "provider/warning",
-        mcpSignIn: { server: "linear" },
+        mcpSignIn: { server: "linear", bbSignIn: true },
       }),
     );
   });
@@ -2696,6 +2697,7 @@ describe("codex background commands", () => {
 
   it("names the registration scope when a same-named server in another environment needs sign-in", () => {
     const harness = createHarness();
+    harness.translator.configureMcpSignIn(true);
     const startup = (params: Record<string, unknown>) =>
       harness.translate({
         jsonrpc: "2.0",
@@ -2710,11 +2712,16 @@ describe("codex background commands", () => {
     };
 
     expect(startup({ ...failure, environmentId: null })).toContainEqual(
-      expect.objectContaining({ mcpSignIn: { server: "linear" } }),
+      expect.objectContaining({
+        summary: 'MCP server "linear" needs you to sign in again',
+        mcpSignIn: { server: "linear", bbSignIn: true },
+      }),
     );
     expect(startup({ ...failure, environmentId: "env-a" })).toContainEqual(
       expect.objectContaining({
-        mcpSignIn: { server: "linear", scope: "env-a" },
+        summary:
+          'MCP server "linear" in environment "env-a" needs you to sign in again',
+        mcpSignIn: { server: "linear", scope: "env-a", bbSignIn: true },
       }),
     );
   });

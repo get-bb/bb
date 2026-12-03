@@ -63,7 +63,12 @@ const CALLBACK_URL = "http://localhost:53682/callback?code=abc&state=s1";
 const FALLBACK =
   "If Sign in doesn't work, run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
 
-function signInNotice(): TimelineRow {
+function signInNotice(
+  mcpSignIn: { scope: string | null; bbSignIn: boolean } = {
+    scope: null,
+    bbSignIn: true,
+  },
+): TimelineRow {
   const row = systemRow({
     id: "row-mcp-1",
     threadId: "thr_mcp_ui",
@@ -74,16 +79,16 @@ function signInNotice(): TimelineRow {
   if (row.systemKind !== "operation" || row.operationKind === "parent-change") {
     throw new Error("Expected a generic operation row");
   }
-  return { ...row, mcpSignIn: { server: "exa", scope: null } };
+  return { ...row, mcpSignIn: { server: "exa", ...mcpSignIn } };
 }
 
-function renderNotice() {
+function renderNotice(notice: TimelineRow = signInNotice()) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <ThreadTimelineRows
           threadId="thr_mcp_ui"
-          timelineRows={[signInNotice()]}
+          timelineRows={[notice]}
           threadRuntimeDisplayStatus="idle"
         />
       </MemoryRouter>
@@ -229,6 +234,55 @@ describe("MCP sign-in notice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restart sign-in" }));
     await screen.findByRole("button", { name: /Open sign-in page/u });
     expect(startMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks once at the deadline, so a sign-in that finished while bb was away still counts", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
+    completeMock.mockResolvedValue({ signedIn: false });
+    renderNotice();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to exa" }));
+    await screen.findByRole("button", { name: /Open sign-in page/u });
+    completeMock.mockResolvedValue({ signedIn: true });
+    vi.setSystemTime(Date.now() + MCP_SIGN_IN_WAIT_TIMEOUT_MS + 1);
+    await act(() => vi.advanceTimersByTimeAsync(MCP_SIGN_IN_POLL_INTERVAL_MS));
+
+    await screen.findByText("Signed in");
+    expect(screen.queryByText(/didn't finish/u)).toBeNull();
+    expect(toastSuccessMock).toHaveBeenCalledWith("Signed in to exa");
+  });
+
+  it("names the environment of a scoped registration on the button and in the drawer", async () => {
+    startMock.mockResolvedValue({ authorizationUrl: AUTH_URL });
+    renderNotice(signInNotice({ scope: "production", bbSignIn: true }));
+    expect(screen.getByText("production")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Sign in to exa (environment production)",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Sign in to exa (environment production)",
+      }),
+    ).toBeTruthy();
+    expect(startMock).toHaveBeenCalledWith({
+      threadId: "thr_mcp_ui",
+      server: "exa",
+      scope: "production",
+    });
+  });
+
+  it("shows only the notice when the agent can't sign in from bb", () => {
+    renderNotice(signInNotice({ scope: null, bbSignIn: false }));
+
+    expect(
+      screen.getByText('MCP server "exa" needs you to sign in again'),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sign in to/u })).toBeNull();
   });
 
   it("drops each wait's abort listener once the wait ends", async () => {

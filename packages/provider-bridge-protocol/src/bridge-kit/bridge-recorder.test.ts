@@ -146,58 +146,99 @@ describe("bridge recorder", () => {
     ]);
   });
 
-  it("never writes an OAuth callback's code or state to a recording", () => {
-    const { dir, readLane, recorder } = recordingFixture();
-    const code = "SYNTHETIC-CODE-7f3a";
-    const state = "SYNTHETIC-STATE-91c2";
-    const callbackUrl = `http://localhost:53682/callback?code=${code}&state=${state}`;
-    const stdin = new PassThrough();
-    recorder.recordChildIo({ stdin, stdout: null }, { threadId: "thr_mcp" });
+  it.each([
+    {
+      label: "an approved callback",
+      callbackUrl:
+        "http://localhost:53682/callback?code=SECRET-APPROVED-7f3a&state=SECRET-STATE-91c2",
+      secrets: ["SECRET-APPROVED-7f3a", "SECRET-STATE-91c2"],
+    },
+    {
+      label: "a denial callback",
+      callbackUrl:
+        "http://localhost:53682/callback?error=access_denied&error_description=SECRET-DENIAL-44d1&state=SECRET-STATE-0b9e",
+      secrets: ["SECRET-DENIAL-44d1", "SECRET-STATE-0b9e"],
+    },
+    {
+      label: "clipboard junk",
+      callbackUrl: "meeting notes SECRET-CLIPBOARD-e2c7 call me back",
+      secrets: ["SECRET-CLIPBOARD-e2c7"],
+    },
+  ])(
+    "never records the pasted callback field: $label",
+    ({ callbackUrl, secrets }) => {
+      const { dir, readLane, recorder } = recordingFixture();
+      const stdin = new PassThrough();
+      const stdout = new PassThrough();
+      recorder.recordChildIo({ stdin, stdout }, { threadId: "thr_mcp" });
+      const unrelated =
+        "See https://example.com/docs?code=keep-this&state=and-this for setup.";
 
-    recorder.recordRuntimeLine(
-      "runtime→bridge",
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: 7,
-        method: "thread/mcpSignIn/complete",
-        params: { threadId: "thr_mcp", server: "exa", callbackUrl },
-      }),
-    );
-    stdin.write(
-      `${JSON.stringify({
-        type: "control_request",
-        request_id: "r1",
-        request: {
-          subtype: "mcp_oauth_callback_url",
-          serverName: "exa",
-          callbackUrl,
-        },
-      })}\n`,
-    );
-    recorder.recordRuntimeLine(
-      "bridge→runtime",
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: 7,
-        error: { code: -32602, message: `Bad address ${callbackUrl}` },
-      }),
-    );
-    recorder.close();
+      recorder.recordRuntimeLine(
+        "runtime→bridge",
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 7,
+          method: "thread/mcpSignIn/complete",
+          params: { threadId: "thr_mcp", server: "exa", callbackUrl },
+        }),
+      );
+      stdin.write(
+        `${JSON.stringify({
+          type: "control_request",
+          request_id: "r1",
+          request: {
+            subtype: "mcp_oauth_callback_url",
+            serverName: "exa",
+            callbackUrl,
+          },
+        })}\n`,
+      );
+      stdout.write(
+        `${JSON.stringify({
+          type: "control_response",
+          response: {
+            subtype: "error",
+            request_id: "r1",
+            error: `Rejected ${callbackUrl}`,
+          },
+        })}\n`,
+      );
+      recorder.recordRuntimeLine(
+        "bridge→runtime",
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 7,
+          error: { code: -32000, message: `exa refused ${callbackUrl}` },
+        }),
+      );
+      recorder.recordRuntimeLine(
+        "bridge→runtime",
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "thread/delta",
+          params: { threadId: "thr_mcp", text: unrelated },
+        }),
+      );
+      recorder.close();
 
-    const recorded = readdirSync(dir, { recursive: true })
-      .map(String)
-      .filter((path) => path.endsWith(".ndjson"))
-      .map((path) => readFileSync(join(dir, path), "utf8"))
-      .join("\n");
-    expect(recorded).not.toContain(code);
-    expect(recorded).not.toContain(state);
-    expect(readLane("thr_mcp", "runtime→bridge")[0]?.line).toContain(
-      "callback?code=[redacted]&state=[redacted]",
-    );
-    expect(readLane("thr_mcp", "bridge→provider")[0]?.line).toContain(
-      "mcp_oauth_callback_url",
-    );
-  });
+      const recorded = readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((path) => path.endsWith(".ndjson"))
+        .map((path) => readFileSync(join(dir, path), "utf8"))
+        .join("\n");
+      for (const secret of secrets) {
+        expect(recorded).not.toContain(secret);
+      }
+      expect(readLane("thr_mcp", "runtime→bridge")[0]?.line).toContain(
+        '"callbackUrl":"[callback address not recorded]"',
+      );
+      expect(readLane("thr_mcp", "bridge→provider")[0]?.line).toContain(
+        "mcp_oauth_callback_url",
+      );
+      expect(recorded).toContain(JSON.stringify(unrelated).slice(1, -1));
+    },
+  );
 
   it("drops an oversized line instead of holding it", () => {
     const lines: string[] = [];

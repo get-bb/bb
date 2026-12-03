@@ -140,11 +140,97 @@ function parseRuntimeLine(line: string): ParsedRuntimeLine | null {
   return { id, method, threadId };
 }
 
-const OAUTH_CALLBACK_SECRET_PARAM =
-  /((?:[?&]|\\u0026)(?:code|state)=)[^&#"\s\\]+/gu;
+const REDACTED_CALLBACK_URL = "[callback address not recorded]";
+const MCP_SIGN_IN_COMPLETE_METHOD = "thread/mcpSignIn/complete";
+const CLAUDE_MCP_CALLBACK_SUBTYPE = "mcp_oauth_callback_url";
 
-function redactOAuthCallbackSecrets(line: string): string {
-  return line.replace(OAUTH_CALLBACK_SECRET_PARAM, "$1[redacted]");
+type JsonObject = Record<string, unknown>;
+
+function asJsonObject(value: unknown): JsonObject | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as JsonObject)
+    : null;
+}
+
+function parseJsonObjectLine(line: string): JsonObject | null {
+  try {
+    return asJsonObject(JSON.parse(line));
+  } catch {
+    return null;
+  }
+}
+
+function replaceEvery(line: string, secret: string): string {
+  const escaped = JSON.stringify(secret).slice(1, -1);
+  return escaped.length === 0
+    ? line
+    : line.split(escaped).join(REDACTED_CALLBACK_URL);
+}
+
+function createCallbackUrlScrubber(): (
+  direction: BridgeRecordingDirection,
+  line: string,
+) => string {
+  const submitted = new Map<string, string>();
+  const takeSubmitted = (key: string, line: string): string => {
+    const secret = submitted.get(key);
+    if (secret === undefined) return line;
+    submitted.delete(key);
+    return replaceEvery(line, secret);
+  };
+  return (direction, line) => {
+    const message = parseJsonObjectLine(line);
+    if (message === null) return line;
+    const id =
+      typeof message.id === "string" || typeof message.id === "number"
+        ? pendingKey(message.id)
+        : null;
+    if (direction === "runtime→bridge") {
+      const params = asJsonObject(message.params);
+      if (
+        message.method !== MCP_SIGN_IN_COMPLETE_METHOD ||
+        params === null ||
+        params.callbackUrl === undefined
+      ) {
+        return line;
+      }
+      if (id !== null && typeof params.callbackUrl === "string") {
+        submitted.set(`runtime:${id}`, params.callbackUrl);
+      }
+      params.callbackUrl = REDACTED_CALLBACK_URL;
+      return JSON.stringify(message);
+    }
+    if (direction === "bridge→runtime") {
+      return id === null || message.method !== undefined
+        ? line
+        : takeSubmitted(`runtime:${id}`, line);
+    }
+    if (direction === "bridge→provider") {
+      const request = asJsonObject(message.request);
+      if (
+        message.type !== "control_request" ||
+        request === null ||
+        request.subtype !== CLAUDE_MCP_CALLBACK_SUBTYPE ||
+        request.callbackUrl === undefined
+      ) {
+        return line;
+      }
+      if (
+        typeof message.request_id === "string" &&
+        typeof request.callbackUrl === "string"
+      ) {
+        submitted.set(`provider:${message.request_id}`, request.callbackUrl);
+      }
+      request.callbackUrl = REDACTED_CALLBACK_URL;
+      return JSON.stringify(message);
+    }
+    const response = asJsonObject(message.response);
+    return message.type === "control_response" &&
+      response !== null &&
+      typeof response.request_id === "string"
+      ? takeSubmitted(`provider:${response.request_id}`, line)
+      : line;
+  };
 }
 
 function pendingKey(id: string | number): string {
@@ -157,6 +243,7 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
   const runtimeRequestThreads = new Map<string, string | null>();
   const bridgeRequestThreads = new Map<string, string | null>();
   const run = Date.now();
+  const scrubCallbackUrls = createCallbackUrlScrubber();
   let seq = 0;
   let closed = false;
 
@@ -186,7 +273,7 @@ export function createBridgeRecorder(args: { dir: string }): BridgeRecorder {
       run,
       seq,
       dir: recordArgs.direction,
-      line: redactOAuthCallbackSecrets(recordArgs.line),
+      line: scrubCallbackUrls(recordArgs.direction, recordArgs.line),
     };
     try {
       writeSync(

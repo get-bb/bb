@@ -55,7 +55,7 @@ describe("MCP sign-in warnings", () => {
     expect(topLevelWarnings).toEqual([
       {
         title: 'MCP server "linear" needs you to sign in again',
-        mcpSignIn: { server: "linear", scope: null },
+        mcpSignIn: { server: "linear", scope: null, bbSignIn: false },
       },
     ]);
   });
