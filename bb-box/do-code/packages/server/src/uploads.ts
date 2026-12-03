@@ -11,35 +11,64 @@ import {
   MAX_MESSAGE_IMAGE_CHARS,
   readLimited,
 } from "@do-code/protocol";
+import { wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import type { RealmHost } from "./realm.ts";
-import { hmacKey, isUploadId, linkSecret, toBase64Url, uploadKey } from "./pages.ts";
+import { hmacKey, isUploadId, linkSecret, nothingHere, toBase64Url, uploadKey } from "./pages.ts";
 
 export const UPLOADS_PREFIX = "/api/v1/uploads/";
 
 const encoder = new TextEncoder();
-/** What a place to post to is signed as: who may post which upload, how much of it, until when. */
-const statement = (userId: string, id: string, size: number, expiresAt: number) =>
-  encoder.encode(["do-code.upload.v1", userId, id, String(size), String(expiresAt)].join("\n"));
+/**
+ * What a place to post to is signed as: who may post which upload, how much of it, of what type
+ * (`""`: what the post says), until when.
+ */
+const statement = (
+  userId: string,
+  id: string,
+  size: number,
+  contentType: string,
+  expiresAt: number,
+) =>
+  encoder.encode(
+    ["do-code.upload.v2", userId, id, String(size), contentType, String(expiresAt)].join("\n"),
+  );
 
-/** A place for this person to post this upload of at most `size` bytes to, until `expiresAt`. */
+/** A media type as a place keeps it: `type/subtype`, lower case, nothing after it. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+const mediaTypeOf = (value: string): string => value.split(";")[0]!.trim().toLowerCase();
+
+/**
+ * Where places to upload to are: on the app's own origin (`UPLOADS_PREFIX`), or under the address
+ * the deployment names (`linksUrl`, its open routes on bb box).
+ */
+export const uploadsBase = (platform: Pick<Platform, "config">): string =>
+  platform.config.linksUrl === undefined ? UPLOADS_PREFIX : `${platform.config.linksUrl}/uploads/`;
+
+/**
+ * A place for this person to post this upload of at most `size` bytes to, until `expiresAt`. A
+ * `contentType` it names is what the upload is kept as, whatever the post says.
+ */
 export async function signUploadPlace(
   secret: string,
-  place: { userId: string; id: string; size: number; expiresAt: number },
+  place: { userId: string; id: string; size: number; contentType?: string; expiresAt: number },
+  base: string = UPLOADS_PREFIX,
 ): Promise<string> {
   const { userId, id, size, expiresAt } = place;
+  const contentType = place.contentType ?? "";
   const signature = await crypto.subtle.sign(
     "HMAC",
     await hmacKey(secret, "sign"),
-    statement(userId, id, size, expiresAt),
+    statement(userId, id, size, contentType, expiresAt),
   );
   const query = new URLSearchParams({
     u: userId,
     n: String(size),
+    ...(contentType === "" ? {} : { t: contentType }),
     e: String(expiresAt),
     s: toBase64Url(new Uint8Array(signature)),
   });
-  return `${UPLOADS_PREFIX}${id}?${query}`;
+  return `${base}${id}?${query}`;
 }
 
 const text = (status: number, message: string) =>
@@ -53,20 +82,22 @@ const idOf = (pathname: string): string | undefined =>
 
 /**
  * Take the bytes posted to a signed place. The signature is the whole permission: no cookie is
- * read. Undefined for a path that is not an upload's.
+ * read. Undefined for a path that is not an upload's. Without a good signature, from a member
+ * who is still one, every answer is `nothingHere`.
  */
 export async function receiveUpload(
   request: Request,
-  platform: Pick<Platform, "env" | "config" | "uploads">,
+  platform: Pick<Platform, "env" | "config" | "uploads" | "db">,
   now: () => number = Date.now,
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
   const id = idOf(url.pathname);
   if (id === undefined) return undefined;
-  if (request.method !== "POST") return text(405, "Method not allowed");
+  if (request.method !== "POST") return nothingHere();
   const secret = linkSecret(platform);
   const userId = url.searchParams.get("u") ?? "";
   const size = Number(url.searchParams.get("n") ?? "");
+  const placeType = url.searchParams.get("t") ?? "";
   const expiresAt = Number(url.searchParams.get("e") ?? "");
   const signature = (url.searchParams.get("s") ?? "").replaceAll("-", "+").replaceAll("_", "/");
   let signed: Uint8Array<ArrayBuffer>;
@@ -75,7 +106,7 @@ export async function receiveUpload(
     signed = new Uint8Array(new ArrayBuffer(raw.length));
     for (let at = 0; at < raw.length; at++) signed[at] = raw.charCodeAt(at);
   } catch {
-    return text(403, "This is not a place to upload to.");
+    return nothingHere();
   }
   const ours =
     secret !== "" &&
@@ -88,10 +119,10 @@ export async function receiveUpload(
       "HMAC",
       await hmacKey(secret, "verify"),
       signed,
-      statement(userId, id, size, expiresAt),
+      statement(userId, id, size, placeType, expiresAt),
     ));
-  if (!ours || now() >= expiresAt) {
-    return text(403, "This is not a place to upload to, or it has run out.");
+  if (!ours || now() >= expiresAt || (await wasRemoved(platform.db, userId))) {
+    return nothingHere();
   }
   // Said before the bytes are read, where the browser says how many are coming.
   const declared = Number(request.headers.get("content-length") ?? "0");
@@ -108,10 +139,8 @@ export async function receiveUpload(
     throw error;
   }
   if (bytes.length === 0) return text(400, "Nothing was uploaded.");
-  const contentType = (request.headers.get("content-type") ?? "")
-    .split(";")[0]!
-    .trim()
-    .toLowerCase();
+  const contentType =
+    placeType !== "" ? placeType : mediaTypeOf(request.headers.get("content-type") ?? "");
   await platform.uploads.put(uploadKey(userId, id), bytes, {
     contentType: contentType === "" ? "application/octet-stream" : contentType.slice(0, 100),
   });
@@ -137,7 +166,7 @@ function base64Of(bytes: Uint8Array): string {
 /** The `uploads` operations: a person's own uploads, by id, until their message goes. */
 export function implementUploads(
   host: RealmHost,
-  platform: Pick<Platform, "env" | "config" | "uploads">,
+  platform: Pick<Platform, "env" | "config" | "uploads" | "db">,
   now: () => number = Date.now,
 ) {
   const store = platform.uploads;
@@ -157,18 +186,27 @@ export function implementUploads(
     await Promise.all(old.map((one) => store.delete(one.key)));
   };
 
-  host.core.implement(uploadOps.place, async ({ size }, { caller }) => {
+  host.core.implement(uploadOps.place, async ({ size, contentType }, { caller }) => {
     const userId = person(caller);
     const secret = linkSecret(platform);
     if (secret === "") fail("invalid", "This server has no secret to sign an upload's place with.");
+    if (size > MAX_MESSAGE_FILE_BYTES) {
+      fail(
+        "invalid",
+        `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
+      );
+    }
     const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
     const expiresAt = now() + UPLOAD_URL_TTL_MS;
-    const url = await signUploadPlace(secret, {
-      userId,
-      id,
-      size: Math.min(size, MAX_MESSAGE_FILE_BYTES),
-      expiresAt,
-    });
+    const type = contentType === undefined ? undefined : mediaTypeOf(contentType);
+    if (type !== undefined && !MEDIA_TYPE.test(type)) {
+      fail("invalid", "That is not a file's type, such as image/png.");
+    }
+    const url = await signUploadPlace(
+      secret,
+      { userId, id, size, ...(type === undefined ? {} : { contentType: type }), expiresAt },
+      uploadsBase(platform),
+    );
     void sweep(userId).catch(() => {});
     return { id, url, expiresAt };
   });

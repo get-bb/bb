@@ -28,7 +28,7 @@ import {
   UPLOAD_LINK_THREAD,
   uploadKey,
 } from "@do-code/protocol";
-import { threadAccess } from "./app/access.ts";
+import { threadAccess, wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import type { RealmHost } from "./realm.ts";
 
@@ -105,8 +105,19 @@ export function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | undefined
   }
 }
 
-/** The link as a path and query on the app's own origin. */
-export async function signPageLink(secret: string, link: PageLink): Promise<string> {
+/**
+ * Where links are served: on the app's own origin (`PAGES_PREFIX`), or under the address the
+ * deployment names (`linksUrl`, its open routes on bb box).
+ */
+export const pagesBase = (platform: Pick<Platform, "config">): string =>
+  platform.config.linksUrl === undefined ? PAGES_PREFIX : `${platform.config.linksUrl}/pages/`;
+
+/** The link, as a path and query under `base` (by default on the app's own origin). */
+export async function signPageLink(
+  secret: string,
+  link: PageLink,
+  base: string = PAGES_PREFIX,
+): Promise<string> {
   if (secret === "") throw new Error("There is no secret to sign a page's link with.");
   if (!wellFormed(link)) throw new Error("That page cannot be linked to.");
   const signature = await crypto.subtle.sign(
@@ -119,7 +130,7 @@ export async function signPageLink(secret: string, link: PageLink): Promise<stri
     e: String(link.expiresAt),
     s: toBase64Url(new Uint8Array(signature)),
   });
-  return `${PAGES_PREFIX}${link.kind}/${encodeURIComponent(link.threadId)}/${encodeURIComponent(link.id)}?${query}`;
+  return `${base}${link.kind}/${encodeURIComponent(link.threadId)}/${encodeURIComponent(link.id)}?${query}`;
 }
 
 /** A link for this person to this page, good for `PAGE_LINK_TTL_MS` from `now`. */
@@ -127,9 +138,10 @@ export const pageLinkFor = async (
   secret: string,
   link: Omit<PageLink, "expiresAt">,
   now: number = Date.now(),
+  base: string = PAGES_PREFIX,
 ): Promise<{ url: string; expiresAt: number }> => {
   const expiresAt = now + PAGE_LINK_TTL_MS;
-  return { url: await signPageLink(secret, { ...link, expiresAt }), expiresAt };
+  return { url: await signPageLink(secret, { ...link, expiresAt }, base), expiresAt };
 };
 
 /** Whether a path is where a page under its link is served. */
@@ -293,12 +305,18 @@ export function fileResponse(file: StoredFile, range: string | null, maxAge: num
 /** How long a browser keeps a picture read from a machine, in seconds. */
 const MEDIA_MAX_AGE_S = 60;
 
-const plain = (status: number, message: string) =>
-  new Response(message, {
-    status,
+/**
+ * What a link answers whenever it serves nothing: another method, a path that names nothing, a
+ * signature that is not ours, a link that ran out, or one for what is not there or is not the
+ * person's to read now. One answer for all of them, so that nobody without a good link learns
+ * whether anything is there.
+ */
+export const nothingHere = () =>
+  new Response("There is nothing here.", {
+    status: 404,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
-const gone = () => plain(404, "This page is not here any more.");
+const gone = nothingHere;
 
 /** What links are read through on a deployment: the app's realm, and its own stores. */
 export type PagesDeps = {
@@ -328,9 +346,12 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
   const link = (caller: Caller, kind: PageKind, threadId: string, id: string) =>
     caller.user === null
       ? Promise.resolve(undefined)
-      : pageLinkFor(secret(), { kind, threadId, id, userId: caller.user }, now()).catch(
-          () => undefined,
-        );
+      : pageLinkFor(
+          secret(),
+          { kind, threadId, id, userId: caller.user },
+          now(),
+          pagesBase(platform),
+        ).catch(() => undefined);
 
   host.core.implement(pagesContract.panels, async ({ threadId }, { caller }) => {
     const list = opNamed(host, "panels.list");
@@ -358,7 +379,12 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
     }
     if (kind === "upload" && !isUploadId(id)) fail("invalid", "That is not an upload.");
     if (secret() === "") fail("invalid", "This server has no secret to sign links with.");
-    return pageLinkFor(secret(), { kind, threadId: place!, id, userId: caller.user }, now());
+    return pageLinkFor(
+      secret(),
+      { kind, threadId: place!, id, userId: caller.user },
+      now(),
+      pagesBase(platform),
+    );
   });
 
   host.core.implement(pagesContract.previews, async ({ threadId }, { caller }) => {
@@ -431,7 +457,7 @@ export type PageServing = {
 
 /**
  * A page under its signed link, for `GET /api/v1/pages/...`. The link is the whole permission: no
- * cookie is read. Undefined for a path that is not a page's.
+ * cookie is read. Undefined for a path that is not a page's; any refusal is `nothingHere`.
  */
 export async function servePage(
   request: Request,
@@ -439,11 +465,10 @@ export async function servePage(
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
   if (!isPagePath(url.pathname)) return undefined;
-  if (request.method !== "GET" && request.method !== "HEAD")
-    return plain(405, "Method not allowed");
+  if (request.method !== "GET" && request.method !== "HEAD") return nothingHere();
   const now = serving.now ?? Date.now;
   const named = await readPageLink(serving.secret, url, now());
-  if (named === undefined) return plain(403, "This link to a page is not valid, or has run out.");
+  if (named === undefined) return nothingHere();
   const left = Math.max(0, Math.floor((named.expiresAt - now()) / 1000));
   const { reads } = serving;
   if (named.kind === "image") {
@@ -536,6 +561,8 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
     file: async (link) => {
       if (!isUploadId(link.id)) return undefined;
       if (link.kind === "upload") {
+        // The uploader's own, for as long as they are a member.
+        if (await wasRemoved(platform.db, link.userId)) return undefined;
         const key = uploadKey(link.userId, link.id);
         const stored = await platform.uploads.head(key);
         if (stored === undefined) return undefined;

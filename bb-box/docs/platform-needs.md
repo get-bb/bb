@@ -20,9 +20,13 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 `allow-same-origin`. They need an app's files to come from an origin that is not the main one
 (see "Later").
 
-## Being built
+## Done in round 3
 
-Round 3 of the platform (`platform-round-3.md` in the port's notes) is done:
+Round 3 of the platform (`platform-round-3.md` in the port's notes) is done, and Do Code's
+backend is on it: it publishes at once, says nothing of its own about being there, follows joins
+from a cursor, seals and signs under a key from its app's secret, and declares both open routes
+`crossOrigin`, `/uploads` with a 25 MB body. Not yet used: one backend calling another, which is
+for Machines.
 
 - a backend's life told to frames (page 3, "A backend's state");
 - one backend calling another and following its topics (page 2, "One backend calling another";
@@ -49,6 +53,9 @@ Round 3 of the platform (`platform-round-3.md` in the port's notes) is done:
 | One hand-off between the shell's phone row and an app's phone drawer | On a phone Do Code puts its entries in a drawer; the shell's row is always at the foot | The shell's row is always shown |
 | Data migrations for the platform's own store and a rule for apps' | Any change of schema after people have data | An app refuses a store it cannot read |
 | Backends, and what they run, as a user other than the platform's | Anything a backend runs (an agent's shell) runs as the platform's user, so it can read the app token (`/proc/<pid>/environ` of the backend, its `sh -c` wrapper and the supervisor) and the platform's `auth-secret` in the data folder, which signs sign-in cookies. Found by the run review of the additions | Backends are trusted code; an app that runs what a person or a model asks runs it as another user itself |
+| A verified email address for a member | Do Code grants models a deployment names by email (`DOCODE_EXTRA_MODELS_FOR`); an invitation is a link not tied to an address, so an email is whatever the person typed | Left out: Do Code does not read that setting |
+| A `revoke` that is a barrier: it answers only once no stream will be sent another item of that key | Do Code holds a thread's topic from before a change of its readers until each revoke is taken, and relies on that answer meaning what is published after reaches none of them | Do Code holds and retries; the platform's answer is taken at its word |
+| Backends reached only by the platform, not on a loopback port anyone on the machine may call | Anything an agent runs on the machine (a `curl` to a name that resolves to 127.0.0.1) reaches a backend's port; only the caller token stands in the way, and it does not cover the body it came with | The caller token, good for 60 s |
 | A setting for a proxy whose header is not `X-Forwarded-For` | `BB_BOX_TRUST_PROXY` believes the last `X-Forwarded-For` entry, which `tailscale serve`, Caddy and nginx give; a proxy that says it otherwise (`Forwarded`, `CF-Connecting-IP`) is counted as itself | All callers behind such a proxy share one allowance |
 
 ## Looked at and not needed
@@ -61,4 +68,5 @@ Round 3 of the platform (`platform-round-3.md` in the port's notes) is done:
 | Counts on rail entries | The owner decided (2026-12-02) that the rail holds only the apps, each by its icon, and bb box's own settings; an app reaches its own places from inside its frame |
 | Rail entries of an app's own, at the top of the rail or anywhere in it | The owner decided (2026-12-02) that the rail holds only the apps, each by its icon, and bb box's own settings; an app reaches its own places from inside its frame |
 | A wider schema subset for the catalog | Do Code's operations lower to the present subset mechanically, and the backend still checks its own full schemas |
+| An open route for model sign-ins to return to | Every sign-in Do Code offers ends with something the person pastes back, or the backend polling (a device code); the providers' return addresses are fixed by their registrations |
 | Timers and wake-ups from the platform | A backend is a long-lived process and is started again if it exits |

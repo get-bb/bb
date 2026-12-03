@@ -263,6 +263,9 @@ export async function createTestDeployment(
       DOCODE_BASE_URL: "http://docode.test",
       DOCODE_DATA_DIR: dataDir,
       DOCODE_ECHO_TOKENS_PER_SECOND: "6000",
+      // The same for every test deployment, so that one started again on the same data opens
+      // what it sealed.
+      DOCODE_AUTH_SECRET: "docode-test-auth-secret",
       ...options.env,
     },
     plugins: options.plugins ?? [],

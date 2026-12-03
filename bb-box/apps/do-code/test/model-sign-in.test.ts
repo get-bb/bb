@@ -25,7 +25,7 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
+import { Client, doCodeApps, doCodeSecret, echoEnv, requestId, settled } from "./helpers.ts";
 
 const secret = (what: string) => `${what}-${randomBytes(16).toString("hex")}`;
 /** The code the stand-in "shows" once the person signs in, and what it issues for it. */
@@ -297,8 +297,9 @@ test("no token, code or key is in what was printed, nor in plain in the data fol
     }
   };
   walk(platform.dataDir);
-  expect(files.some((file) => file.includes("auth-secret"))).toBe(true);
-  for (const [name, value] of Object.entries(SECRETS)) {
+  // What sign-ins are sealed with is not in the data folder: it comes from the app's secret.
+  expect(files.some((file) => file.endsWith(join("do-code", "auth-secret")))).toBe(false);
+  for (const [name, value] of Object.entries({ ...SECRETS, key: doCodeSecret(platform.dataDir) })) {
     expect(output.includes(value), `${name} in the output`).toBe(false);
     for (const file of files) {
       expect(readFileSync(file).includes(value), `${name} in ${file}`).toBe(false);

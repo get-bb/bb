@@ -1,6 +1,7 @@
 import {
   type Caller,
   definePlugin,
+  deny,
   doc,
   fail,
   type ServerApi,
@@ -559,7 +560,26 @@ function scheduler(bb: ServerApi) {
 
   bb.implement(schedules.update, async ({ id, ...input }, { caller }) => {
     const now = bb.now();
-    const check = checkOf(input, (await reach(id, caller)).check);
+    const reached = await reach(id, caller);
+    // A run is its maker's: it runs on their own sign-in and with their own credentials. So
+    // what it does is theirs alone to change, or another member's words would run as them.
+    const changesWhat =
+      (input.prompt !== undefined && input.prompt.trim() !== "") ||
+      input.check !== undefined ||
+      input.wakeOn !== undefined ||
+      input.computer !== undefined;
+    if (
+      changesWhat &&
+      reached.createdBy !== null &&
+      caller.role !== "system" &&
+      caller.user !== reached.createdBy
+    ) {
+      const name = (await bb.person(reached.createdBy))?.name ?? "the person who made it";
+      deny(
+        `This task runs as ${name}, who made it, with what is theirs: only ${name} changes what it does. You can pause it, resume it, run it now or remove it.`,
+      );
+    }
+    const check = checkOf(input, reached.check);
     await list.update((state) => {
       const record = own(state.schedules, id);
       if (record === undefined) fail("not_found", `There is no schedule "${id}".`);

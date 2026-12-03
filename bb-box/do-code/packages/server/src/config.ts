@@ -5,8 +5,8 @@ export type Config = {
   /** Public origin of the app, for example https://code.example.com. */
   readonly baseUrl: string | undefined;
   /**
-   * Signs links and seals what plugins keep secret. Made once in the data folder and kept there
-   * when it is not given.
+   * Signs links and seals what plugins keep secret. A deployment on Node does not start without
+   * it; bb box derives it from the app's own secret.
    */
   readonly authSecret: string | undefined;
   readonly openrouterApiKey: string | undefined;
@@ -54,6 +54,12 @@ export type Config = {
    * place of the days the server chose. For a deployment that is being tested.
    */
   readonly autoSettleMs: number | undefined;
+  /**
+   * Where links the server signs are served (`DOCODE_LINKS_URL`): a page, a picture or a file at
+   * `<it>/pages/...`, a place to upload to at `<it>/uploads/...`. Unset: on the app's own origin,
+   * at `/api/v1/pages/...` and `/api/v1/uploads/...`.
+   */
+  readonly linksUrl: string | undefined;
 };
 
 /**
@@ -108,5 +114,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       Number(optional("DOCODE_AUTO_SETTLE_MS")) > 0
         ? Number(optional("DOCODE_AUTO_SETTLE_MS"))
         : undefined,
+    linksUrl: optional("DOCODE_LINKS_URL")?.replace(/\/+$/, ""),
   };
 }

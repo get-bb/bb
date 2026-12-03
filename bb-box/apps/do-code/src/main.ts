@@ -12,17 +12,22 @@
  * machine providers'). Not `DOCODE_EXTRA_MODELS_FOR`: it grants models by email address, and an email here is whatever
  * the person typed when they joined (platform-needs-inbox.md).
  *
- * Sign-ins to model providers are sealed under `DOCODE_AUTH_SECRET`, or where it is not set under
- * a secret Do Code makes once and keeps in the data folder (`auth-secret`, mode 0600).
+ * Sign-ins to model providers are sealed, and Do Code's links signed, under a key derived from
+ * the app's own secret (`appSecret()`), which the platform keeps apart from the data folder.
  */
+import { hkdfSync } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import {
   type Api,
   AppError,
+  appSecret,
   type Caller,
   type JsonSchema,
   type Operation,
+  followJoins,
   followRemovals,
   members,
   publish,
@@ -33,7 +38,6 @@ import {
 import { createModelAccessPlugin } from "@do-code/builtin-plugins/model-access/server.ts";
 import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
 import { OpError } from "@do-code/plugin";
-import { THREAD_ALIVE_MS } from "@do-code/protocol";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
 import { servedNames } from "./api.ts";
@@ -89,21 +93,6 @@ const daemon = async () => {
 };
 
 /**
- * The platform sends calls to this backend only once it has answered `GET /bb/health`. Anything
- * published before then (a thread's `reread`, as a run cut short by a restart is taken up)
- * sends pages to read from a backend the platform does not call yet, which they are refused
- * (502). So nothing is published until the platform has asked, and a moment more for it to note
- * the answer; or, if it never asks, until `SERVING_WAIT_MS` after this backend listens, said in
- * one line. A page that reads too early is refused and reads again; one told nothing would wait
- * for good. What would replace this: the platform holding a backend's publishes until it routes
- * calls to it (platform-needs-inbox.md).
- */
-let markServing = () => {};
-const serving = new Promise<void>((resolve) => (markServing = resolve));
-const SERVING_AFTER_MS = 100;
-const SERVING_WAIT_MS = 5_000;
-
-/**
  * For a test of a platform that is slow to end a subscription, or refuses to for a while: while
  * the file `DOCODE_REVOKE_FAULT` names is there, each revoke adds a line to `<file>.tries`, and
  * then fails (the file says `refuse`) or waits until the file is gone (anything else).
@@ -152,24 +141,25 @@ const deployment = createNodeDeployment({
     ...process.env,
     DOCODE_DATA_DIR: env("BB_DATA_DIR"),
     DOCODE_EXTRA_MODELS_FOR: undefined,
+    // Links Do Code signs (a picture, a file, a page, a place to upload to) are on its open
+    // routes, `/pages` and `/uploads` (app.json).
+    DOCODE_LINKS_URL: env("BB_OPEN_URL"),
+    DOCODE_AUTH_SECRET: Buffer.from(
+      hkdfSync("sha256", appSecret(), "", "do-code auth", 32),
+    ).toString("base64url"),
   },
   plugins,
   daemon,
   live: {
     // One item at a time, numbered by the backend (`ThreadMark`): one whose answer is late is
     // followed by a `reread`.
-    thread: async (threadId, item) => {
-      await serving;
-      // An `alive` is given until the next is due (the protocol's promise): it never piles up.
-      const timeoutMs = item.type === "alive" ? THREAD_ALIVE_MS : 5000;
-      return publish(api, "thread", threadId, item as never, { timeoutMs }).catch(
+    thread: async (threadId, item) =>
+      publish(api, "thread", threadId, item as never, { timeoutMs: 5000 }).catch(
         (error: unknown) => {
           throw oneLine(error);
         },
-      );
-    },
+      ),
     member: async (userId, event) => {
-      await serving;
       await publish(api, "member", userId, event as never, { timeoutMs: 5000 }).catch(
         (error: unknown) => {
           throw oneLine(error);
@@ -212,35 +202,36 @@ const handlers = Object.fromEntries(
 );
 
 /**
- * Everyone the platform says is a member is one here before any call of theirs (a collaborator
- * is picked from them), and a member it removed is taken out, from a cursor kept with the data,
- * so that a removal made while this backend was down still reaches it.
+ * Each member the platform says joined is one here before any call of theirs (a collaborator is
+ * picked from them), and each it removed is taken out. Both are followed from a cursor kept with
+ * the data ("0" at first: every member there is, in the order they joined), so that a change made
+ * while this backend was down still reaches it, and someone who joins while it runs can be asked
+ * into a thread at once. A member removed is never admitted again (`Deployment.admit`), so the two
+ * may meet in either order.
  */
+const cursorOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim() : "0");
 const removalsAt = join(env("BB_DATA_DIR"), "removals-cursor");
-// Removals are followed from the start, whatever becomes of reading the member list: a member
-// removed is never admitted again (`Deployment.admit`), so the two may meet in either order.
-const unfollow = followRemovals({
-  after: existsSync(removalsAt) ? readFileSync(removalsAt, "utf8").trim() : "0",
+const joinsAt = join(env("BB_DATA_DIR"), "joins-cursor");
+const unfollowRemovals = followRemovals({
+  after: cursorOf(removalsAt),
   onRemoved: async (removed, cursor) => {
     for (const { id } of removed) await deployment.removeMember(id);
     writeFileSync(removalsAt, cursor);
   },
 });
-/** How long to wait before reading the member list again, by attempt, after it failed. */
-const ROSTER_RETRY_MS = [1000, 2000, 5000, 15_000, 30_000];
-let stopping = false;
-void (async () => {
-  for (let attempt = 0; !stopping; attempt++) {
-    try {
-      for (const member of await members()) await deployment.admit(member);
-      return;
-    } catch (error) {
-      const wait = ROSTER_RETRY_MS[Math.min(attempt, ROSTER_RETRY_MS.length - 1)]!;
-      console.error(`Reading the members failed; again in ${wait} ms:`, error);
-      await new Promise((resolve) => setTimeout(resolve, wait).unref());
+const unfollowJoins = followJoins({
+  after: cursorOf(joinsAt),
+  onJoined: async (joined, cursor) => {
+    // Their names are in the member list; one who left again since is not in it, and not admitted.
+    const named = new Map((await members()).map((member) => [member.id, member]));
+    for (const { id } of joined) {
+      const member = named.get(id);
+      if (member !== undefined) await deployment.admit(member);
     }
-  }
-})();
+    writeFileSync(joinsAt, cursor);
+  },
+});
+let stopping = false;
 
 /**
  * A failed publish as one line: once the platform stops answering (as it does while it stops),
@@ -253,28 +244,45 @@ function oneLine(error: unknown): Error {
   return line;
 }
 
+/**
+ * A request on one of the open routes, handed to Do Code as a web request and answered with what
+ * it says. Anyone on the network may ask: Do Code answers nothing without a good signature.
+ */
+const openRoute =
+  (route: "pages" | "uploads") =>
+  async (request: IncomingMessage, response: ServerResponse, _caller: null, path: string) => {
+    const query = new URL(request.url ?? "/", "http://backend").search;
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers)) {
+      if (value === undefined) continue;
+      for (const one of Array.isArray(value) ? value : [value]) headers.append(name, one);
+    }
+    const withBody = request.method !== "GET" && request.method !== "HEAD";
+    const answer = await deployment.serveLink(
+      route,
+      new Request(`http://backend${path === "" ? "/" : path}${query}`, {
+        method: request.method ?? "GET",
+        headers,
+        ...(withBody ? { body: Readable.toWeb(request) as ReadableStream, duplex: "half" } : {}),
+      } as RequestInit),
+    );
+    response.writeHead(answer.status, Object.fromEntries(answer.headers));
+    if (answer.body === null || request.method === "HEAD") {
+      await answer.body?.cancel().catch(() => {});
+      response.end();
+      return;
+    }
+    Readable.fromWeb(answer.body as never)
+      .on("error", () => response.destroy())
+      .pipe(response);
+  };
+
 const server = serve(api, handlers as never, {
   maySubscribe: {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
   },
+  open: { "/pages": { http: openRoute("pages") }, "/uploads": { http: openRoute("uploads") } },
 });
-let served = false;
-const servingAnyway = setTimeout(() => {
-  if (served) return;
-  served = true;
-  console.log(
-    `No health check from the platform in ${SERVING_WAIT_MS / 1000} s: publishing anyway.`,
-  );
-  markServing();
-}, SERVING_WAIT_MS);
-servingAnyway.unref();
-server.on("request", (request) => {
-  if (request.url !== "/bb/health" || served) return;
-  served = true;
-  clearTimeout(servingAnyway);
-  setTimeout(markServing, SERVING_AFTER_MS);
-});
-
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */
 const DRAIN_MS = 6000;
 /** How long closing (actors, computers) may take after the drain, before the process exits. */
@@ -282,7 +290,8 @@ const CLOSE_MS = 2500;
 const stop = () => {
   if (stopping) return;
   stopping = true;
-  unfollow();
+  unfollowRemovals();
+  unfollowJoins();
   server.close();
   server.closeAllConnections();
   const bounded = (work: Promise<unknown>, ms: number, what: string) =>

@@ -4,17 +4,25 @@ Do Code's backend (`../../do-code/`) as a bb box app. The platform starts it, si
 and calls it with a caller token; Do Code decides the rest as it always has.
 
 - `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys,
-  Daytona's and Modal's), and ten seconds to drain when it is stopped.
+  Daytona's and Modal's), ten seconds to drain when it is stopped, and two open routes,
+  `/pages` and `/uploads`, both read across origins, `/uploads` taking a message's file of up to
+  25 MB (see "Links").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
   served so far; the page refuses the others itself, saying "This is not available here yet."
+  What only the owner may change (the server's settings, usage limits) is in the `admin`
+  permission, "Owner only: change what everyone shares", which the platform refuses to a member
+  with `403` and those words.
 - `src/main.ts`: one handler for every operation. The member the platform vouched for becomes Do
   Code's caller; a thread's events go out on the `thread` topic, keyed by its id, and what one
   member's open pages are told about the threads on the `member` topic, keyed by their id. Who
-  may follow a thread is asked of Do Code each time (`keys: "ask"`). Its publishes wait until
-  the platform has checked its health once, so that a page told to read again is not answered
-  502 by a backend that is not called yet.
+  may follow a thread is asked of Do Code each time (`keys: "ask"`). It publishes at once: the
+  platform holds what is published before it routes calls to the backend. It follows who joins
+  and who is removed from cursors kept in its data folder (`joins-cursor`, `removals-cursor`), so
+  someone who joined can be asked into a private thread at once. Sign-ins are sealed, and links
+  signed, under a key derived from the app's own secret (`appSecret()`), which the platform keeps
+  apart from the data folder.
 - `dist/`: the page, Do Code's web app (`../../do-code/apps/web`), built by `pnpm build` for
   `/apps/do-code/` and copied here without its source maps (`scripts/frontend.ts`). Not kept in
   git.
@@ -42,14 +50,39 @@ to that person's own pages on their `member` topic as `{ "type": "live", "name":
 wrote it knows its number. At most 256 KB a value, 4 MB and 500 keys a person; a member the
 platform removed loses theirs.
 
-While a thread is busy and has said nothing for a second, its topic says `{ "type": "alive" }`,
-with the mark of the last item numbered; it takes no number and is never placed. The platform
-does not tell a page that the backend went away; a page that hears nothing on a busy thread for
-3.5 s takes it as gone and says Do Code is reconnecting, without asking (a call to a backend that
-is down is answered 502, which a browser prints as an error). A backend that starts again
-publishes `reread` on each thread's topic, and the page reads the thread whole. It publishes
-nothing until the platform has asked for its health: before then the platform does not route
-calls to it, and a page that read on its word would be answered 502.
+Whether the backend is there is the platform's to say: it tells the page when the backend stopped
+and when it is running again. A backend that starts again publishes `reread` on each thread's
+topic, and the page reads the thread whole.
+
+**Upgrading from before round 3's platform:** Do Code no longer makes or reads
+`<data>/apps/do-code/auth-secret`. Delete it; model sign-ins sealed under it cannot be opened
+under the new key, so the server's owner and each member sign in to their model provider again.
+
+## Links
+
+What a page shows by a link (a picture of a message, a thread's file, an upload, a visual or a
+panel an agent made) and the place a file's bytes are posted to are Do Code's own signed links,
+served on the app's open routes with no session: `<BB_OPEN_URL>/pages/<kind>/<thread>/<id>?u=&e=&s=`
+from `pages.link` and `pages.panels`, `<BB_OPEN_URL>/uploads/<id>?u=&n=&e=&s=` from
+`uploads.place`. Each is signed for one person and one thing with the backend's key (from the
+app's secret). A link to read lasts 15 minutes and what it names is read as that
+person again each time, so it stops when they may no longer read it (taken out of the thread, or
+of the workspace); a place to upload to lasts 10 minutes, for at most the size that was asked.
+Without a good signature, for anything that is not there or not theirs, and for any other method,
+the answer is the same: 404, "There is nothing here."
+
+Both routes say `crossOrigin`, so the page's frame, whose origin is opaque, reads their answers
+and posts to them as Do Code's page always did: by XHR, with the file's type and its progress,
+after the platform answers the preflight itself. `/uploads` takes a body of up to 25 MB, a
+message's file's limit; `uploads.place` refuses a larger file in words ("That file is larger than
+25 MB, the most a message's file may be."). The place keeps the type it was asked with, whatever
+the post says. The message names the upload (`files`); pictures still travel inside
+`threads.send` (`images`), read back with `uploads.read`.
+
+What is served runs in no origin of the platform's: the platform puts a sandbox
+`Content-Security-Policy` and `nosniff` on every answer of an open route, and Do Code's own policy
+on a file is `default-src 'none'; sandbox`. Only pictures, video and sound are shown inline; any
+other file, SVG and HTML included, is a download.
 
 ## Tests
 
@@ -57,7 +90,14 @@ calls to it, and a page that read on its word would be answered 502.
 two members and one thread, an event too large to publish, the backend killed in the middle of a
 reply, a collaborator taken out of a private thread, the three refusals, model sign-ins, a thread
 renamed, titled again, pinned, archived, restored, deleted, made private and shared again, each
-member's own row, older messages, the queue, a thread that settles by itself, and what a page
-keeps across a reload. Do Code's own tests are `pnpm check:do-code` at the top; the page
-on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
-check:do-code-web`.
+member's own row, older messages, the queue, a thread that settles by itself, what a page
+keeps across a reload, uploads and links on the open routes, and what an agent makes (a visual,
+a panel), a picture and a file of a message read by their links, until the reader is taken out
+of the thread or the workspace, or the link runs out; a person's own memory and skills and the
+server's, the agent asking for a skill only the owner may make everyone's, usage and the limits
+only the owner sets, sub-threads listed and stopped, the search of what was said, stored
+credentials and GitHub (whose own serve only their own requests in a shared thread), schedules
+(whose prompt and check only their maker changes) and one that comes due while the backend is
+down, the answers to the agent's questions and requests for secrets, and what keep-going has
+spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
+three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.
