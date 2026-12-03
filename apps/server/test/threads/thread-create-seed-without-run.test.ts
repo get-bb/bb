@@ -98,6 +98,7 @@ describe("thread creation initiator telemetry", () => {
       expect(capture).toHaveBeenCalledWith({
         name: "thread_created",
         provider: "codex",
+        isChildThread: false,
       });
 
       capture.mockClear();
@@ -110,11 +111,14 @@ describe("thread creation initiator telemetry", () => {
         name: "thread_created",
         provider: "codex",
         initiator: "user",
+        isChildThread: false,
       });
       expect(capture).toHaveBeenCalledWith({
         name: "message_sent",
         provider: "codex",
         initiator: "user",
+        isChildThread: false,
+        messageSource: "thread_create",
       });
     });
   });
@@ -160,14 +164,36 @@ describe("thread creation initiator telemetry", () => {
       await createThreadFromRequest(harness.deps, request("some-plugin"));
 
       const automation = [
-        { name: "thread_created", provider: "codex", initiator: "automation" },
-        { name: "message_sent", provider: "codex", initiator: "automation" },
+        {
+          name: "thread_created",
+          provider: "codex",
+          initiator: "automation",
+          isChildThread: false,
+        },
+        {
+          name: "message_sent",
+          provider: "codex",
+          initiator: "automation",
+          isChildThread: false,
+          messageSource: "thread_create",
+        },
       ];
       expect(capture.mock.calls.map(([counter]) => counter)).toEqual([
         ...automation,
         ...automation,
-        { name: "thread_created", provider: "codex", initiator: "plugin" },
-        { name: "message_sent", provider: "codex", initiator: "plugin" },
+        {
+          name: "thread_created",
+          provider: "codex",
+          initiator: "plugin",
+          isChildThread: false,
+        },
+        {
+          name: "message_sent",
+          provider: "codex",
+          initiator: "plugin",
+          isChildThread: false,
+          messageSource: "thread_create",
+        },
       ]);
     });
   });
@@ -227,6 +253,7 @@ describe("thread creation initiator for CLI spawns from a thread", () => {
           name: "thread_created",
           provider: "codex",
           initiator: expected,
+          isChildThread: false,
         });
       });
     },

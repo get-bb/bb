@@ -339,6 +339,8 @@ describe("user message telemetry", () => {
         name: "message_sent",
         initiator: "user",
         provider: "codex",
+        isChildThread: false,
+        messageSource: "thread_send",
       });
     });
   });
@@ -375,6 +377,8 @@ describe("user message telemetry", () => {
         name: "message_sent",
         provider: "codex",
         initiator: "automation",
+        isChildThread: false,
+        messageSource: "thread_send",
       });
     });
   });

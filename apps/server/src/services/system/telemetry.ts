@@ -64,15 +64,31 @@ export type TelemetryEvent =
     }
   | RecordTelemetryEventRequest;
 
+export type TelemetryMessageSource =
+  | "thread_create"
+  | "thread_send"
+  | "queued_message";
+
 /**
- * Threads and messages are counted rather than sent one by one: the counts go
- * out as one `usage_counts` event per day, provider and initiator.
+ * Threads and messages are recorded twice. They are counted, and the counts go
+ * out as one `usage_counts` event per day, provider and initiator. Each one is
+ * also queued as its own `thread_created` or `user_message_sent` event, which
+ * the telemetry endpoint keeps out of the counted backend.
  */
-export interface TelemetryCounter {
-  name: "thread_created" | "message_sent";
-  provider: string;
-  initiator?: TelemetryInitiator;
-}
+export type TelemetryCounter =
+  | {
+      name: "thread_created";
+      provider: string;
+      initiator?: TelemetryInitiator;
+      isChildThread: boolean;
+    }
+  | {
+      name: "message_sent";
+      provider: string;
+      initiator?: TelemetryInitiator;
+      isChildThread: boolean;
+      messageSource: TelemetryMessageSource;
+    };
 
 /**
  * bb's own telemetry interface. Events and counts are batched and sent to the
@@ -263,6 +279,23 @@ export async function createTelemetryService(
     await outbox.persist();
   }
 
+  function enqueue(
+    name: string,
+    properties: Record<string, TelemetryPropertyValue>,
+  ): void {
+    const request = telemetryRequestStorage.getStore();
+    outbox.enqueue({
+      id: randomUUID(),
+      name,
+      timestamp: now().toISOString(),
+      properties: {
+        ...properties,
+        app_surface: request?.appSurface ?? args.appSurface,
+        ...(request?.accessRoute ? { access_route: request.accessRoute } : {}),
+      },
+    });
+  }
+
   const timer = setInterval(() => {
     if (telemetryEnabled) void serialize(() => drain(false));
   }, args.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS);
@@ -285,23 +318,14 @@ export async function createTelemetryService(
     },
     capture(event: TelemetryEvent): void {
       if (!telemetryEnabled) return;
-      const request = telemetryRequestStorage.getStore();
       // Every event's properties are flat strings, numbers and booleans.
-      const eventProperties = (
-        "properties" in event ? { ...event.properties } : {}
-      ) as Record<string, TelemetryPropertyValue>;
-      outbox.enqueue({
-        id: randomUUID(),
-        name: event.name,
-        timestamp: now().toISOString(),
-        properties: {
-          ...eventProperties,
-          app_surface: request?.appSurface ?? args.appSurface,
-          ...(request?.accessRoute
-            ? { access_route: request.accessRoute }
-            : {}),
-        },
-      });
+      enqueue(
+        event.name,
+        ("properties" in event ? { ...event.properties } : {}) as Record<
+          string,
+          TelemetryPropertyValue
+        >,
+      );
     },
     count(counter: TelemetryCounter): void {
       if (!telemetryEnabled) return;
@@ -314,6 +338,21 @@ export async function createTelemetryService(
             ? "threads_created"
             : "messages_sent",
       });
+      const properties = {
+        provider: counter.provider,
+        ...(counter.initiator === undefined
+          ? {}
+          : { initiator: counter.initiator }),
+        is_child_thread: counter.isChildThread,
+      };
+      if (counter.name === "thread_created") {
+        enqueue("thread_created", properties);
+      } else {
+        enqueue("user_message_sent", {
+          ...properties,
+          message_source: counter.messageSource,
+        });
+      }
     },
     flush(): Promise<void> {
       if (!telemetryEnabled) return Promise.resolve();

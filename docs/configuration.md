@@ -361,16 +361,23 @@ telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
 Worker checks each batch, adds approximate location (country, region, city)
 from Cloudflare without passing on the IP address, and forwards it to PostHog
 with `$process_person_profile: false`, so PostHog keeps no person profile for
-an install. Batches carry a random install id, app version, install kind,
+an install. It also writes every event to bb's own ClickHouse database
+(`apps/telemetry/db`). Batches carry a random install id, app version, install kind,
 platform, OS release, architecture, and Node version. The id lives in
 `telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
 read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
 (not `bb.db`) and is sent on the next start; opting out deletes it.
-Threads and messages are counted, not sent one by one: the counts go out as
-`usage_counts` events, one per period, provider, and initiator, with
+Threads and messages are recorded twice. They are counted, and the counts go
+out as `usage_counts` events, one per period, provider, and initiator, with
 `threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
 `period_start` (UTC). A period is sent once it is over, or at shutdown for the
-period so far.
+period so far. Each one is also sent with the next batch as its own
+`thread_created` or `user_message_sent` event, with `provider`, `initiator`,
+`is_child_thread`, and for a message `message_source` (`thread_create`,
+`thread_send`, or `queued_message`): no thread id, title, or content. The
+Worker keeps these two events out of PostHog, which gets only the counts, and
+writes them to ClickHouse. When more than 1,000 events are waiting to be sent,
+the oldest of these two is dropped first; the counts still include it.
 The server sends events such as `app_started`, `telemetry_disabled`, and
 `plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
