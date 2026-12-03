@@ -135,12 +135,12 @@ cannot shrink.
 
 ## Secrets it needs
 
-| Where                    | Name                                                     | What                                   |
-| ------------------------ | -------------------------------------------------------- | -------------------------------------- |
-| Worker `bb-telemetry`    | `CLICKHOUSE_PASSWORD`                                    | `CLICKHOUSE_INGEST_PASSWORD` in `.env` |
-| GitHub Actions           | `TELEMETRY_DB_SSH_KEY`                                   | private key allowed to log in as root  |
-| GitHub Actions           | `TELEMETRY_DB_KNOWN_HOSTS`                               | the droplet's host key line            |
-| GitHub Actions, optional | `TELEMETRY_DB_READER_PASSWORD`                           | `CLICKHOUSE_READER_PASSWORD` in `.env` |
-| Droplet `.env`           | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | R2 key for `bb-telemetry-backups` only |
+| Where                    | Name                                                     | What                                                                                                           |
+| ------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| GitHub Actions           | `TELEMETRY_CLICKHOUSE_PASSWORD`                          | `CLICKHOUSE_INGEST_PASSWORD` in `.env`; every Worker deploy sets it as the Worker secret `CLICKHOUSE_PASSWORD` |
+| GitHub Actions           | `TELEMETRY_DB_SSH_KEY`                                   | private key allowed to log in as root                                                                          |
+| GitHub Actions           | `TELEMETRY_DB_KNOWN_HOSTS`                               | the droplet's host key line                                                                                    |
+| GitHub Actions, optional | `TELEMETRY_DB_READER_PASSWORD`                           | `CLICKHOUSE_READER_PASSWORD` in `.env`                                                                         |
+| Droplet `.env`           | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | R2 key for `bb-telemetry-backups` only                                                                         |
 
-Without `CLICKHOUSE_PASSWORD` the Worker writes to PostHog only.
+A Worker that has never been given `CLICKHOUSE_PASSWORD` writes to PostHog only.
