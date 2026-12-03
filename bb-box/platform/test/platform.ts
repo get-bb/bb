@@ -11,10 +11,21 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { onTestFinished } from "vitest";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 /** The folder the packed package was installed in, when the tests run against it. */
@@ -43,8 +54,66 @@ export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.ur
  * run their tests at once on different bases.
  */
 export const portBase = Number(process.env["BB_BOX_TEST_PORT"] ?? 20900);
-/** The block kept for the one test that stops a platform and starts it again on its port. */
+/**
+ * The block kept for a test that stops a platform and starts it again on its port. Tests of more
+ * than one package use it (the shell's browser test here, Do Code's restart test), and `pnpm
+ * check` runs the packages' tests at once: a test that starts a platform on it holds it until
+ * the test is over (`holdRestartPort`), so that no other test's platform comes up there while
+ * this one's is down, and its pages talk to a platform that does not know them.
+ */
 export const restartPort = portBase + 48;
+
+/**
+ * Who holds `restartPort`, and who waits for it: a folder of tickets named for when each asked
+ * and by which process. The oldest ticket of a process still running holds it; the others wait
+ * their turn, so that a file with several such tests in a row cannot keep another out.
+ */
+const restartQueue = join(tmpdir(), `bb-box-test-port-${restartPort}`);
+let restartRelease: (() => void) | undefined;
+
+/**
+ * Holds `restartPort` for the test running now, across processes, waiting for those that asked
+ * first; false if it is still not this one's turn at `until`. Let go when the test is over (by
+ * `cleanUp` when not started in a test), or when the process ends.
+ */
+const holdRestartPort = async (until: number) => {
+  if (restartRelease !== undefined) return true;
+  mkdirSync(restartQueue, { recursive: true });
+  const ticket = join(
+    restartQueue,
+    `${String(Date.now()).padStart(15, "0")}-${process.pid}-${randomBytes(4).toString("hex")}`,
+  );
+  writeFileSync(ticket, "");
+  const release = () => {
+    if (restartRelease === release) restartRelease = undefined;
+    process.off("exit", release);
+    rmSync(ticket, { force: true });
+  };
+  process.on("exit", release);
+  for (;;) {
+    const first = readdirSync(restartQueue)
+      .sort()
+      .find((name) => {
+        // A ticket left by a process that ended without letting go is nobody's.
+        if (alive(Number(name.split("-")[1]))) return true;
+        rmSync(join(restartQueue, name), { force: true });
+        return false;
+      });
+    if (first !== undefined && join(restartQueue, first) === ticket) break;
+    if (Date.now() >= until) {
+      release();
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
+  }
+  restartRelease = release;
+  try {
+    onTestFinished(release);
+  } catch {
+    // Not in a test (a `beforeAll`, or a script): `cleanUp` lets go.
+  }
+  return true;
+};
 
 const temporary: string[] = [];
 const running: Running[] = [];
@@ -59,6 +128,7 @@ export const tempDir = (label: string) => {
 export const cleanUp = async () => {
   await Promise.all(running.splice(0).map((platform) => platform.stop()));
   await Promise.all(spawned.splice(0).map((stop) => stop()));
+  restartRelease?.();
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
 };
 
@@ -136,6 +206,9 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       : (options.apps ?? appsDir());
   let lastOutput = "";
   const until = Date.now() + startWaitMs;
+  if (options.port === restartPort && !(await holdRestartPort(until))) {
+    throw new Error(`Port ${restartPort} was held by another test for ${startWaitMs / 1000} s.`);
+  }
   for (;;) {
     // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
     // its backends the ones above, so two platforms running at once do not take each other's.
