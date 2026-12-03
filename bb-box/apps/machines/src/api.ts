@@ -275,7 +275,7 @@ export const machinesApi = defineApi({
       permission: "use",
       input: s.object({ ...ref, run: s.string({ minLength: 1, maxLength: 100 }), waitMs: wait }),
       output: ran,
-      errors: [...MACHINE_ERRORS, "Cancelled", "Lost"],
+      errors: [...MACHINE_ERRORS, "ReadOnly", "Cancelled", "Lost"],
     }),
     "exec.cancel": mutation({
       permission: "use",
@@ -287,7 +287,10 @@ export const machinesApi = defineApi({
     /**
      * A command that outlives the call, kept by the daemon in a folder of the scope's. The same
      * (scope, id) never runs twice: it is followed. A `jobs.stop` that arrives first makes the
-     * start `Cancelled`. `early`: answer as soon as there is output, within the wait.
+     * start `Cancelled`. Refused (`Unavailable`), and not written down, while the computer is
+     * offline; refused (`Invalid`) where another member's job has the id. A job is the member's
+     * it was started for: to another it is a job there is nothing of. `early`: answer as soon
+     * as there is output, within the wait.
      */
     "jobs.start": mutation({
       permission: "use",
@@ -355,6 +358,10 @@ export const machinesApi = defineApi({
       output: s.object({ watching: s.boolean() }),
       errors: JOB_ERRORS,
     }),
+    /**
+     * Remove ended jobs' folders. One still running is refused in words: stop it first. A
+     * change, so refused on a read-only computer.
+     */
     "jobs.remove": mutation({
       permission: "use",
       input: s.object({ ...ref, scope, ids: s.array(jobId) }),
@@ -363,8 +370,9 @@ export const machinesApi = defineApi({
     }),
 
     /**
-     * Terminals, kept apart by scope as jobs are. `data` is base64 both ways. A read waits up to
-     * `waitMs` for output after `from`, and answers at most 128 KB.
+     * Terminals, kept apart by scope as jobs are, and by member: a member's terminals are hers
+     * alone. `data` is base64 both ways. A read waits up to `waitMs` for output after `from`,
+     * and answers at most 128 KB. Read-only refuses opening and typing, not the rest.
      */
     "terminals.open": mutation({
       permission: "use",

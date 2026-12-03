@@ -82,6 +82,24 @@ const schema = `
     member text,
     primary key (machine, scope, id)
   );
+  -- Work to stop on a computer: one member's (\`member\`), or everyone's (''), for \`why\`. Written
+  -- before it is done, done at once where the daemon is connected and otherwise when it next
+  -- connects, before anything else; removed once done.
+  create table if not exists stop (
+    machine text not null,
+    member text not null,
+    why text not null,
+    at integer not null
+  );
+  -- Why a computer can no longer be used: removed (\`member\` ''), or no longer shared with a
+  -- member. What a call about it is told for a day.
+  create table if not exists gone (
+    machine text not null,
+    member text not null,
+    name text not null,
+    at integer not null,
+    primary key (machine, member)
+  );
 `;
 
 export interface MachineRow {

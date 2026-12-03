@@ -43,8 +43,10 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
           : target;
     return path.isAbsolute(expanded) ? expanded : path.join(options.home, expanded);
   };
+  const jobs = nodeJobs({ home: options.home, shell: options.shell, resolve });
   return {
-    jobs: nodeJobs({ home: options.home, shell: options.shell, resolve }),
+    jobs,
+    stopJobs: (why) => jobs.stopAll(why),
     ...(ptyBacking() === "none"
       ? {}
       : {

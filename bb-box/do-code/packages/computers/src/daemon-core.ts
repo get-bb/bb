@@ -114,6 +114,11 @@ export interface DaemonIO {
   jobs?(scope: string): SandboxJobs;
   /** The terminals this daemon keeps. Absent: it cannot open one, and says so. */
   terminals?: TerminalBook;
+  /**
+   * Stop every job of every scope that runs, its log ended with `why`, and answer once they
+   * are gone. Absent: nothing of the jobs is stopped this way.
+   */
+  stopJobs?(why: string): Promise<void>;
   /** Ask one of the machine's own ports, on 127.0.0.1. Absent: it cannot, and says so. */
   http?(request: TunnelRequest): Promise<TunnelResponse>;
   /** Open a WebSocket to one of the machine's own ports. Absent: it cannot, and says so. */
@@ -182,6 +187,8 @@ export class DaemonCore {
   readonly #writes = new Map<string, PendingWrite>();
   /** Commands running now, to stop when the host cancels one. */
   readonly #execs = new Map<string, AbortController>();
+  /** Which start of the host this daemon has heard from (`host`). */
+  #boot: string | undefined;
   /** WebSockets to the machine's ports that are open. */
   readonly #sockets = new Map<string, TunnelSocket>();
   /** Requests through the tunnel that are under way: how to stop each, and its body's way in. */
@@ -214,6 +221,21 @@ export class DaemonCore {
   /** How many jobs are watched for their end. */
   get watchCount(): number {
     return this.#watched.size;
+  }
+
+  /**
+   * End the commands and terminals running here: they are their host's only while it runs,
+   * and it is gone, or another start of it is here that never heard of them. Jobs carry on.
+   */
+  endCommands(): void {
+    for (const controller of this.#execs.values()) controller.abort();
+    this.#io.terminals?.closeAll();
+  }
+
+  /** End everything started here, jobs included (`why` ends each job's log). */
+  async stopAll(why: string): Promise<void> {
+    this.endCommands();
+    await this.#io.stopJobs?.(why);
   }
 
   /** Stop watching jobs: the daemon is going away. A new one is told again what to watch. */
@@ -385,8 +407,10 @@ export class DaemonCore {
         this.#track(this.#fs(frame));
         return;
       case "job":
-        // Looking at a job and stopping one change nothing a read-only computer protects.
+        // Looking at a job, watching one and stopping one change nothing a read-only computer
+        // protects. Removing one removes its folder.
         if (this.#readOnly && frame.op === "start") return this.#refuse(frame.id, "run commands");
+        if (this.#readOnly && frame.op === "remove") return this.#refuse(frame.id, "remove jobs");
         this.#track(this.#job(frame));
         return;
       case "term":
@@ -445,6 +469,19 @@ export class DaemonCore {
         return;
       case "revoked":
         // The transport reacts to the close code; nothing to do here.
+        return;
+      case "host":
+        // A host that started again knows nothing of the commands and terminals of the one
+        // before it: nobody is left to read or end them.
+        if (this.#boot !== undefined && this.#boot !== frame.boot) this.endCommands();
+        this.#boot = frame.boot;
+        return;
+      case "stop_all":
+        this.#track(
+          this.stopAll(frame.why).then(() =>
+            this.#sendOrBuffer(JSON.stringify({ t: "ok", id: frame.id })),
+          ),
+        );
         return;
     }
   }

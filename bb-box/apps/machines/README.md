@@ -43,21 +43,58 @@ members, apps and computers, and nothing of what an app does with them.
   in words for a page, and the operations' descriptions say it. On the server's computer that is
   the user who started bb box, which can read everything bb box keeps: nothing shares it by
   default. `daemon.update` tells a computer's daemon to update itself now.
-- **Read-only** (its record, or the daemon started with `--read-only`) refuses commands and
-  every change, and still reads.
+- **Read-only** (its record, or the daemon started with `--read-only`, paired or enrolled, which
+  is then read-only on record too) refuses everything that starts work or changes a file:
+  commands, jobs started or removed, terminals opened or typed into, writes, folders made,
+  removed or renamed. It allows reading, and what only stops or looks: stopping a job,
+  following, checking and watching one, cancelling a run, closing, releasing, resizing and
+  reading a terminal, and `daemon.update`.
 - **Runs** (`exec.*`): a command as one call, by the caller's own id, followed and cancelled by
   it; kept in memory, so `Lost` after Machines starts again. **Jobs** (`jobs.*`): kept by the
   daemon in a folder of the scope's (`~/.do-code/jobs/<sha256(app NUL key), 32 digits>`), so
-  they outlive a restart of either; the same (scope, id) is never started twice. `jobs.watch`
+  they outlive a restart of either; the same (scope, id) is never started twice: a start that
+  could not reach the daemon (offline) is refused and not written down, and a job that runs is
+  not removed (stop it first). `jobs.watch`
   asks to be told when jobs end: the topic `jobs`, keyed by the app that watched, says `ended`
   (followed by that app's backend alone, as itself); Machines keeps what is watched and asks the
   daemon again each time it connects, so a word sent while Machines was down still comes.
   **Terminals** (`terminals.*`): a pty per (scope, id) on the daemon, base64 both ways, a read
-  waiting up to 20 s; read-only refuses opening and typing. **Files**
+  waiting up to 20 s; read-only refuses opening and typing. **Whose**: a run, a job, a
+  terminal and a file handle are the member's they were started for. Another member naming the
+  same one, through the same app, gets what an unknown one gets (a job `lost`, a run `Lost`, no
+  terminals, no handle), and a start of a job id in use is refused. An app as itself keeps
+  what it has: it stops and removes any job on its own computers. **Files**
   (`files.*`): up to 1 MiB in one call, up to 25 MB as one snapshot read in chunks or one write
   staged in parts.
 - **A member removed** loses their computers (each is forgotten and its daemon told, which forgets
   its token) and what was shared with them by name.
+- **Ending access ends the work.** What a member started through Machines on a computer (runs,
+  jobs, terminals) is stopped when she can no longer use it, and a call about it says why:
+  - removed: its daemon is told, stops everything it runs, forgets its token and exits ("This
+    computer was removed."); one removed while away does the same once the server has refused
+    its token for ten minutes;
+  - unshared, or her share by name taken away: her work there is stopped ("<name> is no longer
+    shared with you.");
+  - she is removed from the workspace: her work on computers not hers is stopped;
+  - made read-only: everyone's work there is stopped, each job's log ending "[Stopped: <name>
+    was made read-only.]".
+  A stop is written down (`stop` in the store) before it is done. Where the daemon is
+  connected it is done at once; where it is away, when it next connects, before anything else
+  is asked of the computer (at most 20 s), and the removals' cursor moves only once each stop
+  is written down.
+- **What outlives what.** Jobs are the daemon's, kept by their folders: they outlive a restart
+  of Machines and of the daemon. Commands and terminals are for the start of Machines that
+  asked for them: Machines tells each daemon which start it is as it connects (`host`), and a
+  daemon told of another start ends the commands and terminals it ran for the one before. A
+  daemon that is stopped (`SIGTERM`, `SIGINT`, `SIGHUP`), or whose supervisor is gone (killed
+  outright), ends its commands and terminals and exits; its jobs carry on. **A stop of
+  Machines (and so of bb box) leaves nothing of the server's computer running**: its daemon is
+  a process group of its own, which Machines tells to stop everything, jobs included (each
+  job's log ends "[Stopped when the server stopped.]", its end written down and told to the app
+  that watched it at the next start), waits at most 5 s, then ends (`SIGTERM`, then `SIGKILL`
+  2 s later); `stopSeconds` is 10 for that. Machines killed outright ends the server daemon it
+  left at its next start, by its process id (its jobs carry on). Another computer's daemon is
+  its owner's and carries on through any of this.
 - **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
   own first, oldest first (for the owner, the server's computer), else one shared with them,
   else none. Only a thread's creator makes it act, so each call is for them; a member who
@@ -89,6 +126,7 @@ from that moment, `hello` included, and is cut a second later.
   `/install.sh`) and one link per computer.
 - `src/server-computer.ts`: the server's own computer, enrolled at start, and waited for while it starts.
 - `src/operations.ts`: every operation, and who may do what.
+- `src/work.ts`: whose each run, terminal and job is, and how it is stopped when access ends.
 
 ## Tests
 
@@ -97,8 +135,12 @@ from that moment, `hello` included, and is cut a second later.
 the server's computer enrolled and worked on; a page refused; a member refused until it is
 shared; read-only; a second computer enrolled by token and worked on the same way, followed
 after Machines is killed and started again, then removed; an app's own computer refused to
-another app; a value split across two polls masked by Do Code's masker; and what a call costs,
-printed. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
+another app; a value split across two polls masked by Do Code's masker; what a call costs,
+printed; what a daemon, a page or a member cannot do (frames that do not fit, a replaced
+connection, an app's own computer, a staged write, the limits); and ending access (whose work
+is whose, a computer removed, unshared, made read-only, a member removed while its daemon is
+away, Machines stopping, a daemon killed outright, a job id, a daemon enrolled `--read-only`),
+each watched in `/proc`. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
 member pairs by its code, shares, makes read-only and loses with her membership, through Do
 Code's catalog, is `apps/do-code/test/computers.test.ts`; a thread's terminal, worktree diff and
 files, a command's end said on the topic, and a daemon followed again after Machines restarts,

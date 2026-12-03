@@ -10,6 +10,7 @@ import { connect as netConnect } from "node:net";
 import { WebSocket } from "ws";
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import {
   appsDir,
@@ -140,12 +141,19 @@ export const online = async (
 };
 
 const started: ChildProcess[] = [];
-/** A daemon on "another computer": its own home and folder, enrolled with `token`. */
-export const startDaemon = (server: string, token: string) => {
-  const home = realpathSync(tempDir("computer"));
+/**
+ * A daemon on "another computer": its own home and folder, enrolled with `token`, with `more`
+ * arguments. Given a `home` it is that computer's daemon started again, carrying on.
+ */
+export const startDaemon = (
+  server: string,
+  token: string,
+  { more = [], home: given }: { more?: string[]; home?: string } = {},
+) => {
+  const home = given ?? realpathSync(tempDir("computer"));
   const folder = join(home, ".do-code");
   mkdirSync(folder, { recursive: true });
-  const child = spawn(process.execPath, [daemonBundle, server, "--enroll", token], {
+  const child = spawn(process.execPath, [daemonBundle, server, "--enroll", token, ...more], {
     env: { ...process.env, HOME: home, DOCODE_DAEMON_DIR: folder },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -309,3 +317,20 @@ export const machinesDataDir = (platform: Pick<Running, "child">) =>
     .split("\0")
     .find((entry) => entry.startsWith("BB_DATA_DIR="))!
     .slice("BB_DATA_DIR=".length);
+
+/** The processes whose command line has `marker` in it (a comment at the end of a command). */
+export const processesWith = (marker: string) =>
+  readdirSync("/proc")
+    .filter((entry) => /^\d+$/.test(entry))
+    .filter((pid) => {
+      try {
+        return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(marker);
+      } catch {
+        return false;
+      }
+    })
+    .map(Number);
+
+/** Machines' store, read as it is now. */
+export const machinesStore = (platform: Pick<Running, "child">) =>
+  new DatabaseSync(join(machinesDataDir(platform), "machines.sqlite"), { readOnly: true });

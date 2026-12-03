@@ -62,8 +62,14 @@ const alive = (pid: number) => {
   }
 };
 
+/** How long a job has to stop when everything here is stopped at once, before it is killed. */
+const STOP_ALL_KILL_AFTER_MS = 2_000;
+
 /** Ask a job's whole process group to stop, and kill it a few seconds later if it has not. */
-function stopGroup(pid: number): ReturnType<typeof setTimeout> | undefined {
+function stopGroup(
+  pid: number,
+  killAfterMs = KILL_AFTER_MS,
+): ReturnType<typeof setTimeout> | undefined {
   try {
     process.kill(-pid, "SIGTERM");
   } catch {
@@ -75,7 +81,7 @@ function stopGroup(pid: number): ReturnType<typeof setTimeout> | undefined {
     } catch {
       // Already gone.
     }
-  }, KILL_AFTER_MS);
+  }, killAfterMs);
   timer.unref();
   return timer;
 }
@@ -86,7 +92,16 @@ function stopGroup(pid: number): ReturnType<typeof setTimeout> | undefined {
  * of its own, so it runs on when the daemon restarts; the daemon that comes back finds it by
  * its folder.
  */
-export function nodeJobs(options: NodeJobsOptions): (scope: string) => SandboxJobs {
+export type NodeJobs = ((scope: string) => SandboxJobs) & {
+  /**
+   * Stop every job of every scope that is running, the ones a daemon before this one started
+   * included: `why` ends each one's log, and its end is written down. Answers once they are
+   * gone, within a few seconds.
+   */
+  stopAll(why: string): Promise<void>;
+};
+
+export function nodeJobs(options: NodeJobsOptions): NodeJobs {
   const cap = options.logCapBytes ?? JOB_LOG_CAP_BYTES;
   const live = new Map<string, Live>();
   /** Jobs that are being started: their folder is being made, and no process id is written yet. */
@@ -262,8 +277,37 @@ export function nodeJobs(options: NodeJobsOptions): (scope: string) => SandboxJo
     return { ...stands, output: note + bytes.toString("utf8"), next: size, kept };
   };
 
-  return (scope) => {
-    const base = path.join(options.home, ".do-code", "jobs", scope.replace(/[^A-Za-z0-9_-]/g, "_"));
+  const root = path.join(options.home, ".do-code", "jobs");
+  const stopAll = async (why: string) => {
+    await Promise.all(starting.values());
+    const scopes = await fs.readdir(root).catch(() => [] as string[]);
+    const dirs = (
+      await Promise.all(
+        scopes.map((scope) =>
+          fs.readdir(path.join(root, scope)).then(
+            (names) => names.map((name) => path.join(root, scope, name)),
+            () => [] as string[],
+          ),
+        ),
+      )
+    ).flat();
+    const running: { dir: string; pid: number }[] = [];
+    for (const dir of dirs) {
+      if ((await readExit(dir)) !== undefined) continue;
+      const pid = await number(path.join(dir, "pid"));
+      if (pid > 0 && alive(pid)) running.push({ dir, pid });
+    }
+    for (const { dir, pid } of running) {
+      await fs.appendFile(path.join(dir, "output.log"), `\n[${why}]\n`).catch(() => {});
+      stopGroup(pid, STOP_ALL_KILL_AFTER_MS);
+    }
+    const until = Date.now() + STOP_ALL_KILL_AFTER_MS + 1_000;
+    while (running.some(({ pid }) => alive(pid)) && Date.now() < until) await sleep(50);
+    for (const { dir } of running) await writeExit(dir, 143, false).catch(() => {});
+  };
+
+  const forScope = (scope: string): SandboxJobs => {
+    const base = path.join(root, scope.replace(/[^A-Za-z0-9_-]/g, "_"));
     const dirOf = (id: string) => {
       if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`"${id}" cannot name a job`);
       return path.join(base, id);
@@ -342,9 +386,20 @@ export function nodeJobs(options: NodeJobsOptions): (scope: string) => SandboxJo
         return Object.fromEntries(ids.map((id) => [id, found[id]!]));
       },
       remove: async (ids) => {
+        // A job that runs is stopped first: its folder is how it is known, and stopped.
+        for (const id of ids) {
+          const dir = dirOf(id);
+          await starting.get(dir);
+          if ((await state(dir)).state === "running") {
+            throw Object.assign(new Error(`The job ${id} is still running: stop it first.`), {
+              code: "EBUSY",
+            });
+          }
+        }
         for (const id of ids) await fs.rm(dirOf(id), { recursive: true, force: true });
       },
       log: (id) => path.join(dirOf(id), "output.log"),
     };
   };
+  return Object.assign(forScope, { stopAll });
 }

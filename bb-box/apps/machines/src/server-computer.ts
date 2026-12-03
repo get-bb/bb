@@ -16,6 +16,15 @@
  * The daemon keeps what it is told in `server-daemon/` in Machines' data folder (not `~/.do-code`,
  * where a daemon its owner runs for something else keeps its own), and writes its log there. It
  * runs as the user who started bb box, so every command run on this machine does.
+ *
+ * **A stop of bb box leaves nothing of it running.** The daemon is a process group of its own,
+ * so the platform's stop does not end it before Machines is done with it. Machines, stopping,
+ * tells it to stop its commands, jobs and terminals and exit (`SIGUSR2`, not a frame: by then
+ * the platform may have closed its connection): each job's log ends "[Stopped when the server
+ * stopped.]" and its end is written down, which the app that watched it is told at the next
+ * start. It waits for that at most `STOP_ALL_MS`, then kills the daemon, whose worker ends with
+ * it. A Machines that ended without stopping (killed) ends the daemon it left at its next start,
+ * by its process id (`SIGTERM`): its commands and terminals end, its jobs carry on.
  */
 import { followJoins, members } from "@bb-box/app-kit";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -30,6 +39,8 @@ import { newId, Store } from "./store.ts";
 const NAME = "server";
 /** How long after its daemon first starts a list with `settle` waits for the computer. */
 export const STARTING_MS = 20_000;
+/** How long the daemon has, when Machines stops, to stop everything and exit. */
+const STOP_ALL_MS = 6_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
 export interface ServerComputerShape {
@@ -120,6 +131,7 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           ...Object.fromEntries(own),
           DOCODE_DAEMON_DIR: folder,
           DOCODE_SERVER: settings.localOpenUrl,
+          DOCODE_DAEMON_STOP_ALL_WHY: "Stopped when the server stopped.",
           ...(carryOn ? {} : { DOCODE_ENROLL_TOKEN: links.enrollToken(id) }),
         };
         const log = openSync(join(folder, "daemon.log"), "a", 0o600);
@@ -128,6 +140,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           started = spawn(process.execPath, [settings.serverDaemon], {
             env,
             stdio: ["ignore", log, log],
+            // Not stopped with Machines' group: Machines ends it, after it has stopped its work.
+            detached: true,
           });
         } finally {
           closeSync(log);
@@ -209,10 +223,24 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           return unfollow;
         }),
         (unfollow) =>
-          Effect.sync(() => {
+          Effect.promise(async () => {
             stopping = true;
             unfollow();
-            child?.kill("SIGTERM");
+            const running = child;
+            if (running === undefined) return;
+            const exited = new Promise<void>((resolve) => {
+              if (running.exitCode !== null || running.signalCode !== null) return resolve();
+              running.once("exit", () => resolve());
+            });
+            running.kill("SIGUSR2");
+            const ended = await Promise.race([
+              exited.then(() => true),
+              sleep(STOP_ALL_MS).then(() => false),
+            ]);
+            if (!ended) {
+              console.error("The server's computer's daemon did not stop in time: it is killed.");
+              running.kill("SIGKILL");
+            }
           }),
       );
 

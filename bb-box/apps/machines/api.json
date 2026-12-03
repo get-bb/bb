@@ -1257,6 +1257,7 @@
         "Denied",
         "Unavailable",
         "Invalid",
+        "ReadOnly",
         "Cancelled",
         "Lost"
       ]

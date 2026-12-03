@@ -129,6 +129,18 @@ export type JobFrame = {
 export type UpdateFrame = { t: "update" };
 /** Sent, best effort, before a revocation close so the daemon can say why. */
 export type RevokedFrame = { t: "revoked" };
+/**
+ * Sent first on every connection: which start of the host this is. Commands and terminals are
+ * the host's only while it runs (it keeps no record of them across a restart), so a daemon told
+ * of another start than the one they were begun under ends them. Jobs are kept, as ever.
+ */
+export type BootFrame = { t: "host"; boot: string };
+/**
+ * Stop everything started here: commands, terminals and jobs (each job's log ends with `why`,
+ * and its end is written down), then answer `ok`. The host is going away and leaves nothing
+ * running on this computer.
+ */
+export type StopAllFrame = { t: "stop_all"; id: string; why: string };
 
 /** How much of what a terminal printed the daemon keeps, to replay to whoever attaches late. */
 export const TERMINAL_SCROLLBACK_BYTES = 256 * 1024;
@@ -248,7 +260,9 @@ export type HostFrame =
   | FsFrame
   | JobFrame
   | UpdateFrame
-  | RevokedFrame;
+  | RevokedFrame
+  | BootFrame
+  | StopAllFrame;
 
 // Daemon to host.
 

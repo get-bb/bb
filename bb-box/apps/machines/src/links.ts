@@ -35,7 +35,7 @@ import { WebSocket } from "ws";
 import { publish } from "@bb-box/app-kit";
 import { machinesApi } from "./api.ts";
 import { Settings } from "./settings.ts";
-import { randomToken, sha256, Store, type StoreShape } from "./store.ts";
+import { randomToken, sha256, Store } from "./store.ts";
 
 /** An enroll token is good for this long. */
 export const ENROLL_TTL_MS = 60 * 60_000;
@@ -45,6 +45,10 @@ const SUPERSEDED_GRACE_MS = 1000;
 const MAX_BAD_FRAMES = 20;
 /** WebSocket's close code for a peer that broke the rules. */
 const POLICY_CLOSE_CODE = 1008;
+/** How long a daemon has to answer one of the stops written down for its computer. */
+const STOP_ASK_MS = 15_000;
+/** Answers to the stops are waited for at most this long before the computer is used again. */
+const STOPS_WITHIN_MS = 20_000;
 /** A pairing code is good for this long. */
 export const PAIRING_TTL_MS = 10 * 60_000;
 /** At most this many computers wait to be paired at once. */
@@ -71,10 +75,29 @@ const pairingCode = () => {
   return `${letters.slice(0, 4)}-${letters.slice(4)}`;
 };
 
+/**
+ * Stop what is written down to stop on a computer: one member's work, or everyone's
+ * (`member` undefined). `ask` sends a frame on the computer's connection and answers with what
+ * the daemon answers, or rejects; it works before the computer is online to anyone else.
+ */
+export type Stopper = (
+  machineId: string,
+  member: string | undefined,
+  why: string,
+  ask: (frame: Record<string, unknown>) => Promise<unknown>,
+) => Promise<void>;
+
 export interface LinksShape {
   /** The link to a computer, made when first needed. */
   readonly core: (machineId: string) => LinkCore;
+  /** Connected, and every stop written down for it done (or given up on for now). */
   readonly online: (machineId: string) => boolean;
+  /** Resolves once the stops written down for it, as of now, are done or given up on for now. */
+  readonly stopped: (machineId: string) => Promise<void>;
+  /** Do the stops written down for it now, where it is connected. */
+  readonly doStops: (machineId: string) => Promise<void>;
+  /** How a written-down stop is done: set once, by `Work`. */
+  readonly setStopper: (stopper: Stopper) => void;
   /**
    * Whether the machine is online, as soon as its daemon has said hello over a connection, or
    * once `ms` have passed without it.
@@ -95,7 +118,14 @@ export interface LinksShape {
   readonly open: Record<string, OpenHandlers>;
 }
 
-type Link = { readonly core: LinkCore; socket: WebSocket | undefined };
+type Link = {
+  readonly core: LinkCore;
+  socket: WebSocket | undefined;
+  /** False from a connection's start until the stops written down for it are done. */
+  ready: boolean;
+  /** The stops being done, one after another. */
+  stops: Promise<void>;
+};
 
 const json = (response: ServerResponse, status: number, value: unknown) => {
   response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -137,6 +167,15 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
       const links = new Map<string, Link>();
       /** Whoever waits for a machine's daemon to say hello. */
       const helloWaiters = new Map<string, Set<() => void>>();
+      /** This start of Machines: a daemon told another start ends the commands it ran for it. */
+      const boot = randomToken();
+      /** Frames sent by `ask`, by their id, waiting for the daemon's answer. */
+      const asked = new Map<
+        string,
+        (frame: { t: string; value?: unknown; message?: string }) => void
+      >();
+      let askCount = 0;
+      let stopper: Stopper | undefined;
 
       const send = (link: Link, frame: string) => {
         const socket = link.socket;
@@ -147,7 +186,12 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
       const linkOf = (machineId: string): Link => {
         let link = links.get(machineId);
         if (link === undefined) {
-          const made: Link = { core: undefined as never, socket: undefined };
+          const made: Link = {
+            core: undefined as never,
+            socket: undefined,
+            ready: false,
+            stops: Promise.resolve(),
+          };
           (made as { core: LinkCore }).core = new LinkCore((frame) => send(made, frame));
           link = made;
           links.set(machineId, link);
@@ -183,9 +227,11 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           );
           if (found === undefined) return undefined;
           store.run(
-            "update machine set enroll_hash = null, enroll_expires = null, token_hash = ?, home = coalesce(?, home) where id = ?",
+            "update machine set enroll_hash = null, enroll_expires = null, token_hash = ?, home = coalesce(?, home), read_only = max(read_only, ?) where id = ?",
             sha256(linkToken),
             text(said["home"], 1000) ?? null,
+            // A daemon started `--read-only` is read-only on record too.
+            said["readOnly"] === true ? 1 : 0,
             found.id,
           );
           // A daemon of the machine's from before holds a token that is no longer good.
@@ -267,6 +313,64 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         );
       };
 
+      /** Send a frame on the computer's connection, and answer with what its daemon answers. */
+      const ask = (link: Link, frame: Record<string, unknown>) =>
+        new Promise<unknown>((resolve, reject) => {
+          const id = `stop-${++askCount}`;
+          const timer = setTimeout(() => {
+            asked.delete(id);
+            reject(new Error("The computer did not answer."));
+          }, STOP_ASK_MS);
+          timer.unref();
+          asked.set(id, (answer) => {
+            clearTimeout(timer);
+            asked.delete(id);
+            if (answer.t === "err") reject(new Error(answer.message));
+            else resolve(answer.value);
+          });
+          if (!send(link, JSON.stringify({ ...frame, id }))) {
+            clearTimeout(timer);
+            asked.delete(id);
+            reject(new Error("The computer is offline."));
+          }
+        });
+
+      /**
+       * Do every stop written down for the computer, one row after another, each removed once
+       * done. One that fails stays for the next connection. Waited for at most
+       * `STOPS_WITHIN_MS`: a daemon that does not answer does not keep its computer from use.
+       */
+      const runStops = (machineId: string, link: Link) => {
+        const run = async () => {
+          const rows = store.all<{ rowid: number; member: string; why: string }>(
+            "select rowid, member, why from stop where machine = ? order by at",
+            machineId,
+          );
+          for (const row of rows) {
+            if (link.socket === undefined || stopper === undefined) return;
+            try {
+              await stopper(
+                machineId,
+                row.member === "" ? undefined : row.member,
+                row.why,
+                (frame) => ask(link, frame),
+              );
+              store.run("delete from stop where rowid = ?", row.rowid);
+            } catch (error) {
+              console.error(
+                `A stop on ${machineId} is left for its next connection: ${String(error)}`,
+              );
+            }
+          }
+        };
+        const done = link.stops.then(run, run);
+        link.stops = done.catch(() => {});
+        return Promise.race([
+          link.stops,
+          new Promise<void>((resolve) => setTimeout(resolve, STOPS_WITHIN_MS).unref()),
+        ]);
+      };
+
       const attach = (machineId: string, socket: WebSocket) => {
         const link = linkOf(machineId);
         const before = link.socket;
@@ -276,8 +380,19 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           setTimeout(() => before.terminate(), SUPERSEDED_GRACE_MS).unref();
         }
         link.socket = socket;
-        // Requests about jobs asked over the connection before are asked again over this one.
-        link.core.onOnline((frame) => send(link, frame));
+        link.ready = false;
+        // Which start of Machines this is: one that is not the start the daemon last heard
+        // from has nobody for the commands and terminals it runs, and the daemon ends them.
+        socket.send(JSON.stringify({ t: "host", boot }));
+        let said = false;
+        // What was written down to stop comes before anything else is asked of it.
+        const ready = runStops(machineId, link).then(() => {
+          if (link.socket !== socket) return;
+          link.ready = true;
+          // Requests about jobs asked over the connection before are asked again over this one.
+          link.core.onOnline((frame) => send(link, frame));
+          if (said) for (const wake of helloWaiters.get(machineId) ?? []) wake();
+        });
         let refused = 0;
         socket.on("message", (data, binary) => {
           // Only the computer's current connection speaks for it.
@@ -296,10 +411,18 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
                 text(info.home, 1000) ?? null,
                 machineId,
               );
-              // A daemon that started again forgot what it watched; a new one never knew.
-              if (info.jobEnds === true) rewatch(machineId, link.core);
-              for (const wake of helloWaiters.get(machineId) ?? []) wake();
+              said = true;
+              void ready.then(() => {
+                if (link.socket !== socket) return;
+                // A daemon that started again forgot what it watched; a new one never knew.
+                if (info.jobEnds === true) rewatch(machineId, link.core);
+                for (const wake of helloWaiters.get(machineId) ?? []) wake();
+              });
               return;
+            }
+            if ("id" in frame && typeof frame.id === "string") {
+              const answer = asked.get(frame.id);
+              if (answer !== undefined) return void answer(frame as never);
             }
             if (frame.t === "job_end") {
               return void ended(machineId, frame).catch((error: unknown) =>
@@ -314,6 +437,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         socket.on("close", () => {
           if (link.socket !== socket) return;
           link.socket = undefined;
+          link.ready = false;
           link.core.onOffline();
         });
       };
@@ -496,9 +620,29 @@ exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
 
       return Links.of({
         core: (machineId) => linkOf(machineId).core,
-        online: (machineId) => links.get(machineId)?.socket !== undefined,
+        online: (machineId) => {
+          const link = links.get(machineId);
+          return link?.socket !== undefined && link.ready;
+        },
+        stopped: async (machineId) => {
+          const link = links.get(machineId);
+          if (link === undefined || link.ready) return;
+          await Promise.race([
+            link.stops,
+            new Promise<void>((resolve) => setTimeout(resolve, STOPS_WITHIN_MS).unref()),
+          ]);
+        },
+        doStops: async (machineId) => {
+          const link = links.get(machineId);
+          if (link?.socket === undefined) return;
+          await runStops(machineId, link);
+        },
+        setStopper: (given) => {
+          stopper = given;
+        },
         whenOnline: (machineId, ms) => {
-          if (links.get(machineId)?.socket !== undefined) return Promise.resolve(true);
+          const link = links.get(machineId);
+          if (link?.socket !== undefined && link.ready) return Promise.resolve(true);
           return new Promise<boolean>((resolve) => {
             const all = helloWaiters.get(machineId) ?? new Set();
             helloWaiters.set(machineId, all);
@@ -548,16 +692,3 @@ exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
     }),
   );
 }
-
-/** Forget a machine and close its daemon's link for good. */
-export const forget = (store: StoreShape, links: LinksShape, id: string) => {
-  store.transaction(() => {
-    store.run("delete from machine where id = ?", id);
-    store.run("delete from request where machine = ?", id);
-    store.run("delete from job where machine = ?", id);
-    store.run("delete from share where machine = ?", id);
-    store.run("delete from watch where machine = ?", id);
-    store.run("delete from pairing where machine = ?", id);
-  });
-  links.revoke(id);
-};

@@ -49,6 +49,12 @@ const UPDATE_PATH = path.join(CONFIG_DIR, "update.json");
 const POLL_INTERVAL_MS = Number(process.env.DOCODE_DAEMON_POLL_MS ?? 3_000);
 /** How often a connected daemon asks whether there is a newer one. It also asks on connecting. */
 const UPDATE_EVERY_MS = Number(process.env.DOCODE_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000);
+/**
+ * What ends each job's log when the daemon is told to stop everything, jobs included
+ * (`SIGUSR2`): the host that ran it says, as the server's own computer does.
+ */
+const STOP_ALL_WHY =
+  process.env.DOCODE_DAEMON_STOP_ALL_WHY || "Stopped: the daemon stopped everything.";
 /** How long a new daemon waits for what the agent is doing here to end before it takes over. */
 const UPDATE_IDLE_WAIT_MS = 15 * 60_000;
 
@@ -174,7 +180,12 @@ function capabilities() {
  * app made the machine and started this daemon with the token. It works once, so what it
  * answers is kept, and a daemon started again with the same token carries on as that machine.
  */
-async function enroll(server: string, token: string, saved: Config | undefined): Promise<Config> {
+async function enroll(
+  server: string,
+  token: string,
+  saved: Config | undefined,
+  readOnly: boolean,
+): Promise<Config> {
   const enrolledWith = createHash("sha256").update(token).digest("hex");
   if (saved !== undefined && saved.enrolledWith === enrolledWith) return saved;
   const response = await fetch(`${server}/api/computers/enroll`, {
@@ -187,6 +198,7 @@ async function enroll(server: string, token: string, saved: Config | undefined):
       hostname: os.hostname(),
       home: HOME,
       capabilities: capabilities(),
+      readOnly,
     }),
   });
   if (!response.ok) {
@@ -201,7 +213,7 @@ async function enroll(server: string, token: string, saved: Config | undefined):
     computerId: result.computerId,
     name: result.name,
     token: result.token,
-    readOnly: false,
+    readOnly,
     enrolledWith,
   };
   saveConfig(config);
@@ -291,6 +303,30 @@ async function run(config: Config): Promise<void> {
     // The server says there may be a newer daemon: look now, not at the next look.
     { readOnly: config.readOnly, onUpdate: () => void checkForUpdate() },
   );
+  // Told to stop, or left by the process that started it (killed outright, say), the daemon
+  // ends the commands and terminals it runs before it goes: nobody would read or end them.
+  // Jobs are kept by their folders and carry on.
+  const leave = (code: number) => {
+    core.endCommands();
+    process.exit(code);
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => leave(128 + (os.constants.signals[signal] ?? 0)));
+  }
+  // Told to stop everything, jobs included: what a host does that goes away and leaves nothing
+  // of its own running here (the server's own computer, as bb box stops).
+  process.on("SIGUSR2", () => {
+    log("Told to stop everything here, jobs included, and exit.");
+    void core.stopAll(STOP_ALL_WHY).finally(() => process.exit(0));
+  });
+  if (process.channel !== undefined) {
+    process.on("disconnect", () => {
+      log("The daemon's supervisor is gone. Ending what runs here and exiting.");
+      leave(1);
+    });
+    // The channel is only for hearing that: it keeps nothing running.
+    process.channel.unref();
+  }
 
   // A daemon run from its source has no version to compare, and nothing on disk to replace.
   const updating = config.autoUpdate !== false && VERSION !== "dev";
@@ -360,8 +396,13 @@ async function run(config: Config): Promise<void> {
     onFrame: (frame) => core.onFrame(frame),
   });
   if (ended === "revoked") {
-    log("This computer was removed from your account. Forgetting its credentials.");
+    log(
+      "This computer was removed from your account. Stopping what runs here, forgetting its credentials, and exiting.",
+    );
+    // Nobody can follow or stop what runs here any more: it is stopped now, jobs included.
+    await core.stopAll("Stopped: this computer was removed.").catch(() => {});
     rmSync(CONFIG_PATH, { force: true });
+    process.exit(0);
   }
   if (ended === "superseded") {
     log("Another daemon connected as this computer. Exiting so the two do not fight.");
@@ -420,7 +461,7 @@ async function superviseSelf(): Promise<void> {
   const script = realpathSync(process.argv[1]!);
   let worker: ChildProcess | undefined;
   let stopping = false;
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGUSR2"] as const) {
     process.on(signal, () => {
       stopping = true;
       worker?.kill(signal);
@@ -430,7 +471,8 @@ async function superviseSelf(): Promise<void> {
     work: () =>
       new Promise((resolve) => {
         worker = spawn(process.execPath, [script, ...process.argv.slice(2)], {
-          stdio: "inherit",
+          // The channel is how the worker knows this process is gone, killed outright or not.
+          stdio: ["inherit", "inherit", "inherit", "ipc"],
           env: { ...process.env, DOCODE_DAEMON_WORKER: "1" },
         });
         worker.on("error", () => resolve(1));
@@ -460,6 +502,7 @@ async function main(): Promise<void> {
   if (process.env.DOCODE_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf();
   // What the agent runs here inherits the daemon's environment, and is no worker of anything.
   delete process.env.DOCODE_DAEMON_WORKER;
+  delete process.env.DOCODE_DAEMON_STOP_ALL_WHY;
 
   let config = loadConfig();
   const token = asked.enroll ?? process.env.DOCODE_ENROLL_TOKEN;
@@ -470,11 +513,12 @@ async function main(): Promise<void> {
     }
     // The token is this machine's alone. What the agent runs here has no use for it.
     delete process.env.DOCODE_ENROLL_TOKEN;
-    config = await enroll(server, token, config);
+    config = await enroll(server, token, config, asked.readOnly);
   } else if (config === undefined) {
     if (asked.server === undefined) return void console.log(USAGE);
     config = await pair(asked.server, asked.readOnly, asked.name);
-  } else if (asked.readOnly && !config.readOnly) {
+  }
+  if (asked.readOnly && !config.readOnly) {
     // The owner tightened access since pairing; honor it from now on.
     config = { ...config, readOnly: true };
     saveConfig(config);
