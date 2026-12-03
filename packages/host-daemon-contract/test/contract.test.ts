@@ -22,6 +22,7 @@ import {
   hostDaemonEnrollRequestSchema,
   hostDaemonEnrollResponseSchema,
   hostDaemonCommandResultSchemaByType,
+  hostDaemonCommandRegistry,
   hostDaemonCommandSchema,
   hostDaemonDaemonWsMessageSchema,
   hostDaemonEventBatchRequestSchema,
@@ -3842,5 +3843,27 @@ describe("daemon websocket message dispatch", () => {
     );
 
     expect(viaMessageSchemaCpuUs).toBeLessThan(viaMemberSchemaCpuUs * 4);
+  });
+
+  it("validates a settled RPC request without scanning unrelated commands", () => {
+    const command = {
+      type: "thread.storage.delete",
+      environmentId: "env_example",
+      threadId: "thr_example",
+    } as const;
+    const request = {
+      type: "host-rpc.request",
+      requestId: "rpc-example",
+      command,
+    };
+    const member = hostDaemonCommandRegistry[command.type].schema;
+    expect(hostDaemonServerWsMessageSchema.parse(request)).toEqual(request);
+
+    const requestCpuUs = cpuUsPerParse(() =>
+      hostDaemonServerWsMessageSchema.parse(request),
+    );
+    const memberCpuUs = cpuUsPerParse(() => member.parse(command));
+
+    expect(requestCpuUs).toBeLessThan(memberCpuUs * 12);
   });
 });
