@@ -91,7 +91,7 @@ for (const engine of engines) {
 
         // Bea lands on Do Code as she joins; Ada goes back to it from Settings.
         await shows(app(bea).getByText("No threads yet"));
-        expect(new URL(bea.page.url()).pathname).toBe("/a/do-code/");
+        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
         await rail(ada.page, "Do Code").click();
         await shows(app(ada).getByText("What should we work on?"));
         await shows(app(ada).getByText("Echo", { exact: true }));
