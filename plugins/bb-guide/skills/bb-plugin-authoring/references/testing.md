@@ -25,13 +25,13 @@ export default defineConfig({
 });
 ```
 
-It points `TMPDIR`, `TEMP` and `TMP` at a `bb-vt-*` sandbox for the run and
-deletes the sandbox at teardown, in Vitest's main process. Vitest stops its
-workers with SIGTERM, so a worker's `exit` handlers never run. Without the
-sandbox, each worker that opened `bb.storage.database()` leaves its
-`bb-fake-plugin-host-<pid>-*` directory behind. `harness.lifecycle.dispose()`
-removes a host's storage right away, and the per-process root goes with its
-last host. Code that runs outside Vitest can call the named
+It points `TMPDIR`, `TEMP` and `TMP` at a `bb-vt-*` sandbox for the run,
+gives Git an empty global config inside it, and deletes the sandbox at
+teardown, in Vitest's main process. A fake host creates its
+`bb-fake-plugin-host-*` directory on the first `bb.storage.database()` or
+`experimental_directory()` call, and `harness.lifecycle.dispose()` removes it.
+Without the sandbox, every host that opened storage and was never disposed
+leaves its directory behind. Code that runs outside Vitest can call the named
 `experimental_sandboxTempDir({ beforeRemove })` export, which returns the async
 teardown.
 

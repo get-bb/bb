@@ -54,7 +54,10 @@ import {
   type NormalizedPluginProviderDeclaration,
 } from "../internal/host-policy.js";
 import type { MachineBootstrapApi } from "../machine-bootstrap.js";
-import type Database from "better-sqlite3";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
 import { Hono } from "hono";
 import type {
@@ -127,10 +130,6 @@ import {
   type FakeSdkOverrides,
 } from "./fake-sdk.js";
 import {
-  createFakeStorageDir,
-  type FakeStorageDir,
-} from "./fake-storage-dir.js";
-import {
   createThreadEventGate,
   threadOfEvent,
 } from "../internal/thread-event-gate.js";
@@ -156,13 +155,9 @@ import {
  *   the host's shared file), `storage.experimental_directory()` a `files`
  *   folder in that temp directory rather than under `server.experimental_dataDir`,
  *   secret settings alongside plain values (no files).
- *   The directory is created on the first `database()` or
- *   `experimental_directory()` call and removed by `dispose()`. Every host
- *   directory in a process sits under one root,
- *   `bb-fake-plugin-host-<pid>-*` in `os.tmpdir()`, which is removed when its
- *   last host is disposed or when the process exits normally or calls
- *   `process.exit()`. A process killed by a signal, such as a Vitest worker
- *   stopped with SIGTERM, can leave that root behind; add
+ *   The `bb-fake-plugin-host-*` directory in `os.tmpdir()` is created on
+ *   the first `database()` or `experimental_directory()` call and removed
+ *   by `dispose()`. A host that is never disposed leaves it behind; add
  *   `@get-bb/plugin-sdk/testing/vitest-global-setup` to Vitest's
  *   `globalSetup`, which removes the whole temp dir sandbox at teardown.
  * - `bb.sdk` is always bound (no listen gate) and every unstubbed method
@@ -685,7 +680,7 @@ function throwRpcError(error: PluginRpcError): never {
 
 interface FakePluginPersistentState {
   kvRows: Map<string, string>;
-  storageDir: FakeStorageDir;
+  storageRoot: string | null;
   storedSettings: Map<string, PluginSettingValue>;
 }
 
@@ -708,7 +703,7 @@ function createFakePluginHostInternal(
     sharedState ??
     ({
       kvRows: new Map<string, string>(),
-      storageDir: createFakeStorageDir(),
+      storageRoot: null,
       storedSettings: new Map<string, PluginSettingValue>(
         Object.entries(options.settings ?? {}),
       ),
@@ -776,7 +771,12 @@ function createFakePluginHostInternal(
     },
   };
 
-  const storageDir = persistentState.storageDir;
+  const storageRoot = (): string => {
+    persistentState.storageRoot ??= mkdtempSync(
+      join(tmpdir(), "bb-fake-plugin-host-"),
+    );
+    return persistentState.storageRoot;
+  };
 
   // One shared temp-file handle: every database() call sees the same data,
   // like the host's handles over one on-disk file. Like the host, a handle
@@ -787,7 +787,7 @@ function createFakePluginHostInternal(
     database() {
       assertLive();
       if (!databaseHandle?.open) {
-        databaseHandle = storageDir.openDatabase();
+        databaseHandle = new Database(join(storageRoot(), "data.db"));
         databaseHandle.pragma("auto_vacuum = INCREMENTAL");
         databaseHandle.pragma("journal_mode = WAL");
         databaseHandle.pragma("busy_timeout = 5000");
@@ -800,7 +800,9 @@ function createFakePluginHostInternal(
     },
     experimental_directory() {
       assertLive();
-      return storageDir.filesDirectory();
+      const directory = join(storageRoot(), "files");
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      return directory;
     },
   };
 
@@ -1740,8 +1742,9 @@ function createFakePluginHostInternal(
         emitLog("warn", `database close failed: ${errorMessage(error)}`);
       }
     }
-    if (cleanupStorage) {
-      storageDir.remove();
+    if (cleanupStorage && persistentState.storageRoot !== null) {
+      rmSync(persistentState.storageRoot, { recursive: true, force: true });
+      persistentState.storageRoot = null;
     }
     hostWorkerExitSubscriptions.splice(0);
     hostSignalSubscriptions.splice(0);
