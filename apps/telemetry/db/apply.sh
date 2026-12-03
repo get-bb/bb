@@ -10,9 +10,9 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 
 install -m 0644 host/52bb-telemetry-db-upgrades /etc/apt/apt.conf.d/52bb-telemetry-db-upgrades
-install -m 0644 host/bb-telemetry-db-update.service host/bb-telemetry-db-update.timer /etc/systemd/system/
+install -m 0644 host/bb-telemetry-db-*.service host/bb-telemetry-db-*.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now bb-telemetry-db-update.timer >/dev/null 2>&1
+systemctl enable --now bb-telemetry-db-update.timer bb-telemetry-db-backup.timer >/dev/null 2>&1
 
 if [ ! -f .env ]; then
   (

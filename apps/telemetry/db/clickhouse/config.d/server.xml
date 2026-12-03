@@ -17,6 +17,17 @@
         <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
         <flush_interval_milliseconds>30000</flush_interval_milliseconds>
     </query_log>
+    <backup_log>
+        <ttl>event_date + INTERVAL 90 DAY DELETE</ttl>
+        <flush_interval_milliseconds>5000</flush_interval_milliseconds>
+    </backup_log>
+    <named_collections>
+        <telemetry_backups>
+            <url from_env="BACKUP_S3_URL"/>
+            <access_key_id from_env="BACKUP_S3_ACCESS_KEY_ID"/>
+            <secret_access_key from_env="BACKUP_S3_SECRET_ACCESS_KEY"/>
+        </telemetry_backups>
+    </named_collections>
     <trace_log remove="1"/>
     <metric_log remove="1"/>
     <asynchronous_metric_log remove="1"/>
@@ -31,7 +42,6 @@
     <error_log remove="1"/>
     <session_log remove="1"/>
     <asynchronous_insert_log remove="1"/>
-    <backup_log remove="1"/>
     <blob_storage_log remove="1"/>
     <crash_log remove="1"/>
     <zookeeper_log remove="1"/>

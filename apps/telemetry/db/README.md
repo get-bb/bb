@@ -27,6 +27,7 @@ keyed by event id, so a batch written twice is stored once.
 | Address  | `https://telemetry-db.getbb.app`, DNS only, certificate from Caddy      |
 | Secrets  | `/opt/bb-telemetry-db/.env` on the droplet, written on the first deploy |
 | Data     | Docker volume `bb-telemetry-db_clickhouse-data`                         |
+| Backups  | R2 bucket `bb-telemetry-backups`, every night                           |
 
 Only ports 22, 80 and 443 are open. Three users exist:
 
@@ -75,6 +76,28 @@ for charts. For an exact number read `FROM telemetry.events FINAL`, or use
 `uniqExact(id)` over a short range (over a month of events it needs about
 700 MB of memory).
 
+## Backups
+
+`backup.sh` runs every night at 07:00 UTC and writes `telemetry.events` to the
+R2 bucket `bb-telemetry-backups`: a full backup (`full-…`) when the last one is
+more than six and a half days old, otherwise only what changed since that full
+backup (`incr-…`). The bucket deletes files after 22 days, so two to three
+weeks of nightly backups are kept. The droplet's R2 key reaches that bucket
+only.
+
+To restore, on the droplet in `/opt/bb-telemetry-db`:
+
+```sh
+./restore.sh                                  # lists the backups in the bucket
+./restore.sh incr-20261210T0703Z              # into telemetry.events
+./restore.sh incr-20261210T0703Z telemetry.x  # into a table beside it, to look first
+```
+
+Restoring an `incr-…` backup also reads the full backup it was built on. On a
+new droplet, run `deploy.sh`, put the two `BACKUP_S3_…` lines in `.env`, run
+`apply.sh`, then `restore.sh`. Nothing else on the droplet needs saving: the
+rest is this directory.
+
 ## What looks after itself
 
 - Ubuntu installs security updates daily and reboots at 08:30 UTC when one
@@ -84,7 +107,8 @@ for charts. For an exact number read `FROM telemetry.events FINAL`, or use
 - DigitalOcean emails when the disk passes 75%, or memory 90% or CPU 85% for
   30 minutes.
 - `.github/workflows/telemetry-db-health.yml` runs `health.sh` every six hours
-  and fails when no event arrived in three hours or the disk is over 70% full.
+  and fails when no event arrived in three hours, the disk is over 70% full, or
+  the last backup finished more than 36 hours ago.
 
 ## How big it needs to be
 
@@ -111,11 +135,12 @@ cannot shrink.
 
 ## Secrets it needs
 
-| Where                    | Name                           | What                                   |
-| ------------------------ | ------------------------------ | -------------------------------------- |
-| Worker `bb-telemetry`    | `CLICKHOUSE_PASSWORD`          | `CLICKHOUSE_INGEST_PASSWORD` in `.env` |
-| GitHub Actions           | `TELEMETRY_DB_SSH_KEY`         | private key allowed to log in as root  |
-| GitHub Actions           | `TELEMETRY_DB_KNOWN_HOSTS`     | the droplet's host key line            |
-| GitHub Actions, optional | `TELEMETRY_DB_READER_PASSWORD` | `CLICKHOUSE_READER_PASSWORD` in `.env` |
+| Where                    | Name                                                     | What                                   |
+| ------------------------ | -------------------------------------------------------- | -------------------------------------- |
+| Worker `bb-telemetry`    | `CLICKHOUSE_PASSWORD`                                    | `CLICKHOUSE_INGEST_PASSWORD` in `.env` |
+| GitHub Actions           | `TELEMETRY_DB_SSH_KEY`                                   | private key allowed to log in as root  |
+| GitHub Actions           | `TELEMETRY_DB_KNOWN_HOSTS`                               | the droplet's host key line            |
+| GitHub Actions, optional | `TELEMETRY_DB_READER_PASSWORD`                           | `CLICKHOUSE_READER_PASSWORD` in `.env` |
+| Droplet `.env`           | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | R2 key for `bb-telemetry-backups` only |
 
 Without `CLICKHOUSE_PASSWORD` the Worker writes to PostHog only.

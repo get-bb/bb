@@ -55,6 +55,7 @@
                 <query>GRANT SELECT ON telemetry.*</query>
                 <query>GRANT SELECT ON system.disks</query>
                 <query>GRANT SELECT ON system.parts</query>
+                <query>GRANT SELECT ON system.backup_log</query>
             </grants>
         </reader>
     </users>

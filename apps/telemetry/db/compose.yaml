@@ -13,6 +13,9 @@ services:
     env_file: .env
     environment:
       CLICKHOUSE_SKIP_USER_SETUP: "1"
+      BACKUP_S3_URL: https://7bb84c630057dafa53e2aacbe6bd094f.r2.cloudflarestorage.com/bb-telemetry-backups
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
     ulimits:
       nofile:
         soft: 262144
