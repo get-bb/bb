@@ -11,16 +11,13 @@ export function useShellBackGesture(
   pageScope: string,
 ): {
   onBackGesture: (enabled: boolean) => void;
-  webViewProps: ReturnType<typeof webViewBackGestureProps> & {
-    onLoadStart: () => void;
-  };
+  onLoadStart: () => void;
+  webViewProps: ReturnType<typeof webViewBackGestureProps>;
 } {
   const [report, setReport] = useState<PageBackGestureReport | null>(null);
   return {
     onBackGesture: (enabled) => setReport({ scope: pageScope, enabled }),
-    webViewProps: {
-      ...webViewBackGestureProps(platform, report, pageScope),
-      onLoadStart: () => setReport(disarmBackGestureOnLoadStart),
-    },
+    onLoadStart: () => setReport(disarmBackGestureOnLoadStart),
+    webViewProps: webViewBackGestureProps(platform, report, pageScope),
   };
 }

@@ -107,7 +107,7 @@ The Expo prebuild applies it to both framework and AppCompat theme attributes.
 
 On iOS, a left-edge swipe goes back through WebKit's own back-forward
 gesture, with its snapshot preview of the previous screen. The page decides
-when the swipe is live: with a bridge-6 handshake (`backGesture: true`, iOS
+when the swipe is live: with a bridge-7 handshake (`backGesture: true`, iOS
 only), it posts `back-gesture` after every navigation and whenever its arming
 changes. It arms when a different screen is directly behind in its route
 history and no sidebar, drawer, sheet, dialog, popover, menu, select or

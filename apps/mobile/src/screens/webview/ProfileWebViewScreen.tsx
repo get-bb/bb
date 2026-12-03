@@ -522,6 +522,7 @@ export function ProfileWebViewScreen() {
         onLoadStart={() => {
           pageNavigates.current = false;
           bridge.resetVoice();
+          backGesture.onLoadStart();
         }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;

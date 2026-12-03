@@ -72,7 +72,7 @@ vi.mock("@/components/ui/sidebar", async () => {
 });
 
 const handshake: NativeShellHandshake = {
-  bridgeVersion: 6,
+  bridgeVersion: 7,
   appVersion: "0.53.0",
   platform: "ios",
   profileMode: "direct",
