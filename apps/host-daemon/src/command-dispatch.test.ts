@@ -2291,6 +2291,24 @@ describe("dispatchCommand", () => {
     ]);
   });
 
+  it("names the stale executable and the shadowed npm copy when an update does not take effect", async () => {
+    const before = claudeCodeStatus({
+      currentVersion: "2.1.69",
+      latestVersion: "2.1.227",
+    });
+    const verification = await runSuccessfulClaudeCodeUpdateVerification({
+      before,
+      after: { ...before, npmGlobalPackageVersion: "2.1.227" },
+    });
+
+    expect(verification.result.events).toContainEqual({
+      type: "error",
+      provider: "claude-code",
+      message:
+        "claude-code update exited successfully, but the provider could not verify the installed result: expected version 2.1.227 or newer, but /Users/me/.local/bin/claude reports 2.1.69. npm's global @anthropic-ai/claude-code is 2.1.227, so a different installation earlier on PATH is still in use.",
+    });
+  });
+
   it("injects the current skill snapshot when spawning beside an active sibling", async () => {
     const fixture = await setupBusySkillCatalogEnvironment({
       activeThreadId: "sibling-thread",
