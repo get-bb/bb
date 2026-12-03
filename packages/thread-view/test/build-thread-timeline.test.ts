@@ -2,6 +2,7 @@ import { threadScope, turnScope } from "@bb/domain";
 import type {
   ApprovalPendingInteractionResolution,
   JsonObject,
+  JsonValue,
   OwnershipChangeOperationAction,
   PromptInput,
   ProviderErrorInfo,
@@ -840,6 +841,47 @@ function fileChangeRowIdByPath(
 }
 
 describe("buildThreadTimelineFromEvents", () => {
+  it("preserves line breaks and literal escapes in tool result text blocks", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const rows = fromRows([
+      event.turnStarted(),
+      event.toolCallCompleted({
+        tool: "inspect_document",
+        result: [
+          { type: "text", text: "Heading\nBody" },
+          { type: "text", text: String.raw`A literal \n escape` },
+        ],
+      }),
+    ]);
+
+    const [row] = collectToolRows(buildTimelineRows(rows));
+    expect(row?.output).toBe("Heading\nBody\nA literal \\n escape");
+  });
+
+  it.each<{ name: string; result: JsonValue }>([
+    {
+      name: "an object with metadata",
+      result: { content: [{ type: "text", text: "Nested\ntext" }], count: 1 },
+    },
+    {
+      name: "mixed blocks",
+      result: [
+        { type: "text", text: "Heading\nBody" },
+        { type: "data", value: 42 },
+      ],
+    },
+    { name: "an empty array", result: [] },
+  ])("retains JSON for $name in a tool result", ({ result }) => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const rows = fromRows([
+      event.turnStarted(),
+      event.toolCallCompleted({ tool: "inspect_document", result }),
+    ]);
+
+    const [row] = collectToolRows(buildTimelineRows(rows));
+    expect(row?.output).toBe(JSON.stringify(result));
+  });
+
   it("renders one turn when daemon retry history contains duplicate turn starts", () => {
     const rows = buildTimelineRows([
       turnStartedEvent({ seq: 1 }),
