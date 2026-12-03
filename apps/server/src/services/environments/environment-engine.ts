@@ -1164,6 +1164,15 @@ function recordEnvironmentRemoved(
   });
 }
 
+function forgetEnvironmentOnRemovedMachine(
+  deps: Deps,
+  row: EnvironmentRow,
+): boolean {
+  if (!getHost(deps.db, row.hostId)?.destroyedAt) return false;
+  recordEnvironmentRemoved(deps, row.id, row);
+  return true;
+}
+
 async function runRemove(
   deps: Deps,
   environmentId: string,
@@ -1178,10 +1187,6 @@ async function runRemove(
     row.teardownStatus !== "running"
   )
     return;
-  if (row.hostId !== null && getHost(deps.db, row.hostId)?.destroyedAt) {
-    recordEnvironmentRemoved(deps, environmentId, row);
-    return;
-  }
   const record = getEnvironmentProvider(row.environmentProviderId);
   if (
     record === undefined ||
@@ -1335,6 +1340,11 @@ async function sweepProviderEnvironmentInSlot(
     row.teardownStatus === "removed"
   )
     return;
+  if (
+    row.teardownStatus !== null &&
+    forgetEnvironmentOnRemovedMachine(deps, row)
+  )
+    return;
   const environmentProviderId = row.environmentProviderId;
   const machineRemoving = getHost(deps.db, row.hostId)?.phase === "removing";
   const shared =
@@ -1411,6 +1421,7 @@ async function sweepProviderEnvironmentInSlot(
   if (!requestEnvironmentRemoval(deps, environmentId)) return;
   row = getEnvironment(deps.db, environmentId);
   if (row === null || row.teardownStatus === "removed") return;
+  if (forgetEnvironmentOnRemovedMachine(deps, row)) return;
   if (
     row.teardownStatus === "failed" &&
     row.retireAt !== null &&
