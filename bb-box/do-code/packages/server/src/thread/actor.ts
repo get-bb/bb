@@ -1054,9 +1054,8 @@ export class ThreadActor implements Actor {
       if (doc.kind !== "chat" && caller.door !== "system" && caller.thread !== doc.parentId) {
         fail("conflict", "Only the thread that started this one writes in it");
       }
-      // What is switched off for this thread is not offered to the model for this message,
-      // nor what the person writing may not use.
-      await this.#withhold(harness, realm, undefined, caller.user);
+      // What is switched off for this thread is not offered to the model for this message.
+      await this.#withhold(harness, realm);
       took("withhold");
       // A message that was taken before is not taken again, however it was delivered then.
       const keys = [
@@ -1909,21 +1908,13 @@ export class ThreadActor implements Actor {
    * request (see `#modes`); the conversation keeps them, so that a call that comes anyway
    * reaches the guard that switched the tool off, which refuses it and says why.
    */
-  async #withhold(
-    harness: Harness,
-    realm: RealmHost,
-    mode?: InteractionMode,
-    answering?: string | null,
-  ): Promise<void> {
+  async #withhold(harness: Harness, realm: RealmHost, mode?: InteractionMode): Promise<void> {
     const doc = await harness.snapshot(ThreadDoc, context);
     const before = doc?.withheld ?? [];
     // Each plugin's list; one that cannot be asked now stays as it was: the guard refuses a
     // call either way.
-    const who = answering === undefined ? (doc?.answering ?? null) : answering;
     const lists = await Promise.all(
-      realm.kernel
-        .read(threadHost.withheld)
-        .map((source) => source.list(who).catch(() => undefined)),
+      realm.kernel.read(threadHost.withheld).map((source) => source.list().catch(() => undefined)),
     );
     const now = [
       ...new Set(lists.some((list) => list === undefined) ? before : (lists.flat() as string[])),

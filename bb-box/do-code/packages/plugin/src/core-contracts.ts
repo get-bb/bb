@@ -1213,9 +1213,9 @@ export const threadHost = contract("threadHost", {
   /**
    * The tools that are not to be offered to the model, by name, from each plugin that keeps
    * some back. Asked before each message is handed to the agent, so a rule that changed holds
-   * from the next one; `answering` is who that message is from (else whoever wrote last).
+   * from the next one.
    */
-  withheld: slot<{ list(answering: string | null): Promise<string[]> }>({
+  withheld: slot<{ list(): Promise<string[]> }>({
     description: "The tools a thread's model is not offered",
   }),
   /** Requests that wait for a person, and word when they change. */

@@ -51,8 +51,9 @@ members, apps and computers, and nothing of what an app does with them.
   its token) and what was shared with them by name.
 - **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
   own first, oldest first (for the owner, the server's computer), else one shared with them,
-  else none. Each call is for the person the thread answers (else its starter); one who may not use the computer
-  is not offered the tools that need it.
+  else none. Only a thread's creator makes it act, so each call is for them; a member who
+  reads someone else's thread does not reach its computer (its terminal, files and repository
+  are refused in words), shared with her or not: sharing is for threads of her own.
 
 Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses its host side,
 `LinkCore` (`@do-code/computers/link`), as it is.

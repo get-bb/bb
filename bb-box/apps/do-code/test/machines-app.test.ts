@@ -144,26 +144,45 @@ test("a fast command with 5 MB of output is answered with its end, saying how mu
   expect(output.trimEnd().endsWith("end")).toBe(true);
 });
 
-test("a member answering in the owner's thread is offered no machine tools until it is shared", async () => {
+test("a member reads the owner's thread and does not reach its computer, shared with her or not; her own thread there works", async () => {
   const { ada, bea, viaAda, server } = await start();
   const thread = await ada.ok("threads.create", { requestId: requestId() });
   const view = await ada.follow(thread.id);
   expect(await tool(ada, view, "bash", { command: "echo mine" })).toMatchObject({ status: "done" });
+  // Bea reads it: the call and what it printed.
   const theirs = await bea.follow(thread.id);
-  // Not shared with her: the model is not offered the tools, and is told why, in words.
-  const offered = await answer(bea, theirs, "/tools");
-  for (const name of MACHINE_TOOLS) expect(offered).not.toMatch(new RegExp(`\\b${name}\\b`));
-  const told = await answer(bea, theirs, "/prompt machines");
-  expect(told).toContain("which the person you are answering now may not use");
-  expect(told).toContain("its owner can share it with them");
-  expect(toolsOf(theirs.state!).filter((call) => call.name === "bash")).toHaveLength(1);
-  // Ada, answering again, has them.
-  expect(await answer(ada, view, "/tools")).toMatch(/\bbash\b/);
-  // Shared: Bea's call runs, on the same computer.
+  await theirs.until((state) => toolsOf(state).some((call) => call.output === "mine\n"));
+  // Its terminal, files and repository are Ada's alone, whether or not the computer is shared
+  // with Bea: sharing is for threads of her own.
+  const REFUSED = "Only Ada, who created this thread, can reach its computer.";
+  const reach = async () => {
+    for (const [op, input] of [
+      ["machines.terminalOpen", { cols: 80, rows: 24 }],
+      ["machines.terminalList", {}],
+      ["machines.listDir", { path: server.home }],
+      ["machines.search", { query: "x" }],
+      ["machines.readFile", { path: `${server.home}/.profile` }],
+      ["git.status", {}],
+      ["git.diff", {}],
+      ["git.fileAt", { path: "a", rev: "head" }],
+    ] as const) {
+      const answered = await bea.call(op, { threadId: thread.id, ...input });
+      expect(answered.status, op).toBe(422);
+      expect(answered.body.error.message, op).toBe(REFUSED);
+    }
+  };
+  await reach();
   await viaAda.ok("update", { machine: server.id, shared: true });
-  expect(await answer(bea, theirs, "/tools")).toMatch(/\bbash\b/);
-  const allowed = await tool(bea, theirs, "bash", { command: "echo hers; pwd" });
-  expect(allowed).toMatchObject({ status: "done", output: `hers\n${server.home}\n` });
+  await reach();
+  // Ada still reaches it.
+  expect(await ada.ok("machines.terminalList", { threadId: thread.id })).toEqual({ terminals: [] });
+  // A thread of Bea's own works on the computer shared with her.
+  const hers = await bea.ok("threads.create", { requestId: requestId() });
+  const there = await bea.follow(hers.id);
+  expect(await tool(bea, there, "bash", { command: "echo hers; pwd" })).toMatchObject({
+    status: "done",
+    output: `hers\n${server.home}\n`,
+  });
 });
 
 test("a member with no computer and none shared has a thread with no machine", async () => {

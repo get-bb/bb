@@ -50,6 +50,7 @@ import { MachineEnv, type MachineTarget } from "./env.ts";
 import { readPreparedImage } from "./images.ts";
 import { capText, cutFromRead, OUTPUT_CAP_CHARS } from "./output-cap.ts";
 import { stopIfAborted, unlessStopped } from "./stopping.ts";
+import { onlyItsCreator } from "./creator.ts";
 import { implementPanels, NO_PREVIEWS } from "./panels.ts";
 import {
   implementPairing,
@@ -1880,27 +1881,17 @@ export const machinesPlugin = definePlugin({
       }));
 
     /**
-     * What a message finds: the machine the thread works on, and whether the person it is from
-     * may use it. Where there is none they may use, and none would be started at the first
-     * call, the tools that need one are not offered to the model, and the section says why.
+     * Where the thread's creator has no machine, and none would be started at the first call,
+     * the tools that need one are not offered to the model, and the section says why. Only the
+     * creator makes a thread act, so the machine is theirs to use whenever there is one.
      */
-    let finds: { machine: UsableMachine | undefined; may: boolean } | undefined;
     bb.add(threadHost.withheld, {
-      list: async (answering) => {
+      list: async () => {
         // Asked afresh, and not kept: what a call finds is looked up on its own.
         const { machines: list } = await bb.call(machines.usable, { threadId });
         const settled = await current.get();
-        const machine = workingOf(list, settled.machineId);
-        const connector = machine === undefined ? null : connectorOf(machine.connector);
         const may =
-          machine === undefined
-            ? (await ownSandbox()) !== undefined
-            : answering === null ||
-              connector === null ||
-              !isDirect(connector) ||
-              connector.mayUse === undefined ||
-              (await connector.mayUse(machine.machineKey, answering).catch(() => true));
-        finds = { machine, may };
+          workingOf(list, settled.machineId) !== undefined || (await ownSandbox()) !== undefined;
         if (may) return [];
         return (await thread.tools())
           .map((tool) => tool.name)
@@ -1919,9 +1910,6 @@ export const machinesPlugin = definePlugin({
             // What the web app does with `![](path)` (`@do-code/client/pages`' `pages.link`, `readMedia`).
             const PICTURES =
               "To show people a picture that is a file on the machine you are working on (a screenshot, a chart you saved), write it in your reply as a Markdown image with its absolute path, on a line of its own: `![what it shows](/path/to/shot.png)`. PNG, JPEG, GIF and WebP files up to 10 MB are drawn in the conversation. The picture is kept with the thread as it is when you reply, so make it before you name it, and give a later version a new file name.";
-            if (finds?.may === false && finds.machine !== undefined) {
-              return `This thread works on ${finds.machine.name}, which the person you are answering now may not use, so the file and shell tools are not offered while you answer them. Answer in words, and if what they ask needs the machine, say so: its owner can share it with them, or they can start a thread of their own on a computer of theirs.`;
-            }
             if (list.length === 0) {
               return ownSandboxConnector(ownKind?.kind) !== undefined
                 ? `The file and shell tools (read, write, edit, bash) run on a machine. You have none yet: the first call starts a sandbox of this thread's own. ${rules.advice(ownSandboxConnector()!.traits).replace(/^it/, "It")}. ${TOOL}\n${PICTURES}`
@@ -2373,7 +2361,8 @@ export const machinesPlugin = definePlugin({
         known = undefined;
       },
     });
-    bb.implement(machines.writeFile, async (input) => {
+    bb.implement(machines.writeFile, async (input, context) => {
+      await onlyItsCreator(bb, context);
       const target = await need(input.machine);
       if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
       await target.sandbox.fs.writeFile(

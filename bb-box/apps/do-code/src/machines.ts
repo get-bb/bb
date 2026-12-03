@@ -4,7 +4,7 @@
  * The connector threads get their computer from in bb box (`DOCODE_SANDBOX=machines`).
  *
  * Every call goes through the platform to Machines, for the member Do Code names from its own
- * records: in a thread, the person it is answering (whoever wrote last, else whoever started it). Machines decides
+ * records: in a thread, the person who created it, the only one who makes it act. Machines decides
  * whether that member may use the computer, and says so in words when not.
  *
  * - `exec` is a run: `exec.start` with an id of the call's own, then `exec.follow`, at most 25 s
@@ -428,8 +428,9 @@ const held: HeldComputers = {
  * (oldest first: for the workspace's owner that is the server's own computer, made when Machines
  * first started), then those shared with them; none where there are none. The first is the one
  * the thread is given. Each is a person's own computer to Do Code, as a computer paired with it
- * is, the server's no different. Each call is for the person the thread is answering; Machines
- * says whether they may use the computer.
+ * is, the server's no different. Each call is for the thread's creator, the only one who makes
+ * it act; Machines says whether they may use the computer. A computer shared with a member is
+ * for threads of that member's own.
  */
 export const machinesAppPlugin = definePlugin({
   manifest: {
@@ -441,13 +442,9 @@ export const machinesAppPlugin = definePlugin({
   },
   server(bb: TrustedServerApi) {
     const thread = bb.thread;
-    // Whoever the thread answers; before anyone has written, whoever started it (a panel
-    // opened on a new thread).
-    const member = async () => {
-      if (thread === null) return undefined;
-      const info = await thread.info();
-      return info.answering ?? info.createdBy ?? undefined;
-    };
+    // Only whoever created the thread makes it act (single player), so every call is theirs.
+    const member = async () =>
+      thread === null ? undefined : ((await thread.info()).createdBy ?? undefined);
     bb.add(machines.connector, {
       id: "machines",
       label: "A computer",
@@ -475,15 +472,6 @@ export const machinesAppPlugin = definePlugin({
           shared: one.shared,
           readOnly: one.readOnly,
         }));
-      },
-      mayUse: async (key, someone) => {
-        try {
-          await call(machinesApi, "get", { machine: key }, { member: someone });
-          return true;
-        } catch (error) {
-          if (error instanceof BbError && error.name === "NotFound") return false;
-          throw error;
-        }
       },
     });
   },

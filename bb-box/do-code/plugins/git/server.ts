@@ -7,6 +7,7 @@ import { memory } from "../memory/contract.ts";
 import { resources } from "../resources/contract.ts";
 import { github } from "../github/contract.ts";
 import { git, type GitData } from "./contract.ts";
+import { onlyItsCreator } from "../machines/creator.ts";
 import {
   basename,
   diffScript,
@@ -692,13 +693,16 @@ export const gitPlugin = definePlugin({
       return found;
     };
 
-    bb.implement(git.status, async ({ resourceId, wake }) => {
+    // A look at the repository on the thread's computer: its creator's alone.
+    bb.implement(git.status, async ({ resourceId, wake }, context) => {
+      await onlyItsCreator(bb, context);
       const { resource, data } = await workOf(resourceId);
       const looked = await inspect(data, true, wake !== false);
       return { resourceId: resource.id, machine: data.machine, path: data.path, ...looked };
     });
 
-    bb.implement(git.diff, async ({ resourceId, path, against }) => {
+    bb.implement(git.diff, async ({ resourceId, path, against }, context) => {
+      await onlyItsCreator(bb, context);
       const { data } = await workOf(resourceId);
       const script = `cd ${q(data.path)} 2>/dev/null || exit 0\n${diffScript(data.base, path, MAX_PATCH_BYTES, against ?? "base")}`;
       const { output } = await exec(data.machine, "/", script);
@@ -706,7 +710,8 @@ export const gitPlugin = definePlugin({
       return { patch: truncated ? output.slice(0, MAX_PATCH_BYTES) : output, truncated };
     });
 
-    bb.implement(git.fileAt, async ({ resourceId, path, rev }) => {
+    bb.implement(git.fileAt, async ({ resourceId, path, rev }, context) => {
+      await onlyItsCreator(bb, context);
       const { data } = await workOf(resourceId);
       if (rev.startsWith("-")) fail("invalid", "That is not a revision");
       const script = `cd ${q(data.path)} 2>/dev/null || { echo "exists=0"; exit 0; }\n${fileAtScript(data.base, path, rev, MAX_FILE_BYTES)}`;

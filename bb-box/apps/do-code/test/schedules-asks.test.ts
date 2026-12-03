@@ -192,7 +192,8 @@ describe("what the agent asks", () => {
     });
     const request = asked.requests.find((one) => one.answer === "secrets.answer")!;
     expect(request.title).toBe("The agent asks for SERVICE_KEY");
-    await bea.ok("secrets.answer", {
+    // Given by the thread's creator: only she reaches its computer (single player).
+    await ada.ok("secrets.answer", {
       threadId: shared,
       requestId: request.id,
       values: { SERVICE_KEY: "service-value-1" },
@@ -207,7 +208,7 @@ describe("what the agent asks", () => {
     const row = after.messages
       .flatMap((message) => message.parts)
       .find((part) => part.type === "row" && part.kind === "secrets.answered");
-    expect(row).toMatchObject({ title: "Bea gave: SERVICE_KEY", data: { by: "Bea", saved: true } });
+    expect(row).toMatchObject({ title: "Ada gave: SERVICE_KEY", data: { by: "Ada", saved: true } });
   });
 
   test("a thread's keep-going spending and the month's budget left are read by members", async () => {

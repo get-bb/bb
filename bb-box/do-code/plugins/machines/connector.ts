@@ -98,8 +98,6 @@ export type DirectConnector = ConnectorBase & {
       readOnly: boolean;
     }[]
   >;
-  /** Whether `member` may use the machine behind `key`: who a thread answers may not. */
-  mayUse?(key: string, member: string): Promise<boolean>;
   /**
    * For the same kind of connector: what a person does with those computers, done where they
    * are held, for the member asking. Listed beside the machines Do Code keeps, and paired,
