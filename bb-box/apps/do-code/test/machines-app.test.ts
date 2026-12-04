@@ -4,7 +4,7 @@
  * folder here), or on none. The prober fixture (apps/machines/test) stands in for Computers
  * settings: to share a computer, and to enroll one for a member.
  */
-import { execFileSync } from "node:child_process";
+import { testSleeper } from "../../../tools/test-sleeper.ts";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -201,29 +201,18 @@ test("a command a member's thread left running on a computer shared with her sto
   await viaAda.ok("update", { machine: server.id, shared: true });
   const hers = await bea.ok("threads.create", { requestId: requestId() });
   const there = await bea.follow(hers.id);
-  // A number of seconds nothing else here sleeps for, to find it among the processes by.
-  const command = "sleep 2743";
-  const alive = () => {
-    try {
-      execFileSync("pgrep", ["-f", command]);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const { command, alive, cleanUp: stopOwn } = testSleeper(2743);
+
   try {
     const started = await tool(bea, there, "bash", { command, run_in_background: true });
     expect(String(started.output)).toContain("Started in the background as b1");
-    expect(alive()).toBe(true);
+    await expect.poll(alive).toBe(true);
     // Do Code can no longer act for her once she is removed, so Machines stops it.
     const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
     expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
     await waitUntil(() => !alive(), 30_000);
   } finally {
-    // Not left behind by a run of this test that fails.
-    try {
-      execFileSync("pkill", ["-f", command]);
-    } catch {}
+    stopOwn();
   }
 });
 
