@@ -455,15 +455,22 @@ export class Person {
       method,
       headers: {
         ...(this.origin === null ? {} : { origin: this.origin }),
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(body === undefined
+          ? {}
+          : {
+              "content-type":
+                body instanceof Uint8Array
+                  ? "application/gzip"
+                  : "application/json",
+            }),
         ...(this.cookies.size > 0 ? { cookie: this.cookieHeader() } : {}),
         ...headers,
       },
       body:
         body === undefined
           ? null
-          : typeof body === "string"
-            ? body
+          : typeof body === "string" || body instanceof Uint8Array
+            ? (body as string | Uint8Array<ArrayBuffer>)
             : JSON.stringify(body),
     });
     for (const line of response.headers.getSetCookie()) {

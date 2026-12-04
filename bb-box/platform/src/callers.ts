@@ -36,6 +36,11 @@ export interface AppCaller {
   readonly via: "app";
   readonly member: Member | undefined;
   readonly appId: string;
+  /**
+   * The version whose backend is calling: the live one, or one being tried (a new version's
+   * backend may call while it starts, before it is live).
+   */
+  readonly app: App;
   /** The `BB_APP_TOKEN` of the start of the backend that is calling. */
   readonly appToken: string;
   /** Whether that start of the backend is still the app's running one. */
@@ -211,6 +216,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
             via: "app",
             member: undefined,
             appId: app.id,
+            app,
             appToken,
             running,
           };
@@ -226,7 +232,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
             `There is no member ${memberHeader} in this workspace.`,
           );
         }
-        return { via: "app", member, appId: app.id, appToken, running };
+        return { via: "app", member, appId: app.id, app, appToken, running };
       };
 
       const stillAllowed = (caller: Caller) =>
@@ -246,7 +252,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
         item: Usable,
         what: string,
       ) => {
-        const app = apps.byId(caller.appId);
+        const app = caller.via === "app" ? caller.app : apps.byId(caller.appId);
         if (app === undefined)
           return forbidden("The app holding this token is not installed.");
         const serves = server.id === app.id;

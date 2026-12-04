@@ -1,9 +1,14 @@
 /**
- * The installed apps: every folder under the apps directory with an `app.json`, checked against
- * docs/protocol/1-manifest.md at start. A folder that does not follow the page is refused with a
- * sentence naming the file and the problem, and the others load.
+ * The apps the workspace runs now, and how an app's folder is read: its `app.json` and catalog,
+ * checked against docs/protocol/1-manifest.md. A folder that does not follow the page is refused
+ * with a sentence naming the file and the problem.
+ *
+ * `Apps` is the live set: which version of each app is live, as the router, the shell and the
+ * backends see it. It starts empty; installs.ts fills it at start (the apps that come with bb box
+ * and those the owner installed) and changes it as apps are installed, replaced and removed.
  */
-import { Context, Effect, Layer } from "effect";
+import { Context, Layer } from "effect";
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -14,7 +19,6 @@ import {
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
-import { Settings } from "./settings.ts";
 
 export interface Operation {
   readonly kind: "query" | "mutation";
@@ -64,7 +68,8 @@ export interface Catalog {
   readonly json: unknown;
 }
 
-export interface App {
+/** An app's folder, read and checked: one version of the app. */
+export interface AppFolder {
   readonly id: string;
   readonly name: string;
   readonly dir: string;
@@ -76,7 +81,14 @@ export interface App {
   /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
   readonly icon: string | undefined;
   readonly api: Catalog | undefined;
+  /** The catalog's file, when there is one. */
+  readonly apiFile: string | undefined;
   readonly uses: ReadonlyArray<string>;
+}
+
+/** An app as the workspace runs it: the folder of its live version, and that version's number. */
+export interface App extends AppFolder {
+  readonly version: number;
 }
 
 /** One open route (docs/protocol/1-manifest.md, `backend.open`). */
@@ -104,28 +116,77 @@ export interface Backend {
   readonly stopSeconds: number;
 }
 
+/** What changed in the live set: an app put in (installed, or another version live), or taken out. */
+export type AppsChange =
+  | {
+      readonly kind: "live";
+      readonly app: App;
+      readonly before: App | undefined;
+    }
+  | { readonly kind: "removed"; readonly app: App };
+
 export interface AppsShape {
+  /** Every app with a live version, in the order of their ids. */
   readonly all: ReadonlyArray<App>;
   readonly byId: (id: string) => App | undefined;
   /** The app serving this API. */
   readonly serving: (apiName: string) => App | undefined;
+  /** Names the set as it is now: another value after every change. */
+  readonly version: () => string;
+  /** Runs `listener` after each change. Returns a function that stops it. */
+  readonly onChange: (listener: (change: AppsChange) => void) => () => void;
+  /** Makes `app` the live version of its id (installs.ts only). */
+  readonly put: (app: App) => void;
+  /** Takes the app out of the set (installs.ts only). */
+  readonly drop: (id: string) => void;
 }
 
 export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
-  static readonly layer = Layer.effect(
-    Apps,
-    Effect.gen(function* () {
-      const settings = yield* Settings;
-      const { apps, refused } = loadApps(settings.appsDir);
-      for (const sentence of refused)
-        yield* Effect.logWarning(`refused ${sentence}`);
-      return Apps.of({
-        all: apps,
-        byId: (id) => apps.find((app) => app.id === id),
-        serving: (name) => apps.find((app) => app.api?.name === name),
-      });
-    }),
-  );
+  static readonly layer = Layer.sync(Apps, () => {
+    const live = new Map<string, App>();
+    let sorted: ReadonlyArray<App> = [];
+    const epoch = randomBytes(4).toString("hex");
+    let changes = 0;
+    const listeners = new Set<(change: AppsChange) => void>();
+    const changed = (change: AppsChange) => {
+      sorted = [...live.values()].sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+      );
+      changes++;
+      for (const listener of listeners) {
+        try {
+          listener(change);
+        } catch (error) {
+          process.stderr.write(
+            `A change of the apps was not passed on: ${String(error)}\n`,
+          );
+        }
+      }
+    };
+    return Apps.of({
+      get all() {
+        return sorted;
+      },
+      byId: (id) => live.get(id),
+      serving: (name) => sorted.find((app) => app.api?.name === name),
+      version: () => `${epoch}.${changes}`,
+      onChange: (listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      put: (app) => {
+        const before = live.get(app.id);
+        live.set(app.id, app);
+        changed({ kind: "live", app, before });
+      },
+      drop: (id) => {
+        const app = live.get(id);
+        if (app === undefined) return;
+        live.delete(id);
+        changed({ kind: "removed", app });
+      },
+    });
+  });
 }
 
 class Bad extends Error {}
@@ -147,63 +208,86 @@ const topicName = operationName;
 
 /** Every app under `appsDir`, and a sentence for each folder that was refused. */
 export const loadApps = (appsDir: string) => {
-  const apps: App[] = [];
+  const apps: AppFolder[] = [];
   const refused: string[] = [];
-  const shown = (file: string) => relative(resolve(appsDir, ".."), file);
+  const from = resolve(appsDir, "..");
   const entries = existsSync(appsDir) ? readdirSync(appsDir).sort() : [];
   for (const name of entries) {
     const dir = join(appsDir, name);
-    let file = join(dir, "app.json");
-    try {
-      // A broken link or an unreadable folder refuses this app only.
-      let realDir: string;
-      try {
-        if (!statSync(dir).isDirectory()) continue;
-        realDir = realpathSync(dir);
-      } catch {
-        throw new Bad(
-          `${shown(dir)}: the folder cannot be read (a broken link?).`,
-        );
-      }
-      if (!existsSync(file)) continue;
-      const manifest = readJson(realDir, file, shown);
-      const app = checkManifest(
-        manifest,
-        dir,
-        realDir,
-        (problem) => new Bad(`${shown(file)}: ${problem}`),
-      );
-      let api: Catalog | undefined;
-      if (typeof manifest["api"] === "string") {
-        file = resolve(dir, manifest["api"]);
-        if (!isInside(dir, file))
-          throw new Bad(
-            `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
-          );
-        api = checkCatalog(
-          readJson(realDir, file, shown),
-          (problem) => new Bad(`${shown(file)}: ${problem}`),
-        );
-      }
-      const clash =
-        apps.find((other) => other.id === app.id) ??
-        (api === undefined
-          ? undefined
-          : apps.find((other) => other.api?.name === api.name));
-      if (clash !== undefined) {
-        throw new Bad(
-          clash.id === app.id
-            ? `${shown(file)}: the id "${app.id}" is already taken by ${shown(clash.dir)}.`
-            : `${shown(file)}: ${clash.id} already serves the API "${api!.name}".`,
-        );
-      }
-      apps.push({ ...app, api });
-    } catch (error) {
-      if (!(error instanceof Bad)) throw error;
-      refused.push(error.message);
+    const loaded = loadApp(dir, from);
+    if (loaded === undefined) continue;
+    if (typeof loaded === "string") {
+      refused.push(loaded);
+      continue;
     }
+    const shown = (file: string) => relative(from, file);
+    const clash =
+      apps.find((other) => other.id === loaded.id) ??
+      (loaded.api === undefined
+        ? undefined
+        : apps.find((other) => other.api?.name === loaded.api!.name));
+    if (clash !== undefined) {
+      const file =
+        clash.id === loaded.id ? join(dir, "app.json") : loaded.apiFile!;
+      refused.push(
+        clash.id === loaded.id
+          ? `${shown(file)}: the id "${loaded.id}" is already taken by ${shown(clash.dir)}.`
+          : `${shown(file)}: ${clash.id} already serves the API "${loaded.api!.name}".`,
+      );
+      continue;
+    }
+    apps.push(loaded);
   }
   return { apps, refused };
+};
+
+/**
+ * One app's folder, read and checked; or the sentence that refuses it, naming the file as a path
+ * from `from`; or undefined for a folder with no `app.json` (not an app).
+ */
+export const loadApp = (
+  dir: string,
+  from: string,
+): AppFolder | string | undefined => {
+  const shown = (file: string) => relative(from, file) || ".";
+  let file = join(dir, "app.json");
+  try {
+    // A broken link or an unreadable folder refuses this app only.
+    let realDir: string;
+    try {
+      if (!statSync(dir).isDirectory()) return undefined;
+      realDir = realpathSync(dir);
+    } catch {
+      throw new Bad(
+        `${shown(dir)}: the folder cannot be read (a broken link?).`,
+      );
+    }
+    if (!existsSync(file)) return undefined;
+    const manifest = readJson(realDir, file, shown);
+    const app = checkManifest(
+      manifest,
+      dir,
+      realDir,
+      (problem) => new Bad(`${shown(file)}: ${problem}`),
+    );
+    let api: Catalog | undefined;
+    let apiFile: string | undefined;
+    if (typeof manifest["api"] === "string") {
+      file = apiFile = resolve(dir, manifest["api"]);
+      if (!isInside(dir, file))
+        throw new Bad(
+          `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
+        );
+      api = checkCatalog(
+        readJson(realDir, file, shown),
+        (problem) => new Bad(`${shown(file)}: ${problem}`),
+      );
+    }
+    return { ...app, api, apiFile };
+  } catch (error) {
+    if (!(error instanceof Bad)) throw error;
+    return error.message;
+  }
 };
 
 /** A path prefix of a raw or open route: `/<part>...`, no `.` or `..`, no trailing `/`. */

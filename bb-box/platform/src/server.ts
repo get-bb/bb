@@ -1,6 +1,7 @@
 /**
  * The whole platform as one Layer. Read bottom to top for start-up order; shutdown is the
- * reverse: the HTTP server stops, the backends are stopped, then the databases close.
+ * reverse: the HTTP server stops, the backends are stopped, then the databases close. The apps
+ * are put in place last (installs.ts), once everything that follows them is listening.
  */
 import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
@@ -17,13 +18,15 @@ import { AuthRoutes } from "./http/auth.ts";
 import { AppFiles, ShellPage } from "./http/files.ts";
 import { Guard } from "./http/guard.ts";
 import { ShellRoutes } from "./http/shell.ts";
+import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
 import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 
-export const Services = FrontDoor.layer.pipe(
+export const Services = Installs.layer.pipe(
+  Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
   Layer.provideMerge(Callers.layer),
   Layer.provideMerge(Members.layer),

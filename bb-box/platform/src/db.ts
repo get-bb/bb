@@ -94,6 +94,30 @@ export const schema = `
     value text not null
   );
   insert or ignore into platform_meta (name, value) values ('database', lower(hex(randomblob(8))));
+  -- The workspace's apps (docs/installing-apps.md, "What the platform keeps"): the number of the
+  -- live version, none once the app is removed; when that changed and who changed it (no one:
+  -- the platform, at start).
+  create table if not exists apps (
+    id text primary key,
+    live integer,
+    changed_at integer not null,
+    changed_by text
+  );
+  -- Each app's versions, numbered from 1, never reused. The source is 'bb-box' (came with bb
+  -- box, run in place from the apps folder) or 'upload' (unpacked to versions/<id>/<n>/). The
+  -- state: 'ready' (its files are there), 'refused' (it did not go live; output says why) or 'gone'
+  -- (its files are deleted, or the apps folder no longer has it).
+  create table if not exists versions (
+    app text not null references apps (id),
+    n integer not null,
+    source text not null,
+    installed_by text,
+    installed_at integer not null,
+    digest text,
+    state text not null,
+    output text not null default '',
+    primary key (app, n)
+  );
 `;
 
 export const open = (file: string) => {

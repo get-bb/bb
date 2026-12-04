@@ -82,7 +82,13 @@ One operation takes a folder (packed as a `.tgz`) and makes it a version:
 
 1. **Unpack** into a folder of its own under `<data>/versions/<id>/`. Refused:
    a link of any kind, an absolute path, a path with `..`, anything that is
-   not a file or a folder, more than the size limit.
+   not a file or a folder. **There is no limit of size**, of the archive, of
+   what it unpacks to, or of how many files it holds: only the owner installs,
+   and the owner is trusted; a mistaken upload costs disk, which removing the
+   version gives back. So the archive is unpacked as it arrives, never held in
+   memory: a large app costs disk, not memory. A disk that fills, or an upload
+   that stops arriving (nothing for 30 seconds; there is no limit on how long
+   the whole takes), is one sentence, and the half-written folder is removed.
 2. **Build**, if the manifest has build commands (step 3).
 3. **Check** the manifest and the catalog, by the rules of protocol page 1.
 4. **Check it against the workspace:**

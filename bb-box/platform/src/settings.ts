@@ -47,6 +47,12 @@ export interface SettingsShape {
   /** No production switch: a smaller deadline is supplied only by the test launcher. */
   readonly bodyMs: number;
   readonly publishIdleMs: number;
+  /**
+   * How long a new version's backend has to answer `GET /bb/health` before it is refused and the
+   * version before it runs again (docs/installing-apps.md, "Going live"): 30 seconds, as at
+   * any start, shorter only in tests.
+   */
+  readonly goLiveMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -143,6 +149,7 @@ export const readSettings = (
     openAnswerMs: 60_000,
     bodyMs: 30_000,
     publishIdleMs: 30_000,
+    goLiveMs: 30_000,
   };
 };
 

@@ -677,9 +677,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         api: server.api!.name,
         ...backends.state(server.id),
       });
-      const servers = apps.all.filter(
-        (app) => app.api !== undefined && app.backend !== undefined,
-      );
+      /** The apps whose backend serves an API, as the set is now. */
+      const servers = () =>
+        apps.all.filter(
+          (app) => app.api !== undefined && app.backend !== undefined,
+        );
       /** Event connections backends hold, following topics as themselves, by app. */
       const appConnections = new Map<string, Set<EventConnection>>();
       /** Ends those of a start of the backend that is over. */
@@ -701,7 +703,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
       );
       const unlisten = backends.onChange((appId) => {
         endAppConnections(appId);
-        const server = servers.find((app) => app.id === appId);
+        const server = servers().find((app) => app.id === appId);
         if (server === undefined) return;
         hub.tell(
           (connection) => usedApis(connection.appId).has(server.api!.name),
@@ -709,6 +711,21 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         );
       });
       yield* Effect.addFinalizer(() => Effect.sync(unlisten));
+      // An app removed: what its frames hold open ends (the shell closes them too), and so do
+      // its backend's own connections. Its frame tokens are refused from now on (callers.ts).
+      const unlistenApps = apps.onChange((change) => {
+        if (change.kind !== "removed") return;
+        const reason = {
+          name: "NotFound",
+          message: `${change.app.name} was removed from this workspace.`,
+        };
+        hub.closeWhere(
+          (connection) => connection.appId === change.app.id,
+          reason,
+        );
+        endAppConnections(change.app.id, true);
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(unlistenApps));
       // Every start's end, routed or not: its event connections end with it.
       const unlistenEnded = backends.onEnded((appId) =>
         endAppConnections(appId),
@@ -772,13 +789,30 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         request: IncomingMessage,
         response: ServerResponse,
         safe: ReturnType<typeof shield>,
-        large = false,
+        large: boolean | "idle" = false,
       ) => {
         if (request.complete) return;
         const cut = safe(() => {
           if (request.complete || request.socket.destroyed) return;
           if (response.headersSent) {
             response.destroy();
+            request.destroy();
+            return;
+          }
+          if (large === "idle") {
+            // An app's archive (http/shell.ts): the sentence, and the install it was for cleans
+            // up what it had unpacked once its body ends here.
+            const body = JSON.stringify({
+              error: {
+                name: "TimedOut",
+                message: `Nothing more of the archive arrived for ${bodyMs / 1000} seconds. Nothing was installed.`,
+                from: "platform",
+              },
+            });
+            request.socket.end(
+              `HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+            );
+            request.socket.destroySoon();
             request.destroy();
             return;
           }
@@ -801,11 +835,36 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           request.socket.destroySoon();
         });
         // The whole body within `bodyMs`; a large one, a byte every `bodyMs` and all of it
-        // within `largeBodyMs`.
-        const timer = setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
-        timer.unref();
+        // within `largeBodyMs`; an app's archive, a byte every `bodyMs` however long it takes
+        // (an install has no limit of size, docs/installing-apps.md).
+        const timer =
+          large === "idle"
+            ? undefined
+            : setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
+        timer?.unref();
         let idle: NodeJS.Timeout | undefined;
-        if (large) {
+        let watch: NodeJS.Timeout | undefined;
+        if (large === "idle") {
+          // Its route reads the body only once it has checked who asks: a `data` listener here
+          // would let what arrives meanwhile go by unread. The connection's own count of bytes
+          // says whether anything still arrives.
+          let seen = request.socket.bytesRead;
+          let quietSince = Date.now();
+          watch = setInterval(
+            () => {
+              const now = request.socket.bytesRead;
+              if (now !== seen) {
+                seen = now;
+                quietSince = Date.now();
+              } else if (Date.now() - quietSince >= bodyMs) {
+                clearInterval(watch);
+                cut();
+              }
+            },
+            Math.min(1000, bodyMs / 4),
+          );
+          watch.unref();
+        } else if (large) {
           const quiet = () => {
             clearTimeout(idle);
             idle = setTimeout(cut, bodyMs);
@@ -817,6 +876,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         const done = () => {
           clearTimeout(timer);
           clearTimeout(idle);
+          clearInterval(watch);
         };
         request.once("end", done);
         request.once("close", done);
@@ -1372,7 +1432,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         // Where each backend this caller may call stands, after `open`; then each change.
         const used = usedApis(caller.appId);
         const opened = connection.id;
-        for (const server of servers) {
+        for (const server of servers()) {
           if (used.has(server.api!.name))
             hub.tell((other) => other.id === opened, backendEvent(server));
         }
@@ -2088,11 +2148,15 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
               (request.headers["content-type"] ?? "").startsWith(
                 "application/x-ndjson",
               );
-            // An open route that takes more than 1 MB is given longer for its body.
+            // An open route that takes more than 1 MB is given longer for its body; an app's
+            // archive the shell uploads (http/shell.ts), as long as it keeps arriving.
             const large =
-              target?.kind === "open" &&
-              (openRouteFor(target.rest)?.maxBodyBytes ?? 0) >
-                defaultOpenBodyBytes;
+              request.method === "POST" &&
+              (request.url ?? "").split("?")[0] === "/shell/apps"
+                ? ("idle" as const)
+                : target?.kind === "open" &&
+                  (openRouteFor(target.rest)?.maxBodyBytes ?? 0) >
+                    defaultOpenBodyBytes;
             if (!ndjsonPublish) deadline(request, response, safe, large);
             // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
             // to its backend like any request, unless it says `crossOrigin` (openHttp).

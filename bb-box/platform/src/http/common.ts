@@ -11,7 +11,14 @@ import { originFor, type SettingsShape } from "../settings.ts";
 
 export const refusal = (error: Refused, headers?: Record<string, string>) =>
   HttpServerResponse.jsonUnsafe(
-    { error: { name: error.name, message: error.message, from: "platform" } },
+    {
+      error: {
+        ...error.details,
+        name: error.name,
+        message: error.message,
+        from: "platform",
+      },
+    },
     { status: error.status, ...(headers === undefined ? {} : { headers }) },
   );
 

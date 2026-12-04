@@ -173,6 +173,10 @@ learns what a workspace has from the list of APIs and operations the shell gives
 
 ## What the platform does with it
 
-At start it reads every app folder, refuses a manifest or catalog that does not follow this page
-(with the reason, naming the file), and serves each loaded catalog at
-`GET /api/w/<workspace>/catalog/<api-name>`.
+It reads an app's folder each time a version of the app is installed or made live, and at start
+for every live version and every app that comes with bb box
+([installing-apps.md](../installing-apps.md)). A manifest or catalog that does not follow this
+page is refused with the reason, naming the file (`app.json: "name" must be a name to show.`),
+and nothing changes. The catalog of each live app is served at
+`GET /api/w/<workspace>/catalog/<api-name>`; the set of apps, and so the catalogs, can change
+while the platform runs.

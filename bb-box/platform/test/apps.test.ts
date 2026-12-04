@@ -375,7 +375,7 @@ describe("loading", () => {
     const ada = new Person(platform.url);
     await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
     expect((await ada.call("GET", "/shell/apps")).body.apps).toEqual([
-      { id: "fine", name: "Fine" },
+      { id: "fine", name: "Fine", version: 1 },
     ]);
   });
 
@@ -445,7 +445,7 @@ describe("loading", () => {
     const ada = new Person(platform.url);
     await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
     expect((await ada.call("GET", "/shell/apps")).body.apps).toEqual([
-      { id: "drawn", name: "Drawn", icon: "/icons/drawn" },
+      { id: "drawn", name: "Drawn", icon: "/icons/drawn", version: 1 },
     ]);
   });
 
