@@ -1482,12 +1482,14 @@
                 "type": "null"
               }
             ]
-          }
+          },
+          "lost": {}
         },
         "required": [
           "machine",
           "cwd",
-          "home"
+          "home",
+          "lost"
         ]
       },
       "errors": [

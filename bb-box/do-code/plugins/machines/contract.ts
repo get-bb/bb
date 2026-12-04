@@ -88,6 +88,15 @@ export type Machine = {
 
 const MachineShape = Type.Unsafe<Machine>(Type.Any());
 
+/**
+ * The machine a thread settled on, once the thread can no longer use it: nothing runs then, and
+ * the thread does not move to another by itself. `name` is what it was called when last seen
+ * (null for a thread settled before names were kept). `reason`: `removed` where it was the
+ * thread's starter's own computer, `unshared` where it was somebody else's that is no longer
+ * shared with them (or was removed by its owner).
+ */
+export type LostMachine = { id: string; name: string | null; reason: "removed" | "unshared" };
+
 /** A machine as the agent's `machines` tool lists it. */
 export type ListedMachine = {
   id: string;
@@ -538,6 +547,8 @@ export const machines = contract("machines", {
       machine: Type.Union([MachineShape, Type.Null()]),
       cwd: Type.Union([Type.String(), Type.Null()]),
       home: Type.Union([Type.String(), Type.Null()]),
+      /** The machine it settled on, where it can no longer use it: then `machine` is null. */
+      lost: Type.Union([Type.Unsafe<LostMachine>(Type.Any()), Type.Null()]),
     }),
   }),
   /** Say which machine a thread is working on from now on, and in which directory. */

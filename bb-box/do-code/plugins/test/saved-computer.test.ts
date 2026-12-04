@@ -353,6 +353,81 @@ describe("what is saved about a computer is its id", () => {
     });
   });
 
+  describe("a thread never moves to another computer by itself", () => {
+    const current = (user: string, threadId: string) =>
+      bb.op<{
+        machine: { name: string } | null;
+        lost: { id: string; name: string | null; reason: string } | null;
+      }>(user, "machines.current", { threadId });
+    /** A thread of `user`'s put on `desk` with its first message, which runs `pwd` there. */
+    const launch = async (user: string, desk: { id: string; name: string }, home: string) => {
+      const thread = await newThread(bb, user);
+      const sent = await bb.request(user, "POST", `/api/v1/threads/${thread.id}/messages`, {
+        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+        requestId: `on-${desk.name}`,
+        where: { machineId: desk.id, machine: desk.name },
+      });
+      expect(sent.status, await sent.clone().text()).toBeLessThan(300);
+      const state = await bb.follow(
+        user,
+        thread.id,
+        (next) => settled(next) && toolsOf(next).length > 0,
+      );
+      expect(toolsOf(state).at(-1)!.output).toContain(home);
+      return thread;
+    };
+
+    it("not when the computer it is on stops being shared with whoever started it", async () => {
+      const lab = await ownComputer(bb, "lab-u");
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const thread = await launch("maya", lab.machine, lab.home);
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 0 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const after = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      expect(after.call).toMatchObject({ status: "error", notRun: true });
+      expect(after.call.output).toBe(
+        'Nothing ran. This thread works on "lab-u", which is no longer shared with Maya. A thread does not move to another computer by itself: tell the person, who can have it shared or paired again, or start a thread on another.',
+      );
+      expect(await current("maya", thread.id)).toMatchObject({
+        machine: null,
+        lost: { id: lab.machine.id, name: "lab-u", reason: "unshared" },
+      });
+      // Shared again, it is the thread's computer again.
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const back = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      expect(back.call.output).toContain(lab.home);
+      expect(await current("maya", thread.id)).toMatchObject({
+        machine: { name: "lab-u" },
+        lost: null,
+      });
+    });
+
+    it("not when its starter's own computer is removed, by the name it had last", async () => {
+      const desk = await ownComputer(bb, "desk-u");
+      const thread = await launch("sawyer", desk.machine, desk.home);
+      await rename(desk.machine.id, "desk-u2", thread.id);
+      const renamed = await callTool(bb, thread.id, "bash", { command: "pwd" });
+      expect(renamed.call.output).toContain(desk.home);
+      await bb.platform.db.batch([
+        { sql: "DELETE FROM docode_computers WHERE id = ?", params: [desk.machine.id] },
+      ]);
+      const after = await callTool(bb, thread.id, "bash", { command: "pwd" });
+      expect(after.call).toMatchObject({ status: "error", notRun: true });
+      expect(after.call.output).toContain(
+        'This thread works on "desk-u2", which is no longer among Sawyer\'s computers: it was removed.',
+      );
+      expect(await current("sawyer", thread.id)).toMatchObject({
+        machine: null,
+        lost: { id: desk.machine.id, name: "desk-u2", reason: "removed" },
+      });
+    });
+  });
+
   it("a place is matched by its computer's id after a rename, and saved again with the name it has now", async () => {
     const desk = await ownComputer(bb, "desk-m");
     const thread = await newThread(bb);
