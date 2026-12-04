@@ -100,9 +100,15 @@ interface FileSearchThreadStorageSelection {
   path: string;
 }
 
+interface FileSearchHostSelection {
+  source: "host";
+  path: string;
+}
+
 export type FileSearchSelection =
   | FileSearchWorkspaceSelection
-  | FileSearchThreadStorageSelection;
+  | FileSearchThreadStorageSelection
+  | FileSearchHostSelection;
 
 export interface UpdateBrowserTabArgs {
   tabId: string;
@@ -262,25 +268,28 @@ function createTabForOpenRequest({
 function openRequestForFileSearchSelection(
   selection: FileSearchSelection,
 ): OpenSecondaryPanelTabRequest {
-  if (selection.source === "workspace") {
-    return {
-      kind: "workspace-file-preview",
-      tab: {
-        lineRange: null,
-        path: selection.path,
-        source: { kind: "working-tree" },
-        statusLabel: null,
-      },
-    };
+  switch (selection.source) {
+    case "workspace":
+      return {
+        kind: "workspace-file-preview",
+        tab: {
+          lineRange: null,
+          path: selection.path,
+          source: { kind: "working-tree" },
+          statusLabel: null,
+        },
+      };
+    case "thread-storage":
+      return {
+        kind: "thread-storage-file-preview",
+        tab: { lineRange: null, path: selection.path },
+      };
+    case "host":
+      return {
+        kind: "host-file-preview",
+        tab: { lineRange: null, path: selection.path },
+      };
   }
-
-  return {
-    kind: "thread-storage-file-preview",
-    tab: {
-      lineRange: null,
-      path: selection.path,
-    },
-  };
 }
 
 function applyPrunedSecondaryTabs(

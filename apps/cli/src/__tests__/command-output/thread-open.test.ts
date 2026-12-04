@@ -173,6 +173,52 @@ describe("bb thread open command output", () => {
     ]);
   });
 
+  it("opens an absolute path outside the workspace from the thread host", async () => {
+    vi.stubEnv("BB_THREAD_ID", "thread-host");
+    vi.stubEnv("BB_THREAD_STORAGE", "/tmp/bb-thread-storage/thread-host");
+    const thread = fixtures.makeThread({
+      id: "thread-host",
+      projectId: "proj-host",
+      providerId: "codex",
+      environmentId: "env-host",
+    });
+    const environment = fixtures.makeEnvironment({
+      id: "env-host",
+      projectId: "proj-host",
+      hostId: "host-test-001",
+      path: "/Users/sawyerhood/project/workspaces/thread-host",
+    });
+    const { openThread } = stubThreadOpenApi({
+      environments: { "env-host": environment },
+      open: async () => ({ delivered: 1 }),
+      threads: { "thread-host": thread },
+    });
+
+    await runCommand(
+      ["thread", "open", "/Users/sawyerhood/notes/todo.md", "--line", "3"],
+      register,
+    );
+
+    expect(openThread).toHaveBeenCalledWith({
+      param: { id: "thread-host" },
+      json: {
+        file: {
+          source: "host",
+          path: "/Users/sawyerhood/notes/todo.md",
+          lineNumber: 3,
+        },
+      },
+    });
+    expect(collectLogLines(vi.mocked(console.log))).toEqual([
+      "Thread: thread-host",
+      "Split: replace",
+      "Source: host",
+      "Path: /Users/sawyerhood/notes/todo.md",
+      "Line: 3",
+      "Delivered: 1",
+    ]);
+  });
+
   it("requires an explicit thread id outside a BB thread", async () => {
     stubThreadOpenApi({});
 
