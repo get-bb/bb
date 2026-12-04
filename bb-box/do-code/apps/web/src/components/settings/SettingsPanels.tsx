@@ -220,7 +220,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? ["Rich text composer"]
       : []),
     ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? ["Send shortcut"] : []),
-    ...(settings.followUp !== DEFAULT_UNIFIED_SETTINGS.followUp ? ["Follow-up behavior"] : []),
+    ...(settings.followUp !== DEFAULT_UNIFIED_SETTINGS.followUp ? ["Follow-up behaviour"] : []),
     ...(settings.contextWindowMeterEnabled !== DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled
       ? ["Context window indicator"]
       : []),
@@ -1138,7 +1138,7 @@ export function GeneralSettingsPanel() {
       description="How new threads start, and how Do Code behaves while you work."
     >
       <ProjectDefaultsSettings />
-      <SettingsSection id="organization" title="Organization">
+      <SettingsSection id="organization" title="Threads">
         <SettingsRow
           serverScoped
           settingKeys={["compactIdleThreads"]}
@@ -1168,7 +1168,7 @@ export function GeneralSettingsPanel() {
         />
       </SettingsSection>
 
-      <SettingsSection id="behavior" title="Behavior">
+      <SettingsSection id="behavior" title="Behaviour">
         <NotificationSettings />
         <SettingsRow
           {...searchableSetting("in-app-notifications")}
@@ -1262,7 +1262,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("hide-whitespace-changes")}
-          description="Set whether the diff panel ignores whitespace-only edits by default."
+          description="Set whether the Changes panel ignores whitespace-only edits by default."
           resetAction={
             settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace ? (
               <SettingResetButton
@@ -1466,7 +1466,7 @@ export function GeneralSettingsPanel() {
           resetAction={
             settings.followUp !== DEFAULT_UNIFIED_SETTINGS.followUp ? (
               <SettingResetButton
-                label="follow-up behavior"
+                label="follow-up behaviour"
                 onClick={() =>
                   updateSettings({
                     followUp: DEFAULT_UNIFIED_SETTINGS.followUp,
@@ -1478,7 +1478,7 @@ export function GeneralSettingsPanel() {
           control={
             <SegmentedControl
               size="sm"
-              label="Follow-up behavior"
+              label="Follow-up behaviour"
               value={settings.followUp}
               onChange={(value) => {
                 if (value === "queue" || value === "steer") {

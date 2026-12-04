@@ -511,6 +511,21 @@ describe("ChatMarkdown links", () => {
   });
 });
 
+// do-code: a block fenced with no language is "text" to the highlighter; its header says
+// nothing then, where a block with one names it.
+describe("ChatMarkdown code block labels", () => {
+  it("names a block's language, and says nothing for one with none", async () => {
+    setup();
+    await using screen = await renderText("```\nplain output\n```\n\n```ts\nconst a = 1;\n```");
+    const header = (language: string) =>
+      screen.container
+        .querySelector(`[data-language="${language}"] .chat-markdown-codeblock-header`)
+        ?.textContent?.trim();
+    await expect.poll(() => header("ts")).toBe("ts");
+    expect(header("text")).toBe("");
+  });
+});
+
 describe("ChatMarkdown streaming", () => {
   it("runs only a complete single-line shell block after a click", async () => {
     setup();

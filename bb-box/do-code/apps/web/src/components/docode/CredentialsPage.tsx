@@ -1,7 +1,9 @@
 /**
  * Do Code's own: the credential store of a person ("You > Credentials") or of the workspace
  * ("Workspace > Credentials", written by its owner, read by everyone here).
- * Environment variables and files that are put on the sandboxes threads start. Values are
+ * Environment variables and files put on a computer that starts empty, for a thread; a
+ * person's own computer has its owner's own logins and is given none. bb box's computers are
+ * all people's own, so the page says nothing stored is put anywhere here. Values are
  * write-only: no operation returns one, so the page never has one to show.
  */
 import { FileTextIcon, PlusIcon, VariableIcon } from "~/lib/icons";
@@ -52,7 +54,7 @@ interface Holder {
 
 const INJECT_LABELS: Record<Inject, string> = { always: "Always", ask: "Ask first" };
 const INJECT_HELP: Record<Inject, string> = {
-  always: "On every sandbox, with no question.",
+  always: "On every computer that starts empty, with no question.",
   ask: "The thread's owner is asked before a thread may use it.",
 };
 
@@ -145,8 +147,8 @@ function AddCredentialDialog({
       title={kind === "env" ? "Add an environment variable" : "Add a file"}
       subtitle={`${
         kind === "env"
-          ? "Set for every command a thread runs on a sandbox."
-          : "Written into the home directory of a sandbox before a thread first uses it."
+          ? "Set for every command a thread runs on a computer that starts empty."
+          : "Written into the home directory of a computer that starts empty, before a thread first uses it."
       } Once saved it cannot be read back, only replaced or removed.`}
       onSubmit={() => {
         if (canSave) void save();
@@ -323,11 +325,12 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
     <>
       <SettingsNote>
         {scope === "personal"
-          ? "Environment variables and files kept here are put on the sandboxes your threads start, and never on your own computers or on a machine everyone shares."
-          : "Environment variables and files kept here are put on the sandboxes that everyone's threads start, and never on anyone's own computer."}{" "}
-        Their values are masked in command output and in what the agent reads. A value is
-        write-only: once saved it is never shown again, here or anywhere, and can only be replaced
-        by adding it again under the same name.
+          ? "Environment variables and files kept here are put on a computer that starts empty, for your threads."
+          : "Environment variables and files kept here are put on a computer that starts empty, for everyone's threads."}{" "}
+        There is none here: threads work on people's own computers, which have their owners' own
+        logins, so nothing kept here is put on them. Their values are masked in command output and
+        in what the agent reads. A value is write-only: once saved it is never shown again, here or
+        anywhere, and can only be replaced by adding it again under the same name.
       </SettingsNote>
 
       <SettingsSection
@@ -402,8 +405,8 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
         title={`Remove ${removing ? titleOf(removing) : ""}?`}
         description={`${
           removing?.kind === "file"
-            ? "The stored file is deleted and is not written to sandboxes from now on."
-            : "The stored value is deleted and is not set on sandboxes from now on."
+            ? "The stored file is deleted and is not written to a computer from now on."
+            : "The stored value is deleted and is not set on a computer from now on."
         } It cannot be recovered: to use it again you add it again.`}
         action="Remove"
         busy={busy}

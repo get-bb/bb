@@ -172,7 +172,7 @@ export function buildThreadActionMenuItems(
     { id: "mark-unread", label: "Mark unread", icon: "mail-open" },
     {
       id: "auto-settle" as const,
-      label: "Auto-settle behavior",
+      label: "Auto-settle behaviour",
       icon: "timer",
       children: [
         {

@@ -396,9 +396,9 @@ function GitHubSections() {
   return (
     <>
       <SettingsNote>
-        Your GitHub account is used for pushes and pull requests from threads you own. Your token is
-        given only to commands on a thread's own sandbox. It is never placed on a machine your
-        workspace shares or on a paired computer.
+        Your GitHub account is used when the agent pushes or opens a pull request in a thread you
+        own, and to read the pull requests your threads track. Your token stays on the server: it is
+        never put on a computer, which has its owner's own git and GitHub sign-in.
       </SettingsNote>
 
       <SettingsSection title="Account">
@@ -432,8 +432,7 @@ function GitHubSections() {
           <div className="px-3 py-3 sm:px-4" data-docode-github="not-connected">
             <h3 className="text-sm font-medium text-foreground">Not connected</h3>
             <p className="mt-1 text-xs leading-normal text-muted-foreground">
-              Until you connect an account, your threads cannot push or open pull requests from a
-              sandbox.
+              Until you connect an account, the agent cannot push or open pull requests as you.
             </p>
           </div>
         )}
@@ -456,7 +455,7 @@ function GitHubSections() {
       <ConfirmDialogFrame
         open={confirming}
         title={`Disconnect ${connection?.login ?? "your GitHub account"}?`}
-        description="Do Code forgets your token. Until you connect again, your threads cannot push or open pull requests from a sandbox, and the pull requests they track are no longer read. Nothing changes at GitHub: the token stays valid there until you revoke it."
+        description="Do Code forgets your token. Until you connect again, the agent cannot push or open pull requests as you, and the pull requests your threads track are no longer read. Nothing changes at GitHub: the token stays valid there until you revoke it."
         action="Disconnect"
         busy={disconnecting}
         error={disconnectError}
