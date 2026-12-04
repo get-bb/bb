@@ -1977,37 +1977,19 @@ export class ThreadActor implements Actor {
   > {
     if (this.#opened === undefined) return undefined;
     const chat = await this.#chat(harness, realm);
+    // Kept with the thread, so that being loaded again is not taken for a change.
+    this.#factsTold ??= await this.#queue.note("facts");
+    const were = factsOf(this.#factsTold);
     const facts = threadFacts({
       ...chat,
       requests: await this.#requests(realm),
       resources: await this.#resources(realm),
+      // What a compaction summarized is no longer in the chat: the run and the person's last
+      // message carry on from what was told before it.
+      ...(were === undefined ? {} : { before: were }),
     });
     if (this.#retitlingSince !== undefined)
       facts.retitling = { startedAt: this.#retitlingSince };
-    // Kept with the thread, so that being loaded again is not taken for a change.
-    this.#factsTold ??= await this.#queue.note("facts");
-    const were = factsOf(this.#factsTold);
-    // What a compaction summarized is no longer in the chat the facts are read from: a long last
-    // run may have begun there, and the last message a person wrote with it. A thread compacted
-    // at rest keeps them as they were before it, and not "none". (One compacted in the middle of
-    // a run told that run as running, which is not carried past its end.)
-    const first = chat.messages[0]?.parts[0];
-    if (first?.type === "notice" && first.kind === "compaction" && !chat.busy) {
-      const run = were?.latestRun ?? null;
-      if (
-        facts.latestRun === null &&
-        run !== null &&
-        run.status !== "running"
-      ) {
-        facts.latestRun = run;
-      }
-      if (
-        facts.lastUserMessageAt === null &&
-        (were?.lastUserMessageAt ?? null) !== null
-      ) {
-        facts.lastUserMessageAt = were!.lastUserMessageAt;
-      }
-    }
     const told = JSON.stringify(facts);
     if (told === this.#factsTold) return undefined;
     this.#factsTold = told;
