@@ -2,10 +2,13 @@ import { EnvironmentId } from "@do-code/shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { fileContextReference } from "./composerContextRecords";
+import { formatInlineContextReference } from "./composerContextReferences";
 
 import {
   composerFileNeedsReattach,
   DraftId,
+  partializeComposerDraftStoreState,
   useComposerDraftStore,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -937,6 +940,62 @@ describe("attachmentUploadQueue", () => {
     await heldSettled;
     expect(readAttachmentUpload(held.id)).toMatchObject({ status: "ready" });
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  // do-code: a file the backend refused is shown until it is taken off, but not kept with its
+  // draft: after a reload it came back as one to "attach again", which would be refused again.
+  it("keeps no file the backend refused with its draft, nor its place in the words", async () => {
+    mocks.toast.mockReset();
+    mocks.runAtomCommand.mockResolvedValueOnce({
+      _tag: "Failure",
+      error: new CallError(
+        "uploads.place",
+        422,
+        "That is not a type this server takes.",
+        "Invalid",
+      ),
+    });
+    const draftId = DraftId.make("draft-refused-upload");
+    const refused = makeFile("odd");
+    const other = makeFile("other");
+    const store = useComposerDraftStore.getState();
+    store.addFiles(draftId, [refused, other]);
+    // The words, with each file in its place.
+    store.setPrompt(
+      draftId,
+      `Look at ${formatInlineContextReference(fileContextReference(refused))} and ${formatInlineContextReference(fileContextReference(other))}`,
+    );
+    try {
+      startAttachmentUpload({ image: refused, draftTarget: draftId });
+      await awaitAttachmentUploads([refused.id]);
+      // Still shown, with why.
+      expect(store.getComposerDraft(draftId)?.files.map((file) => file.id)).toEqual([
+        refused.id,
+        other.id,
+      ]);
+      const kept = Object.values(
+        partializeComposerDraftStoreState(useComposerDraftStore.getState()).draftsByThreadKey,
+      );
+      expect(kept.flatMap((draft) => (draft.files ?? []).map((file) => file.id))).toEqual([
+        other.id,
+      ]);
+      // Tried again and taken: kept like any other.
+      retryAttachmentUpload({ image: refused, draftTarget: draftId });
+      await tick();
+      const settled = awaitAttachmentUploads([refused.id]);
+      TestXmlHttpRequest.requests.at(-1)!.complete();
+      await settled;
+      expect(
+        Object.values(
+          partializeComposerDraftStoreState(useComposerDraftStore.getState()).draftsByThreadKey,
+        ).flatMap((draft) => (draft.files ?? []).map((file) => file.id)),
+      ).toEqual([refused.id, other.id]);
+      expect(kept.map((draft) => draft.prompt)).toEqual([
+        `Look at and ${formatInlineContextReference(fileContextReference(other))}`,
+      ]);
+    } finally {
+      store.clearComposerContent(draftId);
+    }
   });
 
   it("says a refused post in the backend's words", async () => {

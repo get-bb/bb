@@ -144,6 +144,15 @@ function stampDraftFileUpload(job: UploadJob, attachmentId: string): void {
   useComposerDraftStore.getState().setFileUpload(draftTarget, job.image.id, attachmentId);
 }
 
+/** A file the backend refused stays in its draft until taken off, but is not kept with it. */
+function markDraftFileRefused(job: UploadJob): void {
+  const draftTarget = resolveCurrentFileDraftTarget(job);
+  if (draftTarget === undefined) {
+    return;
+  }
+  useComposerDraftStore.getState().markFileRefused(draftTarget, job.image.id);
+}
+
 function deletePendingUpload(attachmentId: string): void {
   if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
   deleteUpload(attachmentId);
@@ -386,6 +395,7 @@ async function runUpload(job: UploadJob): Promise<void> {
     result.error instanceof UploadRefused &&
     result.error.status < 500;
   if (refused || postRefused) {
+    markDraftFileRefused(job);
     toastManager.add({
       type: "error",
       title: `Could not attach ${job.image.name}`,
