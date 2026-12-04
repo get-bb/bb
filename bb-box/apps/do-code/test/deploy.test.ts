@@ -18,11 +18,14 @@
  *   the box's repository of the app, with no flag and no token named, whose output holds the
  *   box's sentence; a change pushed is version 2; a clone on another folder gives the source
  *   back. Bea's thread is refused the push with the owner sentence.
+ * - Ada's thread pushes an app with a dependency and a build (step 3, "Builds"): the box builds
+ *   it, and the model is shown the build's lines in the push's output before the sentence.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { builtApp } from "../../../platform/test/built.ts";
 import {
   cleanUp,
   type Person,
@@ -330,6 +333,36 @@ describe("a thread on a computer of its person's own", () => {
     expect(cloned).toContain("clone ended 0");
     expect(cloned).toContain("// changed in the thread");
     expect(cloned).toMatch(/Changed\nPad/);
+  });
+
+  test("of the owner pushes an app with a dependency and a build: the box builds it, and the model is shown the build's lines", async () => {
+    // Its dependencies are tarballs beside it: npm needs no registry.
+    const folder = builtApp();
+    const pushed = await run(
+      ada,
+      adas,
+      [
+        'work=$(mktemp -d) && cd "$work"',
+        `cp -R ${JSON.stringify(folder)} shouter && cd shouter || exit 1`,
+        `git init -q && git add -A && ${GIT_AS} commit -qm Shouter || exit 1`,
+        'git push "$BB_BOX_URL/git/shouter.git" HEAD:main 2>&1',
+        'echo "push ended $?"',
+      ].join("\n"),
+    );
+    const at = (text: string) => pushed.indexOf(`remote: ${text}`);
+    expect(at("Building Shouter version 1.")).toBeGreaterThan(-1);
+    expect(at("$ npm install")).toBeGreaterThan(at("Building Shouter"));
+    expect(at("added 2 packages")).toBeGreaterThan(at("$ npm install"));
+    expect(at("made the page and the catalog of version 1")).toBeGreaterThan(
+      at("added 2 packages"),
+    );
+    expect(at("Shouter version 1 is live.")).toBeGreaterThan(
+      at("made the page and the catalog"),
+    );
+    expect(pushed).toContain("push ended 0");
+    // The backend loads what npm installed on the box.
+    const called = await run(ada, adas, callOp("test.bb.shouter/hello", {}));
+    expect(called).toContain('{"version":"1","said":"HELLO!"}');
   });
 
   test("of a member is refused the deploy with the owner sentence, and still lists and reads the guide", async () => {

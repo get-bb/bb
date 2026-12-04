@@ -225,7 +225,7 @@ Before writing or changing an app, read the box's guide, all of it: \`box_call_o
 curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "$BB_BOX_URL/api/w/$BB_BOX_WORKSPACE/raw/box/guide.md"
 \`\`\`
 
-It says what an app is, how to start from the starter, how to check that it starts, and how to deploy it: a \`git push\` to the app's repository on the box (\`$BB_BOX_URL/git/<id>.git\`, to \`main\`), or, on a computer without git, the packed folder sent to the install route. Do it the way the guide says. The box's answer (in the push's output, or the route's) is one sentence: give it to the person. Only the workspace's owner installs apps; anyone else's deploy is refused, and the sentence says so.
+It says what an app is, how to start from the starter, how to check that it starts, and how to deploy it: a \`git push\` to the app's repository on the box (\`$BB_BOX_URL/git/<id>.git\`, to \`main\`), or, on a computer without git, the packed folder sent to the install route. Do it the way the guide says. The box's answer (in the push's output, or the route's) is one sentence: give it to the person. An app whose app.json has \`build\` is built on the box first, and the build's lines come before that sentence; a build that failed ends with what it printed: fix it and push again. Only the workspace's owner installs apps; anyone else's deploy is refused, and the sentence says so.
 
 Once it is live, call one of its operations with \`box_call_operation\` to see that it works, and give the person its page, \`$BB_BOX_URL/a/<id>\`.
 
