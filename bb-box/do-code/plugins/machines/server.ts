@@ -1,4 +1,4 @@
-import { definePlugin, doc, fail, OpError, threadHost, timeline } from "@do-code/plugin";
+import { definePlugin, doc, fail, OpError, threadHost, threads, timeline } from "@do-code/plugin";
 import {
   defineExtension,
   defineTool,
@@ -18,6 +18,7 @@ import {
   messageFilePrefix,
   type PendingRequest,
   SAVE_ATTACHMENT_TOOL,
+  whereHintOf,
 } from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
 import { isMember, readableFrom, readConfig } from "@do-code/server";
@@ -141,6 +142,12 @@ export function attachmentFileName(name: string): string {
 }
 
 const said = (text: string): ToolExecutionResult => ({ output: [{ type: "text", text }] });
+
+/** A call that did nothing: refused, or with nowhere to run. The page says it did not run. */
+const refused = (text: string): ToolExecutionResult => ({
+  ...failed(text),
+  details: { notRun: true },
+});
 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
@@ -1038,9 +1045,9 @@ export const machinesPlugin = definePlugin({
           const target = await unlessStopped(resolve(machine, true), signal);
           const found = bb.now();
           stopIfAborted(signal);
-          if (typeof target === "string") return failed(target) as never;
+          if (typeof target === "string") return refused(target) as never;
           if (target.machine.readOnly && inner.name !== "read") {
-            return failed(
+            return refused(
               `${target.machine.name} is read-only: nothing can be changed there.`,
             ) as never;
           }
@@ -1181,7 +1188,7 @@ export const machinesPlugin = definePlugin({
               const input = args as Record<string, unknown>;
               const action = actions[String(input.action)];
               if (action === undefined)
-                return failed(`There is no action "${String(input.action)}".`);
+                return refused(`There is no action "${String(input.action)}".`);
               return said(await action(input));
             },
           }),
@@ -1214,7 +1221,7 @@ export const machinesPlugin = definePlugin({
                   : (await blobs.list(messageFilePrefix(id)))[0];
               const name = listed === undefined ? undefined : messageFileNameOf(id, listed.key);
               if (blobs === undefined || listed === undefined || name === undefined) {
-                return failed(
+                return refused(
                   `There is no attached file with the id "${id.slice(0, 80)}" in this thread. The ids are in the note that came with the message it was attached to.`,
                 );
               }
@@ -1224,9 +1231,11 @@ export const machinesPlugin = definePlugin({
                 signal,
               );
               stopIfAborted(signal);
-              if (typeof target === "string") return failed(target);
+              if (typeof target === "string") return refused(target);
               if (target.machine.readOnly) {
-                return failed(`${target.machine.name} is read-only: nothing can be written there.`);
+                return refused(
+                  `${target.machine.name} is read-only: nothing can be written there.`,
+                );
               }
               const asked = typeof input.path === "string" ? input.path.trim() : "";
               const path =
@@ -1237,7 +1246,7 @@ export const machinesPlugin = definePlugin({
               try {
                 const stored = await blobs.get(listed.key);
                 if (stored === undefined)
-                  return failed("That file is no longer kept by the server.");
+                  return refused("That file is no longer kept by the server.");
                 const bytes = await stored.bytes();
                 if (directory !== "") {
                   await target.sandbox.fs.mkdir(directory, { recursive: true });
@@ -1487,6 +1496,19 @@ export const machinesPlugin = definePlugin({
       const target = await need(input.machine);
       await settle(target.machine.id, input.cwd ?? null);
       return { ok: true as const };
+    });
+
+    // A computer picked for the thread before a message was written (`where.machineId`, by the
+    // new thread's picker): the thread is put on it, in the folder picked, before the message
+    // runs, and the message keeps the name it has now. One the person can no longer use refuses
+    // the message, in words.
+    bb.on(threads.send, async (input, next) => {
+      const where = whereHintOf(input.where);
+      if (where?.machineId === undefined) return next(input);
+      const target = await resolve({ id: where.machineId, name: where.machine ?? where.machineId });
+      if (typeof target === "string") return fail("unavailable", target);
+      await settle(target.machine.id, where.path ?? null);
+      return next({ ...input, where: { ...where, machine: target.machine.name } });
     });
   },
 });

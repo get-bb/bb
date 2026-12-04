@@ -2,11 +2,11 @@
 // renamed, and every thread forgets what it was told of its machines, as one loaded again later
 // has; then the thing saved is used, and finds the computer by its id under its name now.
 import type { ThreadState } from "@do-code/protocol";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ScheduleSummary } from "../schedules/contract.ts";
-import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
+import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
 import { ownComputer } from "./stand-in-computer.ts";
 
 describe("what is saved about a computer is its id", () => {
@@ -35,6 +35,32 @@ describe("what is saved about a computer is its id", () => {
     bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
   const bash = (threadId: string, command: string, machine: string, user = "sawyer") =>
     callTool(bb, threadId, "bash", { command, machine }, user);
+
+  it("a command that was refused, or had no computer to run on, says it did not run", async () => {
+    const desk = await ownComputer(bb, "desk-r");
+    const thread = await newThread(bb);
+    // One that ran and failed ran.
+    const ran = await bash(thread.id, "exit 3", "desk-r");
+    expect(ran.call).toMatchObject({ status: "error" });
+    expect(ran.call.notRun).toBeUndefined();
+
+    // No computer by that name.
+    const nowhere = await bash(thread.id, "touch here", "no-such-box");
+    expect(nowhere.call).toMatchObject({ status: "error", notRun: true });
+
+    // A read-only computer refuses it.
+    await bb.platform.db.batch([
+      { sql: "UPDATE docode_computers SET read_only = 1 WHERE id = ?", params: [desk.machine.id] },
+    ]);
+    await rename(desk.machine.id, "desk-r", thread.id);
+    const refused = await bash(thread.id, "touch written", "desk-r");
+    expect(refused.call.output).toContain("read-only");
+    expect(refused.call).toMatchObject({ status: "error", notRun: true });
+    expect(existsSync(join(desk.home, "written"))).toBe(false);
+    // So is a call it never got to: switched off, or not a tool at all.
+    const unknown = await callTool(bb, thread.id, "no_such_tool", {});
+    expect(unknown.call).toMatchObject({ status: "error", notRun: true });
+  });
 
   it("a scheduled check runs on its computer after a rename", async () => {
     const desk = await ownComputer(bb, "desk-s");
@@ -217,6 +243,42 @@ describe("what is saved about a computer is its id", () => {
     expect(
       Object.fromEntries(listed.map((worktree) => [worktree.machineId, worktree.kept ?? false])),
     ).toEqual({ [one.machine.id]: false, [two.machine.id]: true });
+  });
+
+  it("a new thread is put on the computer picked for it, by its id, in the folder picked", async () => {
+    const desk = await ownComputer(bb, "desk-p");
+    const thread = await newThread(bb);
+    mkdirSync(join(desk.home, "project"));
+    await rename(desk.machine.id, "desk-p2", thread.id);
+    const sent = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
+      text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+      requestId: "picked",
+      // The page knew it as desk-p; it is called something else now.
+      where: { machineId: desk.machine.id, machine: "desk-p", path: join(desk.home, "project") },
+    });
+    expect(sent.status, await sent.clone().text()).toBeLessThan(300);
+    const state = await bb.follow(
+      "sawyer",
+      thread.id,
+      (next) => settled(next) && toolsOf(next).length > 0,
+    );
+    expect(toolsOf(state).at(-1)!.output).toContain(join(desk.home, "project"));
+    expect(state.messages.find((one) => one.role === "user")!.where).toEqual({
+      machineId: desk.machine.id,
+      machine: "desk-p2",
+      path: join(desk.home, "project"),
+    });
+
+    // One the person cannot use is said so, and the message is not sent.
+    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
+      text: "here",
+      requestId: "gone",
+      where: { machineId: "own-nothing", machine: "old-box" },
+    });
+    expect(gone.status).toBe(503);
+    expect(((await gone.json()) as { error: string }).error).toContain(
+      'This thread can no longer use "old-box"',
+    );
   });
 
   it("a place is matched by its computer's id after a rename, and saved again with the name it has now", async () => {

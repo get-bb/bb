@@ -25,6 +25,12 @@ export type ToolPart = {
   endedAt?: number;
   /** The call was stopped before it finished, with the run it was part of. Its status is `error`. */
   aborted?: true;
+  /**
+   * The call did nothing: it was refused (switched off, waiting for approval, a read-only
+   * computer), had no computer to run on, or could not be made (no such tool, arguments that do
+   * not fit). Its status is `error`; `output` says why.
+   */
+  notRun?: true;
 };
 export type ImagePart = { type: "image"; mimeType: string; data: string };
 export type NoticePart = {

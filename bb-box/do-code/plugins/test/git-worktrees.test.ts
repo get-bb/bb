@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Resource } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ListedWorktree, WorktreeOutcome, WorktreeReport } from "../git/contract.ts";
@@ -80,11 +80,14 @@ describe("the server's worktrees", () => {
     expect(existsSync(made.path)).toBe(true);
 
     rmSync(join(made.path, "draft.txt"));
+    // Something else in the repository's folder of worktrees: the folder stays.
+    writeFileSync(join(dirname(made.path), "notes.txt"), "mine");
     const swept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
     expect(swept.results).toMatchObject([
       { path: made.path, outcome: "removed", reason: "thread deleted" },
     ]);
     expect(existsSync(made.path)).toBe(false);
+    expect(existsSync(join(dirname(made.path), "notes.txt"))).toBe(true);
     const last = await list();
     expect(last.worktrees.some((one) => one.path === made.path)).toBe(false);
     expect(last.lastRun?.results).toHaveLength(1);
@@ -116,6 +119,10 @@ describe("the server's worktrees", () => {
       { path: made.path, outcome: "removed" },
     ]);
     expect(existsSync(made.path)).toBe(false);
+    // It was the repository's last: its folder in ~/worktrees, empty now, goes with it.
+    expect(dirname(made.path)).toMatch(/\/worktrees\/repo-picked$/);
+    expect(existsSync(dirname(made.path))).toBe(false);
+    expect(existsSync(dirname(dirname(made.path)))).toBe(true);
     // Its thread's list no longer has it.
     expect((await listed(bb, thread.id)).some((one) => one.kind === "worktree")).toBe(false);
   });

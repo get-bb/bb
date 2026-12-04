@@ -1,8 +1,9 @@
 /**
  * What a person keeps for themselves and what the server keeps for everyone, through a real
  * platform (bb box's slice 5): memory, skills and usage. Ada is the owner, Bea a member. A
- * person's own memory and skills are theirs alone; the server's are everyone's; what only the
- * owner may change says so when a member tries. A member sees what her own threads spent.
+ * person's own memory and skills are theirs alone; the server's are read by everyone and
+ * changed by the owner; what only the owner may change says so when a member tries. A member
+ * sees what her own threads spent.
  */
 import type { MemberEvent, ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -78,10 +79,11 @@ describe("memory", () => {
     });
     await hers.next(herMark, changed("memory.changed", "person"));
 
-    // The server's: set by the owner, read by everyone, changed a line at a time.
+    // The server's: set by the owner, read by everyone, changed a line at a time, by the owner
+    // alone (owner-only.test.ts has every refusal).
     await ada.ok("memory.setNotes", { notes: "Releases go out on Thursdays." });
     await ada.ok("memory.editNotes", { action: "add", content: "Format with oxfmt." });
-    await bea.ok("memory.editNotes", {
+    await ada.ok("memory.editNotes", {
       action: "replace",
       match: "Thursdays",
       content: "Releases go out on Fridays.",
@@ -90,7 +92,7 @@ describe("memory", () => {
       "Releases go out on Fridays.\nFormat with oxfmt.",
     );
     await ada.ok("memory.setPlace", { name: "site", clone: "https://example.com/site.git" });
-    await bea.ok("memory.removePlace", { name: "site" });
+    await ada.ok("memory.removePlace", { name: "site" });
     expect(await ada.ok("memory.read", {})).toMatchObject({ places: [] });
     // Both are told the server's changed; Ada was never told of Bea's own.
     await his.next(hisMark, changed("memory.changed", "workspace"));
@@ -98,7 +100,7 @@ describe("memory", () => {
     expect(his.since(hisMark).filter(changed("memory.changed", "person"))).toEqual([]);
 
     // Too long is refused in words.
-    const long = await refusal(bea, "memory.setNotes", { notes: "x".repeat(2300) });
+    const long = await refusal(ada, "memory.setNotes", { notes: "x".repeat(2300) });
     expect(long.message).toMatch(/2,?200/);
   });
 });

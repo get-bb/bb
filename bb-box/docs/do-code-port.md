@@ -86,7 +86,10 @@ the backend and of the web app; their numbers are the ones below.
    their defaults (whether a new thread is private, its machine). A person's own space is their
    private threads. Members and roles are the platform's: Do Code keeps no teams, and asks who
    is a member and who the owner is; what only an admin of a workspace could change is the
-   owner's. Until this, the port kept Do Code's personal workspace beside the platform's.
+   owner's. A member changes none of what the server keeps for everyone by hand (its skills,
+   memory, model sign-ins, credentials, tool rules, settings, spend limits, worktree rules)
+   and all of her own (`apps/do-code/test/owner-only.test.ts`); the agent in a thread every
+   member reads still writes the server's memory, and asks the owner for a skill. Until this, the port kept Do Code's personal workspace beside the platform's.
 8. **What a page keeps is the backend's.** A frame has no storage of its own, so what Do Code's
    page kept in the browser (drafts, the prompt stash, its own settings and layout) is kept by
    the backend for each member (`users.kept`, `users.keep`), and a page keeps nothing of its own
@@ -151,7 +154,10 @@ most 20 s): as the user the server runs as, with that user's home, so they can r
 change whatever that user can, bb box's own data folder included. Start bb box as a user of its
 own where that is too much. A member has no computer until one is shared with her (by its owner,
 in Machines) or she pairs one of her own; until then her threads have no machine, and the agent
-answers in words. Do Code has no shell and no sandboxes of its own.
+answers in words. Do Code has no shell and no sandboxes of its own. A new thread is given one
+of the person's computers by its id, and a folder on it, with its first message
+(`threads.send`'s `where.machineId` and `where.path`): it starts there. Otherwise the agent
+decides.
 
 ## Left out of the first pass
 

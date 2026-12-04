@@ -212,12 +212,15 @@ describe("approvals", () => {
     const thread = await newThread(bb);
     const wrote = await callTool(bb, thread.id, "write", { path: "b.txt", content: "b" });
     expect(wrote.call.output).toContain("switched off");
+    expect(wrote.call).toMatchObject({ status: "error", notRun: true });
     expect(wrote.state.requests).toEqual([]);
     const ran = await callTool(bb, thread.id, "bash", { command: "echo b > b.txt" });
     expect(ran.call.output).toContain("switched off");
+    expect(ran.call).toMatchObject({ status: "error", notRun: true });
     // Reading is another matter.
     const read = await callTool(bb, thread.id, "read", { path: "b.txt" });
     expect(read.call.output).not.toContain("switched off");
+    expect(read.call.notRun).toBeUndefined();
   });
 
   it("holds a rule on a machine over everything done there, reading included", async () => {

@@ -257,7 +257,7 @@ describe("where its sender would have a thread work", () => {
   it("is told to the model with the message, kept with it, and shown as nothing the person wrote", async () => {
     const thread = await start();
     // The echo model says whether the note the server sent it with the message holds these words.
-    const asked = `/saw the repository acme/storefront-web, on the machine "studio". A thread last worked on it there in /home/u/repos/storefront-web. It is a hint and not an instruction`;
+    const asked = `/saw on the machine "studio". They would have it work on the repository acme/storefront-web; a thread last worked on it there in /home/u/repos/storefront-web. Start there unless`;
     await send(thread.id, asked, { where });
     const state = await bb.follow("sawyer", thread.id, atRest);
     expect(said(state.messages.at(-1))).toBe("Seen.");
@@ -278,27 +278,27 @@ describe("where its sender would have a thread work", () => {
     expect(users(next)[1]!.where).toBeUndefined();
   });
 
-  it("is a new sandbox, or a machine alone, in the same words", async () => {
+  it("is never a new sandbox, of which there are none; a machine alone is said in the same words", async () => {
     const boxed = await start();
-    await send(
-      boxed.id,
-      "/saw the repository storefront-web, on a new sandbox of this thread's own.",
-      {
-        where: { repository: "storefront-web", newSandbox: true, machine: "ignored", path: "/x" },
-      },
-    );
+    await send(boxed.id, "/saw sandbox", {
+      where: { repository: "storefront-web", newSandbox: true, path: "/x" },
+    });
     const first = await bb.follow("sawyer", boxed.id, atRest);
-    expect(said(first.messages.at(-1))).toBe("Seen.");
-    // A new sandbox has no name and no path a thread worked in.
-    expect(users(first)[0]!.where).toEqual({ repository: "storefront-web", newSandbox: true });
+    expect(said(first.messages.at(-1))).toBe("Not seen.");
+    // Not read: what is kept is the repository alone, with no folder on no computer.
+    expect(users(first)[0]!.where).toEqual({ repository: "storefront-web" });
 
     const alone = await start();
-    await send(alone.id, '/saw chose before writing: on the machine "studio". It is a hint', {
-      where: { machine: "studio", remote: "nobody/nothing", path: "/x" },
-    });
+    await send(
+      alone.id,
+      '/saw chosen before writing: The person would have it work on the machine "studio".',
+      {
+        where: { machine: "studio", remote: "nobody/nothing", path: "/x" },
+      },
+    );
     const second = await bb.follow("sawyer", alone.id, atRest);
     expect(said(second.messages.at(-1))).toBe("Seen.");
-    expect(users(second)[0]!.where).toEqual({ machine: "studio" });
+    expect(users(second)[0]!.where).toEqual({ machine: "studio", path: "/x" });
   });
 
   it("is cut to one line a field, and dropped when it says nothing", async () => {
@@ -522,6 +522,65 @@ describe("a thread's queue", () => {
       (state) => atRest(state) && users(state).length === 2,
     );
     expect(users(state)[1]).toMatchObject({ clientId: "s-1", intent: "queued" });
+  });
+
+  it("takes back a steer the run had not taken when it is stopped: queued first, through a reload, sent once", async () => {
+    const thread = await held("taken-back");
+    await send(thread.id, "steer one", { messageId: "st-1" });
+    await send(thread.id, "queued between", { delivery: "queue", messageId: "st-2" });
+    await send(thread.id, "steer two", { messageId: "st-3" });
+    const steering = await bb.follow("sawyer", thread.id, (state) => state.queued.length === 3);
+    expect(steering.queued).toMatchObject([
+      { id: "st-1", mode: "steer" },
+      { id: "st-3", mode: "steer" },
+      { id: "st-2", mode: "followUp" },
+    ]);
+
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, { holdQueue: true });
+    const stopped = await bb.follow("sawyer", thread.id, (state) => !state.busy);
+    // Where they were shown and would have gone: ahead of what was queued.
+    expect(stopped.queued.map((one) => [one.id, one.mode, one.held])).toEqual([
+      ["st-1", "followUp", true],
+      ["st-3", "followUp", true],
+      ["st-2", "followUp", true],
+    ]);
+    expect(users(stopped)).toHaveLength(1);
+    await bb.evict();
+    expect((await stateOf(thread.id)).queued.map((one) => one.id)).toEqual([
+      "st-1",
+      "st-3",
+      "st-2",
+    ]);
+
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/queue/resume`);
+    const state = await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => atRest(state) && state.queued.length === 0 && users(state).length === 4,
+    );
+    expect(
+      users(state)
+        .slice(1)
+        .map((one) => [one.clientId, said(one)]),
+    ).toEqual([
+      ["st-1", "steer one"],
+      ["st-3", "steer two"],
+      ["st-2", "queued between"],
+    ]);
+  });
+
+  it("sends a steer the run had not taken next, after a stop that does not hold the queue", async () => {
+    const thread = await held("steer-on");
+    await send(thread.id, "steer on", { messageId: "so-1" });
+    await bb.follow("sawyer", thread.id, (state) => state.queued.length === 1);
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`);
+    const state = await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => atRest(state) && users(state).length === 2,
+    );
+    expect(users(state)[1]).toMatchObject({ clientId: "so-1", intent: "queued" });
+    expect(state.queued).toEqual([]);
   });
 });
 
