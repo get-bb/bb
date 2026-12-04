@@ -1,6 +1,7 @@
 import { shortcutsConflict } from "./plugin-command-keybindings";
 import {
   canAppKeybindingsFireTogether,
+  getCachedKeyboardLayoutMap,
   isPageScopedAppKeybinding,
 } from "./app-keybindings";
 import {
@@ -12,6 +13,7 @@ import {
   findAppKeybindingOverride,
   isMacKeyboardPlatform,
   normalizeAppShortcutInputKey,
+  type AppShortcutKeyOptions,
   type KeyboardCommandId,
   type AppDefaultKeybindings,
   type AppKeybindingOverrides,
@@ -28,6 +30,7 @@ const QUESTION_COMMANDS = new Set<KeyboardCommandId>([
 export function appShortcutFromInput(
   input: AppShortcutInput,
   platform: string,
+  options?: AppShortcutKeyOptions,
 ): AppShortcut | null {
   if (
     MODIFIER_KEYS.has(input.key) ||
@@ -36,11 +39,14 @@ export function appShortcutFromInput(
   ) {
     return null;
   }
-  const normalizedKey = normalizeAppShortcutInputKey(input);
+  const useMetaForMod = isMacKeyboardPlatform(platform);
+  const normalizedKey = normalizeAppShortcutInputKey(input, {
+    isMac: options?.isMac ?? useMetaForMod,
+    layoutMap: options?.layoutMap ?? getCachedKeyboardLayoutMap(),
+  });
   if (normalizedKey.length === 0 || normalizedKey.length > 32) {
     return null;
   }
-  const useMetaForMod = isMacKeyboardPlatform(platform);
   const mod = useMetaForMod ? input.metaKey : input.ctrlKey;
   return {
     key:

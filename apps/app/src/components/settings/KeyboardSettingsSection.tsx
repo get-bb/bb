@@ -37,6 +37,7 @@ import {
   browserPlatform,
   presentAppShortcut,
   appShortcutMatchesQuery,
+  refreshKeyboardLayoutMap,
 } from "@/lib/app-keybindings";
 import {
   useUpdateGeneralSettings,
@@ -143,6 +144,7 @@ const ShortcutRecorder = memo(
           }}
           onClick={() => {
             if (recording) return;
+            void refreshKeyboardLayoutMap();
             setError(null);
             onRecordingChange(command);
           }}
