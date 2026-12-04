@@ -583,7 +583,12 @@ content.
    restores its own conversation does not send them again: the ACP bridge
    skips them after a successful `session/resume` or `session/load`, because
    the agent already holds them, and sends them when it had to fall back to
-   a fresh agent session.
+   a fresh agent session. `thread/resume` carries `providerThreadPrompted`:
+   `false` when bb has recorded no accepted input on that provider session,
+   so a session that was started but never prompted still has no
+   instructions. The ACP bridge then sends them with the first prompt
+   unless they went in as the agent's system prompt. An absent value comes
+   from a runtime that predates the field and is treated as `true`.
 4. Fork: absent `sourceProviderCheckpointId` means fork at the tip. A
    `fork: "tip"` bridge rejects checkpoint forks with
    `FORK_CHECKPOINT_UNSUPPORTED` rather than cloning history the bb timeline
@@ -605,7 +610,7 @@ content.
    it, and for no other item, so the flag is the capability; there is no
    handshake field. The bridge answers once the provider accepted the stop
    and settles the item through its normal notification (`taskStatus:
-   "stopped"`); the request does not settle it. Omit the flag when the
+"stopped"`); the request does not settle it. Omit the flag when the
    provider has no per-task stop, and core hides the Stop control.
 
 ## Ordering guarantees
@@ -697,8 +702,7 @@ and raw recordings stay out of git. `recordings/row-counts.json` pins each
 cell's event, row, `provider/unhandled`, and grammar-drop counts;
 `parity.self.test.ts` checks the pins and replays every cell through the
 current bridge on each commit, and `UPDATE_PARITY_ROW_COUNTS=1` rewrites the
-pins deliberately. `pnpm parity` compares two checkouts
-([debugging-and-qa.md](debugging-and-qa.md)); differences a migration PR
+pins deliberately. `pnpm parity` compares two checkouts; differences a migration PR
 intends go in `recordings/parity-allowlist.json` with the PR and reason, and
 an entry that masks nothing fails the run. A recording is never rewritten:
 when a bridge change alters its output,

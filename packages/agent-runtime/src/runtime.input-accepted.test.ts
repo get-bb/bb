@@ -52,6 +52,7 @@ describe("createAgentRuntime input accepted events", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222222u",
       threadId: "t1",
@@ -67,6 +68,7 @@ describe("createAgentRuntime input accepted events", () => {
 
     await expect(
       runtime.steerTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "t1",
         expectedTurnId: turnId,
@@ -111,6 +113,7 @@ describe("createAgentRuntime input accepted events", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222222v",
       threadId: "t1",
@@ -126,6 +129,7 @@ describe("createAgentRuntime input accepted events", () => {
 
     await expect(
       runtime.steerTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222w",
         threadId: "t1",
@@ -165,6 +169,7 @@ describe("createAgentRuntime input accepted events", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_2345678tsa",
       threadId: "t1",
@@ -181,6 +186,7 @@ describe("createAgentRuntime input accepted events", () => {
     vi.useFakeTimers();
     try {
       const steer = runtime.steerTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2345678tsb",
         threadId: "t1",
@@ -256,6 +262,7 @@ describe("createAgentRuntime input accepted events", () => {
         options: fullRuntimeOptions,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222x",
         threadId: "t1",
@@ -271,6 +278,7 @@ describe("createAgentRuntime input accepted events", () => {
 
       await expect(
         runtime.steerTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222222y",
           threadId: "t1",
@@ -287,6 +295,7 @@ describe("createAgentRuntime input accepted events", () => {
 
       await expect(
         runtime.steerTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222222z",
           threadId: "t1",
@@ -321,6 +330,7 @@ describe("createAgentRuntime input accepted events", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_22222222nm",
       threadId: "t1",
@@ -335,6 +345,7 @@ describe("createAgentRuntime input accepted events", () => {
     });
 
     const result = await runtime.steerTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_22222222np",
       threadId: "t1",

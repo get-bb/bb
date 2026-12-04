@@ -9,7 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import { usePrefersReducedMotion } from "@bb/shared-ui/hooks/use-media-query";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -74,7 +74,7 @@ export function ShowcaseHeroCarousel({
   onComposingChange,
 }: ShowcaseHeroCarouselProps) {
   const reducedMotion = usePrefersReducedMotion();
-  const navigate = useNavigate();
+  const navigateRoute = useImmediateRouteNavigate();
   const createThread = useCreateThread();
   const promptDraft = useMemo(
     () =>
@@ -309,7 +309,7 @@ export function ShowcaseHeroCarousel({
                     environment: request.environment,
                   });
                   openThread({
-                    navigate,
+                    navigate: navigateRoute,
                     projectId: thread.projectId ?? request.projectId,
                     threadId: thread.id,
                   });

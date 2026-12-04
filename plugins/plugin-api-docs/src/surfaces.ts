@@ -765,7 +765,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Bring its own editor, from a plain textarea to a code editor",
           "Search bb's @-mentions and commands, and keep bb's pills, attachments, history and voice input",
-          "Place bb's model, mode and handoff controls where it wants them",
+          "Place bb's model and mode controls, and show where a handoff or reply sends",
           "Keep other plugins' actions, popups and menu entries working inside it",
         ],
         apiSymbols: [
@@ -1309,6 +1309,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Optimistic updaters must be pure and replayable; generate IDs and timestamps before mutate",
           "RPC error codes may grow: switch on error.code with a fallback. Newer server codes become unknown_error with the original serverCode; transport_error and invalid_response cover client failures. CLI output preserves unknown codes",
           "Before a handler runs, the route fails with plugin_not_found (404), plugin_not_running (503), invalid_caller (403), forbidden_origin (403) or unsupported_media_type (415)",
+          'An HTTP route with auth "local" and experimental_oauthScope also admits OAuth clients a gate let in with that scope; a client without it gets 403 before the handler runs',
         ],
         apiSymbols: [
           "PluginRpc",
@@ -1318,6 +1319,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalPluginRpcCaller",
           "PluginBbSdk.plugins.experimental_discoverRpc",
           "PluginHttp",
+          "PluginHttpRouteOptions",
           "PluginRealtime",
           "useRpc",
           "experimental_useRpcQuery",
@@ -1567,9 +1569,11 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Give new machines what they need to enroll, such as a tunnel URL",
           "Add a route, ranked by its kind, that machines switch to when it answers",
           "Appear as a route in Settings → Machines and `bb server access`",
+          "Run a gate in front of bb and tell the server who it let in",
         ],
         apiSymbols: [
           "PluginServerAccess",
+          "PluginServerApi.experimental_tunnelMarker",
           "ServerAccessProviderDeclaration",
           "ServerAccessRouteKind",
           "ServerAccessGrant",
@@ -1959,7 +1963,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Use bb's own chat, prompt box, and pickers inside plugin pages. With this, a plugin can:",
         bullets: [
-          "Embed a thread, a new-thread prompt box, or a textarea with editable voice input",
+          "Embed a thread, a prompt box for new or existing threads, or a voice textarea",
           "Render Markdown, code, diffs, and file links, copy text, save files, and toast errors as bb does",
           "Open app links with device approval, remember allowed apps, and revoke approvals in Settings",
           "Add or override app icons while matching bb's styling",
@@ -1980,6 +1984,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "MarkdownProps.experimental_message",
           "experimental_NewThreadComposer",
           "NewThreadRequest.pluginSubmission",
+          "experimental_FollowUpComposer",
+          "FollowUpComposerProps",
+          "FollowUpRequest",
           "experimental_VoiceInputTextarea",
           "ExperimentalVoiceInputTextareaProps",
           "experimental_ProviderModelPicker",
@@ -2084,6 +2091,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_trackChildProcesses",
           "experimental_createProcessLifeline",
           "experimental_createDescendantPipe",
+          "experimental_sandboxTempDir",
           "experimental_makePanelController",
           "experimental_makeActionContext",
           "PluginContextStaleError",

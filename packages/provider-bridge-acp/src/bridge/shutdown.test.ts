@@ -1,5 +1,13 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,17 +37,19 @@ const shutdowns = (["SIGTERM", "SIGINT", "stdin"] as const).filter(
 );
 const connections = ["session", "discovery"] as const;
 
-it.each(
-  connections.flatMap((connection) =>
+it.each([
+  ...connections.flatMap((connection) =>
     shutdowns.map((shutdown) => ({ connection, shutdown })),
   ),
-)(
+  { connection: "dynamic tool session", shutdown: "stdin" } as const,
+])(
   "reaps $connection agents on $shutdown and refuses new agents during shutdown",
   async ({ connection, shutdown }) => {
     const dir = mkdtempSync(join(tmpdir(), "bb-acp-shutdown-"));
     const readyFile = join(dir, "ready");
     const stoppingFile = join(dir, "stopping");
     const lateFile = join(dir, "late");
+    const toolPortFile = join(dir, "tool-port");
     const agentFile = join(dir, "agent.mjs");
     const lifeline = await createProcessLifeline();
     onTestFinished(() => lifeline.close());
@@ -60,6 +70,9 @@ input.on("line", (line) => {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: 1 } }) + "\\n");
   }
   if (message.method === "session/new") {
+    const toolPort = message.params.mcpServers.flatMap((server) => server.env ?? [])
+      .find(({ name }) => name === "BB_ACP_DYNAMIC_TOOL_PORT");
+    if (toolPort) writeFileSync(process.env.TOOL_PORT_FILE, toolPort.value);
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { sessionId: "shutdown-session" } }) + "\\n");
   }
 });
@@ -98,6 +111,7 @@ input.on("line", (line) => {
           args: [agentFile],
           env: {
             READY_FILE: ready,
+            TOOL_PORT_FILE: toolPortFile,
             STOPPING_FILE: stoppingFile,
             HANG_INITIALIZE: hang ? "1" : "0",
           },
@@ -109,14 +123,25 @@ input.on("line", (line) => {
         JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n",
       );
     }
+    const withDynamicTool = connection === "dynamic tool session";
+    let toolSocket: Socket | undefined;
     try {
-      if (connection === "session") {
+      if (connection !== "discovery") {
         send(
           "thread/start",
           {
             threadId: "shutdown-thread",
             cwd: dir,
             instructionMode: "append",
+            ...(withDynamicTool && {
+              dynamicTools: [
+                {
+                  name: "example",
+                  description: "Example tool",
+                  inputSchema: { type: "object" },
+                },
+              ],
+            }),
             options: {
               permissionMode: "full",
               permissionScope: "full",
@@ -139,6 +164,12 @@ input.on("line", (line) => {
       await waitFor(() => existsSync(readyFile));
       const [agent] = await lifeline.waitForHolders(1);
       expect(agent?.alive()).toBe(true);
+      if (withDynamicTool) {
+        const port = Number(readFileSync(toolPortFile, "utf8"));
+        toolSocket = createConnection({ host: "127.0.0.1", port });
+        toolSocket.on("error", () => {});
+        await once(toolSocket, "connect");
+      }
       if (shutdown === "stdin") worker.stdin.end();
       else worker.kill(shutdown);
       await waitFor(
@@ -158,6 +189,7 @@ input.on("line", (line) => {
           2,
         );
       }
+      if (withDynamicTool) await waitFor(() => !agent?.alive());
       await Promise.race([
         exited,
         delay(10_000).then(() => {
@@ -168,6 +200,7 @@ input.on("line", (line) => {
       expect(existsSync(lateFile), "shutdown admitted a new agent").toBe(false);
       expect(worker.exitCode, stderr).toBe(0);
     } finally {
+      toolSocket?.destroy();
       worker.stdin.destroy();
       if (worker.exitCode === null && worker.signalCode === null)
         worker.kill("SIGKILL");

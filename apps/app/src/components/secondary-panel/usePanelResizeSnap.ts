@@ -60,16 +60,12 @@ export function usePanelResizeSnap({
         boundaryIndex: 1,
         childCount: 2,
       });
-      const grid = divider.closest<HTMLElement>(
-        "[data-split-resize-grid-root]",
-      );
-      const transitionDuration = grid?.style.getPropertyValue(
-        "--panel-collapse-duration",
-      );
-      const transitionPriority = grid?.style.getPropertyPriority(
-        "--panel-collapse-duration",
-      );
-      grid?.style.setProperty("--panel-collapse-duration", "0ms");
+      const transitionDurations = [previous, divider, next].map(({ style }) => {
+        const value = style.transitionDuration;
+        const priority = style.getPropertyPriority("transition-duration");
+        style.setProperty("transition-duration", "0ms");
+        return { style, value, priority };
+      });
       const pointerId = event.pointerId;
       divider.setPointerCapture(pointerId);
       divider.dataset.dragging = "true";
@@ -134,16 +130,8 @@ export function usePanelResizeSnap({
           ownerWindow.cancelAnimationFrame(frame);
         }
         onDragging(false);
-        if (grid !== null) {
-          if (transitionDuration === "" || transitionDuration === undefined) {
-            grid.style.removeProperty("--panel-collapse-duration");
-          } else {
-            grid.style.setProperty(
-              "--panel-collapse-duration",
-              transitionDuration,
-              transitionPriority,
-            );
-          }
+        for (const { style, value, priority } of transitionDurations) {
+          style.setProperty("transition-duration", value, priority);
         }
       };
       const commitDrag = () => complete(true);

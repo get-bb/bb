@@ -150,6 +150,35 @@ function isAssistantResponseMessage(
   );
 }
 
+function isReasoningOperationMessage(
+  message: EventProjectionMessage | undefined,
+): boolean {
+  return message?.kind === "operation" && message.opType === "reasoning";
+}
+
+function isQuestionOrFormMessage(
+  message: EventProjectionMessage | undefined,
+): boolean {
+  return (
+    message?.kind === "user-question-lifecycle" ||
+    message?.kind === "plugin-form-lifecycle"
+  );
+}
+
+function nextVisibleTriggerMessage(
+  summaryMessages: readonly EventProjectionMessage[],
+  startIndex: number,
+  terminalMessage: EventProjectionMessage | undefined,
+): EventProjectionMessage | undefined {
+  for (let index = startIndex; index < summaryMessages.length; index += 1) {
+    const candidate = summaryMessages[index];
+    if (!isReasoningOperationMessage(candidate)) {
+      return candidate;
+    }
+  }
+  return terminalMessage;
+}
+
 function findVisibleResponseMessageIds(
   summaryMessages: readonly EventProjectionMessage[],
   terminalMessage: EventProjectionMessage | undefined,
@@ -157,10 +186,17 @@ function findVisibleResponseMessageIds(
   const visibleIds = new Set<string>();
   for (let index = 0; index < summaryMessages.length; index += 1) {
     const message = summaryMessages[index];
-    const nextMessage = summaryMessages[index + 1] ?? terminalMessage;
+    if (!isAssistantResponseMessage(message)) {
+      continue;
+    }
+    const nextMessage = nextVisibleTriggerMessage(
+      summaryMessages,
+      index + 1,
+      terminalMessage,
+    );
     if (
-      isAssistantResponseMessage(message) &&
-      isAssistantResponseMessage(nextMessage)
+      isAssistantResponseMessage(nextMessage) ||
+      isQuestionOrFormMessage(nextMessage)
     ) {
       visibleIds.add(message.id);
     }

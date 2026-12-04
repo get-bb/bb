@@ -74,7 +74,6 @@ export interface AcpDialect {
   readonly modelCatalogSettle?: AcpModelCatalogSettle;
   readonly elicitationDescriptionIsHeading?: boolean;
   readonly nativeQuestion?: AcpNativeQuestion;
-  readonly asksBeforeWorkspaceEdits?: boolean;
   systemPromptParams?(
     instructions: string,
     capabilities: AcpAgentCapabilities,
@@ -495,7 +494,6 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   maintenance: GROK_ACP_MAINTENANCE,
   modelSupportFromSessionModels: grokModelSupportFromSessionModels,
   nativeQuestion: GROK_NATIVE_QUESTION,
-  asksBeforeWorkspaceEdits: true,
 };
 
 const ompBashRawInputSchema = z

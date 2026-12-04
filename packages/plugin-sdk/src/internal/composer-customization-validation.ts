@@ -391,7 +391,8 @@ export function collectComposerCustomization(
           scope !== "thread" &&
           scope !== "queued-message" &&
           scope !== "side-chat" &&
-          scope !== "new-thread"
+          scope !== "new-thread" &&
+          scope !== "threads"
         ) {
           throw new Error(
             `${kind}: invalid scope kind ${JSON.stringify(scope)}`,

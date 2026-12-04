@@ -162,7 +162,7 @@ describe("MarkdownPreview", () => {
     ).toBe(true);
     expect(
       breakouts.every(
-        (breakout) => breakout?.style.getPropertyValue("--md-content-w") === "",
+        (breakout) => breakout?.style.getPropertyValue("--md-content-w") !== "",
       ),
     ).toBe(true);
     notifyResize();
@@ -271,6 +271,118 @@ describe("MarkdownPreview", () => {
     startAlignedSheet.remove();
   });
 
+  it("sizes a table from the last measured column before its first paint, so it never lays out wider and then rewraps", () => {
+    mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 100,
+      height: 100,
+      left: 0,
+      right: 342,
+      top: 0,
+      width: 342,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const { container } = render(
+      <MarkdownPreview content={"| A |\n| - |\n| B |"} />,
+    );
+    const breakout = container.querySelector("table")?.parentElement
+      ?.parentElement as HTMLElement;
+    expect(breakout.style.getPropertyValue("--md-content-w")).not.toBe("");
+  });
+
+  it("starts a table from the geometry its own column last measured, never from another column's", () => {
+    const { notifyResize } = mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const view = render(
+      <>
+        {column(712, "| A |\n| - |\n| B |")}
+        {column(265, "| C |\n| - |\n| D |")}
+      </>,
+    );
+    const widths = Array.from(
+      view.container.querySelectorAll("table"),
+      (table) =>
+        table.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
+    );
+    expect(widths).toEqual(["712px", "265px"]);
+    view.unmount();
+    notifyResize();
+  });
+
+  it("forgets a column's table geometry when the column resizes, even with no table mounted", async () => {
+    const { notifyResize } = mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const view = render(column(712, "| A |\n| - |\n| B |"));
+    notifyResize();
+    view.rerender(column(712, "No table."));
+    await act(async () => {});
+    notifyResize();
+    view.rerender(column(390, "No table."));
+    notifyResize();
+    view.rerender(column(390, "| C |\n| - |\n| D |"));
+    expect(
+      view.container
+        .querySelector("table")
+        ?.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
+    ).toBe("390px");
+    view.unmount();
+    notifyResize();
+  });
+
   it("skips height-only resize events for tables", () => {
     const { notifyResize } = mockResizeObserverDeliveries();
     let width = 320;
@@ -293,7 +405,7 @@ describe("MarkdownPreview", () => {
     );
     const breakout = container.querySelector("table")?.parentElement
       ?.parentElement as HTMLElement;
-    expect(breakout.style.getPropertyValue("--md-content-w")).toBe("");
+    expect(breakout.style.getPropertyValue("--md-content-w")).not.toBe("");
     notifyResize();
     expect(breakout.style.getPropertyValue("--md-content-w")).toBe("320px");
 

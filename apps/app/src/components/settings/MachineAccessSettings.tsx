@@ -62,7 +62,7 @@ export interface MachineAccessState {
 }
 
 const LOCAL_NETWORK_TRUST_WARNING =
-  "Anyone on this network can use bb; only add it on a network you trust.";
+  "Devices on this network sign in, but the traffic isn't encrypted. Only add it on a network you trust.";
 
 function machineAccessRoutes(
   access: ServerAccessStatus | undefined,

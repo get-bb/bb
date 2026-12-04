@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const chunk = vi.hoisted(() => ({
   ready: Promise.resolve(),
   release: () => {},
+  loaded: Promise.resolve<unknown>(undefined),
 }));
 
 function delayChunk() {
@@ -16,9 +17,9 @@ function delayChunk() {
 
 async function loadHeroWindow() {
   vi.resetModules();
-  vi.doMock("./hero-window-stage", async (importOriginal) => {
-    await chunk.ready;
-    return importOriginal();
+  vi.doMock("./hero-window-stage", (importOriginal) => {
+    chunk.loaded = chunk.ready.then(() => importOriginal());
+    return chunk.loaded;
   });
   return (await import("./hero-window")).HeroWindow;
 }
@@ -91,7 +92,7 @@ describe("hero window first frame", () => {
 
     await act(async () => {
       chunk.release();
-      await import("./hero-window-stage");
+      await chunk.loaded;
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(container.querySelector(".rhb")?.className).not.toContain(

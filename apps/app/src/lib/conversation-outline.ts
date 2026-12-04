@@ -30,10 +30,23 @@ interface LiveOutline {
 }
 
 function toPreview(text: string): string {
-  const normalized = text.replace(/\s+/g, " ").trim();
-  return normalized.length <= PREVIEW_MAX_LENGTH
-    ? normalized
-    : normalized.slice(0, PREVIEW_MAX_LENGTH).trimEnd();
+  let preview = "";
+  let pendingSpace = false;
+  for (
+    let index = 0;
+    index < text.length && preview.length < PREVIEW_MAX_LENGTH;
+    index++
+  ) {
+    const character = text.charAt(index);
+    if (/\s/.test(character)) {
+      if (preview.length === PREVIEW_MAX_LENGTH - 1) break;
+      pendingSpace = preview.length > 0;
+    } else {
+      preview += pendingSpace ? ` ${character}` : character;
+      pendingSpace = false;
+    }
+  }
+  return preview;
 }
 
 function splitSender(text: string): {

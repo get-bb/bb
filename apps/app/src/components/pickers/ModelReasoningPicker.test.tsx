@@ -209,6 +209,7 @@ function renderPicker({
   splitPane = false,
   muted = false,
   handoff,
+  mixed,
   agentSections,
   onAgentOptionChange = vi.fn(),
 }: {
@@ -236,6 +237,7 @@ function renderPicker({
   splitPane?: boolean;
   muted?: boolean;
   handoff?: ModelReasoningPickerHandoff;
+  mixed?: boolean;
   agentSections?: readonly SessionOptionMenuSection[];
   onAgentOptionChange?: (optionId: string, value: SessionOptionChoice) => void;
 } = {}) {
@@ -282,6 +284,7 @@ function renderPicker({
         serviceTierSupportByProvider={serviceTierSupportByProvider}
         muted={muted}
         handoff={handoff}
+        mixed={mixed}
         agentSections={agentSections}
         onAgentOptionChange={onAgentOptionChange}
       />
@@ -913,6 +916,25 @@ describe("ModelReasoningPicker", () => {
       }),
     ).toBe(true);
     expect(onSelectedProviderChange).toHaveBeenCalledWith("acp-grok");
+  });
+
+  it("shows Mixed, and hides reasoning and speed until a model is picked", () => {
+    const { onModelChange } = renderPicker({
+      mixed: true,
+      serviceTierOptions: [{ id: "fast", label: "Fast" }],
+      serviceTierValue: "fast",
+    });
+    const trigger = screen.getByRole("button", {
+      name: "Provider, model and reasoning",
+    });
+    expect(trigger.textContent).toContain("Mixed");
+    expect(trigger.textContent).not.toContain("Medium");
+
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("radiogroup", { name: "Reasoning" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Fast mode" })).toBeNull();
+    fireEvent.click(screen.getByText("5.5"));
+    expect(onModelChange).toHaveBeenCalledWith(codexModels[0]?.value);
   });
 
   it("stays open while changing both the model and reasoning effort", () => {

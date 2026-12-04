@@ -35,7 +35,8 @@ export interface PluginComposerHost {
 export type ComposerScopeIdentityInput =
   | { kind: "thread"; threadId: string }
   | { kind: "queued-message"; threadId: string; queuedMessageId: string }
-  | { kind: "new-thread"; projectId: string | null };
+  | { kind: "new-thread"; projectId: string | null }
+  | { kind: "threads"; threadIds: readonly string[] };
 
 export function composerScopeIdentity(
   scope: ComposerScopeIdentityInput,
@@ -47,6 +48,8 @@ export function composerScopeIdentity(
       return `queued-message/${scope.threadId}/${scope.queuedMessageId}`;
     case "new-thread":
       return `new-thread/${scope.projectId ?? "unresolved"}`;
+    case "threads":
+      return `threads/${scope.threadIds.join(",")}`;
   }
 }
 

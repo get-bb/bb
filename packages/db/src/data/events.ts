@@ -2263,21 +2263,27 @@ export function listStoredDelegatingItemRowsByItemIds(
     .all();
 }
 
-export function isTimelineCursorSequencePresent(
-  db: DbConnection,
-  args: TimelineCursorSequenceLookupArgs,
-): boolean {
-  const row = db
+const prepareTimelineCursorSequence = (db: DbQueryConnection) =>
+  db
     .select({ sequence: events.sequence })
     .from(events)
     .where(
       and(
-        eq(events.threadId, args.threadId),
-        eq(events.sequence, args.sequence),
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.sequence, placeholder("sequence")),
       ),
     )
     .limit(1)
-    .get();
+    .prepare();
+
+export function isTimelineCursorSequencePresent(
+  db: DbQueryConnection,
+  args: TimelineCursorSequenceLookupArgs,
+): boolean {
+  const row = prepareCachedQuery(db, prepareTimelineCursorSequence).get({
+    sequence: args.sequence,
+    threadId: args.threadId,
+  });
   return row !== undefined;
 }
 
@@ -3182,6 +3188,26 @@ export function hasStoredTurnStarted(
   return row !== undefined;
 }
 
+export function getLatestStoredInputAcceptedProviderThreadId(
+  db: DbQueryConnection,
+  threadId: string,
+): string | null {
+  const row = db
+    .select({ providerThreadId: events.providerThreadId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, threadId),
+        eq(events.type, "turn/input/accepted"),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .get();
+
+  return row?.providerThreadId ?? null;
+}
+
 export function hasStoredTurnCompleted(
   db: DbQueryConnection,
   args: HasStoredTurnStartedArgs,
@@ -3759,23 +3785,30 @@ export function advanceTimelineWindowBudgetFloorSequence(
   return row?.sequence;
 }
 
-export function listTimelineInterruptionRows(
-  db: DbConnection,
-  args: { threadId: string; sequenceStart: number; maxSeq: number },
-): StoredEventRow[] {
-  return db
+const prepareTimelineInterruptionRows = (db: DbQueryConnection) =>
+  db
     .select(storedEventRowSqlFields(null))
     .from(sql`${events} INDEXED BY events_thread_type_sequence_idx`)
     .where(
       and(
-        eq(events.threadId, args.threadId),
+        eq(events.threadId, placeholder("threadId")),
         eq(events.type, "system/thread/interrupted"),
-        gte(events.sequence, args.sequenceStart),
-        lte(events.sequence, args.maxSeq),
+        gte(events.sequence, placeholder("sequenceStart")),
+        lte(events.sequence, placeholder("maxSeq")),
       ),
     )
     .orderBy(events.sequence)
-    .all();
+    .prepare();
+
+export function listTimelineInterruptionRows(
+  db: DbQueryConnection,
+  args: { threadId: string; sequenceStart: number; maxSeq: number },
+): StoredEventRow[] {
+  return prepareCachedQuery(db, prepareTimelineInterruptionRows).all({
+    maxSeq: args.maxSeq,
+    sequenceStart: args.sequenceStart,
+    threadId: args.threadId,
+  });
 }
 
 const TIMELINE_ORDERING_CONTEXT_EVENT_TYPES = [
@@ -3948,20 +3981,32 @@ export function selectAppendedTimelineWindowRows(
   return rows.filter((row) => !excludedTypes.has(row.type));
 }
 
+const prepareTimelineWindowHintsDescending = (db: DbQueryConnection) =>
+  db
+    .select({ sequence: sql<number>`${events.sequence}` })
+    .from(sql`${events} INDEXED BY events_thread_type_sequence_idx`)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "client/turn/requested"),
+        gte(events.sequence, placeholder("sequenceStart")),
+        lt(events.sequence, placeholder("beforeSequence")),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(placeholder("limit"))
+    .prepare();
+
 export function listTimelineWindowHintsDescending(
-  db: DbConnection,
+  db: DbQueryConnection,
   args: ListTimelineWindowHintsDescendingArgs,
 ): TimelineWindowHint[] {
-  return db.all<TimelineWindowHint>(sql`
-    SELECT sequence
-    FROM events INDEXED BY events_thread_type_sequence_idx
-    WHERE thread_id = ${args.threadId}
-      AND type = 'client/turn/requested'
-      AND sequence >= ${args.sequenceStart}
-      AND sequence < ${args.beforeSequence}
-    ORDER BY sequence DESC
-    LIMIT ${args.limit}
-  `);
+  return prepareCachedQuery(db, prepareTimelineWindowHintsDescending).all({
+    beforeSequence: args.beforeSequence,
+    limit: args.limit,
+    sequenceStart: args.sequenceStart,
+    threadId: args.threadId,
+  });
 }
 
 export interface TimelineCursorSequenceLookupArgs {
@@ -4743,6 +4788,34 @@ const prepareActiveTurnCompleted = (db: DbQueryConnection) =>
     .limit(1)
     .prepare();
 
+const prepareLatestInputAcceptedTurn = (db: DbQueryConnection) =>
+  db
+    .select({ turnId: events.turnId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "turn/input/accepted"),
+        isNotNull(events.turnId),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .prepare();
+
+function openStoredTurnId(
+  db: DbQueryConnection,
+  threadId: string,
+  turnId: string | null | undefined,
+): string | null {
+  if (!turnId) return null;
+  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
+    threadId,
+    turnId,
+  });
+  return completed ? null : turnId;
+}
+
 export function getActiveStoredTurnId(
   db: DbQueryConnection,
   threadId: string,
@@ -4750,12 +4823,13 @@ export function getActiveStoredTurnId(
   const latestStarted = prepareCachedQuery(db, prepareActiveTurnStarted).get({
     threadId,
   });
-  if (!latestStarted?.turnId) return null;
-  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
-    threadId,
-    turnId: latestStarted.turnId,
-  });
-  return completed ? null : latestStarted.turnId;
+  const openStarted = openStoredTurnId(db, threadId, latestStarted?.turnId);
+  if (openStarted) return openStarted;
+  const latestAccepted = prepareCachedQuery(
+    db,
+    prepareLatestInputAcceptedTurn,
+  ).get({ threadId });
+  return openStoredTurnId(db, threadId, latestAccepted?.turnId);
 }
 
 export function isStoredTurnMainRunIdle(

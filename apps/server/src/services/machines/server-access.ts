@@ -12,6 +12,7 @@ import {
   listHostServerAccessGrants,
   upsertHostServerAccessGrant,
 } from "@bb/db";
+import { isSignInRequired } from "../access/require-sign-in.js";
 import {
   LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID,
   MANUAL_SERVER_ACCESS_PROVIDER_ID,
@@ -173,7 +174,9 @@ export function orderedServerAccessProviders(
 
 export function isLocalNetworkOn(deps: Pick<Dependencies, "db">): boolean {
   return (
-    serverRoutesEnabled(deps) && getAppSettings(deps.db).localNetworkEnabled
+    serverRoutesEnabled(deps) &&
+    getAppSettings(deps.db).localNetworkEnabled &&
+    isSignInRequired(deps.db)
   );
 }
 
@@ -187,7 +190,9 @@ async function providerAvailability(
       return {
         availability: {
           status: "setup-required",
-          message: "Add it to let devices on this network reach bb",
+          message: getAppSettings(deps.db).localNetworkEnabled
+            ? "Turn on Require sign-in in Settings → Devices (or run `bb access require-sign-in on`) so bb opens to this network only for signed-in devices"
+            : "Add it to let devices on this network reach bb",
         },
         urls: [],
         answered: true,

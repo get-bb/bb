@@ -54,11 +54,18 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ResourceRowDetailChevron } from "@/components/ui/resource-list";
+import {
+  SETTINGS_CARD_CLASS,
+  SettingsListItem,
+  SettingsListMessage,
+  SettingsListRows,
+  SettingsWithControl,
+} from "@/components/ui/settings-section";
+import { ChoiceDropdownSetting } from "@/components/ui/settings-choice-dropdown";
 import { Switch } from "@/components/ui/switch";
 import type {
   AccountSummary,
   AccountPoolConfig,
-  AccountPoolConfigSetInput,
   FamilyQuota,
   LimitWindow,
   LimitWindowSlot,
@@ -67,14 +74,17 @@ import type {
   PoolAvailability,
   PoolProvider,
   PoolStatus,
+  AccountSelection,
 } from "./src/contracts.js";
 import type { accountPoolRpcContract } from "./src/rpc.js";
 import type { OAuthLoginStart } from "./src/oauth-login.js";
 import type { CodexDeviceLoginStart } from "./src/codex-device-login.js";
 import {
+  accountPlan,
   DEFAULT_ACCOUNT_POOL_CONFIG,
   limitWindowSlotSchema,
   modelFamilySchema,
+  accountSelectionSchema,
   statusSchema,
 } from "./src/contracts.js";
 import { blockingResetAt } from "./src/quota.js";
@@ -91,14 +101,6 @@ type DialogState =
   | null;
 
 const NEW_LOGIN: LoginTarget = { kind: "add", label: null, priority: 100 };
-
-type ConfigField = Exclude<keyof AccountPoolConfig, "parentMode">;
-
-const CONFIG_FIELDS: readonly ConfigField[] = [
-  "anthropicUpstreamBaseUrl",
-  "codexUpstreamBaseUrl",
-  "switchThreshold",
-];
 
 const ACCOUNT_ACTIONS = [
   "toggle",
@@ -137,23 +139,8 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function httpUrlError(value: string): string | null {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === "http:" || protocol === "https:"
-      ? null
-      : "Must be an HTTP or HTTPS URL.";
-  } catch {
-    return "Must be a valid URL.";
-  }
-}
-
-function configDrafts(config: AccountPoolConfig): Record<ConfigField, string> {
-  return {
-    anthropicUpstreamBaseUrl: config.anthropicUpstreamBaseUrl,
-    codexUpstreamBaseUrl: config.codexUpstreamBaseUrl,
-    switchThreshold: String(config.switchThreshold),
-  };
+function thresholdPercent(threshold: number): string {
+  return String(Number((threshold * 100).toFixed(2)));
 }
 function parentHost(baseUrl: string): string {
   try {
@@ -262,7 +249,7 @@ function statusPresentation(account: AccountSummary): {
 }
 function tier(account: AccountSummary): string {
   return (
-    account.subscriptionType ??
+    accountPlan(account)?.label ??
     (account.kind === "api-key" ? "API key" : "OAuth")
   );
 }
@@ -275,6 +262,14 @@ function SettingsBadge({ children }: { children: ReactNode }) {
   return (
     <span className="shrink-0 rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-2xs leading-none text-subtle-foreground">
       {children}
+    </span>
+  );
+}
+
+function ActiveBadge() {
+  return (
+    <span className="shrink-0 rounded-sm border border-foreground bg-foreground px-1.5 py-0.5 text-2xs font-medium leading-none text-background">
+      Active
     </span>
   );
 }
@@ -490,6 +485,7 @@ function AccountRow({
                 </span>
               )}
               <SettingsBadge>{tier(account)}</SettingsBadge>
+              {account.active ? <ActiveBadge /> : null}
               {account.extraUsage?.status === "allowed" ? (
                 <SettingsBadge>Extra usage available</SettingsBadge>
               ) : null}
@@ -842,7 +838,9 @@ function DialogFrame({
           <span className="sr-only">Close</span>
         </DialogClose>
       </DialogHeader>
-      <div className="min-h-0 space-y-5 overflow-y-auto">{children}</div>
+      <div className="-m-1 min-h-0 space-y-5 overflow-y-auto p-1">
+        {children}
+      </div>
       {footer === null ? null : (
         <DialogFooter className="flex-row items-center gap-2 sm:space-x-0">
           {footer}
@@ -852,33 +850,39 @@ function DialogFrame({
   );
 }
 
-function ConfigFieldRow({
-  label,
-  description,
-  error,
+const ACCOUNT_SELECTION_TITLES: Record<AccountSelection, string> = {
+  stay: "Stay until limit",
+  first: "Back to first",
+  spread: "Spread load",
+  "expiring-first": "Expiring quota first",
+};
+
+function accountSelectionDescription(order: AccountSelection): string {
+  switch (order) {
+    case "stay":
+      return "Keep using the current account until it nears a limit or fails, then move down the list. Earlier accounts aren't used again when they recover.";
+    case "first":
+      return "Always start on the highest account in the list that has room, so the pool returns to it as soon as it recovers.";
+    case "spread":
+      return "Start on the account with the fewest active conversations, then the one with the most weekly quota to spare.";
+    case "expiring-first":
+      return "Start on the account whose weekly quota resets soonest, so it gets used before it's lost. Accounts with no known reset go last.";
+  }
+}
+
+function CardRow({
+  dimmed,
   children,
 }: {
-  label: string;
-  description: string;
-  error: string | null;
+  dimmed: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <div className="min-w-0">
-        <div className="text-sm text-foreground">{label}</div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {description}
-        </div>
-      </div>
-      <div className="w-80 max-w-[50%] shrink-0">
-        {children}
-        {error === null ? null : (
-          <p className="mt-1 text-xs text-destructive-text" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
+    <div
+      className={cn("py-3 first:pt-0 last:pb-0", dimmed && "opacity-50")}
+      inert={dimmed ? true : undefined}
+    >
+      {children}
     </div>
   );
 }
@@ -889,26 +893,14 @@ export function AccountPoolSettings() {
   const [status, setStatus] = useState<PoolStatus | null>(readCachedStatus);
   const [statusIsCached, setStatusIsCached] = useState(status !== null);
   const [config, setConfig] = useState<AccountPoolConfig | null>(null);
-  const [drafts, setDrafts] = useState<Record<ConfigField, string>>({
-    anthropicUpstreamBaseUrl: "",
-    codexUpstreamBaseUrl: "",
-    switchThreshold: "",
-  });
-  const [configErrors, setConfigErrors] = useState<
-    Record<ConfigField, string | null>
-  >({
-    anthropicUpstreamBaseUrl: null,
-    codexUpstreamBaseUrl: null,
-    switchThreshold: null,
-  });
+  const [thresholdDraft, setThresholdDraft] = useState("");
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<ReadonlyMap<string, boolean | null>>(
     () => new Map(),
   );
-  const configSaving = CONFIG_FIELDS.some((field) =>
-    pending.has(`config-${field}`),
-  );
+  const thresholdSaving = pending.has("config-switchThreshold");
   const [optimisticOrder, setOptimisticOrder] = useState<{
     provider: PoolProvider;
     ids: string[];
@@ -931,9 +923,11 @@ export function AccountPoolSettings() {
   const mounted = useRef(true);
   const threshold =
     config?.switchThreshold ?? DEFAULT_ACCOUNT_POOL_CONFIG.switchThreshold;
+  const accountSelection =
+    config?.accountSelection ?? DEFAULT_ACCOUNT_POOL_CONFIG.accountSelection;
   const applyConfig = useCallback((next: AccountPoolConfig) => {
     setConfig(next);
-    setDrafts(configDrafts(next));
+    setThresholdDraft(thresholdPercent(next.switchThreshold));
   }, []);
   const refresh = useCallback(async () => {
     try {
@@ -1056,57 +1050,41 @@ export function AccountPoolSettings() {
       pending.has(`${action}-${accountId}`),
     );
   }
-  function updateConfigDraft(field: ConfigField, value: string): void {
-    setDrafts((current) => ({ ...current, [field]: value }));
-    setConfigErrors((current) => ({ ...current, [field]: null }));
-  }
-  async function saveConfigField(field: ConfigField): Promise<void> {
-    if (config === null || configSaving) return;
-    let update: AccountPoolConfigSetInput;
-    if (field === "switchThreshold") {
-      const raw = drafts.switchThreshold.trim();
-      const value = Number(raw);
-      if (
-        raw.length === 0 ||
-        !Number.isFinite(value) ||
-        value <= 0 ||
-        value > 1
-      ) {
-        setConfigErrors((current) => ({
-          ...current,
-          switchThreshold: "Must be greater than 0 and at most 1.",
-        }));
-        return;
-      }
-      if (value === config.switchThreshold) return;
-      update = { switchThreshold: value };
-    } else {
-      const value = drafts[field].trim();
-      const validationError = httpUrlError(value);
-      if (validationError !== null) {
-        setConfigErrors((current) => ({
-          ...current,
-          [field]: validationError,
-        }));
-        return;
-      }
-      if (value === config[field]) return;
-      update =
-        field === "anthropicUpstreamBaseUrl"
-          ? { anthropicUpstreamBaseUrl: value }
-          : { codexUpstreamBaseUrl: value };
+  async function saveThreshold(): Promise<void> {
+    if (config === null || thresholdSaving) return;
+    const raw = thresholdDraft.trim();
+    const percent = Number(raw);
+    if (
+      raw.length === 0 ||
+      !Number.isFinite(percent) ||
+      percent <= 0 ||
+      percent > 100
+    ) {
+      setThresholdError("Must be above 0% and at most 100%.");
+      return;
     }
-    markPending(`config-${field}`, null);
-    setConfigErrors((current) => ({ ...current, [field]: null }));
+    const value = percent / 100;
+    if (value === config.switchThreshold) return;
+    markPending("config-switchThreshold", null);
+    setThresholdError(null);
     try {
-      applyConfig(await rpc.call("config.set", update));
+      applyConfig(await rpc.call("config.set", { switchThreshold: value }));
     } catch (saveError) {
-      setConfigErrors((current) => ({
-        ...current,
-        [field]: errorText(saveError),
-      }));
+      setThresholdError(errorText(saveError));
     } finally {
-      clearPending(`config-${field}`);
+      clearPending("config-switchThreshold");
+    }
+  }
+  async function saveAccountSelection(next: AccountSelection): Promise<void> {
+    if (config === null || next === config.accountSelection) return;
+    const previous = config;
+    setConfig({ ...config, accountSelection: next });
+    setError(null);
+    try {
+      applyConfig(await rpc.call("config.set", { accountSelection: next }));
+    } catch (saveError) {
+      setConfig(previous);
+      setError(errorText(saveError));
     }
   }
   async function startClaude(target: LoginTarget): Promise<void> {
@@ -1208,46 +1186,190 @@ export function AccountPoolSettings() {
   const proxying = parent !== null && parent.mode === "proxy";
   return (
     <div className="w-full space-y-6">
-      {parent === null ? null : (
-        <div className="rounded-lg border border-border px-4 py-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-foreground">
-                {proxying
-                  ? "Using the parent Account Pooler"
-                  : "Parent Account Pooler available"}
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {parentBannerBody(parent)}
-              </p>
-            </div>
-            <Switch
-              checked={switchValue("parent-mode", proxying)}
-              aria-label="Use the parent Account Pooler"
-              onCheckedChange={(enabled) =>
-                void run(
-                  "parent-mode",
-                  async () => {
-                    await rpc.call("config.set", {
-                      parentMode: enabled ? "proxy" : "isolate",
-                    });
-                  },
-                  enabled,
-                )
-              }
-            />
+      <div className="space-y-2">
+        <div className={SETTINGS_CARD_CLASS}>
+          <div className="divide-y divide-border">
+            {parent === null ? null : (
+              <CardRow dimmed={false}>
+                <SettingsWithControl
+                  label={
+                    proxying
+                      ? "Using the parent Account Pooler"
+                      : "Parent Account Pooler available"
+                  }
+                  description={parentBannerBody(parent)}
+                >
+                  <Switch
+                    checked={switchValue("parent-mode", proxying)}
+                    aria-label="Use the parent Account Pooler"
+                    onCheckedChange={(enabled) =>
+                      void run(
+                        "parent-mode",
+                        async () => {
+                          await rpc.call("config.set", {
+                            parentMode: enabled ? "proxy" : "isolate",
+                          });
+                        },
+                        enabled,
+                      )
+                    }
+                  />
+                </SettingsWithControl>
+              </CardRow>
+            )}
+            <CardRow dimmed={proxying}>
+              <ChoiceDropdownSetting
+                label="Account selection"
+                description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
+                triggerAriaLabel="Account selection"
+                disabled={config === null}
+                options={accountSelectionSchema.options.map((option) => ({
+                  key: option,
+                  title: ACCOUNT_SELECTION_TITLES[option],
+                  description: accountSelectionDescription(option),
+                }))}
+                selected={{
+                  key: accountSelection,
+                  title: ACCOUNT_SELECTION_TITLES[accountSelection],
+                }}
+                onSelect={(key) =>
+                  void saveAccountSelection(accountSelectionSchema.parse(key))
+                }
+              />
+            </CardRow>
+          </div>
+          <div
+            className={cn("pt-3", proxying && "opacity-50")}
+            inert={proxying ? true : undefined}
+          >
+            <Collapsible>
+              <CollapsibleTrigger className="flex w-full items-center gap-2 text-sm text-foreground">
+                <Icon
+                  name="ChevronRight"
+                  className="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
+                />
+                Advanced
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="mt-1 divide-y divide-border">
+                  <div className="py-3 last:pb-0">
+                    <SettingsWithControl
+                      label="Quota switch threshold"
+                      description={
+                        <>
+                          How much of any usage limit an account can use before
+                          new conversations prefer other accounts. Past it, the
+                          account keeps serving its conversations until the
+                          provider refuses it.
+                          {thresholdError === null ? null : (
+                            <span
+                              className="mt-1 block text-destructive-text"
+                              role="alert"
+                            >
+                              {thresholdError}
+                            </span>
+                          )}
+                        </>
+                      }
+                    >
+                      <div className="relative w-24">
+                        <Input
+                          inputMode="decimal"
+                          className="pr-7 text-right"
+                          aria-label="Quota switch threshold"
+                          aria-invalid={
+                            thresholdError === null ? undefined : true
+                          }
+                          disabled={config === null || thresholdSaving}
+                          value={thresholdDraft}
+                          onChange={(event) => {
+                            setThresholdDraft(event.target.value);
+                            setThresholdError(null);
+                          }}
+                          onBlur={() => void saveThreshold()}
+                          onKeyDown={(event) => {
+                            if (isNonImeKey(event, "Enter"))
+                              event.currentTarget.blur();
+                          }}
+                        />
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
+                        >
+                          %
+                        </span>
+                      </div>
+                    </SettingsWithControl>
+                  </div>
+                  <div className="py-3 last:pb-0">
+                    <SettingsListRows label="Machine tokens" dividers={false}>
+                      <SettingsListItem
+                        title="Machine tokens"
+                        description="Each machine reaches the pool with its own token. Rotate one if it may have leaked; the old token keeps working for ten minutes."
+                      >
+                        {status === null || status.hosts.length === 0 ? (
+                          <SettingsListMessage>
+                            No machine has a token yet.
+                          </SettingsListMessage>
+                        ) : (
+                          status.hosts.map((host) => {
+                            const name = host.hostName ?? host.hostId;
+                            return (
+                              <SettingsListItem
+                                key={host.hostId}
+                                title={name}
+                                meta={[
+                                  `issued ${relative(host.mintedAt)}`,
+                                  host.lastUsedAt === null
+                                    ? "never used"
+                                    : `used ${relative(host.lastUsedAt)}`,
+                                ]}
+                                control={
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={`Rotate the token for ${name}`}
+                                    onClick={() =>
+                                      void run(
+                                        `rotate-${host.hostId}`,
+                                        async () => {
+                                          await rpc.call("token.rotate", {
+                                            machine: host.hostId,
+                                          });
+                                        },
+                                      )
+                                    }
+                                  >
+                                    Rotate
+                                  </Button>
+                                }
+                              />
+                            );
+                          })
+                        )}
+                      </SettingsListItem>
+                    </SettingsListRows>
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </div>
-      )}
-      <div
-        className={proxying ? "space-y-6 opacity-50" : "space-y-6"}
-        inert={proxying ? true : undefined}
-      >
-        <p className="text-xs text-subtle-foreground/75">
+        <p
+          className={cn(
+            "px-1 text-xs text-subtle-foreground/75",
+            proxying && "opacity-50",
+          )}
+        >
           Hub {status?.accepting ? "accepting" : "not accepting"} ·{" "}
           {status?.inFlight ?? 0} in flight · used by {hubHosts}
           {statusIsCached ? " · refreshing…" : null}
         </p>
+      </div>
+      <div
+        className={proxying ? "space-y-6 opacity-50" : "space-y-6"}
+        inert={proxying ? true : undefined}
+      >
         {error === null ? null : (
           <div
             role="alert"
@@ -1377,124 +1499,6 @@ export function AccountPoolSettings() {
             </SettingsSection>
           );
         })}
-        <Collapsible className="rounded-lg border border-border px-4">
-          <CollapsibleTrigger className="flex w-full items-center gap-2 py-2.5 text-sm font-medium text-foreground">
-            <Icon
-              name="ChevronRight"
-              className="size-4 transition-transform [[data-state=open]>&]:rotate-90"
-            />
-            Advanced
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="divide-y divide-border border-t border-border">
-              <ConfigFieldRow
-                label="Anthropic upstream base URL"
-                description="QA override for Anthropic traffic."
-                error={configErrors.anthropicUpstreamBaseUrl}
-              >
-                <Input
-                  aria-label="Anthropic upstream base URL"
-                  aria-invalid={
-                    configErrors.anthropicUpstreamBaseUrl === null
-                      ? undefined
-                      : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.anthropicUpstreamBaseUrl}
-                  onChange={(event) =>
-                    updateConfigDraft(
-                      "anthropicUpstreamBaseUrl",
-                      event.target.value,
-                    )
-                  }
-                  onBlur={() =>
-                    void saveConfigField("anthropicUpstreamBaseUrl")
-                  }
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <ConfigFieldRow
-                label="Codex upstream base URL"
-                description="QA override for ChatGPT Codex traffic."
-                error={configErrors.codexUpstreamBaseUrl}
-              >
-                <Input
-                  aria-label="Codex upstream base URL"
-                  aria-invalid={
-                    configErrors.codexUpstreamBaseUrl === null
-                      ? undefined
-                      : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.codexUpstreamBaseUrl}
-                  onChange={(event) =>
-                    updateConfigDraft(
-                      "codexUpstreamBaseUrl",
-                      event.target.value,
-                    )
-                  }
-                  onBlur={() => void saveConfigField("codexUpstreamBaseUrl")}
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <ConfigFieldRow
-                label="Quota switch threshold"
-                description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
-                error={configErrors.switchThreshold}
-              >
-                <Input
-                  type="number"
-                  min="0.01"
-                  max="1"
-                  step="0.01"
-                  aria-label="Quota switch threshold"
-                  aria-invalid={
-                    configErrors.switchThreshold === null ? undefined : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.switchThreshold}
-                  onChange={(event) =>
-                    updateConfigDraft("switchThreshold", event.target.value)
-                  }
-                  onBlur={() => void saveConfigField("switchThreshold")}
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <div className="flex items-start justify-between gap-4">
-                <div className="py-2.5">
-                  <div className="text-sm text-foreground">Machine tokens</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {hubHosts}
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-end gap-2 py-2.5">
-                  {status?.hosts.map((host) => (
-                    <Button
-                      key={host.hostId}
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        void run(`rotate-${host.hostId}`, async () => {
-                          await rpc.call("token.rotate", {
-                            machine: host.hostId,
-                          });
-                        })
-                      }
-                    >
-                      Rotate {host.hostName ?? host.hostId}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
       </div>
       <Dialog
         open={dialog !== null}
@@ -1727,6 +1731,7 @@ function AccountDialog({
     >
       <div className="flex items-center gap-2">
         <SettingsBadge>{tier(account)}</SettingsBadge>
+        {account.active ? <ActiveBadge /> : null}
         <SettingsBadge>{statusPresentation(account).label}</SettingsBadge>
       </div>
       <div className="space-y-4">

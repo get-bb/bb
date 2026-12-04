@@ -7,7 +7,10 @@ import type {
   ModelFamily,
   PoolProvider,
 } from "./contracts.js";
-import { retryAfterMilliseconds } from "./quota.js";
+import {
+  parseRetryAfterMilliseconds,
+  retryAfterMilliseconds,
+} from "./quota.js";
 import type { AccountStore, QuotaStore } from "./store.js";
 
 const OAUTH_REFRESH_TIMEOUT_MS = 15_000;
@@ -71,20 +74,25 @@ export interface AdapterUsageContext {
 }
 
 export type UsageRefreshResult =
-  { kind: "done" } | { kind: "failed"; retryAt: number | null };
+  | { kind: "done" }
+  | { kind: "rate-limited"; retryAfterMs: number | null }
+  | { kind: "failed" };
 
 export async function failedUsageRefresh(
   response: Response,
   now: number,
 ): Promise<UsageRefreshResult> {
   await response.body?.cancel();
-  return {
-    kind: "failed",
-    retryAt:
-      response.status === 429
-        ? now + retryAfterMilliseconds(response.headers.get("retry-after"), now)
-        : null,
-  };
+  if (response.status === 429) {
+    return {
+      kind: "rate-limited",
+      retryAfterMs: parseRetryAfterMilliseconds(
+        response.headers.get("retry-after"),
+        now,
+      ),
+    };
+  }
+  return { kind: "failed" };
 }
 
 export interface ProviderAdapter {

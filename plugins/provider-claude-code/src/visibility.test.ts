@@ -123,4 +123,28 @@ describe("claude-code visibility raw events", () => {
       coverage: "noise",
     });
   });
+
+  it.each(["session_title_changed", "dev_intent"])(
+    "classifies Claude %s system events as noise",
+    (subtype) => {
+      expect(
+        claudeCodeVisibilityMetadata.describeRawEvent({
+          jsonrpc: "2.0",
+          method: "sdk/message",
+          params: {
+            threadId: "thread-1",
+            message: {
+              type: "system",
+              subtype,
+              uuid: "message-1",
+              session_id: "session-1",
+            },
+          },
+        } satisfies JsonRpcMessage),
+      ).toEqual({
+        kind: `sdk/system:${subtype}`,
+        coverage: "noise",
+      });
+    },
+  );
 });

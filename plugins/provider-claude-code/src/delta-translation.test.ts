@@ -1421,6 +1421,8 @@ describe("claude unhandled and ignored events", () => {
       "hook_progress",
       "hook_response",
       "commands_changed",
+      "session_title_changed",
+      "dev_intent",
     ] as const) {
       const events = harness.translate({
         jsonrpc: "2.0",

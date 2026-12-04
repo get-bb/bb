@@ -16,10 +16,7 @@ const walCheckpointWorkerSource = String.raw`
 "use strict";
 const { parentPort, workerData } = require("node:worker_threads");
 const { performance } = require("node:perf_hooks");
-const { closeSync, openSync, readSync } = require("node:fs");
 const Database = require(workerData.driverPath);
-const WAL_INDEX_VERSION = 3007000;
-const WAL_INDEX_BYTES_THROUGH_BACKFILL = 100;
 const targets = new Map();
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
@@ -29,21 +26,12 @@ function close(id) {
   if (target === undefined) return;
   clearTimeout(target.timer);
   targets.delete(id);
-  if (target.walIndex !== null) closeSync(target.walIndex);
   target.database.close();
 }
 function pendingFrames(target) {
   try {
-    target.walIndex ??= openSync(target.walIndexPath, "r");
-    const header = new Uint32Array(WAL_INDEX_BYTES_THROUGH_BACKFILL / 4);
-    if (
-      readSync(target.walIndex, header, 0, WAL_INDEX_BYTES_THROUGH_BACKFILL, 0) <
-      WAL_INDEX_BYTES_THROUGH_BACKFILL
-    ) {
-      return null;
-    }
-    if (header[0] !== WAL_INDEX_VERSION) return null;
-    return header[4] - header[24];
+    const row = target.database.pragma("wal_checkpoint(NOOP)")[0];
+    return row.log - row.checkpointed;
   } catch {
     return null;
   }
@@ -117,8 +105,6 @@ parentPort.on("message", (message) => {
       }
       const target = {
         database,
-        walIndex: null,
-        walIndexPath: message.path + "-shm",
         timer: null,
         paused: false,
         previousWalFrames: 0,

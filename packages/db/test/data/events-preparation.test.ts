@@ -11,12 +11,15 @@ import {
   getLatestThreadSequence,
   getStoredProviderSession,
   insertEvents,
+  isTimelineCursorSequencePresent,
   isTurnAimedAtByEarlierStop,
   listOpenTurnInputAcceptedRowsByThreadIds,
   listStoredThreadNoticeAndInteractionRows,
   listStoredTimelineThreadWindowEventRows,
   listStoredTimelineTurnEventRows,
+  listTimelineInterruptionRows,
   listTimelineRootWindowTurnIds,
+  listTimelineWindowHintsDescending,
   type InsertEventInput,
   type ListStoredTimelineWindowEventRowsArgs,
 } from "../../src/data/events.js";
@@ -77,6 +80,39 @@ const cases: {
       }).map((row) => row.turnId),
     empty: [],
     populated: ["turn-preparation"],
+  },
+  {
+    name: "timeline cursor",
+    read: (db, threadId) =>
+      isTimelineCursorSequencePresent(db, {
+        threadId,
+        sequence: 2,
+      }),
+    empty: false,
+    populated: true,
+  },
+  {
+    name: "timeline interruptions",
+    read: (db, threadId) =>
+      listTimelineInterruptionRows(db, {
+        threadId,
+        sequenceStart: 1,
+        maxSeq: 5,
+      }).map((row) => row.sequence),
+    empty: [],
+    populated: [2],
+  },
+  {
+    name: "timeline window hints",
+    read: (db, threadId) =>
+      listTimelineWindowHintsDescending(db, {
+        threadId,
+        sequenceStart: 1,
+        beforeSequence: 6,
+        limit: 5,
+      }),
+    empty: [],
+    populated: [{ sequence: 1 }],
   },
 ];
 

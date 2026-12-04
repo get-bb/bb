@@ -70,6 +70,8 @@ describe("experiments settings", () => {
         performanceDiagnostics: false,
         pluginUpdates: false,
         serverRoutes: true,
+        inlineVisEmbedAssets: false,
+        replyToThreads: false,
       });
       expect(
         harness.db.$client

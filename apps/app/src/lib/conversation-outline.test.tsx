@@ -248,4 +248,21 @@ describe("useConversationOutline", () => {
     expect(assistant.view.result.current.items).not.toBe(assistantItems);
     expect(assistant.view.result.current.items[0]?.messageSeq).toBe(3);
   });
+
+  it.each([
+    ["all whitespace", "\uFEFF\n\t\u2003", ""],
+    ["trailing whitespace", "\tFirst\u2003line\r\n", "First line"],
+    ["a space at the limit", "x".repeat(199) + "\u2003tail", "x".repeat(199)],
+    [
+      "a surrogate pair at the limit",
+      "x".repeat(199) + "🌱",
+      "x".repeat(199) + "\uD83C",
+    ],
+  ])("preserves the live preview for %s", async (_name, text, preview) => {
+    const { queryClient, view } = renderOutline("assistant");
+    await setTimeline(queryClient, [
+      conversationRow({ id: "a1", role: "assistant", seq: 1, text }),
+    ]);
+    expect(view.result.current.items[0]?.preview).toBe(preview);
+  });
 });

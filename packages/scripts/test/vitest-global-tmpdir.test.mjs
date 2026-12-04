@@ -5,20 +5,20 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import setupTmpdirSandbox from "../../../vitest.global-tmpdir.ts";
 
-const ACTIVE = Symbol.for("@bb/vitest-tmpdir-sandbox");
+const ACTIVE = Symbol.for("bb.plugin-sdk.vitest-temp-dir-sandbox");
+const SANDBOX_ENV_KEYS = ["TMPDIR", "TEMP", "TMP", "GIT_CONFIG_GLOBAL"];
 
 function detachLiveSandbox() {
   const liveSandbox = globalThis[ACTIVE];
-  const liveTmpdir = process.env.TMPDIR;
-  const liveGitConfig = process.env.GIT_CONFIG_GLOBAL;
+  const liveEnv = SANDBOX_ENV_KEYS.map((key) => [key, process.env[key]]);
   delete globalThis[ACTIVE];
   return () => {
     if (liveSandbox === undefined) delete globalThis[ACTIVE];
     else globalThis[ACTIVE] = liveSandbox;
-    if (liveTmpdir === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = liveTmpdir;
-    if (liveGitConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-    else process.env.GIT_CONFIG_GLOBAL = liveGitConfig;
+    for (const [key, value] of liveEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   };
 }
 
@@ -33,6 +33,8 @@ describe("vitest tmpdir sandbox", () => {
   it("shares one sandbox across projects and deletes it after the last teardown", async () => {
     restoreLiveSandbox = detachLiveSandbox();
     const outerTmpdir = process.env.TMPDIR;
+    process.env.TEMP = outerTmpdir;
+    delete process.env.TMP;
     const outerGitConfig = process.env.GIT_CONFIG_GLOBAL;
 
     const teardownFirst = setupTmpdirSandbox();
@@ -40,6 +42,9 @@ describe("vitest tmpdir sandbox", () => {
     expect(root).toBeDefined();
     expect(root).not.toBe(outerTmpdir);
     expect(existsSync(root)).toBe(true);
+    expect(tmpdir()).toBe(root);
+    expect(process.env.TEMP).toBe(root);
+    expect(process.env.TMP).toBe(root);
     const sandboxGitConfig = process.env.GIT_CONFIG_GLOBAL;
     expect(sandboxGitConfig).not.toBe(outerGitConfig);
     expect(existsSync(sandboxGitConfig)).toBe(true);
@@ -57,6 +62,8 @@ describe("vitest tmpdir sandbox", () => {
     await teardownSecond();
     expect(existsSync(root)).toBe(false);
     expect(process.env.TMPDIR).toBe(outerTmpdir);
+    expect(process.env.TEMP).toBe(outerTmpdir);
+    expect(process.env.TMP).toBeUndefined();
     expect(process.env.GIT_CONFIG_GLOBAL).toBe(outerGitConfig);
   });
 

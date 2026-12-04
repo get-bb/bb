@@ -79,7 +79,11 @@ Slot props contracts (versioned, additive-only):
   `SettingsListAction` an "Add …" row at the end of a nested group. Pass
   `dividers={false}` when items nest, so the nested hairline carries the
   grouping. For a value picker in a row, put `SETTINGS_INLINE_SELECT_CLASS`
-  on the `SelectTrigger` and `align="end"` on its `SelectContent`. Use the
+  on the `SelectTrigger` and `align="end"` on its `SelectContent`. For a
+  setting whose options each need a sentence of explanation, use
+  `ChoiceDropdownSetting` from `npx shadcn add @bb/settings-choice-dropdown`:
+  a label and description with a dropdown listing each option's title and
+  description. Use the
   existing hooks (`useRpc`, `useRealtime`,
   `useRealtimeConnectionState`, `useSettings`, `useBbNavigate`, `useBbContext`)
   for data. Enabled plugins appear in the

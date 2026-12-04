@@ -19,6 +19,7 @@ import {
   vi,
 } from "vitest";
 import type { ThreadEvent } from "@bb/domain";
+import { workloadOomScoreAdj } from "@bb/process-utils";
 import {
   createProcessLifeline,
   hasExited,
@@ -223,6 +224,7 @@ describe("createAgentRuntime process lifecycle", () => {
     });
     await expect(
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222224w",
         threadId: "t1",
@@ -296,7 +298,7 @@ describe("createAgentRuntime process lifecycle", () => {
       child.stdin.write("go\n");
       const [score] = await output;
       const ownScore = Number(readFileSync("/proc/self/oom_score_adj", "utf8"));
-      expect(Number(score)).toBe(Math.min(1_000, ownScore + 500));
+      expect(Number(score)).toBe(workloadOomScoreAdj(ownScore));
     },
   );
 
@@ -850,6 +852,7 @@ describe("createAgentRuntime process lifecycle", () => {
     );
     await Promise.all([
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222225a",
         threadId: "t1",
@@ -857,6 +860,7 @@ describe("createAgentRuntime process lifecycle", () => {
         options: fullRuntimeOptions,
       }),
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222225b",
         threadId: "t2",
@@ -897,6 +901,7 @@ describe("createAgentRuntime process lifecycle", () => {
     expect(runtime.hasThread("t1")).toBe(false);
     expect(runtime.listRunningProviders()).toEqual(["codex"]);
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_2222222252",
       threadId: "t2",
@@ -956,6 +961,7 @@ describe("createAgentRuntime process lifecycle", () => {
     try {
       await runtime.startThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         environmentId: "env-1",
         threadId: "t1",
@@ -965,6 +971,7 @@ describe("createAgentRuntime process lifecycle", () => {
       });
       await runtime.startThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         environmentId: "env-1",
         threadId: "t2",
@@ -983,6 +990,7 @@ describe("createAgentRuntime process lifecycle", () => {
       };
       await runtime.startThread({
         bridgeLaunch: updatedDeclaration,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         environmentId: "env-1",
         threadId: "t3",
@@ -1014,6 +1022,7 @@ describe("createAgentRuntime process lifecycle", () => {
     const start = (threadId: string, skillName: string) =>
       runtime.startThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         skillRoots: stageSkillRoots(skillName),
         environmentId: "env-1",
@@ -1047,6 +1056,7 @@ describe("createAgentRuntime process lifecycle", () => {
         throw new Error("Expected a codex session");
       }
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222257",
         threadId: "t1",
@@ -1103,6 +1113,7 @@ describe("createAgentRuntime process lifecycle", () => {
         throw new Error("Expected a codex session");
       }
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222258",
         threadId: "t1",
@@ -1156,6 +1167,7 @@ describe("createAgentRuntime process lifecycle", () => {
         options: fullRuntimeOptions,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222259",
         threadId: "t1",
@@ -1198,6 +1210,7 @@ describe("createAgentRuntime process lifecycle", () => {
         options: fullRuntimeOptions,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222226a",
         threadId: "t1",
@@ -1563,6 +1576,7 @@ describe("createAgentRuntime process lifecycle", () => {
     });
     await expect(
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222226b",
         threadId: "t1",
@@ -1592,6 +1606,7 @@ describe("createAgentRuntime process lifecycle", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_2222222262",
       threadId: "t1",
@@ -1642,6 +1657,7 @@ describe("createAgentRuntime process lifecycle", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_bgtaskdea2",
       threadId: "t1",
@@ -1731,6 +1747,7 @@ describe("createAgentRuntime process lifecycle", () => {
   it("does not settle a background task its provider already settled", async () => {
     const { events, runtime } = await startIdleThreadWithOpenBackgroundTask();
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_bgtaskdeb3",
       threadId: "t1",

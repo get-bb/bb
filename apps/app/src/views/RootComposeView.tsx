@@ -15,6 +15,7 @@ import {
 } from "@/components/promptbox/mentions/initial-prompt-draft";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import { useProviderDirectory } from "@/hooks/queries/system-queries";
 import {
   findLocalPathProjectSourceForHost,
@@ -475,6 +476,7 @@ function RootComposeSurface({
   const isFocusedPane = paneContext?.isFocused ?? true;
   const location = useLocation();
   const navigate = useNavigate();
+  const navigateRoute = useImmediateRouteNavigate();
   const [, setPlacement] = useRootComposePlacement();
   const isPointerCoarse = usePointerCoarse();
   const quickCreateProject = useQuickCreateProjectController();
@@ -992,7 +994,7 @@ function RootComposeSurface({
       if (resource.kind === "thread") {
         return () =>
           openThread({
-            navigate,
+            navigate: navigateRoute,
             projectId: resource.projectId ?? projectId,
             threadId: resource.threadId,
           });
@@ -1051,6 +1053,7 @@ function RootComposeSurface({
       isProjectless,
       openLiveFilePreview,
       navigate,
+      navigateRoute,
       projectId,
       rootPanelEnvironmentId,
       rootPanelThreadId,

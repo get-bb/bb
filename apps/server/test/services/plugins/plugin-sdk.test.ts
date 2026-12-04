@@ -8,6 +8,8 @@ import {
   createThread,
   getThread,
   insertThreadPluginMetadata,
+  setExperiments,
+  setRequireSignIn,
   type DbConnection,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -1016,6 +1018,8 @@ describe("plugin bb.sdk against a running server", () => {
 
   it("tells rpc handlers which plugin called them and treats every other caller as a client", async () => {
     const server = await startTestServer();
+    setExperiments(server.db, { serverRoutes: true });
+    setRequireSignIn(server.db, true);
     const workDir = await mkdtemp(join(tmpdir(), "bb-plugin-rpc-caller-"));
     try {
       server.pluginService.bindSdk({ baseUrl: server.baseUrl });
@@ -1062,7 +1066,10 @@ describe("plugin bb.sdk against a running server", () => {
         `${server.baseUrl}/api/v1/plugins/callee/rpc/whoami`,
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            authorization: server.localAuthorization,
+            "content-type": "application/json",
+          },
           body: "null",
         },
       );
@@ -1077,6 +1084,7 @@ describe("plugin bb.sdk against a running server", () => {
         {
           method: "POST",
           headers: {
+            authorization: server.localAuthorization,
             "content-type": "application/json",
             "x-bb-plugin-caller": "not-a-real-token",
           },
@@ -1087,7 +1095,7 @@ describe("plugin bb.sdk against a running server", () => {
       expect(whoami.mock.calls.length).toBe(callsBeforeSpoof);
 
       await server.pluginService.reload("caller");
-      await expect(callWhoami()).rejects.toMatchObject({ status: 403 });
+      await expect(callWhoami()).rejects.toMatchObject({ status: 401 });
       await expect(
         requireApi(server.pluginService, "caller").sdk.plugins.callRpc({
           pluginId: "callee",

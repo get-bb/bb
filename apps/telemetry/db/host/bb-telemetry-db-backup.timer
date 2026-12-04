@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly backup of the bb telemetry database
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
