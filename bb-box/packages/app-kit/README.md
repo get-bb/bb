@@ -117,6 +117,19 @@ serve(api, handlers, {
 
 The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
 
+Who connected is the one thing the platform says of an open route's caller, in a header it sets
+and that no caller can (page 3): `remoteAddress(request)`. Bound what one caller may do by
+`addressKey(address)`, which counts an IPv6 address by its `/64`, as the platform's own limits
+do. Behind `tailscale serve` or another proxy on the same machine it is the proxy's address for
+everyone unless the platform runs with `BB_BOX_TRUST_PROXY=1`.
+
+```ts
+import { addressKey, remoteAddress } from "@bb-box/app-kit";
+
+const key = addressKey(remoteAddress(request) ?? "unknown");
+if ((waiting.get(key) ?? 0) >= 5) return tooMany(response);
+```
+
 A request body on an open route is at most 1 MB, unless its manifest entry says more, up to
 64 MB: `"open": ["/pages", { "prefix": "/uploads", "maxBodyBytes": 26214400 }]`. The body
 reaches `http` as it arrives (read `request` as a stream; the platform does not hold it).

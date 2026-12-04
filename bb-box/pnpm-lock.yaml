@@ -940,6 +940,9 @@ importers:
 
   platform:
     dependencies:
+      '@bb-box/app-kit':
+        specifier: workspace:*
+        version: link:../packages/app-kit
       '@effect/platform-node':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)(redis@6.4.0(@opentelemetry/api@1.10.0))
@@ -956,9 +959,6 @@ importers:
       '@astryxdesign/theme-neutral':
         specifier: 'catalog:'
         version: 0.7.17(@astryxdesign/core@0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react@19.3.1)
-      '@bb-box/app-kit':
-        specifier: workspace:*
-        version: link:../packages/app-kit
       '@bb-box/ui':
         specifier: workspace:*
         version: link:../packages/ui

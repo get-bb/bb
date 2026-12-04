@@ -462,6 +462,7 @@ test("a daemon's WebSocket: its own bearer token in, no cookie, any subprotocol"
     path: "/connect",
     cookie: null,
     protocols: "daemon.v1",
+    remote: "198.51.100.1",
     hello: true,
   });
   expect(socket.protocol).toBe("daemon.v1");
@@ -652,6 +653,13 @@ test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connectio
   const direct = await startPlatform({ apps: appsDir(fixture("apps", "door")) });
   try {
     await direct.waitFor(/\[door\] ready/);
+    // The app is told the connection's address, not the one the caller said.
+    const told = await (
+      await fetch(`${direct.url}/open/door/computers/headers`, {
+        headers: { "x-forwarded-for": "203.0.113.5" },
+      })
+    ).json();
+    expect(told["bb-remote-address"]).toBe("127.0.0.1");
     // Each says it comes from somewhere else, and is held open by the app.
     const held = await Promise.all(
       Array.from({ length: defaultOpenPerAddress }, (_, i) =>
@@ -783,6 +791,29 @@ test("an expectation the platform cannot meet is refused as every open answer is
   expect(answer.status).toBe(417);
   expect(answer.headers["content-security-policy"]).toBe(openSandbox);
   expect(answer.body.error.name).toBe("ExpectationFailed");
+});
+
+test("an open route is told who connected; what a caller says of it never reaches the app", async () => {
+  const seen = async (headers: Record<string, string>) =>
+    (await (await fetch(`${links["openUrl"]}/computers/headers`, { headers })).json())[
+      "bb-remote-address"
+    ];
+  // Behind a proxy on this machine (this platform's BB_BOX_TRUST_PROXY): the address it saw.
+  expect(await seen({ "x-forwarded-for": "203.0.113.5", "bb-remote-address": "192.0.2.66" })).toBe(
+    "203.0.113.5",
+  );
+  expect(await seen({ "x-forwarded-for": "192.0.2.1, 203.0.113.9" })).toBe("203.0.113.9");
+  // Said by nobody: the connection's.
+  expect(await seen({ "bb-remote-address": "192.0.2.66" })).toBe("127.0.0.1");
+  expect(await seen({ "BB-Remote-Address": "192.0.2.66, 192.0.2.67" })).toBe("127.0.0.1");
+  // A daemon's WebSocket, as app-kit reads it.
+  const socket = daemon(
+    { authorization: "Bearer computer-secret", "bb-remote-address": "192.0.2.66" },
+    [],
+    "198.51.100.3",
+  );
+  expect(JSON.parse(await opened(socket)).remote).toBe("198.51.100.3");
+  socket.close();
 });
 
 test("what tailscale serve says about the person is not passed on", async () => {

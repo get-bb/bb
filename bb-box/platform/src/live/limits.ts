@@ -2,9 +2,12 @@
  * What callers of open routes may do (docs/protocol/3-live.md, "Open routes"): each remote
  * address has a number of requests open at once and a burst of requests, refilled over time;
  * across every address there is a number open at once, and a number of addresses remembered.
- * An IPv6 address counts as its /64, the block one subscriber is usually given.
+ * An IPv6 address counts as its /64, the block one subscriber is usually given: the key is
+ * app-kit's, so that an app bounding its own callers (`BB-Remote-Address`) counts as this does.
  */
-import { isIPv4, isIPv6 } from "node:net";
+import { addressKey } from "@bb-box/app-kit/address";
+
+export { addressKey };
 
 export interface Caps {
   /** Requests and WebSockets one address may hold open at once. */
@@ -24,45 +27,6 @@ interface Entry {
   tokens: number;
   at: number;
 }
-
-/** An IPv6 address as its eight 16-bit groups, or undefined. */
-const ipv6Groups = (address: string): number[] | undefined => {
-  // A zone (`%eth0`) says where the address is reached from, not which it is.
-  const bare = address.split("%")[0]!;
-  if (!isIPv6(bare)) return undefined;
-  const halves = bare.toLowerCase().split("::");
-  const groupsOf = (part: string) =>
-    part === ""
-      ? []
-      : part.split(":").flatMap((group) => {
-          // A dotted IPv4 tail is the last two groups.
-          if (!group.includes(".")) return [parseInt(group, 16)];
-          const [a, b, c, d] = group.split(".").map(Number) as [number, number, number, number];
-          return [(a << 8) | b, (c << 8) | d];
-        });
-  const front = groupsOf(halves[0]!);
-  const back = halves.length === 2 ? groupsOf(halves[1]!) : [];
-  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
-};
-
-/**
- * The key an address counts under: an IPv4 address as itself, also when it is mapped into IPv6
- * (`::ffff:192.0.2.7`, however written); another IPv6 address as its first four groups, from
- * its eight in binary, so that every way of writing it counts the same; anything else (it should
- * not happen) as itself.
- */
-export const addressKey = (address: string) => {
-  if (isIPv4(address)) return address;
-  const groups = ipv6Groups(address);
-  if (groups === undefined) return address;
-  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
-    return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
-  }
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.toString(16))
-    .join(":")}::/64`;
-};
 
 export const openLimits = (caps: Caps, now: () => number = Date.now) => {
   const table = new Map<string, Entry>();

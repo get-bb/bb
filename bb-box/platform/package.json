@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@bb-box/app-kit": "workspace:*",
     "@effect/platform-node": "4.1.7",
     "better-auth": "1.7.29",
     "effect": "4.1.7"
@@ -16,7 +17,6 @@
   "devDependencies": {
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
-    "@bb-box/app-kit": "workspace:*",
     "@bb-box/ui": "workspace:*",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",

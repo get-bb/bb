@@ -23,6 +23,7 @@
  * sees an upgrade. Every request also gets the body deadline (30 seconds from the headers to the
  * end of the body), except an ndjson publish, which has an idle limit instead.
  */
+import { remoteAddressHeader } from "@bb-box/app-kit/address";
 import { Context, Effect, Layer } from "effect";
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
 import { request as httpRequest } from "node:http";
@@ -119,9 +120,16 @@ const cors = {
 };
 
 /** Request headers never passed to a backend, beside the hop-by-hop ones. */
-const notPassed = new Set(["authorization", "cookie", "host", "bb-caller", "expect"]);
+const notPassed = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "bb-caller",
+  "expect",
+  remoteAddressHeader,
+]);
 /** On an open route `Authorization` does go through: the app checks its own tokens. */
-const notPassedOpen = new Set(["cookie", "host", "bb-caller", "expect"]);
+const notPassedOpen = new Set(["cookie", "host", "bb-caller", "expect", remoteAddressHeader]);
 /**
  * Answer headers that would change how a browser treats the platform's whole address, never
  * passed from a backend (on an open route, only `openKept` is passed at all).
@@ -1474,11 +1482,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       /**
        * What of a request's headers an open route passes on: as any route's, less the cookie,
        * an `Authorization` that holds a platform token however it is written, and on a request
-       * that is not an upgrade any WebSocket header. (An upgrade's offer is filtered in
-       * `openUpgrade`.)
+       * that is not an upgrade any WebSocket header (an upgrade's offer is filtered in
+       * `openUpgrade`); and who connected, as the limits count it (`remoteOf`), in a header of the
+       * platform's own.
        */
       const openRequestHeaders = (request: IncomingMessage, upgrade: boolean) => {
         const headers = passHeaders(request.headers, notPassedOpen);
+        headers[remoteAddressHeader] = remoteOf(request);
         if (wordsOf(one(headers["authorization"]) ?? "").some(platformToken)) {
           delete headers["authorization"];
         }
