@@ -799,7 +799,7 @@ describe("the server agent: signing in to model providers", () => {
     const first = standIn.requests[0]?.body;
     const system = JSON.stringify(first?.system);
     expect(system).toContain("You run inside the bb server itself");
-    expect(system).toContain("take a required `machine` field");
+    expect(system).toContain("take a required `machine`");
     const tools = new Map(
       (first?.tools ?? []).map((tool) => [tool.name, tool.input_schema]),
     );
@@ -823,6 +823,96 @@ describe("the server agent: signing in to model providers", () => {
       "The tool returned:",
     );
   }, 60_000);
+
+  it("F2: the system prompt follows the tool mode at each turn start, and names no tool that mode does not offer", async () => {
+    await signInByKey("standin-key-for-the-modes");
+    await setToolMode(harness, "code-only");
+    const created = await thread(
+      '/tool codemode {"code":"return await tools.nope({})"}',
+      SMALL,
+    );
+    await waitForStatus(harness, created.id, "idle", SLOW);
+    await setToolMode(harness, "both");
+    await send(harness, created.id, "now both");
+    await waitForTimeline(harness, created.id, "now both", SLOW);
+    await waitForStatus(harness, created.id, "idle", SLOW);
+    await setToolMode(harness, "direct");
+    await send(harness, created.id, "now direct");
+    await waitForTimeline(harness, created.id, "now direct", SLOW);
+    await waitForStatus(harness, created.id, "idle", SLOW);
+    expect(standIn.requests).toHaveLength(4);
+
+    const told = (at: number) => {
+      const body = standIn.requests[at]?.body;
+      return {
+        prompt: (body?.system as { text: string }[])
+          .map((block) => block.text)
+          .join("\n"),
+        tools: (body?.tools ?? []).map((tool) => tool.name).sort(),
+      };
+    };
+    const inScripts = /Available: ([a-z, ]+)\./u
+      .exec(JSON.stringify(standIn.requests[1]?.body.messages))?.[1]
+      ?.split(", ")
+      .sort();
+    expect(inScripts).toEqual([
+      "bash",
+      "bb",
+      "edit",
+      "machines",
+      "read",
+      "skill",
+      "wait",
+      "write",
+    ]);
+    const modes = {
+      "code-only": told(0),
+      both: told(2),
+      direct: told(3),
+    };
+    const direct = [
+      "bash",
+      "edit",
+      "machines",
+      "read",
+      "skill",
+      "wait",
+      "write",
+    ];
+    expect(modes["code-only"].tools).toEqual(["codemode"]);
+    expect(modes.both.tools).toEqual([...direct, "codemode"].sort());
+    expect(modes.direct.tools).toEqual(direct);
+    expect(told(1).prompt).toBe(modes["code-only"].prompt);
+
+    const everyTool = new Set([
+      ...(inScripts ?? []),
+      ...Object.values(modes).flatMap((mode) => mode.tools),
+    ]);
+    const notOffered = (prompt: string, tools: string[]): string[] => {
+      const offered = new Set([
+        ...tools,
+        ...(tools.includes("codemode") ? (inScripts ?? []) : []),
+      ]);
+      const named = [
+        ...prompt.matchAll(/`(?:await )?(?:tools\.)?([a-zA-Z]+)/gu),
+      ].map((match) => match[1] ?? "");
+      return [...new Set(named)].filter(
+        (name) => everyTool.has(name) && !offered.has(name),
+      );
+    };
+    for (const [mode, { prompt, tools }] of Object.entries(modes)) {
+      expect(notOffered(prompt, tools), mode).toEqual([]);
+      expect(prompt, mode).toContain("You run inside the bb server itself");
+    }
+    expect(modes["code-only"].prompt).toContain("`codemode`");
+    expect(modes.both.prompt).toContain("`tools.bb`");
+    expect(modes.direct.prompt).not.toContain("codemode");
+    expect(modes.direct.prompt).not.toMatch(/tools\.\w/u);
+    expect(notOffered(modes.both.prompt, modes.direct.tools).sort()).toEqual([
+      "bb",
+      "codemode",
+    ]);
+  }, 90_000);
 
   it("D2: an answer the provider carries on with a fallback model after output has started is kept whole (the pi-ai patch carried from Do Code)", async () => {
     await signInByKey("standin-key-for-the-fallback");

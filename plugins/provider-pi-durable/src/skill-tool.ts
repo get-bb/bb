@@ -13,7 +13,7 @@ import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 
 export const SKILL_TOOL_NAME = "skill";
 const CALL_TIMEOUT_MS = 20_000;
-const INSTRUCTIONS_ONLY = "instructions only";
+export const INSTRUCTIONS_ONLY = "instructions only";
 
 export interface ListedSkill {
   id: string;

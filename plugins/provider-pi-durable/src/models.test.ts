@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEchoModels } from "./echo-model.js";
 import { createAgentModels } from "./models.js";
 import { createSignInStore, type SignInStore } from "./sign-ins/store.js";
-import { SYSTEM_PROMPT } from "./system-prompt.js";
 
 describe("the models the server agent offers", () => {
   let directory: string;
@@ -117,16 +116,5 @@ describe("the models the server agent offers", () => {
     expect(
       models.contextWindowOf({ provider: "anthropic", modelId: "gone" }),
     ).toBeNull();
-  });
-
-  it("gives the agent a short prompt that says where it runs and how it reaches machines", () => {
-    expect(SYSTEM_PROMPT.length).toBeLessThan(1_500);
-    for (const said of [
-      "inside the bb server",
-      "`machines`",
-      "required `machine` field",
-    ]) {
-      expect(SYSTEM_PROMPT).toContain(said);
-    }
   });
 });

@@ -5,7 +5,7 @@ import { providerDeclaration } from "./src/declaration.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
-import { SYSTEM_PROMPT } from "./src/system-prompt.js";
+import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
 import {
   createServerHarness,
@@ -151,17 +151,17 @@ export default function plugin(bb: BbPluginApi): void {
         stops,
         stopLeftover: machineTools.stopLeftover,
         agent: {
-          settingsFor: (options) => ({
-            ...agentModels.settingsFor(options),
-            instructions: SYSTEM_PROMPT,
-          }),
+          settingsFor: (options) => agentModels.settingsFor(options),
           contextWindowOf: agentModels.contextWindowOf,
         },
         nested,
-        agentChange: async () =>
-          codeMode.agentChange(toCodeMode((await settings.get()).toolMode), [
-            toolsExtension,
-          ]),
+        agentChange: async () => {
+          const mode = toCodeMode((await settings.get()).toolMode);
+          return {
+            ...codeMode.agentChange(mode, [toolsExtension]),
+            instructions: systemPromptFor(mode),
+          };
+        },
       });
       bridges.add(bridge);
       const refreshPickers = (): void => host.modelsChanged();
