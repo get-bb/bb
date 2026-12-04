@@ -39,6 +39,9 @@ const DECLARATION_CHANGES: {
   }),
   composerActions: () => ({ composerActions: ["goal"] }),
   completedTurnDisplay: () => ({ completedTurnDisplay: "flat" }),
+  experimental_activeTurnDisplay: () => ({
+    experimental_activeTurnDisplay: "rollup",
+  }),
   strings: () => ({
     strings: {
       signInHint: "Sign in to Goals",

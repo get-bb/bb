@@ -75,6 +75,7 @@ describe("buildPluginProviderRegistration", () => {
         },
       ],
       completedTurnDisplay: "collapse",
+      activeTurnDisplay: "rows",
       reasoningLevels: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
@@ -364,6 +365,25 @@ describe("buildPluginProviderRegistration", () => {
       "acp-antigravity": "collapse",
       "acp-fx": "collapse",
     });
+  });
+});
+
+describe("a provider's running turn display", () => {
+  it("shows every first-party provider's running turn as rows", async () => {
+    const declarations = await loadFirstPartyProviderDeclarations();
+    const rollUps = [...declarations.entries()].flatMap(([pluginId, list]) =>
+      list.flatMap((declared) => {
+        const { info } = buildPluginProviderRegistration({
+          available: true,
+          pluginId,
+          declaration: declared,
+          iconHash: null,
+          readSettings: NO_SETTINGS,
+        });
+        return info.activeTurnDisplay === "rows" ? [] : [info.id];
+      }),
+    );
+    expect(rollUps).toEqual([]);
   });
 });
 

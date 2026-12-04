@@ -337,6 +337,25 @@ describe("provider declaration target-state fields", () => {
     ).toBe("flat");
   });
 
+  it("defaults the running turn display to rows, carries rollup, and rejects anything else", () => {
+    expect(
+      validatePluginProviderDeclaration(declaration())
+        .experimental_activeTurnDisplay,
+    ).toBe("rows");
+    expect(
+      validatePluginProviderDeclaration(
+        declaration({ experimental_activeTurnDisplay: "rollup" }),
+      ).experimental_activeTurnDisplay,
+    ).toBe("rollup");
+    expect(() =>
+      validatePluginProviderDeclaration(
+        declaration({ experimental_activeTurnDisplay: "single" as never }),
+      ),
+    ).toThrow(
+      /provider "my-agent" experimental_activeTurnDisplay must be one of rows, rollup/u,
+    );
+  });
+
   it("rejects a finished turn display outside collapse and flat", () => {
     expect(() =>
       validatePluginProviderDeclaration(
