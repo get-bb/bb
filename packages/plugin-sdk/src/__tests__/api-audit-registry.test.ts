@@ -192,7 +192,7 @@ describe("plugin API audit registry", () => {
       surface.appExports.filter(
         (name) => !symbols.has(name) && !GUIDE_EXEMPT_EXPORTS.has(name),
       ),
-      "The Plugin Guide is the only plugin API documentation: add these exports to a surface's apiSymbols in plugins/plugin-api-docs/src/surfaces.ts.",
+      "Add these exports to a surface's apiSymbols in plugins/plugin-api-docs/src/surfaces.ts so the Plugin Guide lists them.",
     ).toEqual([]);
   });
 });
