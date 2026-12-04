@@ -16,6 +16,10 @@
  *   apps/machines/                  app.json, api.json, src/main.js, daemon.cjs (the daemon it
  *                                   runs on this computer and serves to others), icon.svg,
  *                                   dist/ (its page)
+ *   packages/starter/dist/          what an agent starts an app from (packages/starter/README.md):
+ *                                   starter.tgz, guide.md, kit/ (app-kit as two single files, and
+ *                                   bb-box.css); not the unpacked starter/, whose package.json
+ *                                   would be a package in the install
  *   README.md                       for whoever installed it (package/src/README.md)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
@@ -94,6 +98,8 @@ copy("apps/machines/api.json", "apps/machines/api.json");
 copy("apps/machines/icon.svg", "apps/machines/icon.svg");
 copy("apps/machines/dist", "apps/machines/dist");
 copy("do-code/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
+for (const file of ["starter.tgz", "guide.md", "kit"])
+  copy(`packages/starter/dist/${file}`, `packages/starter/dist/${file}`);
 copyFileSync(join(here, "src/bin.cjs"), join(out, "bin.cjs"));
 // What a person who installed it reads: how to start it, the data folder, ports, and the proxy.
 copyFileSync(join(here, "src/README.md"), join(out, "README.md"));

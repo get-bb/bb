@@ -48,6 +48,11 @@ raw: { "/echo": { permission: "read", visibility: "private" } },
 TypeScript type. `catalogOf(helloApi)` is the catalog to write as `api.json`; see
 `apps/hello/scripts/catalog.ts`.
 
+The other way, for a backend in plain JavaScript whose `api.json` is written by hand (the
+starter's, `packages/starter`): `apiOf(JSON.parse(readFileSync("api.json", "utf8")))` is the API
+that `serve`, `publish` and `call` take. app-kit for such an app is two single files that
+`pnpm build` makes, one for a backend and one for a page (`packages/starter/dist/kit`).
+
 ## Serve it (backend)
 
 ```ts

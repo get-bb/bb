@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notes</title>
+    <script>
+      // The page's files load from /apps/<id>/, whatever route the frame was opened at.
+      const base = document.createElement("base");
+      base.href = location.pathname.replace(/^(\/apps\/[^/]+\/).*$/, "$1");
+      document.head.append(base);
+    </script>
+    <link rel="stylesheet" href="vendor/bb-box.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main class="bb-sheet">
+      <div class="bb-page">
+        <div class="bb-stack">
+          <h1>Notes</h1>
+          <p class="bb-muted" id="who"></p>
+        </div>
+        <form class="bb-stack" id="add">
+          <div class="bb-line">
+            <input
+              name="text"
+              aria-label="New note"
+              placeholder="Write a note"
+              maxlength="500"
+              required
+            />
+            <button>Add</button>
+          </div>
+          <p class="bb-refusal" id="refusal" role="alert"></p>
+        </form>
+        <ul class="bb-group" id="notes" aria-label="Notes"></ul>
+      </div>
+    </main>
+  </body>
+</html>

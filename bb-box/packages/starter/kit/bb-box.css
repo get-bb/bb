@@ -1,0 +1,200 @@
+/* bb box's look for an app's page written without React: the shell's colours, light and dark, a
+   sheet, a page's column, groups of rows, fields and buttons. Light or dark follows the shell,
+   not the system: the page sets `data-theme` on <html> to what app-kit says (`bb.theme`, and
+   `bb.onTheme` when it changes). Until then the system's is used. */
+:root {
+  color-scheme: light dark;
+  --bb-font:
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
+  --bb-mono:
+    ui-monospace, "SF Mono", Monaco, Consolas, "Liberation Mono", monospace;
+  --bb-body: light-dark(#f1f1f1, #1b1b1b);
+  --bb-surface: light-dark(#ffffff, #242424);
+  --bb-text: light-dark(#000000, #ffffff);
+  --bb-muted: light-dark(#474747, #9e9e9e);
+  --bb-border: light-dark(#00000014, #ffffff1a);
+  --bb-field: light-dark(#d4d4d4, #525252);
+  /* Buttons are ink, never blue. */
+  --bb-ink: light-dark(#1b1b1b, #f1f1f1);
+  --bb-on-ink: light-dark(#ffffff, #1b1b1b);
+  --bb-error: light-dark(#c0262c, #ffaea7);
+  --bb-focus: color-mix(in oklab, var(--bb-text) 56%, transparent);
+  --bb-radius: 0.75rem;
+  --bb-radius-small: 0.625rem;
+  /* The gap round the shell's sheet, which a page's sheet keeps. */
+  --bb-gap: 0.5rem;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+html {
+  background: var(--bb-body);
+  color: var(--bb-text);
+  font-family: var(--bb-font);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+body {
+  display: flex;
+  margin: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+code {
+  font-family: var(--bb-mono);
+}
+
+/* The surface in front of the window's background, as the shell's own pages have it. */
+.bb-sheet {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: calc(100% - 2 * var(--bb-gap));
+  margin: var(--bb-gap) var(--bb-gap) var(--bb-gap) 0;
+  border: 1px solid var(--bb-border);
+  border-radius: var(--bb-radius);
+  box-shadow:
+    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 22%)),
+    0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%));
+  background: var(--bb-surface);
+  overflow-y: auto;
+}
+/* A page: one readable column. */
+.bb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.25rem 3rem;
+}
+.bb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.bb-muted {
+  color: var(--bb-muted);
+}
+
+/* A group: a box of rows with a line between each. A <ul> or a <div>. */
+.bb-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--bb-border);
+  border-radius: var(--bb-radius);
+  background: var(--bb-surface);
+}
+.bb-group > * + * {
+  border-top: 1px solid var(--bb-border);
+}
+/* A row: what it is on the left (`.bb-row-text`), what can be done on the right. */
+.bb-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+}
+.bb-row-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}
+/* What a group says while it is empty. */
+.bb-empty {
+  padding: 0.875rem 1rem;
+  color: var(--bb-muted);
+}
+
+/* A field and its button on one line. */
+.bb-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bb-line > input {
+  flex: 1;
+  min-width: 0;
+}
+input,
+textarea,
+select {
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bb-field);
+  border-radius: var(--bb-radius-small);
+  background: var(--bb-surface);
+  color: inherit;
+  font: inherit;
+}
+button {
+  padding: 0.5rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--bb-radius-small);
+  background: var(--bb-ink);
+  color: var(--bb-on-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* A button that is not the main thing to do. */
+button.bb-quiet {
+  border-color: var(--bb-field);
+  background: transparent;
+  color: var(--bb-text);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 1px;
+}
+
+/* What was refused, said where it happened; nothing is drawn while there is nothing to say. */
+.bb-refusal {
+  color: var(--bb-error);
+}
+.bb-refusal:empty {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .bb-sheet {
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .bb-page {
+    padding-top: 1.75rem;
+  }
+}

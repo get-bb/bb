@@ -1,0 +1,64 @@
+/**
+ * The starter as the package ships it (packages/starter/README.md): `starter.tgz`, unpacked into
+ * an empty folder outside the repository, runs under the installed package from `BB_BOX_APPS`.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+import {
+  cleanUp,
+  frameCall,
+  packageDir,
+  packageName,
+  tempDir,
+  withTwo,
+} from "../../platform/test/platform.ts";
+
+if (packageDir === undefined)
+  throw new Error("Run these with pnpm check:package.");
+const shipped = join(
+  packageDir,
+  "node_modules",
+  packageName,
+  "packages/starter/dist",
+);
+
+afterAll(cleanUp);
+
+test("the starter, the guide and the kit are in the package", () => {
+  for (const file of [
+    "starter.tgz",
+    "guide.md",
+    "kit/app-kit.js",
+    "kit/app-kit-frontend.js",
+    "kit/bb-box.css",
+  ])
+    expect(existsSync(join(shipped, file)), file).toBe(true);
+});
+
+test("the shipped starter.tgz, unpacked, runs under the installed package", async () => {
+  const apps = tempDir("starter-apps");
+  mkdirSync(join(apps, "notes"));
+  execFileSync("tar", [
+    "-xzf",
+    join(shipped, "starter.tgz"),
+    "-C",
+    join(apps, "notes"),
+  ]);
+  const { platform, bea, workspace } = await withTwo({ apps });
+  await platform.waitFor(/\[notes\] ready/);
+  const token = await bea.frameToken("notes");
+  const at = `/api/w/${workspace}/app.local.notes`;
+  const added = await frameCall(platform.url, token, `${at}/add`, {
+    text: "From the package",
+  });
+  expect(added.status).toBe(200);
+  expect(
+    (await frameCall(platform.url, token, `${at}/list`, {})).body.notes,
+  ).toEqual([added.body.note]);
+  expect(
+    (await frameCall(platform.url, token, `${at}/add`, { text: " " })).body
+      .error,
+  ).toMatchObject({ name: "Blank", from: "app" });
+});
