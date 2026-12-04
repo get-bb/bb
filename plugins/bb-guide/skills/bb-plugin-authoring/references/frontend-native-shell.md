@@ -27,6 +27,7 @@ can call it from handlers, content scripts, and command callbacks.
   - `unknown`: no answer within 10 seconds; the sheet may still be open.
 
   Outside the app, fall back to `navigator.share` yourself.
+
 - `safeArea()` returns the current `{ top, right, bottom, left }` in CSS
   pixels.
 
