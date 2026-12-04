@@ -19,6 +19,7 @@ import {
   claimEnvironmentPath,
   createEnvironment,
   environmentHasLiveThreads,
+  environmentHoldIsLive,
   environmentHasOtherStartingOrActiveThread,
   findEnvironmentPathClaim,
   findForeignManagedEnvironmentAtHostPath,
@@ -31,6 +32,7 @@ import {
   getPreparingEnvironment,
   getStartingLiveEnvironmentThread,
   listEnvironments,
+  listEnvironmentsHeldByThread,
   listEnvironmentThreads,
   listHostEnvironmentRemovalStates,
   listLiveThreadHosts,
@@ -61,6 +63,7 @@ import {
   insertHost,
   listHosts,
   listHostsByIds,
+  listHostsOwnedByThread,
   listNonDestroyedHostsByIds,
   listPublicHosts,
   markHostSeen,
@@ -480,6 +483,15 @@ const ENVIRONMENT_CASES: readonly Case[] = [
       }),
   },
   {
+    name: `${ENVIRONMENTS}#environmentHoldIsLive`,
+    run: (db, fixture) =>
+      environmentHoldIsLive(db, { heldBy: `thread:${fixture.threadId}` }),
+  },
+  {
+    name: `${ENVIRONMENTS}#listEnvironmentsHeldByThread`,
+    run: (db, fixture) => listEnvironmentsHeldByThread(db, fixture.threadId),
+  },
+  {
     name: `${ENVIRONMENTS}#environmentHasLiveThreads`,
     run: (db, _fixture, seed) =>
       environmentHasLiveThreads(db, seed.sharedEnvironmentId),
@@ -711,6 +723,10 @@ const HOST_CASES: readonly Case[] = [
   {
     name: `${HOSTS}#listPublicHosts`,
     run: (db) => listPublicHosts(db),
+  },
+  {
+    name: `${HOSTS}#listHostsOwnedByThread`,
+    run: (db, fixture) => listHostsOwnedByThread(db, fixture.threadId),
   },
   {
     name: `${HOSTS}#listHostsByIds`,
