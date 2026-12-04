@@ -16,6 +16,18 @@ export function isPasteAsTextShortcut(
   );
 }
 
+/** The toast after a large paste was attached as a file instead of written into the composer. */
+export function largePasteAttachedToast(input: {
+  readonly name: string;
+  readonly size: string;
+  readonly macPlatform: boolean;
+}): { readonly title: string; readonly description: string } {
+  return {
+    title: `Large paste attached as ${input.name} (${input.size})`,
+    description: `Use ${input.macPlatform ? "⌘⇧V" : "Ctrl+Shift+V"} to keep a large paste inline.`,
+  };
+}
+
 /**
  * The threshold is byte-based: character counts substantially understate the
  * context cost of some Unicode-heavy clipboard contents.

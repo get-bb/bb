@@ -46,6 +46,7 @@ import {
   nextPastedTextFileName,
   pastedTextDisposition,
   wouldTextPasteExceedLimit,
+  largePasteAttachedToast,
 } from "~/model/textPaste";
 import { serializeComposerFileLink } from "@do-code/shared/composerTrigger";
 import { folderDropTarget, resolveDroppedFolderPath } from "./folderDrop";
@@ -4517,10 +4518,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const attached = storedFiles[0]!;
         toastManager.add({
           type: "info",
-          title: `Large paste attached as ${attached.name}`,
-          description: `${formatAttachmentSize(attached.sizeBytes)} · Use ${
-            isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V"
-          } to keep a large paste inline.`,
+          ...largePasteAttachedToast({
+            name: attached.name,
+            size: formatAttachmentSize(attached.sizeBytes),
+            macPlatform: isMacPlatform(navigator.platform),
+          }),
           data: { hideCopyButton: true },
         });
       }
