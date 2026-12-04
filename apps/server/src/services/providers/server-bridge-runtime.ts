@@ -32,6 +32,7 @@ import {
 import { createDeltaAssembler } from "@bb/provider-bridge-protocol/assembler";
 import type {
   experimental_PluginServerBridge as PluginServerBridge,
+  experimental_PluginServerBridgeAttachmentRequest as PluginServerBridgeAttachmentRequest,
   experimental_PluginServerBridgeFactory as PluginServerBridgeFactory,
   experimental_PluginServerBridgeInteractionRequest as PluginServerBridgeInteractionRequest,
   experimental_PluginServerBridgeToolCallRequest as PluginServerBridgeToolCallRequest,
@@ -39,6 +40,7 @@ import type {
 import { z } from "zod";
 import { ingestThreadEvents } from "../../internal/events.js";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
+import { readAttachmentRange } from "../projects/attachments.js";
 import {
   runThreadPluginToolCall,
   unsupportedToolCallResponse,
@@ -369,6 +371,22 @@ export function createServerBridgeRuntime(
     }
   }
 
+  async function readAttachment(request: PluginServerBridgeAttachmentRequest) {
+    const thread = getThread(deps.db, request.threadId);
+    if (thread === null || thread.providerId !== providerId) {
+      throw new Error(
+        `Thread ${request.threadId} is not a thread of provider "${providerId}"`,
+      );
+    }
+    return readAttachmentRange(
+      deps.db,
+      deps.config.dataDir,
+      thread.projectId,
+      request.path,
+      request,
+    );
+  }
+
   const bridge: PluginServerBridge = args.factory({
     emit(threadId: string, deltas: readonly ThreadDelta[]): void {
       const parsed = threadDeltasSchema.safeParse(deltas);
@@ -391,6 +409,7 @@ export function createServerBridgeRuntime(
     },
     requestInteraction,
     callTool,
+    readAttachment,
     modelsChanged(): void {
       if (!disposed) {
         deps.hub.notifySystem(["provider-registrations-changed"]);

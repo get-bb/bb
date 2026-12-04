@@ -302,7 +302,7 @@ describe("the server agent's code mode", () => {
     const missing = await outcome(`return await tools.shell({});`);
     expect(missing.nested).toEqual([]);
     expect(String(missing.script?.error)).toContain(
-      "TypeError: tools.shell does not exist. Available: wait, machines, bash, read, write, edit, bb, skill.",
+      "TypeError: tools.shell does not exist. Available: wait, machines, bash, read, write, edit, save_attachment, bb, skill.",
     );
 
     const exited = await outcome(

@@ -262,6 +262,7 @@ export interface RunTranslatorArgs {
   presenterFor: (toolName: string) => ToolPresenter;
   startEntryId: number;
   nested?: NestedCallsOfConversation;
+  warnings?: readonly { summary: string; details: string }[];
 }
 
 function toolKey(callId: string): string {
@@ -414,6 +415,9 @@ export class RunTranslator {
       });
     }
     out.push({ kind: "turn.open" });
+    for (const warning of this.#args.warnings ?? []) {
+      out.push({ kind: "provider.warning", ...warning, vouchedTurn: true });
+    }
   }
 
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {

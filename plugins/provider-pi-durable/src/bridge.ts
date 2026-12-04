@@ -19,6 +19,7 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
+import type { MessageOf } from "./attachments.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
@@ -64,6 +65,7 @@ export interface PiBridgeArgs {
   agent?: AgentChoices;
   nested?: NestedCalls;
   agentChange?(): Promise<AgentChange>;
+  messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
 }
 
 export interface AgentChoices {
@@ -378,10 +380,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         { ...settings, ...(await args.agentChange?.()) },
         PI_CONTEXT,
       );
+      const message = await args.messageFor?.(params, model);
       const submission = await conversation.submit(
         {
           type: "input",
-          content: promptText(params.input),
+          content: message?.content ?? promptText(params.input),
           requestId: params.clientRequestId,
           whenBusy: "reject",
         },
@@ -402,6 +405,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           presenterFor,
           startEntryId: record.entry,
           nested: args.nested?.of(conversation.id),
+          warnings: message?.warnings,
         }),
         startEntryId: record.entry,
       });

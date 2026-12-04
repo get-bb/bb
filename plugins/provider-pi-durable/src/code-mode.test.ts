@@ -66,6 +66,7 @@ function startServer(directory: string, mode: CodeMode): Server {
       requestInteraction: () => Promise.reject(new Error("not asked here")),
       callTool: () => Promise.reject(new Error("not called here")),
       modelsChanged: () => {},
+      readAttachment: () => Promise.reject(new Error("no attachments")),
     },
     log,
     presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),

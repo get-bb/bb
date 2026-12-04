@@ -6,6 +6,7 @@ export const DEFAULT_EXEC_TIMEOUT_MS = 120_000;
 export const MAX_EXEC_TIMEOUT_MS = 600_000;
 
 export const MAX_READ_WAIT_MS = 30_000;
+export const PUT_CHUNK_BYTES = 4 * 1024 * 1024;
 
 const commandId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/u);
 const commandState = z.enum([
@@ -117,6 +118,27 @@ export const machineHostContract = defineRpcContract({
       .object({ id: commandId, path: z.string().min(1), content: z.string() })
       .strict(),
     output: changeOutcome,
+  },
+  putFile: {
+    input: z
+      .object({
+        id: commandId,
+        path: z.string().min(1),
+        offset: z.number().int().nonnegative(),
+        data: z.string(),
+        size: z.number().int().nonnegative(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+      })
+      .strict(),
+    output: z.union([
+      z
+        .object({
+          status: z.literal("received"),
+          next: z.number().int().nonnegative(),
+        })
+        .strict(),
+      changeOutcome,
+    ]),
   },
   edit: {
     input: z

@@ -11,6 +11,7 @@ import {
   type ChangeJournal,
 } from "./src/change-journal.js";
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
+import { createFilePuts, type FilePuts } from "./src/file-put.js";
 import { findProjectSkills } from "./src/host-skills.js";
 import { machineHostContract, MAX_READ_CHARS } from "./src/machine-contract.js";
 
@@ -26,6 +27,7 @@ function resolvePath(path: string): string {
 
 const commandStores = new Map<string, CommandStore>();
 const changeJournals = new Map<string, ChangeJournal>();
+const filePuts = new Map<string, FilePuts>();
 
 function commandsIn(dataDir: string): CommandStore {
   let store = commandStores.get(dataDir);
@@ -47,6 +49,15 @@ function changesIn(dataDir: string): ChangeJournal {
     changeJournals.set(dataDir, journal);
   }
   return journal;
+}
+
+function putsIn(dataDir: string): FilePuts {
+  let puts = filePuts.get(dataDir);
+  if (puts === undefined) {
+    puts = createFilePuts({ directory: join(dataDir, "puts") });
+    filePuts.set(dataDir, puts);
+  }
+  return puts;
 }
 
 export default experimental_defineHostEntry({
@@ -101,6 +112,12 @@ export default experimental_defineHostEntry({
         id: input.id,
         path: resolvePath(input.path),
         content: input.content,
+      }),
+
+    putFile: (input, context) =>
+      putsIn(context.experimental_paths.dataDir).put({
+        ...input,
+        path: resolvePath(input.path),
       }),
 
     edit: (input, context) =>

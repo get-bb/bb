@@ -21,6 +21,7 @@ const CALLING: Record<CodeMode, string | null> = {
 const MACHINES = `Machines
 - \`machines\` lists them: name, id, whether each is online, what it lets agents do, and its home directory.
 - \`bash\`, \`read\`, \`write\` and \`edit\` each act on one machine and take a required \`machine\`: a name or id from that list. There is no default machine and nothing is remembered between calls: name it every time, and give absolute paths.
+- A message lists the files attached to it, each with an id. \`save_attachment\` puts one on a machine at a path you give, for commands there to work on.
 - If no machine is online, say so and help with what needs none.
 - A machine may limit what agents can do on it. When a tool is refused for that reason, tell the person and do not look for a way around it.`;
 

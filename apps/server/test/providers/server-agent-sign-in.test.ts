@@ -808,6 +808,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",
@@ -851,7 +852,7 @@ describe("the server agent: signing in to model providers", () => {
         tools: (body?.tools ?? []).map((tool) => tool.name).sort(),
       };
     };
-    const inScripts = /Available: ([a-z, ]+)\./u
+    const inScripts = /Available: ([a-z_, ]+)\./u
       .exec(JSON.stringify(standIn.requests[1]?.body.messages))?.[1]
       ?.split(", ")
       .sort();
@@ -861,6 +862,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",
@@ -875,6 +877,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",

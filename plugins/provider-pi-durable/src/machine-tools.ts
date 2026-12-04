@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   defineTool,
   type ConversationId,
@@ -17,8 +17,14 @@ import {
 } from "@earendil-works/pi-schema";
 import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
 import {
+  SAVE_ATTACHMENT_TOOL,
+  sizeText,
+  type ConversationAttachments,
+} from "./attachments.js";
+import {
   DEFAULT_EXEC_TIMEOUT_MS,
   MAX_EXEC_TIMEOUT_MS,
+  PUT_CHUNK_BYTES,
   type machineHostContract,
 } from "./machine-contract.js";
 import {
@@ -68,6 +74,7 @@ export interface MachineToolsArgs {
   log(message: string, detail?: unknown): void;
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
   callerEnded?(callId: string): boolean;
+  attachments?: ConversationAttachments;
 }
 
 export interface MachineTools {
@@ -909,6 +916,127 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     },
   });
 
+  const saveParameters = obj({
+    attachment: str({
+      description:
+        "The id of a file attached to a message, as the message lists it.",
+    }),
+    machine: str({ description: MACHINE_PARAMETER }),
+    path: str({
+      description:
+        "Where to put it. Absolute, or relative to the home directory of the machine. Missing directories are created; a file already there is replaced.",
+    }),
+  });
+  const save = defineTool<typeof saveParameters>({
+    name: SAVE_ATTACHMENT_TOOL,
+    description:
+      "Put a file attached to a message onto a machine, byte for byte, so that commands there can work on it.",
+    parameters: saveParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      path: str(),
+      bytes: int(),
+      created: bool(),
+    }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const attachments = args.attachments;
+      if (attachments === undefined) {
+        return {
+          output: text("Attached files cannot be read on this server."),
+          isError: true,
+        };
+      }
+      const signal = context.abortSignal;
+      const read = (offset: number, length?: number) =>
+        attachments.read(api.conversationId, {
+          path: input.attachment,
+          offset,
+          ...(length === undefined ? {} : { length }),
+        });
+      let name: string;
+      let size: number;
+      let sha256: string;
+      try {
+        const hash = createHash("sha256");
+        const first = await read(0, PUT_CHUNK_BYTES);
+        name = first.name;
+        size = first.sizeBytes;
+        hash.update(first.bytes);
+        for (
+          let offset = first.bytes.length;
+          offset < size;
+          offset += PUT_CHUNK_BYTES
+        ) {
+          hash.update((await read(offset, PUT_CHUNK_BYTES)).bytes);
+        }
+        sha256 = hash.digest("hex");
+      } catch (error) {
+        return {
+          output: text(
+            `There is no attached file with the id ${input.attachment} in this thread (${reasonText(error)}).`,
+          ),
+          isError: true,
+        };
+      }
+      const work = await workMemo(CHANGE_MEMO, input.machine, api, context);
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const done = await change(
+        work,
+        input.path,
+        signal,
+        api.now(),
+        async (memo) => {
+          for (let offset = 0; ;) {
+            const chunk = await read(offset, PUT_CHUNK_BYTES);
+            const outcome = await client.call(
+              "putFile",
+              {
+                id: memo.id,
+                path: input.path,
+                offset,
+                data: Buffer.from(chunk.bytes).toString("base64"),
+                size,
+                sha256,
+              },
+              {
+                hostId: memo.machineId,
+                signal,
+                timeoutMs: FILE_CALL_TIMEOUT_MS,
+              },
+            );
+            if (outcome.status !== "received") {
+              return outcome;
+            }
+            offset = outcome.next;
+          }
+        },
+      );
+      if ("result" in done) {
+        return done.result;
+      }
+      const result = done.applied;
+      const machineName = work.memo.machineName;
+      return {
+        output: text(
+          `${result.created ? "Saved" : "Replaced"} ${result.path} on ${machineName} with ${name} (${sizeText(result.bytes)}).`,
+        ),
+        structuredOutput: {
+          path: result.path,
+          bytes: result.bytes,
+          created: result.created,
+        },
+        details: {
+          machine: machineName,
+          path: result.path,
+          created: result.created,
+          diff: "",
+        },
+      };
+    },
+  });
+
   const tools: AgentTool[] = [
     { tool: list as ToolRegistration, presenter: DEFAULT_TOOL_PRESENTER },
     { tool: bash as ToolRegistration, presenter: commandPresenter },
@@ -918,6 +1046,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       tool: edit as ToolRegistration,
       presenter: fileChangePresenter("update"),
     },
+    { tool: save as ToolRegistration, presenter: fileChangePresenter("add") },
   ];
   return {
     tools,

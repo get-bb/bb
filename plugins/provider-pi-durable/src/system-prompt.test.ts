@@ -17,6 +17,7 @@ describe("the server agent's system prompt", () => {
         "inside the bb server itself",
         "`machines` lists them",
         "take a required `machine`",
+        "`save_attachment` puts one on a machine",
         "`skill` with no arguments lists the skills",
         "Work the way a careful engineer would",
       ]) {

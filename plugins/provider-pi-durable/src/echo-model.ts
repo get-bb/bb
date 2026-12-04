@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { createModels, type Models } from "@earendil-works/pi-ai/models";
 import {
@@ -10,6 +11,7 @@ import {
 
 export const ECHO_PROVIDER = "echo";
 export const ECHO_MODEL_ID = "echo-1";
+export const ECHO_TEXT_MODEL_ID = "echo-text";
 export const ECHO_CONTEXT_WINDOW = 128_000;
 const ECHO_TOKENS_PER_SECOND = 60;
 const QUEUED_RESPONSES = 16;
@@ -28,7 +30,7 @@ interface ToolLine {
   arguments: Record<string, never>;
 }
 
-function messageText(content: unknown): string {
+function messageText(content: unknown, between = ""): string {
   if (typeof content === "string") {
     return content;
   }
@@ -36,10 +38,42 @@ function messageText(content: unknown): string {
     return "";
   }
   return content
-    .map((block: { type?: unknown; text?: unknown }) =>
-      block.type === "text" && typeof block.text === "string" ? block.text : "",
+    .filter((block: { type?: unknown }) => block.type === "text")
+    .map((block: { text?: unknown }) =>
+      typeof block.text === "string" ? block.text : "",
     )
-    .join("");
+    .join(between);
+}
+
+function blockOf(block: {
+  type?: unknown;
+  text?: unknown;
+  data?: unknown;
+  mimeType?: unknown;
+}) {
+  if (block.type === "image" && typeof block.data === "string") {
+    const bytes = Buffer.from(block.data, "base64");
+    return {
+      type: "image",
+      mimeType: block.mimeType,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+  }
+  return { type: block.type, text: block.text };
+}
+
+function contentOf(context: ScriptContext): string {
+  const users = context.messages
+    .filter((message) => message.role === "user")
+    .map((message) =>
+      typeof message.content === "string"
+        ? [{ type: "text", text: message.content }]
+        : Array.isArray(message.content)
+          ? message.content.map(blockOf)
+          : [],
+    );
+  return `content: ${JSON.stringify(users)}`;
 }
 
 function toolLines(text: string): ToolLine[] {
@@ -61,7 +95,7 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   const lastUserIndex = conversation.findLastIndex(
     (message) => message.role === "user",
   );
-  const said = messageText(conversation[lastUserIndex]?.content).trim();
+  const said = messageText(conversation[lastUserIndex]?.content, "\n").trim();
   const results = conversation
     .slice(lastUserIndex + 1)
     .filter((message) => message.role === "toolResult");
@@ -76,6 +110,9 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
       ],
       { stopReason: "toolUse" },
     );
+  }
+  if (/^\/content\b/mu.test(said)) {
+    return fauxAssistantMessage(contentOf(context));
   }
   if (tools.length > 0) {
     return fauxAssistantMessage(
@@ -126,6 +163,13 @@ export function createEchoModels(): EchoModels {
         name: "Echo",
         reasoning: true,
         contextWindow: ECHO_CONTEXT_WINDOW,
+      },
+      {
+        id: ECHO_TEXT_MODEL_ID,
+        name: "Echo (text only)",
+        reasoning: true,
+        contextWindow: ECHO_CONTEXT_WINDOW,
+        input: ["text"],
       },
     ],
   });
