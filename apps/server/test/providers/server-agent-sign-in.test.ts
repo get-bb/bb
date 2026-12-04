@@ -925,6 +925,93 @@ describe("the server agent: signing in to model providers", () => {
     expect(timeline).not.toContain("unsupported mid-output model fallback");
   }, 60_000);
 
+  describe("where a thread is compacted while it works", () => {
+    const words = (tokens: number, word: string): string =>
+      `${word} `.repeat(Math.round((tokens * 4) / (word.length + 1)));
+    const whole = (word: string): string => `${word} `.repeat(1_000);
+    const SAID = [
+      "one",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+      "eight",
+      "nine",
+    ];
+
+    async function longMessages(model: string, count: number): Promise<string> {
+      const created = await thread(words(47_000, "one"), model);
+      for (let turn = 1; turn <= count; turn += 1) {
+        if (turn > 1) {
+          await send(harness, created.id, words(47_000, SAID[turn - 1] ?? ""));
+        }
+        await waitFor(
+          `turn ${turn} to end`,
+          () => completedTurns(harness, created.id).length === turn,
+          60_000,
+        );
+      }
+      expect(completedTurns(harness, created.id)).toEqual(
+        Array.from({ length: count }, () => "completed"),
+      );
+      return created.id;
+    }
+
+    function turnRequests(): string[] {
+      return standIn.requests
+        .filter((request) =>
+          JSON.stringify(request.body.system).includes(
+            "You run inside the bb server itself",
+          ),
+        )
+        .map((request) => JSON.stringify(request.body.messages));
+    }
+
+    it("F3: on a 1M window it is compacted once it passes 400,000 tokens, not near the end of the window", async () => {
+      await signInByKey("standin-key-for-a-large-window");
+      const threadId = await longMessages(LARGE, 7);
+      expect(turnRequests()).toHaveLength(7);
+      expect(turnRequests()[6]).toContain(whole("one"));
+      expect(turnRequests()[6]).toContain(whole("seven"));
+
+      for (const word of ["eight", "nine"]) {
+        await send(harness, threadId, words(47_000, word));
+        await waitFor(
+          `the turn of ${word} to end`,
+          () =>
+            completedTurns(harness, threadId).length === SAID.indexOf(word) + 1,
+          60_000,
+        );
+      }
+      const last = turnRequests().at(-1) ?? "";
+      expect(last).toContain(whole("nine"));
+      expect(last).not.toContain(whole("one"));
+      expect(standIn.requests.length).toBeGreaterThan(turnRequests().length);
+    }, 240_000);
+
+    it("F3: on a 200K window it is compacted near the end of the window, as pi-durable does by itself", async () => {
+      await signInByKey("standin-key-for-a-small-window");
+      const threadId = await longMessages(SMALL, 3);
+      expect(turnRequests()[2]).toContain(whole("one"));
+      expect(standIn.requests).toHaveLength(3);
+
+      for (const word of ["four", "five"]) {
+        await send(harness, threadId, words(47_000, word));
+        await waitFor(
+          `the turn of ${word} to end`,
+          () =>
+            completedTurns(harness, threadId).length === SAID.indexOf(word) + 1,
+          60_000,
+        );
+      }
+      const last = turnRequests().at(-1) ?? "";
+      expect(last).toContain(whole("five"));
+      expect(last).not.toContain(whole("one"));
+    }, 240_000);
+  });
+
   it("D3: signing in and signing out tell every open model picker to ask again", async () => {
     const told: string[] = [];
     const stop = harness.deps.hub.onChangedMessage((message) => {

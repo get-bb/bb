@@ -98,6 +98,19 @@ interface Planned {
   delayMs: number;
 }
 
+const LONG = 400;
+const SHOWN = 60;
+
+function shortened(said: string): string {
+  return said.length > LONG
+    ? `${said.slice(0, SHOWN)} (and ${said.length - SHOWN} more characters)`
+    : said;
+}
+
+function sizeInTokens(value: unknown): number {
+  return Math.ceil((JSON.stringify(value ?? "").length || 0) / 4);
+}
+
 function plan(body: ModelStandInRequest["body"]): Planned {
   const messages = body.messages ?? [];
   let lastSaid = -1;
@@ -162,8 +175,8 @@ function plan(body: ModelStandInRequest["body"]): Planned {
       body.thinking === undefined ||
       (body.thinking as { type?: string }).type === "disabled"
         ? null
-        : `Thinking about: ${said}`,
-    text: `stand-in (${body.model ?? "?"}): ${said}`,
+        : `Thinking about: ${shortened(said)}`,
+    text: `stand-in (${body.model ?? "?"}): ${shortened(said)}`,
     tool: null,
     delayMs: 0,
   };
@@ -276,7 +289,10 @@ export async function startModelStandIn(
         content: [],
         stop_reason: null,
         stop_sequence: null,
-        usage: { input_tokens: 12, output_tokens: 1 },
+        usage: {
+          input_tokens: sizeInTokens([body.system, body.messages]),
+          output_tokens: 1,
+        },
       },
     });
     let index = 0;
@@ -352,7 +368,7 @@ export async function startModelStandIn(
         stop_reason: planned.tool === null ? "end_turn" : "tool_use",
         stop_sequence: null,
       },
-      usage: { output_tokens: 20 },
+      usage: { output_tokens: sizeInTokens(planned.text) },
     });
     send("message_stop", {});
     response.end();

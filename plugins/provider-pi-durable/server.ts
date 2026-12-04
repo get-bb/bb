@@ -2,6 +2,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
+import { largeWindowOverrides } from "./src/compact-at.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
@@ -129,6 +130,9 @@ export default function plugin(bb: BbPluginApi): void {
         directory: bb.storage.experimental_directory(),
         extensions: [toolsExtension, ...codeMode.extensions],
         resolveModels: () => agentModels.models,
+        compaction: {
+          modelOverrides: largeWindowOverrides(() => agentModels.models),
+        },
         onReport: reportProblem(log),
         onReopenedLate: () => {
           void bridge.reconcileAfterLateReopen().catch((error: unknown) => {

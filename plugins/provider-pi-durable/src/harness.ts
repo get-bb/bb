@@ -8,6 +8,7 @@ import {
   defineDocFamily,
   defineExtension,
   Harness,
+  type CompactionSettings,
   type Conversation,
   type ConversationId,
   type Extension,
@@ -61,6 +62,7 @@ export interface ServerHarnessArgs {
   directory: string;
   extensions: readonly Extension[];
   resolveModels: () => Models;
+  compaction?: CompactionSettings;
   onReport: (report: Report, threadId: string | undefined) => void;
   onReopenedLate: () => void;
   log: (message: string, detail?: unknown) => void;
@@ -113,6 +115,9 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
       {
         models: args.resolveModels,
         registry,
+        ...(args.compaction === undefined
+          ? {}
+          : { settings: { compaction: args.compaction } }),
         onReport: (report) => {
           const conversationId =
             "conversationId" in report
