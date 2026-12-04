@@ -1,0 +1,6 @@
+{
+  "id": "teller",
+  "name": "Teller",
+  "backend": { "start": "node main.ts" },
+  "api": "api.json"
+}

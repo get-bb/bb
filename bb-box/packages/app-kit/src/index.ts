@@ -26,6 +26,7 @@ export {
   followRemovals,
   members,
   onBackend,
+  PlatformStopping,
   publish,
   revoke,
   serve,

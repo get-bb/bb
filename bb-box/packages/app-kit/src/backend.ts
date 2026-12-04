@@ -241,9 +241,32 @@ export const call = async <A extends Api, K extends OperationName<A>>(
     );
   }
   follower?.heard();
-  if (!response.ok) throw await failure(response);
+  if (!response.ok) {
+    const refused = await failure(response);
+    if (stoppingAnswer(refused.status, refused)) throw new PlatformStopping(refused.message);
+    throw refused;
+  }
   return (await response.json()) as OutputOf<A, K>;
 };
+
+/**
+ * What a call of the platform rejects with when the platform answered that it is stopping
+ * (`503 Unavailable`, "The platform is stopping."): from its stop's start until its backends
+ * have ended, every call is answered so, and this backend is told to stop next. Not worth a line
+ * in the log: app-kit says nothing about it, and an app need not either. A `BbError`, named
+ * `Unavailable`, 503, from the platform.
+ */
+export class PlatformStopping extends BbError {
+  constructor(message: string) {
+    super("Unavailable", message, 503, "platform");
+  }
+}
+
+/** Whether an answer of the platform's is "The platform is stopping." */
+const stoppingAnswer = (
+  status: number,
+  error: { name?: unknown; from?: unknown } | undefined,
+): boolean => status === 503 && error?.name === "Unavailable" && error.from === "platform";
 
 /** The backend's one event connection, for `follow`, made when first needed. */
 let follower: ReturnType<typeof events> | undefined;
@@ -313,7 +336,7 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
   const failed = (why: string | number) =>
     new Error(`Publishing on ${api.name}/${topic} failed: ${why}`);
   let response: Response;
-  let body: { position?: string; error?: { message?: string } };
+  let body: { position?: string; error?: { name?: string; message?: string; from?: string } };
   try {
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
       method: "POST",
@@ -332,6 +355,9 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
     throw failed(
       signal.aborted ? `no answer within ${timeoutMs / 1000} s` : (error as Error).message,
     );
+  }
+  if (stoppingAnswer(response.status, body.error)) {
+    throw new PlatformStopping(`Publishing on ${api.name}/${topic} failed: ${body.error!.message}`);
   }
   if (!response.ok || body.position === undefined) {
     throw failed(body.error?.message ?? response.status);
@@ -359,7 +385,7 @@ export const revoke = async <A extends Api, T extends TopicName<A>>(
   const failed = (why: string | number) =>
     new Error(`Ending subscriptions to ${api.name}/${topic} failed: ${why}`);
   let response: Response;
-  let body: { ended?: number; error?: { message?: string } };
+  let body: { ended?: number; error?: { name?: string; message?: string; from?: string } };
   try {
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/revoke`, {
       method: "POST",
@@ -376,6 +402,11 @@ export const revoke = async <A extends Api, T extends TopicName<A>>(
   } catch (error) {
     throw failed((error as Error).message);
   }
+  if (stoppingAnswer(response.status, body.error)) {
+    throw new PlatformStopping(
+      `Ending subscriptions to ${api.name}/${topic} failed: ${body.error!.message}`,
+    );
+  }
   if (!response.ok || typeof body.ended !== "number") {
     throw failed(body.error?.message ?? response.status);
   }
@@ -389,9 +420,6 @@ export interface Member {
   readonly email: string;
   readonly role: "owner" | "member";
 }
-
-/** The platform answered that it is stopping (`503 Unavailable`): its backends are told next. */
-class PlatformStopping extends Error {}
 
 /** A call of the backend's own to the platform (`/bb/...`), with its app token. */
 const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSignal): Promise<T> => {
@@ -407,11 +435,9 @@ const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSigna
   };
   if (!response.ok) {
     const message = `${path} failed: ${body.error?.message ?? response.status}`;
-    const stopping =
-      response.status === 503 &&
-      body.error?.name === "Unavailable" &&
-      body.error.from === "platform";
-    throw stopping ? new PlatformStopping(message) : new Error(message);
+    throw stoppingAnswer(response.status, body.error)
+      ? new PlatformStopping(message)
+      : new Error(message);
   }
   return body;
 };
@@ -438,8 +464,8 @@ const followMembers = <K extends "removed" | "joined">(
   const stop = new AbortController();
   void (async () => {
     let failures = 0;
-    // Once the platform has said it is stopping, not reaching it is what comes next (its
-    // backends are told to stop after it closes), not a failure to report; until it answers.
+    // Once the platform has said it is stopping, what comes next is this backend told to stop,
+    // not a failure to report: nothing is said until it answers again.
     let platformStopping = false;
     while (!stopped) {
       try {

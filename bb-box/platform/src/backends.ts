@@ -114,6 +114,12 @@ export interface BackendsShape {
    */
   readonly stopping: AbortSignal;
   readonly stopCalls: () => void;
+  /**
+   * Stops every backend (once; the layer's end waits for the same stop), each given the time
+   * its app asked for: the front door asks as it begins to close, and closes once they have
+   * ended, so that what they ask of it while they stop is answered "The platform is stopping."
+   */
+  readonly stopAll: () => Promise<void>;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box/Backends") {
@@ -178,31 +184,38 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
               return backend;
             }),
         ),
-        (all) =>
-          Effect.promise(async () => {
-            const stopping = Promise.all(all.map((backend) => backend.stop()));
-            // Ctrl-C (or SIGTERM) again stops them at once.
-            const now = () => all.forEach((backend) => backend.stopNow());
-            stopNowHooks.add(now);
-            if (atOnce) now();
-            // Said once, if any is still stopping after a second: who is being waited for.
-            const said = setTimeout(() => {
-              const left = all.filter((backend) => backend.running);
-              if (left.length === 0) return;
-              const longest = Math.max(...left.map((backend) => backend.app.backend!.stopSeconds));
-              process.stdout.write(
-                `Waiting up to ${longest} s for ${left.map((backend) => backend.app.name).join(", ")} to stop. ` +
-                  `Press Ctrl-C again to stop now.\n`,
-              );
-            }, 1000);
-            try {
-              await stopping;
-            } finally {
-              clearTimeout(said);
-              stopNowHooks.delete(now);
-            }
-          }),
+        (all) => Effect.promise(() => stopAll(all)),
       );
+      /**
+       * Stops every backend, each given the time its app asked for, once: the front door asks
+       * first (so its door still answers them while they stop), and this layer's end waits for
+       * the same stop.
+       */
+      let stoppingAll: Promise<void> | undefined;
+      const stopAll = (all: ReadonlyArray<Backend>) =>
+        (stoppingAll ??= (async () => {
+          const stopping = Promise.all(all.map((backend) => backend.stop()));
+          // Ctrl-C (or SIGTERM) again stops them at once.
+          const now = () => all.forEach((backend) => backend.stopNow());
+          stopNowHooks.add(now);
+          if (atOnce) now();
+          // Said once, if any is still stopping after a second: who is being waited for.
+          const said = setTimeout(() => {
+            const left = all.filter((backend) => backend.running);
+            if (left.length === 0) return;
+            const longest = Math.max(...left.map((backend) => backend.app.backend!.stopSeconds));
+            process.stdout.write(
+              `Waiting up to ${longest} s for ${left.map((backend) => backend.app.name).join(", ")} to stop. ` +
+                `Press Ctrl-C again to stop now.\n`,
+            );
+          }, 1000);
+          try {
+            await stopping;
+          } finally {
+            clearTimeout(said);
+            stopNowHooks.delete(now);
+          }
+        })());
       // A last resort if the process exits without the scope closing: the supervisors also
       // notice their stdin closing.
       const onExit = () => backends.forEach((backend) => backend.kill());
@@ -220,6 +233,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
       return Backends.of({
         stopping: stopping.signal,
         stopCalls: () => stopping.abort(),
+        stopAll: () => stopAll(backends),
         port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
         appForToken: (token) => backendForToken(token)?.app,
         whenRouted: (token) => backendForToken(token)?.whenRouted ?? Promise.resolve(false),

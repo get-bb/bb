@@ -87,6 +87,7 @@ Anything else answers with a status and this body:
 | `InvalidInput` | 400 | platform |
 | `TooManyCalls` (a backend's start with 2,000 calls in flight) | 429 | platform |
 | `BackendUnavailable` | 502 | platform |
+| `Unavailable` ("The platform is stopping.", from the start of its stop until its backends have ended) | 503 | platform |
 | An error the operation declares | 422 | app |
 | Anything else a backend answers | 502, as `BackendFailed` | platform |
 
@@ -248,8 +249,8 @@ it kept; a backend keeps the cursor with what it has done about the removals, an
 from it when it starts. With `wait` (up to 25 seconds) and no removal yet, the answer waits
 until there is one or the time is up; if the platform begins to stop meanwhile, it is
 `503 Unavailable` ("The platform is stopping."), as any request is once the stop has begun, and
-the backend is told to stop soon after. app-kit says nothing about not reaching the platform
-after that answer, until it answers again. A cursor of another database (its data was started over),
+the backend is told to stop at once. app-kit says nothing about it, nor about not reaching the
+platform after that answer, until it answers again. A cursor of another database (its data was started over),
 a bare number from before cursors named their database, or one past the last removal reads
 from the start; anything else that is not a cursor this platform makes (`<16 hex
 digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does all of this.
@@ -324,8 +325,10 @@ at once, `429 TooManyCalls`. That is far above anything real, and bounds a loop 
 between backends (A calls B calls A, a bug in two apps' hooks), which would otherwise grow
 until each hop's 60 seconds ran out. There is no count of hops: each call is checked on its
 own. A long poll is fine: the platform waits 60 seconds for the callee's answer,
-then answers `BackendUnavailable`, as it does at once to a call in flight when the platform
-stops. Each call's body has the same limits as a frame's (256 KB or
+then answers `BackendUnavailable`. A call in flight when the platform begins to stop is
+answered at once `503 Unavailable` ("The platform is stopping."), as any call is from then on:
+app-kit's `call`, `publish`, `revoke` and `members` reject with `PlatformStopping` (a `BbError`)
+on that answer. Each call's body has the same limits as a frame's (256 KB or
 the operation's `maxInputBytes`, all of it within 30 seconds). One call costs what a page's call
 costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
 token (the first test of `platform/test/backend-calls.test.ts` prints it).
