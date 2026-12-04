@@ -10,6 +10,7 @@ import {
   getThread,
   listThreadIdsCopyingForkHistory,
   markThreadDeleted,
+  setThreadExecutionOverride,
 } from "@bb/db";
 import {
   describeSessionOptionConflict,
@@ -530,6 +531,15 @@ async function createPendingThreadAndAttemptFirstDispatch(
       args.request,
       executionPlanArgs,
     );
+    if (
+      args.request.origin !== "plugin" ||
+      args.request.executionInputSources?.permissionMode === "explicit"
+    ) {
+      setThreadExecutionOverride(deps.db, {
+        threadId: thread.id,
+        permissionModeOverride: execution.permissionMode,
+      });
+    }
     await attemptDispatch(deps, {
       thread,
       payload: {

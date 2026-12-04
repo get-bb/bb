@@ -25,6 +25,7 @@ import {
   dropProjectFolderSchema,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
+  rewindThreadPermissionModeOverrideColumn,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -121,6 +122,7 @@ describe.each(["project", "thread", "preference"] as const)(
           dropForkHistoryCopyIndex(db);
           dropEnvironmentHoldColumns(db);
           dropThreadSearchOrderIndex(db);
+          rewindThreadPermissionModeOverrideColumn(db);
           rewindThreadFailureKindColumn(db);
           rewindThreadPurgeStartedColumn(db);
           dropQueuedMessageSourcesAndCompactFirstColumns(db);
