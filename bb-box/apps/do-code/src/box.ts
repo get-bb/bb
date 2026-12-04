@@ -20,7 +20,10 @@
  * the thread is deleted or archived. The person is always the thread's creator, the one it acts
  * as (a sub-thread and a schedule's run are their parent's creator's), never whoever looks at it.
  *
- * It also ships the skill `bb-box`, which says how to discover, call and deploy with these.
+ * It also ships the skill `bb-box`, which says how to discover, call and deploy with these, and
+ * connects every thread to the box's own MCP server with the same token (box-tools.ts, piece 9):
+ * the agent has `box_list_apis`, `box_describe_api` and `box_call_operation` from its first turn,
+ * on any computer or none, since that token never leaves this process.
  */
 import { appToken } from "@bb-box/app-kit";
 import { definePlugin, threads } from "@do-code/plugin";
@@ -28,6 +31,7 @@ import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { credentials } from "@do-code/builtin-plugins/credentials/contract.ts";
 import { skills } from "@do-code/builtin-plugins/skills/contract.ts";
 import { bundledSkills } from "@do-code/builtin-plugins/skills/bundled-skills.ts";
+import { boxConnection } from "./box-tools.ts";
 
 /** What a token is said to be in what is masked: the variable it is given as. */
 export const TOKEN_NAME = "BB_BOX_TOKEN";
@@ -157,6 +161,18 @@ const aliveOf = (threadId: string): HeldToken[] => {
 };
 
 /**
+ * The platform said a token of a thread has ended (a `401`): if it is the one given now, it is
+ * given no more, and the next command or call asks for a new one. Kept with the older ones, to be
+ * masked until its hour is up.
+ */
+function forgetEnded(threadId: string, token: string) {
+  const mine = held.get(threadId);
+  if (mine?.now === undefined || mine.now.token !== token) return;
+  mine.old.push(mine.now);
+  mine.now = undefined;
+}
+
+/**
  * End every token of a thread: forgotten here first, so no command is given one again, then
  * revoked on the platform by its label once any being asked for has arrived (it carries the
  * same label). A later command of the thread (one brought back from the archive) asks anew.
@@ -186,7 +202,9 @@ git sends the token to \`$BB_BOX_URL/git/\` by itself: no flag and no credential
 
 ## What there is, and calling it
 
-What the token may call, each operation with its description, its \`path\`, whether this person may call it (\`holds\`) and if not why (\`refusal\`):
+The box's own tools are already yours in this thread, acting as its person, on any computer or none: \`box_list_apis\` (every API you may use, each operation with whether you hold it), \`box_describe_api\` (an operation's input and output schemas) and \`box_call_operation\`. Use them to find an app's operations and call them: list first, describe an operation before calling it the first time. The apps installed, with their versions: \`app.bb.box\`'s \`apps.list\`.
+
+From a command (a script, or what the tools do not carry: a raw route, a file's bytes, deploying), the same with \`curl\`. What the token may call, each operation with its description, its \`path\`, whether this person may call it (\`holds\`) and if not why (\`refusal\`):
 
 \`\`\`sh
 curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "$BB_BOX_URL/api/w/$BB_BOX_WORKSPACE/apis"
@@ -199,11 +217,9 @@ curl -sS -X POST -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: appl
   -d '{}' "$BB_BOX_URL/api/w/$BB_BOX_WORKSPACE/<api>/<operation>"
 \`\`\`
 
-The apps installed, with their versions: \`app.bb.box\`'s \`apps.list\`.
-
 ## Writing and deploying an app
 
-Before writing or changing an app, read the box's guide, all of it:
+Before writing or changing an app, read the box's guide, all of it: \`box_call_operation\` with \`app.bb.box\` and \`guide\`, or
 
 \`\`\`sh
 curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "$BB_BOX_URL/api/w/$BB_BOX_WORKSPACE/raw/box/guide.md"
@@ -211,11 +227,11 @@ curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "$BB_BOX_URL/api/w/$BB_BOX_WOR
 
 It says what an app is, how to start from the starter, how to check that it starts, and how to deploy it: a \`git push\` to the app's repository on the box (\`$BB_BOX_URL/git/<id>.git\`, to \`main\`), or, on a computer without git, the packed folder sent to the install route. Do it the way the guide says. The box's answer (in the push's output, or the route's) is one sentence: give it to the person. Only the workspace's owner installs apps; anyone else's deploy is refused, and the sentence says so.
 
-Once it is live, call one of its operations as above to see that it works, and give the person its page, \`$BB_BOX_URL/a/<id>\`.
+Once it is live, call one of its operations with \`box_call_operation\` to see that it works, and give the person its page, \`$BB_BOX_URL/a/<id>\`.
 
 ## No token
 
-If \`BB_BOX_TOKEN\` is empty, this command ran on a computer someone else shared with the thread's person. The token is given only on a computer of the person's own (the server's computer is the owner's), since other people's programs on a shared computer could read it. You can still read \`$BB_BOX_URL\` and \`$BB_BOX_WORKSPACE\`. Tell the person so, and that to build or deploy here they can work on a computer of their own (paired in Machines). Do not ask them for a token, and do not look for one.
+If \`BB_BOX_TOKEN\` is empty, this command ran on a computer someone else shared with the thread's person. The token is given only on a computer of the person's own (the server's computer is the owner's), since other people's programs on a shared computer could read it. You can still read \`$BB_BOX_URL\` and \`$BB_BOX_WORKSPACE\`. The \`box_\` tools still work: they act as the person from Do Code itself, not from the computer. Tell the person so, and that to deploy here they can work on a computer of their own (paired in Machines). Do not ask them for a token, and do not look for one.
 
 A token ends after its hour, and when the thread is deleted or archived. A command that runs longer than half an hour may see \`401\` "This token has ended": run it again, and it is given a new one.
 `;
@@ -239,7 +255,7 @@ export const boxPlugin = definePlugin({
     id: "bb-box",
     name: "This bb box",
     description:
-      "The box's address, the workspace and a token for the thread's person in its commands, and the skill bb-box.",
+      "The box's address, the workspace and a token for the thread's person in its commands, the box's own tools (its MCP server, as that person), and the skill bb-box.",
     requires: ["credentials", "skills"],
     core: true,
   },
@@ -261,6 +277,35 @@ export const boxPlugin = definePlugin({
 
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
+
+    // The box's own MCP server, as the thread's person, whatever computer the thread is on.
+    const platform = process.env["BB_PLATFORM_URL"] ?? "";
+    if (platform !== "") {
+      const box = boxConnection({
+        url: `${platform.replace(/\/+$/, "")}/mcp`,
+        auth: {
+          async token() {
+            const member = (await thread.info()).createdBy;
+            if (member === null)
+              throw new Error(
+                "This thread acts for nobody, so it has no token for this bb box.",
+              );
+            return (await tokenFor(thread.id, member)).token;
+          },
+          ended: (token) => forgetEnded(thread.id, token),
+        },
+        offer: (extension) => bb.agent.extend(extension),
+        warn: (message, fields) => bb.log.warn(message, fields),
+      });
+      // Whatever gives the agent a turn is a message sent to the thread: the tools are in before
+      // it goes in, so the first turn has them.
+      bb.on(threads.send, async (input, next) => {
+        await box.ready();
+        return next(input);
+      });
+      bb.onDispose(() => box.close());
+    }
+
     const url = (process.env["BB_PUBLIC_URL"] ?? "").replace(/\/+$/, "");
     const workspace = process.env["BB_WORKSPACE"] ?? "";
     if (url === "" || workspace === "") return;
