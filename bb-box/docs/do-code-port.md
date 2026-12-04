@@ -154,7 +154,10 @@ most 20 s): as the user the server runs as, with that user's home, so they can r
 change whatever that user can, bb box's own data folder included. Start bb box as a user of its
 own where that is too much. A member has no computer until one is shared with her (by its owner,
 in Machines) or she pairs one of her own; until then her threads have no machine, and the agent
-answers in words. Do Code has no shell and no sandboxes of its own.
+answers in words. Do Code has no shell and no sandboxes of its own. A new thread is given one
+of the person's computers by its id, and a folder on it, with its first message
+(`threads.send`'s `where.machineId` and `where.path`): it starts there. Otherwise the agent
+decides.
 
 ## Left out of the first pass
 
