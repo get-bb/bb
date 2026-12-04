@@ -389,6 +389,8 @@ function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
 
 function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [members, setMembers] = useState<Person[]>([]);
+  /** The list's version as last read: it changes with each join and each removal, and only then. */
+  const [version, setVersion] = useState<string | undefined>(undefined);
   /** The invitation link made here, and whether someone has used it since. */
   const [link, setLink] = useState<{ url: string; token: string; used: boolean } | undefined>(
     undefined,
@@ -414,7 +416,12 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
   );
 
   const refresh = useCallback(
-    () => act(async () => setMembers((await api.members()).members)),
+    () =>
+      act(async () => {
+        const page = await api.members();
+        setMembers(page.members);
+        setVersion(page.version);
+      }),
     [act],
   );
 
@@ -427,7 +434,11 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
       while (!stop.signal.aborted) {
         try {
           const page = await api.members(version, stop.signal);
-          setMembers(page.members);
+          // An idle answer (the wait ran out) is the same list: nothing to draw again.
+          if (page.version !== version) {
+            setMembers(page.members);
+            setVersion(page.version);
+          }
           setUnfollowed(undefined);
           version = page.version;
         } catch (failure) {
@@ -441,7 +452,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
     return () => stop.abort();
   }, [onSignedOut]);
 
-  // Once someone has joined, the link shown may be the one they used: it works once.
+  // Once someone has joined, the link shown may be the one they used: it works once. Asked when
+  // the link is made and each time the members change, not on each idle answer.
   useEffect(() => {
     if (link === undefined || link.used) return;
     let current = true;
@@ -452,7 +464,7 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
       })
       .catch(() => undefined);
     return () => void (current = false);
-  }, [members, link]);
+  }, [version, link]);
 
   return (
     <Section title="Members" description="Everyone in this workspace.">
