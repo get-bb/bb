@@ -5,7 +5,7 @@ all='check package docode web'
 suites=' '
 while IFS= read -r -d '' file; do
   case "$file" in
-    bb-box/apps/machines/*|bb-box/apps/hello/*|bb-box/package/*) add='check package';;
+    bb-box/apps/machines/*|bb-box/apps/hello/*|bb-box/package/*|bb-box/packages/starter/*) add='check package';;
     bb-box/apps/do-code/*) add='check package web';;
     bb-box/do-code/apps/web/*|bb-box/do-code/check-web.ts) add='check package web';;
     bb-box/do-code/check.ts|bb-box/do-code/plugins/test/*|bb-box/do-code/packages/server/test/*) add='check docode';;

@@ -28,10 +28,13 @@ settle first.
    the apps and their versions, uploads, goes back, removes, installs again
    and deletes a removed app's data. Push to publish is built (step 2, piece
    11): each app's git repository on the box, a push to `main` installed and
-   accepted only if it went live, a clone giving the source back. Not built:
-   the rest of step 2 (an agent in Do Code that deploys), builds on the server
-   and a command (step 3), previews, a repository for an uploaded app, and who
-   but the owner may clone (step 4). This is what
+   accepted only if it went live, a clone giving the source back. An agent in Do Code
+   that deploys is built (step 2, pieces 6, 7 and 9): a thread's commands are
+   given the box's address and a token for the thread's person, a thread
+   pushes an app with plain git, and every thread has the box's MCP tools to
+   find the app's API and call it. Not built: builds on the server and a
+   command (step 3), previews, a repository for an uploaded app, and who but
+   the owner may clone (step 4). This is what
    makes it a platform and not one product. The plan, and what of it is built,
    is in [installing-apps.md](installing-apps.md).
 2. **Callers that are not a browser.** No command line and no webhooks in. A
