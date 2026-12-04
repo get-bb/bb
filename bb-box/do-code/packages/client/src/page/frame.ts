@@ -16,6 +16,9 @@ export const DO_CODE_API = "app.bb.docode";
 /** What the page says of an operation the backend does not serve here yet. */
 export const NOT_AVAILABLE_YET = "This is not available here yet.";
 
+/** Machines' API, whose `computers` topic tells the person's pages of their computers. */
+export const MACHINES_API = "app.bb.machines";
+
 /** The platform's words for a call that never reached Do Code's backend. */
 const NOT_REACHED = new Set(["UnknownOperation", "Unavailable", "BackendUnavailable"]);
 
@@ -67,6 +70,10 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   // for a thread or a code that is not there.
   const offered = new Set(served?.operations ?? []);
   const notYet = (op: string) => new NotServed(op, NOT_AVAILABLE_YET);
+  // Do Code uses Machines (its app.json): the person's computers are followed on Machines' own
+  // topic, as Machines' page follows them, where the platform says Machines has it here.
+  const machines = bb.workspaces.find((workspace) => workspace.id === bb.home)?.apis[MACHINES_API];
+  const computersHere = machines?.topics.includes("computers") === true;
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     serves: (op) => offered.has(catalogOperationName(op)),
@@ -105,6 +112,27 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
         throw failure(topic, error);
       }
     },
+    ...(computersHere
+      ? {
+          followComputers: (handlers: { changed(machine: string): void; gone(): void }) =>
+            (
+              bb.api<Api>(MACHINES_API as Api["name"]).subscribe as (
+                topic: string,
+                key: string,
+                handler: (event: unknown) => void,
+                options: { onGone: () => void },
+              ) => Promise<() => void>
+            )(
+              "computers",
+              bb.me.id,
+              (event) => {
+                const machine = (event as { machine?: unknown }).machine;
+                if (typeof machine === "string") handlers.changed(machine);
+              },
+              { onGone: () => handlers.gone() },
+            ),
+        }
+      : {}),
     onBackend: (listener) => client.onBackend(listener),
     onState: (listener) => bb.onState(listener),
   };

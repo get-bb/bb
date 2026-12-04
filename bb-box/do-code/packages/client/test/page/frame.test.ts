@@ -103,4 +103,52 @@ describe("the frame's host", () => {
       await refusal(new BbError("BackendUnavailable", "Away.", 503, "platform")),
     ).toBeInstanceOf(Unreached);
   });
+
+  it("follows the person's computers on Machines' topic, on their own key, where Machines has it", async () => {
+    const asked: Array<[string, string, string]> = [];
+    let handler: ((event: unknown) => void) | undefined;
+    let onGone: (() => void) | undefined;
+    const session = (topics: string[] | undefined) =>
+      ({
+        ...sessionRefusing(undefined),
+        workspaces: [
+          {
+            id: "ws_1",
+            name: "Ada's",
+            apis: {
+              "app.bb.docode": { operations: ["threads.state"], topics: ["member", "thread"] },
+              ...(topics === undefined
+                ? {}
+                : { "app.bb.machines": { operations: ["list"], topics } }),
+            },
+          },
+        ],
+        api: (name: string) => ({
+          subscribe: async (
+            topic: string,
+            key: string,
+            given: (event: unknown) => void,
+            options: { onGone: () => void },
+          ) => {
+            asked.push([name, topic, key]);
+            handler = given;
+            onGone = options.onGone;
+            return () => {};
+          },
+        }),
+      }) as unknown as Session;
+    const told: string[] = [];
+    const host = frameHost(session(["computers", "jobs"]));
+    await host.followComputers!({
+      changed: (machine) => told.push(`changed ${machine}`),
+      gone: () => told.push("gone"),
+    });
+    expect(asked).toEqual([["app.bb.machines", "computers", "user_1"]]);
+    handler!({ machine: "m_lab" }); // `changed`, or `removed`: both say which
+    onGone!();
+    expect(told).toEqual(["changed m_lab", "gone"]);
+    // Machines not installed here, or without the topic: nothing to follow.
+    expect(frameHost(session(undefined)).followComputers).toBeUndefined();
+    expect(frameHost(session(["jobs"])).followComputers).toBeUndefined();
+  });
 });

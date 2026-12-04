@@ -19,6 +19,7 @@ import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
+import { useComputersSeen } from "../../state/computers";
 import { repositoryStatusAtom } from "../../state/vcs";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
@@ -107,8 +108,10 @@ type Current = { machine: Machine | null; cwd: string | null; home: string | nul
 
 /**
  * The computer the thread works on, as the backend tells its creator (`machines.current`):
- * asked when the card opens and again when what the thread tracked moves. Only the creator may
- * ask; whoever else reads the thread is never asked for it.
+ * asked when the card opens, again when what the thread tracked moves, and again when Machines
+ * says one of the person's computers changed (`useComputersSeen`: renamed, no longer shared,
+ * made read-only, removed). Only the creator may ask; whoever else reads the thread is never
+ * asked for it.
  */
 function useThreadComputer(threadId: ThreadId, tracked: string | null, place: string | null) {
   const people = usePeople();
@@ -116,8 +119,9 @@ function useThreadComputer(threadId: ThreadId, tracked: string | null, place: st
   // Asked only for a thread listed as theirs: one that has just left the list (made private as
   // a teammate looks at it) is not theirs to ask about.
   const asks = knownCreator(people, threadId);
+  const seen = useComputersSeen();
   const current = useApiQuery<Current>(
-    asks ? `thread-computer:${threadId}:${place ?? ""}` : null,
+    asks ? `thread-computer:${threadId}:${place ?? ""}:${seen}` : null,
     async () => (await thisPage().call("machines.current", { threadId })) as Current,
     { keepAcrossKeys: true },
   );

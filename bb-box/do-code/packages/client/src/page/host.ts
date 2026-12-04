@@ -54,6 +54,14 @@ export type PageHost = {
    */
   subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>;
   /**
+   * Follow the person's computers in Machines (`app.bb.machines`'s `computers` topic, on their
+   * own key): `changed` with a computer's id when what a page shows of it changed (its name,
+   * who it is shared with, read-only, online), or it was removed or is no longer theirs to see;
+   * `gone` when events were missed. Resolves once subscribed, with what ends it. A host that
+   * cannot (Machines is not there) has none.
+   */
+  followComputers?(handlers: { changed(machine: string): void; gone(): void }): Promise<() => void>;
+  /**
    * Whether the platform runs Do Code's backend: `stopped` once it exits, `running` once calls
    * are routed to it again; told at once (`running` until told otherwise) and on each change.
    */

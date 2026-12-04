@@ -71,6 +71,15 @@ export type Page = {
     closed(): void;
   }): Promise<(() => void) | undefined>;
   /**
+   * Follow the person's computers in Machines (`PageHost.followComputers`): resolves with what
+   * stops it, or undefined where Machines is not there to follow. Rejects where the platform
+   * refused it, or could not be reached, for now.
+   */
+  followComputers(handlers: {
+    changed(machine: string): void;
+    gone(): void;
+  }): Promise<(() => void) | undefined>;
+  /**
    * One try of the page's connection (`@do-code/client`'s connection): Do Code's backend must
    * answer, and what the page follows for the person is held until the returned function is
    * called. Undefined when the browser is offline or the backend was not reached.
@@ -392,6 +401,7 @@ export function createPage(
       const viewer = await session.viewer();
       return viewer === undefined ? undefined : follow(viewer, handlers);
     },
+    followComputers: async (handlers) => given.followComputers?.(handlers),
     async threadRows() {
       const viewer = await session.viewer().catch(() => undefined);
       return viewer === undefined ? undefined : rowsFor(viewer);
