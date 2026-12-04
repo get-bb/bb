@@ -634,6 +634,7 @@ export function createPluginApi(options: {
   const threadEventHandlers: PluginThreadEventHandlers = {
     "experimental_thread.events": [],
     "experimental_thread.parentChanged": [],
+    "experimental_thread.compacted": [],
     "experimental_thread.read": [],
     "experimental_terminal.input": [],
     "experimental_host.deleted": [],

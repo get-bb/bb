@@ -5,6 +5,7 @@
 ```ts
 bb.events.on("experimental_thread.events", ({ thread, sequence }) => { ... });
 bb.events.on("experimental_thread.parentChanged", ({ thread, previousParentThreadId }) => { ... }); // see backend-sdk.md
+bb.events.on("experimental_thread.compacted", ({ thread, sequence }) => { ... }); // once per compaction; see backend-sdk.md
 bb.events.on("experimental_thread.read", ({ thread }) => { ... });        // thread is now read
 bb.events.on("experimental_terminal.input", ({ terminal }) => { ... });
 bb.events.on("experimental_environment.removed", ({ removal }) => { ... });
@@ -494,7 +495,5 @@ bb.background.schedule("sync", "*/5 * * * *", async () => {
 ```ts
 const initial = await settings.get();
 if (!initial.apiKey)
-  bb.status.needsConfiguration(
-    "Set apiKey with `bb plugin config <id> set apiKey <value>`.",
-  );
+  bb.status.needsConfiguration("Set apiKey with `bb plugin config <id> set apiKey <value>`.");
 ```

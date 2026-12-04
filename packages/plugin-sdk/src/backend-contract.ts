@@ -329,6 +329,13 @@ export interface PluginThreadEventPayloads {
     previousParentThreadId: string | null;
   };
   /**
+   * Fired once per compaction, after a `thread/compacted` event is persisted.
+   * `sequence` is that event's sequence and `thread` is the current DTO. Only
+   * newly persisted events fire it, and clearing the context does not.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  "experimental_thread.compacted": { thread: ThreadResponse; sequence: number };
+  /**
    * Fired after a thread's read state changes and the thread is now read
    * (`lastReadAt >= latestAttentionAt`): a client opened it or marked it
    * read, or the user sent it a turn. Marking a thread unread does not fire

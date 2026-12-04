@@ -5608,6 +5608,24 @@ smsunarto/bb-plugins among them).
 Stabilization requires deciding whether a general `thread.updated` event
 should replace it.
 
+## Thread compaction notifications
+
+`experimental_thread.compacted` delivers `{ thread, sequence }` once per
+compaction, after the `thread/compacted` event is persisted. `sequence` is that
+event's sequence and `thread` is the current DTO. The trigger is the daemon
+event ingestion seam in `apps/server/src/internal/events.ts`, right after
+`appendDaemonEventsInTransaction` commits: it pairs `acceptedEvents` with
+`insertedInputIndexes`, so an input the append skips never fires and every
+newly stored row fires once with its own sequence. It is not debounced, and `thread/context/cleared` does not fire it. Like every
+thread event it reaches a spawning plugin only after that plugin's
+`threads.spawn` / `threads.fork` returns (`thread-event-gate.ts`).
+
+Docs: `backend-events.md`, `backend-sdk.md`.
+
+Stabilization requires deciding whether `thread/context/cleared` should share a
+union with it or get a separate event, and whether a general thread-event
+subscription should replace narrow events like this one.
+
 ## Thread read notifications
 
 `experimental_thread.read` delivers `{ thread }` after a thread's read state

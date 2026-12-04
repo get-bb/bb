@@ -57,6 +57,7 @@ function captureEnvironmentRemovals(): string[] {
     emitThreadParentChanged: ignore,
     emitThreadDeleted: ignore,
     emitThreadRead: ignore,
+    emitThreadCompacted: ignore,
     emitMessageQueued: ignore,
     emitMessageDispatched: ignore,
     emitMessageCancelled: ignore,
