@@ -284,6 +284,18 @@ The survey behind this is kept outside the repository
 - **A starter app, app-kit as two single files, and the guide**
   (`packages/starter/`): what an agent with only Node starts from. The guide
   has marked gaps for what the pieces below add.
+  Since made an example worth copying: a finished small Notes (several
+  lines, edit and delete your own, the owner deletes any after a dialog,
+  times in words, live through a topic `changes`, every state drawn), its
+  data in `node:sqlite` with a list of changes counted by the file, so an
+  older version refuses newer data and stops at start. The kit for a page
+  grew `bb-box.js` (small helpers) and Inter beside `bb-box.css`, which now
+  draws as Settings does, on a phone too. The guide has how a page looks,
+  how its code is laid out, and what a thread can check. Departures from the
+  first starter: a note's `by` became `author` (`id`, `name`) with
+  `createdAt` and `editedAt`; the list is newest first; an empty note is
+  refused by the backend (`Blank`) rather than by the schema's `minLength`,
+  so that one sentence says it for "" and for spaces alike.
 - **Remote MCP connectors back in Do Code:** tools from outside MCP servers,
   added in Do Code's settings.
 
