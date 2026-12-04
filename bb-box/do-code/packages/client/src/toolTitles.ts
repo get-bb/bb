@@ -59,13 +59,56 @@ function words(name: string): string {
   return text === "" ? "" : text[0]!.toUpperCase() + text.slice(1);
 }
 
+const text = (record: unknown, key: string): string | undefined => {
+  if (record === null || typeof record !== "object" || Array.isArray(record))
+    return undefined;
+  const value = (record as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() !== ""
+    ? value.trim()
+    : undefined;
+};
+
 /**
- * A tool's title: the table's for a built-in one, else its name as words. A connector's tool
- * is `<connector>__<tool>` (`connectorToolName`), read as "Connector: Tool name".
+ * The tools of a bb box's own MCP server, in bb box's Do Code (apps/do-code/src/box-tools.ts),
+ * titled by what they reach: the app by its name where the call's details carry it (`app`), else
+ * by its API's, and the operation. "Call Jot: add", "Describe Jot: add", "List the box's APIs".
+ * Each begins with a verb: the work log capitalizes a title's first letter, and an app's name
+ * ("bb box") is kept as it is written.
  */
-export function toolTitle(name: string): string | null {
+function boxToolTitle(
+  name: string,
+  args: unknown,
+  details: unknown,
+): string | undefined {
+  if (name === "box_list_apis") return "List the box's APIs";
+  if (name !== "box_describe_api" && name !== "box_call_operation")
+    return undefined;
+  const app = text(details, "app") ?? text(args, "api");
+  const operation = text(args, "operation");
+  if (name === "box_describe_api") {
+    if (app === undefined) return "Describe an API";
+    return operation === undefined
+      ? `Describe ${app}`
+      : `Describe ${app}: ${operation}`;
+  }
+  if (app === undefined) return "Call an app";
+  return operation === undefined ? `Call ${app}` : `Call ${app}: ${operation}`;
+}
+
+/**
+ * A tool's title: the table's for a built-in one, the box's tools' by the app and operation they
+ * reach, else its name as words. A connector's tool is `<connector>__<tool>`
+ * (`connectorToolName`), read as "Connector: Tool name".
+ */
+export function toolTitle(
+  name: string,
+  args?: unknown,
+  details?: unknown,
+): string | null {
   const trimmed = name.trim();
   if (trimmed === "") return null;
+  const box = boxToolTitle(trimmed, args, details);
+  if (box !== undefined) return box;
   const known = own(trimmed);
   if (known !== undefined) return known;
   const at = trimmed.indexOf("__");

@@ -159,6 +159,11 @@ export function registerSandboxConformance(
       await env.writeFile("plain.txt", "x", context);
       const notDirectory = await env.listDir("plain.txt", context);
       expect(!notDirectory.ok && notDirectory.error.code).toBe("not_directory");
+      expect((await env.flushDir(".", context)).ok).toBe(true);
+      const flushFile = await env.flushDir("plain.txt", context);
+      expect(!flushFile.ok && flushFile.error.code).toBe("not_directory");
+      const flushMissing = await env.flushDir("nope", context);
+      expect(!flushMissing.ok && flushMissing.error.code).toBe("not_found");
       const blocked = await env.writeFile("plain.txt/child.txt", "x", context);
       expect(blocked.ok).toBe(false);
     });

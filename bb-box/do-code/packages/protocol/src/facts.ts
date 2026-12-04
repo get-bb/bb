@@ -200,17 +200,52 @@ export function threadFacts(
   state: Pick<ChatState, "messages" | "busy" | "queued"> & {
     requests: PendingRequest[];
     resources?: readonly Resource[];
+    /**
+     * The facts told before, which a chat that begins with a compaction's notice needs: what the
+     * compaction summarized is no longer in it, and the run going on, or the last run, may have
+     * begun there, as may the last message a person wrote.
+     */
+    before?: Pick<ThreadFacts, "latestRun" | "lastUserMessageAt">;
   },
 ): ThreadFacts {
   const { messages } = state;
+  const first = messages[0]?.parts[0];
+  const compacted = first?.type === "notice" && first.kind === "compaction";
+  const before = compacted ? state.before : undefined;
   // A run begins with a message that was not a steer into one already going.
   const beganAt = messages.findLastIndex(
     (message) => message.role === "user" && message.intent !== "steer",
   );
-  let latestRun: ThreadFacts["latestRun"] = null;
+  // Where the message that began it went into a compaction: the run as told before, whose
+  // replies are what follows the notice. One that had ended before a compaction at rest is kept
+  // as it was; one that was going on, or a thread at work again, is that run still. A thread at
+  // work with nothing told before is at work from the notice.
+  const carried =
+    compacted && beganAt === -1 ? (before?.latestRun ?? null) : null;
+  const notice = messages[0];
+  const began =
+    beganAt !== -1
+      ? {
+          id: messageKey(messages[beganAt]!),
+          startedAt: messages[beganAt]!.createdAt ?? 0,
+          requestedAt: messages[beganAt]!.queuedAt,
+        }
+      : carried !== null && (state.busy || carried.status === "running")
+        ? {
+            id: carried.id,
+            startedAt: carried.startedAt ?? carried.requestedAt,
+            requestedAt: carried.requestedAt,
+          }
+        : compacted && carried === null && state.busy && notice !== undefined
+          ? {
+              id: messageKey(notice),
+              startedAt: notice.createdAt ?? 0,
+              requestedAt: undefined,
+            }
+          : null;
+  let latestRun: ThreadFacts["latestRun"] = began === null ? carried : null;
   let lastError: ThreadFacts["lastError"] = null;
-  if (beganAt !== -1) {
-    const began = messages[beganAt]!;
+  if (began !== null) {
     const reply = messages
       .slice(beganAt + 1)
       .findLast((message) => message.role === "assistant");
@@ -223,11 +258,11 @@ export function threadFacts(
           reply === undefined || reply.status === "aborted"
           ? "interrupted"
           : "completed";
-    const startedAt = began.createdAt ?? 0;
+    const { startedAt } = began;
     latestRun = {
-      id: messageKey(began),
+      id: began.id,
       status,
-      requestedAt: began.queuedAt ?? startedAt,
+      requestedAt: began.requestedAt ?? startedAt,
       startedAt,
       // The last thing in it, or the end of its reply where that is later: a reply that was
       // stopped ends at the stop, after a row written while it was going.
@@ -279,7 +314,9 @@ export function threadFacts(
     lastUserMessageAt:
       messages.findLast(
         (message) => message.role === "user" && message.author !== undefined,
-      )?.createdAt ?? null,
+      )?.createdAt ??
+      before?.lastUserMessageAt ??
+      null,
     latestMessage:
       spoken === undefined
         ? null

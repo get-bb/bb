@@ -12,6 +12,10 @@
  *     },
  *     raw: { "/echo": { permission: "read", visibility: "private" } },
  *   })
+ *
+ * The API, a permission, an operation, a topic, a raw route and a schema (`s`) may each have a
+ * `description`: words for whoever reads the catalog, a person or an agent finding what it can
+ * call. The catalog carries them; nothing checks a value against one.
  */
 import type { Infer, JsonSchema, Schema } from "./schema.ts";
 
@@ -24,6 +28,7 @@ export interface Operation<
   P extends string = string,
 > {
   readonly kind: "query" | "mutation";
+  readonly description?: string;
   readonly visibility: Visibility;
   readonly permission: P;
   readonly input: Schema<I>;
@@ -34,6 +39,7 @@ export interface Operation<
 }
 
 export interface Topic<Ev = unknown, P extends string = string> {
+  readonly description?: string;
   readonly visibility: Visibility;
   readonly permission: P;
   readonly keyed: boolean;
@@ -55,11 +61,13 @@ export interface Topic<Ev = unknown, P extends string = string> {
  */
 export interface Permission {
   readonly title: string;
+  readonly description?: string;
   readonly grantedTo: "member" | "owner";
   readonly apps?: boolean;
 }
 
 export interface RawRoute {
+  readonly description?: string;
   readonly permission: string;
   readonly visibility?: Visibility;
 }
@@ -75,6 +83,8 @@ export interface Api<
   >,
 > {
   readonly name: string;
+  /** What the API is for. */
+  readonly description?: string;
   readonly permissions: Record<string, Permission>;
   readonly operations: Ops;
   readonly topics?: Topics;
@@ -112,6 +122,8 @@ export type TopicForApps<A extends Api, T extends TopicName<A>> =
     : false;
 
 interface OperationOptions<I, O, E extends string, P extends string> {
+  /** What it does, for whoever reads the catalog. */
+  readonly description?: string;
   readonly permission: P;
   readonly input: Schema<I>;
   readonly output: Schema<O>;
@@ -126,6 +138,9 @@ const operation =
     options: OperationOptions<I, O, E, P>,
   ): Operation<I, O, E, P> => ({
     kind,
+    ...(options.description === undefined
+      ? {}
+      : { description: options.description }),
     visibility: options.visibility ?? "public",
     permission: options.permission,
     input: options.input,
@@ -149,6 +164,7 @@ export const topic = <
   const Events extends Record<string, Schema<object>>,
   const P extends string = string,
 >(options: {
+  readonly description?: string;
   readonly permission: P;
   readonly keyed: boolean;
   readonly keys?: "any" | "own" | "ask";
@@ -160,6 +176,9 @@ export const topic = <
   }[keyof Events & string],
   P
 > => ({
+  ...(options.description === undefined
+    ? {}
+    : { description: options.description }),
   visibility: options.visibility ?? "public",
   permission: options.permission,
   keyed: options.keyed,
@@ -191,25 +210,33 @@ export const defineApi = <const A extends Api>(api: A): A => {
 
 const eventShape = (type: string, schema: Schema<object>): JsonSchema => {
   const json = schema.json as {
+    description?: string;
     properties?: Record<string, unknown>;
     required?: string[];
   };
   return {
+    ...described(json.description),
     type: "object",
     properties: { type: { const: type }, ...json.properties },
     required: ["type", ...(json.required ?? [])],
   };
 };
 
+/** A `description` to spread into the catalog, when there is one. */
+const described = (description: string | undefined) =>
+  description === undefined ? {} : { description };
+
 /** The catalog the platform reads (`api.json`). */
 export const catalogOf = (api: Api) => ({
   name: api.name,
+  ...described(api.description),
   permissions: api.permissions,
   operations: Object.fromEntries(
     Object.entries(api.operations).map(([name, op]) => [
       name,
       {
         kind: op.kind,
+        ...described(op.description),
         visibility: op.visibility,
         permission: op.permission,
         input: op.input.json as JsonSchema,
@@ -225,6 +252,7 @@ export const catalogOf = (api: Api) => ({
     Object.entries(api.topics ?? {}).map(([name, t]) => [
       name,
       {
+        ...described(t.description),
         visibility: t.visibility,
         permission: t.permission,
         keyed: t.keyed,
@@ -239,6 +267,7 @@ export const catalogOf = (api: Api) => ({
   ),
   raw: Object.entries(api.raw ?? {}).map(([prefix, r]) => ({
     prefix,
+    ...described(r.description),
     visibility: r.visibility ?? "public",
     permission: r.permission,
   })),

@@ -8,10 +8,11 @@
     "stopSeconds": 10,
     "open": [
       { "prefix": "/pages", "crossOrigin": true },
-      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true }
+      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true },
+      "/connectors"
     ]
   },
   "frontend": { "dir": "dist" },
   "api": "api.json",
-  "uses": ["app.bb.docode", "app.bb.machines"]
+  "uses": ["*", "app.bb.docode", "app.bb.machines"]
 }

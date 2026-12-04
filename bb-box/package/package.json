@@ -13,6 +13,7 @@
   "devDependencies": {
     "@bb-box/do-code": "workspace:*",
     "@bb-box/platform": "workspace:*",
+    "@bb-box/starter": "workspace:*",
     "@types/node": "^24",
     "playwright-core": "1.65.1",
     "rolldown": "1.3.4",

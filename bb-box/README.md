@@ -43,8 +43,13 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   the reply as it is written. With no model, an echo model answers `You said: ...`.
 - **A real model**: sign in to one in Do Code's settings (Models), or start it with
   `OPENROUTER_API_KEY` set.
-- **The data** is in `~/.bb-box` (`BB_BOX_DATA` moves it): accounts, the signing key, and each
-  app's own data in `apps/<app>/`.
+- **The data** is in `~/.bb-box` (`BB_BOX_DATA` moves it): accounts, the signing key, each
+  app's own data in `apps/<app>/`, and the versions of apps the owner installed in
+  `versions/<app>/<n>/`.
+- **Apps**: Do Code and Machines come installed, as ordinary apps: the owner can replace, roll
+  back or remove them, and install others while it runs (docs/installing-apps.md; step 1 is the
+  platform's side, with the shell's routes and no page yet). `BB_BOX_APPS` names another folder
+  of apps that come with it, in place of the package's.
 - **The port** is 4500; `--port <n>`, `--port=<n>` or `PORT` changes it. A port in use is
   refused with a sentence.
 - **A data folder it cannot use** (a file where the folder should be, a folder it cannot write
@@ -103,6 +108,7 @@ The package's name is in one place, `package/package.json`; its command is the s
 - [docs/protocol/](docs/protocol/): the contract between the platform and apps, in four pages
 - [docs/app-page.md](docs/app-page.md): an app's page, with `@bb-box/ui` and app-kit's React hooks
 - [docs/what-is-left.md](docs/what-is-left.md): what bb box does not do yet, against the plan
+- [docs/installing-apps.md](docs/installing-apps.md): how the set of apps changes while it runs, and the steps to build it
 
 This folder follows the repository's formatting: the same `oxfmt` version and options as the
 root (80 columns, Markdown included), so the root's format check and `pnpm format:check` here

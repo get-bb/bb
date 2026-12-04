@@ -335,6 +335,81 @@ describe("threadFacts", () => {
     ).toMatchObject({ id: "3", status: "completed", endedAt: 56 });
   });
 
+  it("carries the run and the person's last message across a compaction that took them", () => {
+    const compaction: ChatMessage = {
+      id: "c",
+      role: "notice",
+      parts: [{ type: "notice", kind: "compaction", text: "summary" }],
+      status: "done",
+      createdAt: 40,
+    };
+    const told = {
+      latestRun: {
+        id: "mine",
+        status: "running" as const,
+        requestedAt: 10,
+        startedAt: 10,
+        endedAt: null,
+      },
+      lastUserMessageAt: 10,
+    };
+    // Compacted in the middle of a run that goes on: it is that run still, at work.
+    const working = of([compaction, reply("5", 41, { status: "streaming" })], {
+      busy: true,
+      before: told,
+    });
+    expect(working.latestRun).toEqual({
+      ...told.latestRun,
+      status: "running",
+      endedAt: null,
+    });
+    expect(working.lastUserMessageAt).toBe(10);
+    // Once it ends, it ended as its replies after the notice say.
+    expect(
+      of([compaction, reply("5", 41)], { before: told }).latestRun,
+    ).toEqual({
+      ...told.latestRun,
+      status: "completed",
+      endedAt: 46,
+    });
+    // Compacted at rest: the run that had ended is kept as it was.
+    const ended = {
+      ...told.latestRun,
+      status: "completed" as const,
+      endedAt: 30,
+    };
+    expect(
+      of([compaction], { before: { ...told, latestRun: ended } }).latestRun,
+    ).toEqual(ended);
+    // At work again after it, with no message: the same run, going on.
+    expect(
+      of([compaction, reply("6", 50, { status: "streaming" })], {
+        busy: true,
+        before: { ...told, latestRun: ended },
+      }).latestRun,
+    ).toMatchObject({ id: "mine", status: "running", endedAt: null });
+    // At work with nothing told before it: at work since the notice.
+    expect(of([compaction], { busy: true }).latestRun).toEqual({
+      id: "c",
+      status: "running",
+      requestedAt: 40,
+      startedAt: 40,
+      endedAt: null,
+    });
+    // A message sent since begins a run of its own; what was told before is not read.
+    expect(
+      of([compaction, user("7", 60), reply("8", 61)], { before: told }),
+    ).toMatchObject({
+      latestRun: { id: "7", status: "completed" },
+      lastUserMessageAt: 60,
+    });
+    // Without a compaction, what was told before is not read.
+    expect(of([], { busy: true, before: told })).toMatchObject({
+      latestRun: null,
+      lastUserMessageAt: null,
+    });
+  });
+
   it("names the oldest request it waits on, and calls a kind it does not know `other`", () => {
     const facts = of([user("1", 10)], {
       busy: true,

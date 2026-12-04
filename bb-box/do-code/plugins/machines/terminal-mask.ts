@@ -63,7 +63,12 @@ export async function readMasked(
       if (waited || waitMs <= 0 || piece.exit !== null) {
         return { ...piece, offset: piece.next, data: "" };
       }
-      await raw(from, Math.max(0, until - now()));
+      const after = await raw(from, Math.max(0, until - now()));
+      // It ended while it was waited on (closed, say): said as the machine said it. Read
+      // again, a terminal that was closed is not there any more.
+      if (after.exit !== null && after.next <= from) {
+        return { ...after, offset: after.next, data: "" };
+      }
       waited = true;
       continue;
     }

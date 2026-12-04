@@ -32,6 +32,17 @@ const claudeModelPageSchema = z.object({
   last_id: z.string().nullable(),
 });
 
+function customHeaders(value: string | undefined): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const line of value?.split(/\r?\n/u) ?? []) {
+    const separator = line.indexOf(":");
+    if (separator === -1) continue;
+    const name = line.slice(0, separator).trim();
+    if (name.length > 0) headers[name] = line.slice(separator + 1).trim();
+  }
+  return headers;
+}
+
 export async function listAccountModels(
   env: NodeJS.ProcessEnv,
 ): Promise<ModelInfo[] | null> {
@@ -47,6 +58,7 @@ export async function listAccountModels(
   while (true) {
     const response = await fetch(url, {
       headers: {
+        ...customHeaders(env.ANTHROPIC_CUSTOM_HEADERS),
         authorization: `Bearer ${token}`,
         "anthropic-version": "2023-06-01",
       },

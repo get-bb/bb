@@ -40,7 +40,8 @@ import type { SentMessage } from "./limits.ts";
  * last answer, while reading it is still cheap, so that whatever comes next starts from a small
  * context instead of carrying hundreds of thousands of tokens into every request, or paying to
  * write them all into the cache again once it has gone. pi-durable compacts on its own only when
- * a request would come near the model's window (some 950,000 tokens of a 1M window), and its
+ * a request would come near the model's window, or past 400,000 tokens on a window of 1M or more
+ * (`compact-at.ts`), and its
  * summarizer sends the conversation as a new prompt of its own, which the cache never has.
  *
  * So the summary here is asked for the way the thread's own requests are made: the same messages

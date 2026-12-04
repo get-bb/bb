@@ -102,13 +102,10 @@ describe("Claude Code account status", () => {
     expect(state.files).toEqual([path.join(profile, ".claude.json")]);
   });
 
-  it.each([
-    ["Claude Code has no usable login", signedOut, true],
-    ["plan limits do not apply to the login", signedIn, false],
-  ])(
-    "reports usage as signed out when %s",
-    async (_case, account, rateLimitsAvailable) => {
-      state.account = account;
+  it.each([true, false])(
+    "reports usage as signed out when Claude Code has no usable login (rate limits available: %s)",
+    async (rateLimitsAvailable) => {
+      state.account = signedOut;
       state.usage = {
         rate_limits_available: rateLimitsAvailable,
         rate_limits: null,
@@ -117,6 +114,49 @@ describe("Claude Code account status", () => {
       expect(await getClaudeProviderUsage(process.env)).toEqual({
         supported: true,
         usage: { status: "unauthenticated" },
+      });
+    },
+  );
+
+  it.each([
+    [
+      "a long-lived OAuth token",
+      {
+        email: "claude@example.com",
+        subscriptionType: "max",
+        tokenSource: "CLAUDE_CODE_OAUTH_TOKEN",
+        apiProvider: "firstParty",
+      },
+      { accountEmail: "claude@example.com", planLabel: "Max" },
+    ],
+    [
+      "an API key",
+      { tokenSource: "none", apiKeySource: "ANTHROPIC_API_KEY" },
+      { accountEmail: null, planLabel: null },
+    ],
+    [
+      "a cloud provider",
+      { apiProvider: "bedrock" },
+      { accountEmail: null, planLabel: null },
+    ],
+  ] satisfies [
+    string,
+    AccountInfo,
+    { accountEmail: string | null; planLabel: string | null },
+  ][])(
+    "does not ask to sign in when Claude Code is signed in with %s that cannot read plan usage",
+    async (_case, account, accountFields) => {
+      state.account = account;
+      state.usage = { rate_limits_available: false, rate_limits: null };
+
+      expect(await getClaudeProviderUsage(process.env)).toEqual({
+        supported: true,
+        usage: {
+          status: "error",
+          message:
+            "Claude Code is signed in with an API key, a cloud provider or a `claude setup-token` token, which cannot read plan usage.",
+          ...accountFields,
+        },
       });
     },
   );

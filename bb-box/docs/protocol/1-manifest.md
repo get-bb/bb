@@ -13,7 +13,8 @@ language. `app-kit` writes the catalog for apps in TypeScript.
   "backend": { "start": "node src/main.ts" },
   "frontend": { "dir": "dist" },
   "api": "api.json",
-  "uses": ["app.bb.hello"]
+  "uses": ["app.bb.hello"],
+  "build": ["npm ci", "npm run build"]
 }
 ```
 
@@ -27,10 +28,49 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 | `backend.stopSeconds` | Optional. How long the backend is given to finish when it is stopped, between `SIGTERM` and `SIGKILL`: a whole number of seconds from 1 to 60, 3 if not given. The signal goes to the backend's whole process group, which the platform kills itself should the backend's supervisor stop answering or die. From the start of the platform's stop until every backend has ended, each request, a backend's own included (calls, publishing, the members), is answered `503 Unavailable`, "The platform is stopping." (app-kit's `PlatformStopping`, not worth a line in the log), and only then does the platform close: what a backend finishes in that time, it finishes on its own. While the platform waits it says for whom, and a second Ctrl-C (or `SIGTERM`) stops every backend at once. |
 | `frontend.dir`        | Optional. A folder of static files with an `index.html`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `api`                 | Optional, needs a backend. The path of the catalog of the one API this backend serves.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `uses`                | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `uses`                | The names of the APIs this app's frontend and backend may call, and the tokens it asks for (page 2). An app that serves an API may always call it; it is listed here for clarity. Each is a dependency: the app is installed only once every API it names is served, and is removed with the app that serves one. `"*"` among them is **every public API in the workspace**, now and later, the platform's own `app.bb.box` included: the public operations, topics and raw routes of each, as the person the call is for, never a private one but its own. It is never a dependency (an app with it installs whatever is there, and goes with no other's removal), and the list of apps says which apps have it (`usesEveryApi`), so that the owner sees them.                                   |
 | `icon`                | Optional. The path of an SVG file inside the app's folder: the app's entry in the shell's rail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `build`               | Optional. Command lines the box runs in turn in the version's own folder before it checks and starts it, each as `backend.start` is run (below, "Building on the box"). Each is a non-empty line; at most 20.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 An app needs a backend, a frontend, or both.
+
+### Building on the box: `build`
+
+A version whose `app.json` has `build` is built on the server before anything else of it is
+looked at: its files as sent (a push's commit, an upload's archive) are put in the version's own
+folder (`<data>/versions/<id>/<n>/`, never the repository), and each command line runs there in
+turn, by the shell, until one exits with another code than 0. What the build makes counts as
+sent: the frontend's folder, the icon, the catalog's file and `node_modules` are looked for only
+after it. Before it, the rest of `app.json` is checked as always.
+
+```json
+"build": ["npm ci", "npm run build"]
+```
+
+- **Its environment** is made for it, not the platform's: `PATH` with the Node the platform runs
+  on and the `npm` beside it first (so `node`, `npm` and `npx` are those), `HOME` and npm's
+  cache (`npm_config_cache`) in the data folder (`<data>/builds/home`, `<data>/builds/cache`),
+  the locale, the time zone, the machine's proxies and certificates, and nothing else: none of
+  the platform's variables or secrets, no token, no `NODE_ENV` (so `npm ci` installs
+  devDependencies, which a bundler is). A registry other than npm's is set in
+  `<data>/builds/home/.npmrc`. Another package manager is used only if the machine has it on
+  `PATH`, and nothing is promised of it.
+- **It is not a sandbox.** It runs as the platform's user and can read what the app's backend
+  could.
+- **Its time** is ten minutes in all (`BB_BOX_BUILD_SECONDS`), after which it is stopped, with
+  every process it started; the same when the platform stops. Then it is refused.
+- **What it prints** goes, line by line as it comes, to whoever is waiting (a push's `remote:`
+  lines; the Apps page's upload), and its last 64 KB are kept with the version (`build` in the
+  list of apps). A build that fails is refused `BuildFailed` (page 2) with the end of what it
+  printed.
+- **Going back** to a version runs what was built then: nothing is built again. Installing again
+  from the repository builds anew.
+- **An app that comes with bb box** is run in place and never built: its folder is built when the
+  package is.
+
+Without `build`, what is sent is what runs: a backend whose `package.json` names `dependencies`
+with no `node_modules` beside it is refused, with a sentence that says to add `"build":
+["npm install"]` (`["npm ci"]` with a lockfile).
 
 ### The rail: `icon`
 
@@ -107,6 +147,8 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`name`** is the API's own name, written owner first (`app.bb.hello`): at least three parts,
   lowercase letters and digits, separated by dots. Frontends depend on an
   API by this name, not on the app that serves it. In a workspace, one app serves a given API.
+  `app.bb.box` is the platform's own (page 2, "The platform's own API"): an app that names it is
+  refused.
 - **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
   without being given it: `member` (everyone in the workspace) or `owner`. `"apps": true`
   (optional, `false` unless said) gives it also to a backend that calls, or follows a topic, as
@@ -134,6 +176,11 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing
   `/` (`/echo`).
+- **`description`**, optional, a string, on the API itself, on a permission bundle, an operation,
+  a topic and a raw route (and in a schema, below): what it is for, in words, for whoever reads
+  the catalog. An agent finding what it can call reads them (page 2, "What a caller may use"),
+  so say what the thing does and what its input means, not how it is built. Kept as written and
+  served with the catalog; nothing is checked against it.
 
 A name from a catalog is only ever looked up among the catalog's own entries: `constructor` or
 `toString` is not a permission bundle or a `$defs` entry because some language's objects have
@@ -144,7 +191,8 @@ one.
 A fixed subset of JSON Schema 2020-12: `type` (`object`, `array`, `string`, `number`, `integer`,
 `boolean`, `null`, or a list of those), `properties`, `required`, `items`, `enum`, `const`,
 `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...` with `$defs`
-at the catalog's top level. Anything else in a schema is refused when the app is loaded.
+at the catalog's top level; and `description`, a string of words for the reader, never checked
+against a value. Anything else in a schema is refused when the app is loaded.
 
 Unknown properties are always allowed and ignored: the platform does not reject an input for
 carrying a field the schema does not name, and a reader skips fields and event types it does not
@@ -173,6 +221,10 @@ learns what a workspace has from the list of APIs and operations the shell gives
 
 ## What the platform does with it
 
-At start it reads every app folder, refuses a manifest or catalog that does not follow this page
-(with the reason, naming the file), and serves each loaded catalog at
-`GET /api/w/<workspace>/catalog/<api-name>`.
+It reads an app's folder each time a version of the app is installed or made live, and at start
+for every live version and every app that comes with bb box
+([installing-apps.md](../installing-apps.md)). A manifest or catalog that does not follow this
+page is refused with the reason, naming the file (`app.json: "name" must be a name to show.`),
+and nothing changes. The catalog of each live app is served at
+`GET /api/w/<workspace>/catalog/<api-name>`; the set of apps, and so the catalogs, can change
+while the platform runs.

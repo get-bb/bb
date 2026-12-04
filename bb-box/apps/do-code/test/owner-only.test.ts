@@ -2,12 +2,13 @@
  * What only the owner changes, through Do Code's catalog on a real platform: every operation
  * behind a Settings page that says "only the owner can change these" (skills, workspace memory,
  * workspace models, the server's credentials, thread behaviour, the server's tool rules, usage,
- * worktree rules) and another person's schedule, called by a member, is refused, and nothing
- * changes. What a member keeps for herself (her memory, her skills, her rules, her credentials,
- * her model sign-ins) is hers to change. Ada is the owner, Bea a member. The list is checked
- * against every operation the workspace's Settings pages call (web `lib/doors.generated.ts`):
- * what they call and this app does not serve (connectors, API tokens, webhooks, MCP clients) is
- * refused to everyone, and is not here.
+ * worktree rules, connectors) and another person's schedule, called by a member, is refused, and
+ * nothing changes. What a member keeps for herself (her memory, her skills, her rules, her
+ * credentials, her model sign-ins) is hers to change. Ada is the owner, Bea a member. The list is
+ * checked against every operation the workspace's Settings pages call (web
+ * `lib/doors.generated.ts`): what they call and this app does not serve (API tokens, webhooks,
+ * MCP clients) is refused to everyone, and is not here. Connectors have a test of their own
+ * (`connectors.test.ts`).
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -152,6 +153,14 @@ test("a member is refused every change of what the owner keeps for everyone, and
       { scope: "workspace", id: "cred", inject: "ask" },
     ],
     ["credentials.remove", { scope: "workspace", id: "cred" }],
+    // Settings, Skills and connectors: the server's connectors.
+    [
+      "connectors.add",
+      { name: "Bea's", url: "https://mcp.example.com/mcp", token: "x" },
+    ],
+    ["connectors.connect", { connectorId: "cnone" }],
+    ["connectors.setEnabled", { connectorId: "cnone", enabled: false }],
+    ["connectors.remove", { connectorId: "cnone" }],
     // Settings, Thread behaviour.
     ["server.setSettings", { autoSettleAfterDays: 1 }],
     // Settings, Tools: the server's rules.

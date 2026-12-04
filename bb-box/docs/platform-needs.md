@@ -36,6 +36,9 @@ these; Do Code and Machines are on them.
 - the members for a page, and removals and joins told to a backend from a cursor (page 4, "The
   members"; page 2);
 - an app's secret, kept apart from its data (page 2, "An app's secret");
+- `init`'s list of APIs kept up to date: an `apis` message to every open frame when the
+  workspace's apps change (page 4, "Messages"; app-kit's `bb.workspaces` and `bb.onApis`), built
+  with installing apps ([installing-apps.md](installing-apps.md), step 1);
 - a larger request body on a declared open route, up to 64 MB, streamed, and a deadline for a
   body on any open route (30 s, or `BB_BOX_LARGE_BODY_SECONDS` on a large one; then 408)
   (page 1, `backend.open`; page 3, "Open routes");
@@ -80,7 +83,6 @@ these; Do Code and Machines are on them.
 | The members as a topic, for frames and backends                                                                          | Machines and Do Code hold a long wait on `/bb/members/removed` (Machines on `joined` too), and Machines asks `members` again for each change it tells; a page is not told when the list changes                                                                                                                | Held waits; a page asks when it shows them                                                                                                                                                                                     |
 | What a frame may load and connect to, declared in the manifest and sent as the frame's policy header (default: itself)   | A writer's message makes every reader's browser fetch an address of the writer's choosing (pictures, video, a site's icon); the sandbox does not limit what a frame loads                                                                                                                                      | Nothing                                                                                                                                                                                                                        |
 | An event's position given to a frame's handler (`handler(event, { position })`), and a topic's position read with a call | Do Code's page reads a thread and then applies its events, dropping what the read already holds                                                                                                                                                                                                                | Do Code numbers each item it publishes (`at: { generation, seq }`), and the page reads again on a gap                                                                                                                          |
-| `init`'s list of APIs kept up to date (an `apis` message when the workspace's apps change)                               | An app installed while a frame is open is seen only after a reload of the frame                                                                                                                                                                                                                                | A reload                                                                                                                                                                                                                       |
 
 ## Looked at and not needed
 

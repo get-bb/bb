@@ -48,9 +48,9 @@ The platform does these checks in order and stops at the first that fails:
 2. `<workspace>` is one this server can reach for this member. In this slice that is only its
    own. Otherwise `UnknownWorkspace`.
 3. An installed app serves `<api-name>` and has `<operation>`. Otherwise `UnknownOperation`.
-4. The calling app (`app`) may use it: the API is in its `uses`, or it serves the API itself; and
-   if the operation is `private`, the calling app is the one that serves it. Otherwise
-   `Forbidden`.
+4. The calling app (`app`) may use it: the API is in its `uses`, its `uses` has `"*"` (every
+   public API, page 1), or it serves the API itself; and if the operation is `private`, the
+   calling app is the one that serves it. Otherwise `Forbidden`.
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON in UTF-8, without a byte order mark, and fits the operation's `input`
    schema (the backend is sent the very bytes that were checked). Otherwise
@@ -185,19 +185,19 @@ Content-Type: application/json
 
 The **caller token** is a JWT that lives 60 seconds and is made for this one call.
 
-| Claim           | Value                                                                           |
-| --------------- | ------------------------------------------------------------------------------- |
-| `iss`           | The platform's address                                                          |
-| `aud`           | The id of the app being called                                                  |
-| `sub`           | The member's id; absent when a backend calls with no member                     |
-| `name`, `email` | The member's, for display; absent with no member                                |
-| `role`          | `owner` or `member`; absent with no member                                      |
-| `ws`            | The workspace's id                                                              |
-| `app`           | The id of the app that made the call: the frame's app, or the calling backend's |
-| `via`           | `browser` for a frame's call; `app` for a backend's. Later `agent`, `cli`.      |
-| `op`            | `<api-name>/<operation>`                                                        |
-| `jti`           | Unique per call                                                                 |
-| `exp`           | 60 seconds from issue                                                           |
+| Claim           | Value                                                                                                                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`           | The platform's address                                                                                                                                                                                                                                                 |
+| `aud`           | The id of the app being called                                                                                                                                                                                                                                         |
+| `sub`           | The member's id; absent when a backend calls with no member                                                                                                                                                                                                            |
+| `name`, `email` | The member's, for display; absent with no member                                                                                                                                                                                                                       |
+| `role`          | `owner` or `member`; absent with no member                                                                                                                                                                                                                             |
+| `ws`            | The workspace's id                                                                                                                                                                                                                                                     |
+| `app`           | The id of the app that made the call: the frame's app, or the calling backend's                                                                                                                                                                                        |
+| `via`           | `browser` for a frame's call; `app` for a backend's; `agent` for one made with a backend's token that acts as a person (below), `app` then the app that asked for the token; `personal` for one made with a person's own token (below), `app` then `box`. Later `cli`. |
+| `op`            | `<api-name>/<operation>`                                                                                                                                                                                                                                               |
+| `jti`           | Unique per call                                                                                                                                                                                                                                                        |
+| `exp`           | 60 seconds from issue                                                                                                                                                                                                                                                  |
 
 **A backend must refuse a call (`401`) unless** the token verifies against the platform's keys,
 is not expired, has `aud` equal to its own `BB_APP`, and has `op` equal to the operation it was
@@ -234,6 +234,8 @@ These calls are answered only on that loopback address (`Host` exactly `127.0.0.
 | `GET /bb/members`                                       | The workspace's members now                  |
 | `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor           |
 | `GET /bb/members/joined?after=<cursor>&wait=<seconds>`  | The members who joined since a cursor        |
+| `POST /bb/token`                                        | A token that acts as a member (below)        |
+| `POST /bb/token/revoke`                                 | End the tokens this app gave with a label    |
 
 `GET /bb/members` answers
 `{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
@@ -339,13 +341,413 @@ the operation's `maxInputBytes`, all of it within 30 seconds). One call costs wh
 costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
 token (the first test of `platform/test/backend-calls.test.ts` prints it).
 
-`GET /api/w/<workspace>/catalog/<api-name>` takes a backend's token too. Following another app's
-topics is page 3, "Following a topic from a backend".
+`GET /api/w/<workspace>/catalog/<api-name>` and `GET /api/w/<workspace>/apis` (below, "What a
+caller may use") take a backend's token too, with `BB-Member` or without. Following another
+app's topics is page 3, "Following a topic from a backend".
+
+## A token that acts as a person
+
+With a token that acts as a person, whoever holds it calls as that member from anywhere: on the
+platform's public address as well as on loopback. There are two kinds, taken in the same places
+and checked by the same functions:
+
+- **A backend's,** asked for by a backend for a member it serves and handed to an agent (Do
+  Code, to the commands a thread runs). It reaches what the app that asked may use, and lives an
+  hour.
+- **A person's own,** made by a signed-in member for themselves in Settings, Tokens, for a tool
+  outside the box (git on a laptop, an MCP client, a script). It reaches every public API in the
+  workspace, and lives from 7 days to a year ("A person's own token", below).
+
+### A backend's token
+
+```
+POST <BB_PLATFORM_URL>/bb/token
+Authorization: Bearer <BB_APP_TOKEN>
+Content-Type: application/json
+
+{ "member": "mem_...", "label": "thread th_123" }
+```
+
+answers `200 { "token": "<a JWT>", "expiresAt": <seconds since 1970> }`. It is asked for as the
+other calls of "A backend calling the platform" are (loopback only, the backend's own token:
+`403`, `401` otherwise). `member` must be a member of the workspace, not being removed
+(`404 UnknownMember`); `label` says what the token is for, a string of 1 to 200 characters
+with no control character (`400 InvalidInput`): Do Code gives the thread.
+
+```
+POST <BB_PLATFORM_URL>/bb/token/revoke
+Authorization: Bearer <BB_APP_TOKEN>
+
+{ "label": "thread th_123" }
+```
+
+ends every token this app was given with that label, answering `{ "revoked": <how many still
+held> }`; what they hold open (a raw response, an event connection) closes at once.
+
+The token is signed with the platform's key, as the others are: `iss`, `aud: "bb-platform"`,
+`sub` the member, `app` the app that asked, `ws`, `via: "agent"`, `label`, `jti`, `iat`, and
+`exp`, **one hour** after it was made. It ends sooner when the app revokes its label, when the
+app that asked is removed (and stays ended if the app is installed again), and when its member
+is removed (each use checks). The platform keeps a row for each in `platform.sqlite` until its
+hour is up, so that ending one holds across a restart.
+
+### A person's own token
+
+Made with the shell's own routes, with the session cookie and the shell's origin only (a
+request with an `Origin` that is not the shell's is `403`, reading included), never with a
+token of either kind (`401`): a token cannot make a token.
+
+| Route                             | Who                      | Answer                                                                                                                                                                |
+| --------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /shell/tokens`               | every member             | `{ tokens }`, those that hold now, newest first: the owner's list has every member's, a member's only their own                                                       |
+| `POST /shell/tokens {name, days}` | every member             | `{ token, id, name, member, madeAt, lastUsedAt, expiresAt }`, for the member who asks: the only answer with the token                                                 |
+| `DELETE /shell/tokens/<id>`       | the owner, or its member | `{}`: it ends at once, and what it holds open closes; `404 NotFound` "There is no such token." for one that is not there for this member (another member's, or ended) |
+
+A token in a list is `{ id, name, member: { id, name }, madeAt, lastUsedAt, expiresAt }` (times
+in milliseconds since 1970; `lastUsedAt` null until it is used). `name` says what it is for: 1 to
+100 characters, not blank, no control character (`400 InvalidInput`, "name must be 1 to 100
+characters, with no control character: what the token is for."). `days` is 7, 30, 90 or 365, 90
+when left out (`400 InvalidInput`, "days must be one of 7, 30, 90 or 365: how long the token
+lasts."): every token has an end.
+
+The token is `bbx_` and 40 letters and digits, random. The platform keeps only its SHA-256, so a
+copy of `platform.sqlite` gives no token; a leaked one is found by its prefix, and its row by its
+hash. It is shown once, in the answer that made it. `lastUsedAt` is written at most once an hour
+for a token, never on every call.
+
+It ends at its time, when its member or the owner ends it, and when its member is removed (at
+once, as for a backend's token, closing what it holds open). An ended one is `401
+Unauthenticated`, "This token has ended: it was ended in Settings, its time is up, or the person
+it was for is no longer in the workspace."; a `bbx_` token the platform never made, "This is not
+a token of this bb box: make one in Settings, Tokens." Ending holds across a restart. A row is
+kept 30 days after its token ended, then deleted.
+
+**What it reaches:** every public operation, topic and raw route in the workspace, as an app
+with `"uses": ["*"]` reaches them (page 1), `app.bb.box` included, so that the owner's installs
+and pushes; with the member's permissions, as below. The app it calls through is the platform's
+own, `box`: a backend serving a call made with it gets `via: "personal"` and `app: "box"`, and
+`GET .../apis` says `"caller": { "via": "personal", "app": "box", "member": ... }`. A narrower
+reach chosen by the person (some APIs, read only) is the next thing it wants, and not there yet.
+
+### Both kinds
+
+**Where it is taken:** as `Authorization: Bearer <token>` on the API (`/api/w/<workspace>/...`:
+an operation, a catalog, the APIs a caller may use, the members, the event connection and its
+subscriptions) and on raw routes (`/api/w/<workspace>/raw/...`, HTTP only: a WebSocket's
+`bb.token.` subprotocol takes it too), on the box's MCP server (`/mcp`, below, "Over MCP"), and
+on apps' git repositories (`/git/<app id>.git`, below, "An app's git repository"). Never on the
+shell's own routes, which take only the shell's cookie (so a token never makes a token), nor on the routes for backends (`/bb/...`), which take only a backend's own token
+on loopback: both answer it `401`.
+
+**What it reaches** is checked as a frame's call is (Hop 1), with the app that asked as the
+calling app (for a person's own, `box` reaching every API), and these differences:
+
+1. Check 1: the token verifies (a person's own: its hash is a row), is not past its time, has
+   not ended, and its member is a member. Otherwise `401 Unauthenticated`: for a backend's,
+   "This token has ended: it was revoked, its hour is up, or the app or the member it was for is
+   gone."; for a person's own, the sentence above.
+2. Check 4: only **public** operations, topics and raw routes, of the APIs the app that asked
+   (a person's own: every API) may use (its `uses`, its own API, or every API with `"uses": ["*"]`, page 1). A private one
+   is `403 Forbidden`, "... is private to <app>: a token reaches only what is public.", even the
+   app's own.
+3. Check 5: the member's permissions, exactly as from a page. A bundle granted to the owner,
+   for a member who is not the owner: `403 Forbidden`, "Only the owner has "<title>", and <name>
+   is not the owner."
+
+**Limits** count per token, as a frame's count per sign-in: its raw connections and event
+connections, and, as for a start of a backend, at most 2,000 calls in flight at once
+(`429 TooManyCalls`).
+
+The backend that serves a call made with it gets the usual caller token (Hop 2) with
+`via: "agent"`, `app` the app that asked for the token (a person's own: `via: "personal"`,
+`app: "box"`), and `sub`, `name`, `email` and `role` the member's: app-kit's `serve` hands it to
+the handler as a `Caller` with that `via`.
+
+## What a caller may use
+
+```
+GET /api/w/<workspace>/apis
+Authorization: Bearer <a frame's token, a token that acts as a person, or BB_APP_TOKEN>
+```
+
+answers, for that caller, the APIs it may call and what is in each, with the words their
+catalogs give, so that an agent (or a page, or a backend) finds what it can do without reading
+every catalog. A backend's call is as itself, or for the member `BB-Member` names (above,
+"One backend calling another"). Any other method is `404 UnknownOperation`.
+
+```json
+{
+  "workspace": "ws_...",
+  "caller": {
+    "via": "agent",
+    "app": "do-code",
+    "member": { "id": "mem_...", "name": "Bea", "role": "member" }
+  },
+  "apis": [
+    {
+      "name": "app.bb.box",
+      "app": "box",
+      "appName": "bb box",
+      "description": "...",
+      "catalog": "/api/w/ws_.../catalog/app.bb.box",
+      "operations": [
+        {
+          "name": "apps.makeLive",
+          "kind": "mutation",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "Install and remove apps",
+          "holds": false,
+          "refusal": "Only the owner has \"Install and remove apps\", and Bea is not the owner.",
+          "path": "/api/w/ws_.../app.bb.box/apps.makeLive"
+        }
+      ],
+      "topics": [
+        {
+          "name": "...",
+          "description": "...",
+          "visibility": "public",
+          "keyed": false,
+          "permission": "...",
+          "permissionTitle": "...",
+          "holds": true
+        }
+      ],
+      "raw": [
+        {
+          "prefix": "/install",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "...",
+          "holds": false,
+          "refusal": "...",
+          "path": "/api/w/ws_.../raw/box/install"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `apis` are those the calling app may use: its `uses`, its own, or every API with `"uses": ["*"]`
+  (page 1), sorted by name. For a person's own token, `caller` is `{ "via": "personal", "app":
+"box", "member": ... }` and every API is listed. `member` is `null` for a backend calling as itself.
+- An operation, topic or raw route is listed when it is public, or when it is private and the
+  caller is the serving app's own frame or backend. A token that acts as a person never sees a
+  private one, not even its own app's (it could never call it).
+- `holds` is the answer checks 4 and 5 of Hop 1 would give this caller now; when it is `false`,
+  `refusal` is the sentence the call would be refused with. Check 4 of a raw route and of a
+  subscription is the same (page 3).
+- `description`s appear where the catalog has them (page 1). The input, output and event schemas
+  are in the catalog, at `catalog`; paths are on the address the caller used.
+
+**The catalog route gives a caller what it may use too.** `GET /api/w/<workspace>/catalog/<api>`
+answers the file as written to the serving app's own frame and backend; to any other caller,
+without its private operations, topics and raw routes (the rest as written: `name`,
+`description`, `permissions`, `$defs`). Any caller with a token may read any API's catalog, as
+before; only what it could never call is left out.
+
+## Over MCP
+
+```
+POST /mcp
+Authorization: Bearer <a token that acts as a person>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+<one JSON-RPC message>
+```
+
+The platform is an MCP server for the whole box (MCP's Streamable HTTP transport), made from the
+catalog: an agent with a token finds and calls every public API the token reaches with three
+tools, the same whatever is installed, so an app needs no tool of its own and is there as soon
+as it is installed. It reaches exactly what the token reaches over HTTP, through the same
+functions: what it lists is `GET /api/w/<workspace>/apis`, what it describes is the catalog route,
+and a call is the router's own (checks 3 to 7, then Hop 2).
+
+- **Stateless.** No session (no `Mcp-Session-Id`) and no stream. A request is one JSON-RPC
+  message: a request is answered `200` as `application/json`; a notification, or an answer to a
+  request (the server sends none), `202` with no body. `GET` and `DELETE` are
+  `405 MethodNotAllowed` with `Allow: POST`; a batch, a body that is not JSON-RPC 2.0, or JSON
+  that does not parse is `400` with JSON-RPC's error (`-32600`, `-32700`). A message may be up to
+  2 MB and 64 KB (the largest input an operation may take, and room around it).
+- **Methods:** `initialize`, `ping`, `tools/list` and `tools/call`; anything else is JSON-RPC's
+  `-32601`. The versions spoken are `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`:
+  `initialize` is answered with the one asked for when it is one of these, the newest otherwise;
+  a later request whose `MCP-Protocol-Version` is none of these is `400`. The capabilities are
+  `tools` only, with `listChanged: false` (the three tools never change). `serverInfo` is
+  `{ "name": "bb-box", "title": "bb box", "version": "1" }`, and `instructions` say in a few
+  sentences what the box is, how the three tools go together, and that the operation
+  `app.bb.box/guide` says how to write and deploy an app.
+- **Check 1, on every request:** a token that acts as a person, and only that. No token, an
+  ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401 Unauthenticated` with the
+  platform's body (a sentence that says which) and `WWW-Authenticate: Bearer`. Sign-in for
+  clients outside the box is later (it will say where to sign in, in that header); meanwhile a
+  person makes a token of their own in Settings, Tokens, and gives it to the client. The workspace,
+  the member and the app whose reach it is are the token's. The guard on `Host` applies as
+  everywhere; any `Origin` is taken, as on `/api` (a page on another name is refused by the
+  `Host` guard, and a browser never sends the token on its own). Calls in flight count per token
+  together with its HTTP calls.
+
+| Tool             | Arguments                                                    | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_apis`      | none                                                         | `GET /apis` for the token, short: `{ workspace, caller, apis, overHttp }`, each API `{ name, app, appName, description, operations }` with `topics` and `raw` when it has any; an operation `{ name, kind, description, holds, refusal }`, a topic `{ name, description, keyed, holds, refusal }`, a raw route `{ prefix, description, holds, refusal, url }`. `overHttp` says that raw routes and topics are reached over HTTP, and where. Addresses are on the box's public address (`BB_BOX_URL`), as the guide gives them |
+| `describe_api`   | `{ "api", "operation"? }`                                    | Without `operation`: the catalog as the catalog route gives it to this token, with `app` and `appName`, each operation, topic and raw route with `holds` (and `refusal`), each operation with `refusals`, each raw route with its `url`. With it: `{ api, app, appName, operation, kind, description, visibility, input, output, errors, maxInputBytes, holds, refusal, permission: { name, title, description, grantedTo, holds, refusal }, refusals, $defs }`                                                               |
+| `call_operation` | `{ "api", "operation", "input"? }`, `input` `{}` if left out | The operation's answer, as a call over HTTP gives it                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+`refusals` lists what a call of that operation can answer besides its answer: the platform's
+(`Unauthenticated`, `Forbidden`, `UnknownOperation`, `InvalidInput`, `TooManyCalls`,
+`BackendUnavailable`, `BackendFailed`, `Unavailable`, and `app.bb.box`'s own), then the errors the
+operation declares, each `{ name, status, from, when }`. An API the token's app does not use is
+described too (any caller may read any catalog), with `holds: false` and the refusal.
+
+**What a tool answers.** An answer is the tool result's `structuredContent` (an answer that is not
+an object is `{ "result": <the answer> }`) and the same as JSON in one text item. **A refusal is a
+tool result, never a protocol error**, so the model reads why: `isError: true`, `structuredContent`
+the body HTTP would answer, and the text the refusal's name and its sentence:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "Forbidden: Only the owner has \"Run it\", and Bea is not the owner."
+    }
+  ],
+  "structuredContent": {
+    "error": {
+      "name": "Forbidden",
+      "message": "Only the owner has \"Run it\", and Bea is not the owner.",
+      "from": "platform"
+    }
+  },
+  "isError": true
+}
+```
+
+An error the operation declares is the same with `"from": "app"`, its text
+`<name> (from the app): <message>`; a refusal with more (`Conflict`'s `removes`) has it in
+`structuredContent` and as JSON on a second line of the text. Arguments of a tool that are not
+right (no `api`, say) are an `InvalidInput` tool result. Only a tool that is not one of the three,
+or arguments that are not an object, are a JSON-RPC error (`-32602`).
+
+`call_operation` checks and sends the input as JSON written out again: the bytes the backend gets
+are those that were checked, and an input larger than the operation allows is `InvalidInput`,
+"The input is larger than 256 KB." Its `input` is said to be an object, and a model sometimes
+writes the JSON out as a string all the same (`"{\"text\": \"hi\"}"`): when the operation does
+not take that string as it is, and it is JSON of an object or a list, the value inside is the
+input. Describing a private operation answers the refusal a call
+would; an API no app serves, "No app here serves <api>.", as the catalog route does.
 
 ## Retries
 
 A mutation that must land once takes a `requestId` in its input and the backend remembers it.
 The platform does not retry on its own.
+
+## The platform's own API: `app.bb.box`
+
+The platform serves one API itself, in its own process, under the app id `box` (which no app
+may take, page 1): installing apps (docs/installing-apps.md). It is in the catalog like any
+app's (`GET /api/w/<workspace>/catalog/app.bb.box`, every item described), an app lists it in
+`uses` to call it, and a call to it is checked by the same steps as any (Hop 1, and "One backend
+calling another"); only, where a call would go to a backend (step 7 and Hop 2), the platform
+answers it. A refusal there is the platform's (`from: "platform"`), with the statuses of the
+installer: `InvalidInput` 400, `Forbidden` 403, `NotFound` 404, `TimedOut` 408, `Conflict` 409
+(with `removes`, the list a removal must name), `NotLive` 422 (with what the backend printed),
+`BuildFailed` 422 (a build, page 1's `build`, that failed, ran out of time or was stopped: the
+sentence, then the last 40 lines it printed after "It printed:"), `Unavailable` 503 (the platform
+is stopping).
+
+| Permission | Who                   | What it covers                                                                |
+| ---------- | --------------------- | ----------------------------------------------------------------------------- |
+| `read`     | every member          | `apps.list`, `guide`, the raw routes `/starter.tgz` and `/guide.md`           |
+| `install`  | the workspace's owner | `apps.makeLive`, `apps.remove`, `apps.installAgain`, the raw route `/install` |
+
+| Operation           | Input                               | Answer                                                                                                                                   |
+| ------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps.list`         | `{}`                                | `{ apps }`: each app's id, name, live version (null once removed), versions newest first, `dependents`, `comesWithBbBox`, `usesEveryApi` |
+| `apps.makeLive`     | `{ "app": "notes", "version": 1 }`  | `{ app, version, message }`                                                                                                              |
+| `apps.remove`       | `{ "app": "notes", "with": [ids] }` | `{ app, version: null, removed, message }`; `with` must be exactly its dependents                                                        |
+| `apps.installAgain` | `{ "app": "do-code" }`              | `{ app, version, message }`: the version that came with bb box, live again; or the tip of `main` of its repository, built anew           |
+| `guide`             | `{}`                                | `{ guide }`: the guide to writing an app, in Markdown, with this box's address and workspace                                             |
+
+Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
+
+- `POST /install` with an app's folder packed as a `.tgz` as the body: installed as a new
+  version (built first, if its `app.json` has `build`) and made live, answered `{ app, version,
+message }` once it is live, which a build can make minutes. The body is read as it arrives,
+  straight into the unpacking, with **no limit of size**; the only deadline is that something of
+  it arrives every 30 seconds (`408 TimedOut`, "Nothing more of the archive arrived for 30
+  seconds. Nothing was installed.", and nothing of it is kept).
+- `GET /starter.tgz`: the starter (`application/gzip`), what an app is begun from.
+- `GET /guide.md`: the guide (`text/markdown`), as the operation `guide` gives it.
+- `/git`: each app's git repository (below), the same door as `<box>/git/`.
+
+## An app's git repository
+
+Every app may have a git repository on the box, served with git's smart HTTP protocol (the
+machine's own `git http-backend`, run by the platform for each request):
+
+```
+<box>/git/<app id>.git                                  for git clone, git fetch and git push
+<box>/api/w/<workspace>/raw/box/git/<app id>.git        the same, as app.bb.box's raw route /git
+```
+
+Only `info/refs` (with `service` `git-upload-pack` or `git-receive-pack`), `git-upload-pack` and
+`git-receive-pack` under that address are served. Bodies are streamed both ways with no limit
+of size; a request's body is cut off only when nothing of it arrives for 30 seconds.
+
+**Who may.** A token that acts as a person (above), as `Authorization: Bearer <token>` (`git -c
+http.extraHeader="Authorization: Bearer <token>"`), or as the password of HTTP basic
+authentication with any user name. It is checked as a call to `app.bb.box`'s raw route `/git`
+is, with the same functions: the token's app must reach `app.bb.box` (a person's own always
+does), and the member must hold `install`. Only the owner pushes and clones. Never a cookie or a frame's token. Refusals are
+plain text, one sentence, which git prints as `remote:` lines:
+
+| Status | When                                                                                                                                                                              |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`  | No token, or one that has ended (with `WWW-Authenticate: Basic realm="bb box"`, so that git asks)                                                                                 |
+| `403`  | A frame's token; a member who is not the owner (`Only the owner has "Install and remove apps", ...`)                                                                              |
+| `404`  | Not one of the three addresses above; a name that is not an app id; a clone of an app with no repository ("Jot has no repository here: it was uploaded or came with bb box, ...") |
+| `503`  | The machine has no git 2.11 or later with `git http-backend`; nothing else of the platform changes                                                                                |
+
+**What a push does.** The repository is `<data>/git/<id>.git`, bare, made by the first push to
+an id an app may have (not `box`). A push that moves `main` is installed before it is accepted:
+the pushed commit's files (`git archive`, read from where git keeps a push's objects until it
+is accepted) go to the installer exactly as an upload of the same files would, as the pusher,
+one change at a time, and the push is accepted only if that version went live. What the
+platform says comes back in the push's output, on `remote:` lines:
+
+- `Jot version 2 is live.`: accepted; `main` is the commit. The version's `source` is `git`, its
+  `commit` the commit's hash. With the same files as the live version: `Jot version 1 is
+already live with these files.`, accepted, and nothing else changes.
+- Any refusal of an install, the same sentence (`NotLive`'s with what the backend printed after
+  "It printed:", `BuildFailed`'s with the end of what the build printed): the push is rejected
+  and `main` does not move. Also refused: `app.json`'s `id` that is not the repository's name
+  (both are named), a backend whose `package.json` names `dependencies` with no `node_modules`
+  and no `build`, deleting `main`, and a push whose `main` moved since the pusher fetched (`main
+moved since you fetched it: ...`).
+- A version that is built (page 1, `build`) says so first (`Building Jot version 3.`), then each
+  command (`$ npm ci`) and every line it prints, as it prints it, then `Jot version 3 is built.`,
+  before the sentence above. While a build prints nothing, git sends a keepalive every 5 seconds
+  (`receive.keepAlive`), so that a proxy in front does not take the push for dead. A pusher who
+  goes away (Ctrl-C, a dropped connection) calls the build off: it is stopped with every process
+  it started, and the version is recorded refused.
+- Other branches and tags are kept, and nothing is installed from them: `Only main is installed:
+try, v2 are kept, and nothing is installed from them.` A forced push to `main` is a push like
+  another.
+
+Two pushes to one repository take their turn: the second's hook waits until the first has
+ended. Making another version live does not move `main`. Removing an app keeps its repository,
+and a later push installs it again; deleting a removed app's data deletes its repository too.
+A clone gives back `main` and every branch and tag pushed.
+
+For it, `apps.list` gives each version its `source` (`bb-box`, `upload` or `git`) and a pushed
+one's `commit`, and each app `repository` (whether it has one with a `main`); and
+`apps.installAgain`, for an app with no version that came with bb box, installs the tip of its
+repository's `main` as a push of it would. The raw route `/git` takes `install`.
 
 ## The platform's own routes
 

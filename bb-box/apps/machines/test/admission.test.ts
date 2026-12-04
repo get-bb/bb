@@ -93,6 +93,43 @@ describe("what a daemon, a page or a member cannot do", () => {
     expect(machinesPid(platform)).toBe(pid);
   });
 
+  test("a computer is online once its daemon has said hello, not from the moment it connects: what the list says of it is then the daemon's", async () => {
+    const { platform, bea, workspace } = await start();
+    const viaBea = new Via(platform, bea, workspace);
+    await ready(viaBea);
+    // Enrolling has told Machines its home already, so that alone says nothing of a hello.
+    const fake = await fakeComputer(viaBea, "quiet-box");
+    const daemon = await connectAs(fake.server, fake.token);
+    await waitUntil(() => daemon.got.length > 0, 10_000);
+    await sleep(300);
+    expect(await viaBea.ok("get", { machine: fake.id })).toMatchObject({
+      home: fake.home,
+      online: false,
+      jobsDir: null,
+      capabilities: { jobs: false, terminals: false },
+    });
+    daemon.socket.send(
+      JSON.stringify(fakeHello(fake.home, { jobsDir: "/fake/home/jobs" })),
+    );
+    const now = await online(viaBea, (one) => one.id === fake.id);
+    expect(now).toMatchObject({
+      jobsDir: "/fake/home/jobs",
+      capabilities: { jobs: true, terminals: true },
+    });
+    // And again over its next connection: connected is not yet online.
+    daemon.socket.close();
+    await waitUntil(
+      async () => !(await viaBea.ok("get", { machine: fake.id })).online,
+      10_000,
+    );
+    const again = await connectAs(fake.server, fake.token);
+    await waitUntil(() => again.got.length > 0, 10_000);
+    await sleep(300);
+    expect((await viaBea.ok("get", { machine: fake.id })).online).toBe(false);
+    again.socket.send(JSON.stringify(fakeHello(fake.home)));
+    await online(viaBea, (one) => one.id === fake.id);
+  });
+
   test("a connection replaced by a newer one no longer speaks for its computer, and is cut", async () => {
     const { platform, bea, workspace } = await start();
     const viaBea = new Via(platform, bea, workspace);

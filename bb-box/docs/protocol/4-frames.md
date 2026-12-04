@@ -127,6 +127,7 @@ frame is in place, nothing the old one says or loads counts.
 | frame | `open`              | `app`, `path`, `ask` (a number)                          | When the app wants the shell to show an app, another or itself, at an address of that app's (below)                                                              |
 | shell | `open`              | `ask`, and `refusal` (`{ name, message }`) if it did not | In answer to each `open`                                                                                                                                         |
 | shell | `theme`             | `theme` (`"light"` or `"dark"`)                          | When the shell changes between light and dark (below)                                                                                                            |
+| shell | `apis`              | `workspaces`, as in `init`                               | When the workspace's apps change (one installed, replaced or removed) and the frame's own app is still the same version (below)                                  |
 
 `init` carries:
 
@@ -167,6 +168,17 @@ frame is in place, nothing the old one says or loads counts.
 - `path` is where the app should start, taken from the shell's address: everything after
   `/a/<app-id>`, its query and fragment included (`/thread/th_123?tab=files#m_9`).
 - `theme` is how the shell draws itself now, `light` or `dark`.
+
+The workspace's apps can change while a frame is open ([installing-apps.md](../installing-apps.md)).
+The shell follows the list and then, for each open frame:
+
+- **its own app has another live version:** the frame is loaded again, at the address it was at.
+  Its frontend and its backend are deployed together, so an old page does not go on calling a
+  new backend;
+- **its own app was removed:** the frame is closed and the shell shows the workspace's first page;
+- **anything else:** the frame is sent `apis`, with `workspaces` as `init` would have it now, so
+  that a frontend learns of an API that came or went without a reload. app-kit: `bb.workspaces`
+  is kept current, and `bb.onApis(listener)` follows it.
 
 An app's address, in `init`, in `navigate` either way, is `/<path>`, with a `?query` and a
 `#fragment` if it has them, which the shell keeps as they are: in the address bar, in the
@@ -249,3 +261,13 @@ The shell is signed in by the platform's session cookie and gets frame tokens fr
 `POST /shell/token` with `{ "app": "<app-id>" }`. That route answers only to the shell's own
 origin and only for an app that is installed. The cookie never reaches a frame: a sandboxed
 document's requests do not carry it.
+
+The shell follows two lists with a held wait: the apps (`GET /shell/apps?after=&wait=25`, for the
+rail, the open frames and Settings' Apps) and, while Settings is open, the members
+(`GET /shell/members?after=&wait=25`). Each is answered once its list is another than the
+version `after` names, or after 25 seconds, and asked again at once. A browser keeps about six
+connections to one host over plain HTTP/1.1, shared by all its tabs, and bb box's own address is
+plain `http://`; each tab already holds a frame's event stream. So **a tab holds its waits only
+while it is shown** (the Page Visibility API): the wait on its way is called off when the tab is
+hidden, and asked again at once when it is shown, with the version last seen, so a change made
+meanwhile is answered at once. A tab in the background holds no wait of the shell's.

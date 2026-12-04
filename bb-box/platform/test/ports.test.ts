@@ -93,3 +93,21 @@ test("a start that asks for a port another test holds waits its turn", async () 
   expect(platform.port).toBe(port);
   await platform.stop();
 });
+
+test("a platform with more backends at once than a block has ports is given the block after it too: no other platform starts there while it runs", async () => {
+  const platform = await startPlatform({ wide: true, apps: appsDir() });
+  const next = platform.port + 6;
+  expect(await free(next)).toBe(false);
+  expect(
+    await freeStartPort(undefined, Date.now() + 1000, [next]),
+  ).toBeUndefined();
+  // And one that needs two blocks itself does not take the block before it, whose second this is.
+  expect(
+    await freeStartPort(
+      undefined,
+      Date.now() + 1000,
+      [platform.port - 6, platform.port],
+      true,
+    ),
+  ).toBeUndefined();
+});

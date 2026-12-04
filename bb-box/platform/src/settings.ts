@@ -11,7 +11,10 @@
  *   open routes then count requests by that address, not the proxy's
  * - open routes' limit per remote address: `BB_BOX_OPEN_PER_ADDRESS`, how many requests and
  *   WebSockets one address may hold open at once, from 1 to 256 (default 50)
- * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300)
+ * - how long an app's build may take, in all: `BB_BOX_BUILD_SECONDS`, default 600 (ten minutes)
+ * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300), and
+ *   `BB_BOX_AGENT_TOKEN_SECONDS`, how long a token that acts as a person lives (default 3600), and
+ *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked
  */
 import { Context, Layer } from "effect";
 import { homedir } from "node:os";
@@ -33,8 +36,20 @@ export interface SettingsShape {
   readonly trustProxy: boolean;
   /** The shell's built files (`shell/dist`). */
   readonly shellDir: string;
+  /**
+   * The built starter (`packages/starter/dist`): `starter.tgz` and `guide.md`, which the
+   * platform's own API serves (box/box.ts).
+   */
+  readonly starterDir: string;
   /** How long a frame token lives: five minutes, shorter only in tests. */
   readonly frameTokenSeconds: number;
+  /** How long a token that acts as a person lives (tokens.ts): an hour, shorter only in tests. */
+  readonly agentTokenSeconds: number;
+  /**
+   * How long a person's own token lives (personal-tokens.ts), in place of the days picked: only
+   * in tests; otherwise undefined.
+   */
+  readonly personalTokenSeconds: number | undefined;
   /** How many open-route requests and WebSockets one remote address may hold open at once. */
   readonly openPerAddress: number;
   /**
@@ -47,6 +62,17 @@ export interface SettingsShape {
   /** No production switch: a smaller deadline is supplied only by the test launcher. */
   readonly bodyMs: number;
   readonly publishIdleMs: number;
+  /**
+   * How long a new version's backend has to answer `GET /bb/health` before it is refused and the
+   * version before it runs again (docs/installing-apps.md, "Going live"): 30 seconds, as at
+   * any start, shorter only in tests.
+   */
+  readonly goLiveMs: number;
+  /**
+   * How long the whole build of a version may take (docs/installing-apps.md, "Builds"), every
+   * command of it together: ten minutes unless `BB_BOX_BUILD_SECONDS` says otherwise.
+   */
+  readonly buildMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -93,6 +119,24 @@ export const readSettings = (
       `BB_BOX_FRAME_TOKEN_SECONDS must be a whole number of seconds.`,
     );
   }
+  const agentText = env["BB_BOX_AGENT_TOKEN_SECONDS"];
+  if (
+    agentText &&
+    !(Number.isInteger(Number(agentText)) && Number(agentText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_AGENT_TOKEN_SECONDS must be a whole number of seconds.`,
+    );
+  }
+  const personalText = env["BB_BOX_PERSONAL_TOKEN_SECONDS"];
+  if (
+    personalText &&
+    !(Number.isInteger(Number(personalText)) && Number(personalText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_PERSONAL_TOKEN_SECONDS must be a whole number of seconds.`,
+    );
+  }
   const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
   if (
     largeText &&
@@ -100,6 +144,15 @@ export const readSettings = (
   ) {
     throw new Error(
       `BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`,
+    );
+  }
+  const buildText = env["BB_BOX_BUILD_SECONDS"];
+  if (
+    buildText &&
+    !(Number.isInteger(Number(buildText)) && Number(buildText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_BUILD_SECONDS must be a whole number of seconds: how long an app's build may take.`,
     );
   }
   const trust = env["BB_BOX_TRUST_PROXY"] ?? "";
@@ -137,12 +190,19 @@ export const readSettings = (
       fileURLToPath(new URL("../../apps", import.meta.url)),
     trustProxy: trust === "1",
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
+    starterDir: fileURLToPath(
+      new URL("../../packages/starter/dist", import.meta.url),
+    ),
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
+    agentTokenSeconds: Number(agentText || 3600),
+    personalTokenSeconds: personalText ? Number(personalText) : undefined,
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,
     openAnswerMs: 60_000,
     bodyMs: 30_000,
     publishIdleMs: 30_000,
+    goLiveMs: 30_000,
+    buildMs: Number(buildText || 600) * 1000,
   };
 };
 

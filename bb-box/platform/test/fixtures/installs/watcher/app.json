@@ -1,0 +1,6 @@
+{
+  "id": "watcher",
+  "name": "Watcher",
+  "frontend": { "dir": "public" },
+  "uses": ["test.bb.notes"]
+}

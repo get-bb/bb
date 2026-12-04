@@ -4,6 +4,9 @@
  *
  *   const input = s.object({ greeting: s.string({ maxLength: 80 }), note: s.optional(s.string()) })
  *   type Input = Infer<typeof input>   // { greeting: string; note?: string }
+ *
+ * Each takes a `description` (`s.string({ maxLength: 80, description: "Shown above the list" })`,
+ * `s.object({...}, { description })`; `s.describe(schema, words)` for any other).
  */
 
 export type JsonSchema = { readonly [key: string]: unknown };
@@ -34,24 +37,42 @@ type ObjectOf<P extends Record<string, Schema<unknown>>> = Simplify<
 
 const make = <T>(json: JsonSchema): Schema<T> => ({ json });
 
+/** Words for whoever reads the schema: kept in the catalog, never checked against a value. */
+interface Described {
+  readonly description?: string;
+}
+const words = (options: Described) =>
+  options.description === undefined ? {} : { description: options.description };
+
 export const s = {
-  string: (limits: { minLength?: number; maxLength?: number } = {}) =>
-    make<string>({ type: "string", ...limits }),
-  number: (limits: { minimum?: number; maximum?: number } = {}) =>
-    make<number>({ type: "number", ...limits }),
-  integer: (limits: { minimum?: number; maximum?: number } = {}) =>
-    make<number>({ type: "integer", ...limits }),
-  boolean: () => make<boolean>({ type: "boolean" }),
-  null: () => make<null>({ type: "null" }),
-  literal: <const V extends string | number | boolean | null>(value: V) =>
-    make<V>({ const: value }),
-  enum: <const V extends ReadonlyArray<string | number>>(values: V) =>
-    make<V[number]>({ enum: values }),
-  array: <T>(items: Schema<T>, limits: Record<never, never> = {}) =>
-    make<T[]>({ type: "array", items: items.json, ...limits }),
-  object: <P extends Record<string, Schema<unknown>>>(properties: P) =>
+  string: (
+    options: { minLength?: number; maxLength?: number } & Described = {},
+  ) => make<string>({ type: "string", ...options }),
+  number: (options: { minimum?: number; maximum?: number } & Described = {}) =>
+    make<number>({ type: "number", ...options }),
+  integer: (options: { minimum?: number; maximum?: number } & Described = {}) =>
+    make<number>({ type: "integer", ...options }),
+  boolean: (options: Described = {}) =>
+    make<boolean>({ type: "boolean", ...words(options) }),
+  null: (options: Described = {}) =>
+    make<null>({ type: "null", ...words(options) }),
+  literal: <const V extends string | number | boolean | null>(
+    value: V,
+    options: Described = {},
+  ) => make<V>({ const: value, ...words(options) }),
+  enum: <const V extends ReadonlyArray<string | number>>(
+    values: V,
+    options: Described = {},
+  ) => make<V[number]>({ enum: values, ...words(options) }),
+  array: <T>(items: Schema<T>, options: Described = {}) =>
+    make<T[]>({ type: "array", items: items.json, ...words(options) }),
+  object: <P extends Record<string, Schema<unknown>>>(
+    properties: P,
+    options: Described = {},
+  ) =>
     make<ObjectOf<P>>({
       type: "object",
+      ...words(options),
       properties: Object.fromEntries(
         Object.entries(properties).map(([k, v]) => [k, v.json]),
       ),
@@ -64,5 +85,10 @@ export const s = {
   optional: <T>(schema: Schema<T>): Optional<T> => ({
     ...schema,
     optional: true,
+  }),
+  /** The same schema with a description: for one that takes none of its own (a `oneOf`). */
+  describe: <S extends Schema<unknown>>(schema: S, description: string): S => ({
+    ...schema,
+    json: { ...schema.json, description },
   }),
 };

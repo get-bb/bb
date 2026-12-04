@@ -20,13 +20,34 @@ person has used them end to end.
 In a suggested order. Each is a piece of work of its own, with a design to
 settle first.
 
-1. **Installing apps.** Two apps are bundled; `BB_BOX_APPS` points the platform
-   at a folder instead. Not built: installing an app by pushing it, versions,
-   previews of a version before it is live, and the git hosting both need. This
-   is what makes it a platform and not one product.
-2. **Callers that are not a browser.** No command line, no API tokens, no
-   webhooks in, and no MCP server made from the catalog. The catalog is served
-   as JSON and nothing reads it but pages.
+1. **Installing apps.** Step 1 is built: the set of apps changes while the
+   platform runs. Do Code and Machines come installed, as ordinary apps; the
+   owner installs a `.tgz`, replaces an app, goes back to an older version and
+   removes an app with its dependents, through the shell's routes, and open
+   pages follow. Apps in Settings is built (step 2, piece 10): the owner sees
+   the apps and their versions, uploads, goes back, removes, installs again
+   and deletes a removed app's data. Push to publish is built (step 2, piece
+   11): each app's git repository on the box, a push to `main` installed and
+   accepted only if it went live, a clone giving the source back. An agent in Do Code
+   that deploys is built (step 2, pieces 6, 7 and 9): a thread's commands are
+   given the box's address and a token for the thread's person, a thread
+   pushes an app with plain git, and every thread has the box's MCP tools to
+   find the app's API and call it. Builds on the server are built (step 3):
+   an app's `app.json` says how it is built, and a push, an upload or the raw
+   route builds it in the new version's folder before it is checked and
+   started, with the output shown to whoever waits and kept with the version.
+   Not built: a command on the server's machine (step 3), previews, a
+   repository for an uploaded app, and who but the owner may clone (step 4);
+   a sandbox for builds, and pruning npm's cache. This is what
+   makes it a platform and not one product. The plan, and what of it is built,
+   is in [installing-apps.md](installing-apps.md).
+2. **Callers that are not a browser.** No command line and no webhooks in. A
+   token that acts as a person, which an app's backend asks for, reaches the
+   public APIs over HTTP and over the box's MCP server (`/mcp`, three tools
+   made from the catalog, step 2 of installing apps), and so does a token a
+   person makes for themselves in Settings, Tokens, for git, an MCP client or a
+   script. Not built: sign-in for MCP clients outside the box, and a narrower
+   reach a person chooses for a token.
 3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
    Code's lives inside Do Code. Not built: agent kinds as configuration,
    standing agents that outlive a thread, triggers (schedules, Slack, webhooks),
@@ -54,6 +75,13 @@ settle first.
 - Only frontends are sandboxed. A backend runs as the platform's user, can read
   its data folder and its signing key, and listens on a loopback port anyone on
   the machine may call (a short-lived caller token stands in the way).
+- A backend is ready when its port answers `GET /bb/health`, and nothing in
+  the answer says it is the backend's. A program that takes the port in the
+  moment between the platform finding it free and the backend listening there
+  is sent the app's calls, caller tokens with them, until the backend gives up
+  and exits (the platform then starts it on another port). Closing it means
+  the answer must prove who gives it: a change to the protocol, and to every
+  backend already installed.
 - A frontend has no origin of its own, so no `localStorage`, service worker or
   worker loaded by address. Do Code keeps what a page stores through the
   platform.
@@ -70,7 +98,9 @@ settle first.
 
 **Do Code, left out of the port**
 
-- Remote MCP connectors, Do Code's own MCP server, API tokens and webhooks.
+- Do Code's own MCP server, API tokens and webhooks.
+- A connector's MCP App (a page of the service's own for a tool's result): the backend keeps
+  it, no page shows it.
 - Profile pictures. Push notifications.
 - The credentials pages wait on a decision: they matter mostly for sandboxes.
 
