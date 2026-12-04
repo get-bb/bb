@@ -79,6 +79,7 @@ import {
 } from "../../src/data/plugins.js";
 import {
   clearUserPluginChoices,
+  deletePluginSourceInstall,
   getPluginSourceInstall,
   getUserPluginChoice,
   listPluginSourceInstalls,
@@ -262,6 +263,11 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
         installedBy: "source",
         updatedAt: 1,
       }),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#deletePluginSourceInstall`,
+    run: (db, _fixture, seed) =>
+      deletePluginSourceInstall(db, seed.gitPluginId),
   },
   {
     name: `${SOURCE_INSTALLS}#listUserPluginChoices`,
