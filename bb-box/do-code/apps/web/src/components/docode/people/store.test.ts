@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   accessOf,
+  madeInThisTab,
   choosesAudience,
   creatorGone,
   knownCreator,
@@ -68,10 +69,19 @@ describe("who writes in a thread", () => {
   it("is its creator alone: a teammate's thread, shared or private, is read", () => {
     const state = people();
     expect(accessOf(state, "mine")).toBe("write");
-    // One just made, not listed yet, is the person's own.
-    expect(accessOf(state, "personal-thread")).toBe("write");
     for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
       expect(accessOf(state, id)).toBe("read");
+  });
+
+  it("is not known of a thread not listed, unless this tab made it, nor before the list is read", () => {
+    const state = people();
+    // Not listed: one made in another tab, or a teammate's the list has not caught up with.
+    expect(accessOf(state, "made-elsewhere")).toBe("unknown");
+    expect(accessOf({ ...state, ready: false }, "mine")).toBe("unknown");
+    // One this tab made is the person's own from the start: no moment as a reader.
+    madeInThisTab("made-here");
+    expect(accessOf(state, "made-here")).toBe("write");
+    expect(accessOf({ ...state, ready: false }, "made-here")).toBe("write");
   });
 
   it("is told what only a creator is for a thread listed as theirs, never one not listed", () => {

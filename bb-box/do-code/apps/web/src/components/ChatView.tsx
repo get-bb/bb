@@ -4,14 +4,15 @@ import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
-import { sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
+import { madeInThisTab, sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
 import { useDoCodeClosedTabs, useDoCodePanelTabs } from "./preview/DoCodePanels";
 import { preloadRightPanelSurfaces } from "./chat/RightPanelSurfaceContent"; // do-code
 import { formatFilePathForClipboard } from "~/model/mediaActions";
 import { resolvePathLinkTarget } from "@do-code/shared/fileLinks";
 import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
-import { flag, sendWhenFree, type Flag } from "./chat/sendWhenFree";
+import { flag, sendLine, wordsGivenBack, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
   resolveBackgroundDraftWorkspaceOptions,
@@ -91,6 +92,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
@@ -438,6 +440,43 @@ type EnvironmentUnavailableState = {
   readonly connection: ConnectionPresentation;
 };
 
+/** do-code: a message as its send was pressed, held until the page can take it (sendWhenFree). */
+type HeldSend = {
+  readonly messageId: MessageId;
+  readonly prompt: string;
+  readonly context: ReturnType<ChatComposerHandle["getSendContext"]>;
+  /** The composer it was taken from, and is given back to. */
+  readonly target: ScopedThreadRef | DraftId;
+};
+
+const noModeWriterSubscribe = () => () => {};
+const noModeWriterShown = () => null;
+
+/** do-code: the queued rows with the sends that wait (sendWhenFree) after them, each shown once. */
+function withHeldSends(
+  optimistic: ReadonlyArray<ChatMessage>,
+  held: ReadonlyArray<Pressed<HeldSend>>,
+): ReadonlyArray<Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">> {
+  const waiting = held.filter((one) => !optimistic.some((message) => message.id === one.id));
+  if (waiting.length === 0) return optimistic;
+  return [
+    ...optimistic,
+    ...waiting.map((one) => ({
+      id: one.message.messageId,
+      inputIntent: "queued_turn" as const,
+      text: one.message.prompt,
+      attachments: one.message.context.images.map((image) => ({
+        type: "image" as const,
+        id: image.id,
+        name: image.name,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
+        previewUrl: image.previewUrl,
+      })),
+    })),
+  ];
+}
+
 // Kept per route so a send in flight survives ChatView remounting while the user navigates.
 const draftSendStateByRouteKey = new Map<
   string,
@@ -629,10 +668,11 @@ function makeThreadErrorSetter(input: {
 export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
   // do-code: only a thread's creator writes in it; every other member reads, and nothing that
-  // writes is offered to them.
+  // writes (the composer, its mode switch, Implement) is offered to them, nor to anyone while it
+  // is not yet known whose the thread is. A thread this tab made is known to be theirs at once.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
   const canOperateThread =
-    useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess !== "read";
+    useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess === "write";
   // do-code: nor a terminal on the thread's machine, to type in or to read.
   const canOperateTerminal =
     useEnvironmentScope(AuthTerminalOperateScope) && doCodeAccess !== "read";
@@ -786,6 +826,52 @@ export default function ChatView(props: ChatViewProps) {
     (store) => store.setInteractionMode,
   );
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
+  // do-code: sends pressed while the page could not take one, waiting as pressed (sendWhenFree).
+  const [heldSends] = useState(() => sendLine<HeldSend>());
+  const heldSendsWaiting = useSyncExternalStore(heldSends.subscribe, heldSends.waiting);
+  // Messages that waited and will not be sent, back in the composer they were taken from: their
+  // words first, in the order pressed, then whatever was written since.
+  const giveBackHeldSends = (held: ReadonlyArray<HeldSend>) => {
+    const first = held[0];
+    if (first === undefined) return;
+    const target = first.target;
+    const now = useComposerDraftStore.getState().getComposerDraft(target);
+    const prompt = wordsGivenBack(
+      held.map((one) => one.prompt),
+      now?.prompt ?? "",
+    );
+    setComposerDraftPrompt(target, prompt);
+    addComposerDraftImages(
+      target,
+      held.flatMap((one) => one.context.images),
+    );
+    addComposerDraftFiles(
+      target,
+      held.flatMap((one) => one.context.files),
+    );
+    setComposerDraftTerminalContexts(target, [
+      ...held.flatMap((one) => one.context.terminalContexts),
+      ...(now?.terminalContexts ?? []),
+    ]);
+    setComposerDraftReviewComments(target, [
+      ...held.flatMap((one) => one.context.reviewComments),
+      ...(now?.reviewComments ?? []),
+    ]);
+    setComposerDraftThreadContexts(target, [
+      ...held.flatMap((one) => one.context.threadContexts),
+      ...(now?.threadContexts ?? []),
+    ]);
+    const shown = composerDraftTarget;
+    if (
+      typeof target === "string" || typeof shown === "string"
+        ? target === shown
+        : scopedThreadKey(target) === scopedThreadKey(shown)
+    ) {
+      promptRef.current = prompt;
+      composerRef.current?.resetCursorState({ cursor: prompt.length, prompt });
+    }
+  };
+  const giveBackHeldSendsStable = useStableCallback(giveBackHeldSends);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const composerImagesRef = useRef<ComposerImageAttachment[]>([]);
   const composerFilesRef = useRef<ComposerFileAttachment[]>([]);
@@ -1350,24 +1436,19 @@ export default function ChatView(props: ChatViewProps) {
     return items;
   })() as ComposerBannerStackItem[];
   // do-code: plan mode is the thread's own (its `interactionMode`), switched by its creator; a
-  // draft holds the mode its thread is made with. A switch shows at once, until the thread says.
-  const [switchedMode, setSwitchedMode] = useState<{
-    threadKey: string;
-    mode: ProviderInteractionMode;
-    from: ProviderInteractionMode;
-  } | null>(null);
+  // draft holds the mode its thread is made with. A thread's switches go through its one writer
+  // (modeSwitch.ts): in order, the last one pressed shown until the thread says it.
   const threadInteractionMode: ProviderInteractionMode = activeThread?.interactionMode ?? "default";
-  const interactionMode: ProviderInteractionMode =
-    switchedMode !== null &&
-    switchedMode.threadKey === routeThreadKey &&
-    switchedMode.from === threadInteractionMode
-      ? switchedMode.mode
-      : threadInteractionMode;
-  // Once the thread says the mode it was switched to, it is the thread's to say from then on (the
-  // backend puts it back to building when a plan is carried out).
+  const modeWriter: ModeSwitch<ProviderInteractionMode> | null =
+    serverThread !== null && !isLocalDraftThread ? modeSwitchOf(serverThread.id) : null;
+  const switchedMode = useSyncExternalStore(
+    modeWriter?.subscribe ?? noModeWriterSubscribe,
+    modeWriter?.shown ?? noModeWriterShown,
+  );
+  const interactionMode: ProviderInteractionMode = switchedMode ?? threadInteractionMode;
   useEffect(() => {
-    if (switchedMode !== null && switchedMode.mode === threadInteractionMode) setSwitchedMode(null);
-  }, [switchedMode, threadInteractionMode]);
+    modeWriter?.observe(threadInteractionMode);
+  }, [modeWriter, threadInteractionMode]);
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
   const setThreadError = makeThreadErrorSetter({
@@ -1865,7 +1946,7 @@ export default function ChatView(props: ChatViewProps) {
   // composer and its strips. Its approvals and questions are asked on the
   // top-level parent thread.
   const showProviderSubagentBar = isProviderSubagent;
-  const composerMounted = !showProviderSubagentBar && doCodeAccess !== "read"; // do-code
+  const composerMounted = !showProviderSubagentBar && doCodeAccess === "write"; // do-code
   const providerSubagentModelLabel = subagentBarModelLabel(composerCatalog, activeThread?.model);
   const providerSubagentEffortLabel = subagentBarThinkingLabel(
     composerCatalog,
@@ -1982,6 +2063,8 @@ export default function ChatView(props: ChatViewProps) {
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   const onInterrupt = async () => {
     if (!activeThread || !readEnvironmentScope(AuthOrchestrationOperateScope)) return;
+    // do-code: Stop starts nothing: a send that waits is cancelled, its words back in the composer.
+    giveBackHeldSends(heldSends.cancel());
     const result = await interruptThreadTurn({ threadId: activeThread.id });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -2211,21 +2294,34 @@ export default function ChatView(props: ChatViewProps) {
     if (isLocalDraftThread) {
       setComposerDraftInteractionMode(composerDraftTarget, mode);
       setDraftThreadContext(composerDraftTarget, { interactionMode: mode });
-    } else if (serverThread) {
-      // do-code: Plan or Build is the thread's at once, told when it is switched and only then; a
-      // message says nothing of it.
+    } else if (serverThread && modeWriter) {
+      // do-code: Plan or Build is the thread's, told when it is switched and only then; a message
+      // says nothing of it, and one sent meanwhile waits for the switch (modeSwitch.ts).
       const switchedThreadId = serverThread.id;
-      setSwitchedMode({ threadKey: routeThreadKey, mode, from: threadInteractionMode });
-      void configureThread({ threadId: switchedThreadId, interactionMode: mode }).then((result) => {
-        if (result._tag !== "Failure") return;
-        setSwitchedMode(null);
-        if (isAtomCommandInterrupted(result)) return;
-        const error = squashAtomCommandFailure(result);
-        setThreadError(
-          switchedThreadId,
-          error instanceof Error ? error.message : "Plan mode could not be switched.",
-        );
-      });
+      modeWriter.switchTo(
+        mode,
+        async (switched) => {
+          const result = await configureThread({
+            threadId: switchedThreadId,
+            interactionMode: switched,
+          });
+          if (result._tag !== "Failure") return { ok: true };
+          return {
+            ok: false,
+            error: squashAtomCommandFailure(result),
+            quiet: isAtomCommandInterrupted(result),
+          };
+        },
+        (answer) => {
+          if (answer.quiet) return;
+          setThreadError(
+            switchedThreadId,
+            answer.error instanceof Error
+              ? answer.error.message
+              : "Plan mode could not be switched.",
+          );
+        },
+      );
     }
     scheduleComposerFocus();
   };
@@ -3867,8 +3963,20 @@ export default function ChatView(props: ChatViewProps) {
     e?: { preventDefault: () => void },
     dispatchMode: ComposerDispatchMode = "auto",
     submissionIntent: ComposerSubmissionIntent = "foreground",
+    // do-code: a send that waited: its message as pressed, not the composer as it is now. It is
+    // `taken` once on its way; until then a refusal leaves it to be given back (sendWhenFree).
+    pressed?: Pressed<HeldSend>,
   ) => {
     e?.preventDefault();
+    const takeComposer = () => {
+      if (pressed) {
+        pressed.taken = true;
+        return;
+      }
+      promptRef.current = "";
+      clearComposerDraftContent(composerDraftTarget);
+      composerRef.current?.resetCursorState();
+    };
 
     if (
       !readEnvironmentScope(AuthOrchestrationOperateScope) ||
@@ -3896,8 +4004,8 @@ export default function ChatView(props: ChatViewProps) {
       });
       return;
     }
-    const sendCtx = composerRef.current?.getSendContext();
-    if (activePendingProgress && sendCtx?.answeringPendingUserInput !== false) {
+    const sendCtx = pressed ? pressed.message.context : composerRef.current?.getSendContext();
+    if (!pressed && activePendingProgress && sendCtx?.answeringPendingUserInput !== false) {
       onAdvanceActivePendingUserInput();
       return;
     }
@@ -3914,8 +4022,8 @@ export default function ChatView(props: ChatViewProps) {
       interactionMode: sendInteractionMode,
       interactionModeEnabled: sendInteractionModeEnabled,
     } = sendCtx;
-    const promptForSend = promptRef.current;
-    if (queuedRunEdit.isEditing) {
+    const promptForSend = pressed ? pressed.message.prompt : promptRef.current;
+    if (!pressed && queuedRunEdit.isEditing) {
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
       await queuedRunEdit.saveEdit(
@@ -3957,13 +4065,11 @@ export default function ChatView(props: ChatViewProps) {
       if (composerRef.current?.validateProviderInput(outgoingFollowUpText) === false) {
         return;
       }
-      const followUpPromptSnapshot = promptRef.current;
+      const followUpPromptSnapshot = promptForSend;
       const followUpTerminalContexts = [...sendableComposerTerminalContexts];
       const followUpReviewComments = [...composerReviewComments];
       const followUpThreadContexts = [...composerThreadContexts];
-      promptRef.current = "";
-      clearComposerDraftContent(composerDraftTarget);
-      composerRef.current?.resetCursorState();
+      takeComposer();
       const followUpSent = await onSubmitPlanFollowUp({
         text: followUp.text,
         context: buildMessageContext({
@@ -4011,9 +4117,7 @@ export default function ChatView(props: ChatViewProps) {
         : null;
     if (standaloneSlashCommand) {
       handleInteractionModeChange(standaloneSlashCommand);
-      promptRef.current = "";
-      clearComposerDraftContent(composerDraftTarget);
-      composerRef.current?.resetCursorState();
+      takeComposer();
       return;
     }
     if (!hasSendableContent) {
@@ -4074,7 +4178,7 @@ export default function ChatView(props: ChatViewProps) {
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
-    const messageIdForSend = newMessageId();
+    const messageIdForSend = pressed ? pressed.message.messageId : newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const turnDispatchMode = sendQueuesBehindSetup ? "queue" : dispatchMode;
     const shouldQueueBehindActiveRun =
@@ -4153,15 +4257,18 @@ export default function ChatView(props: ChatViewProps) {
 
     const attachmentCapabilitiesBeforeDispatch = readLiveAttachmentCapabilities();
     if (
+      pressed?.cancelled ||
       !readEnvironmentScope(AuthOrchestrationOperateScope) ||
       attachmentCapabilitiesBeforeDispatch.fileBlockReason !== null
     ) {
       sendInFlightRef.current = false;
-      setThreadError(
-        threadIdForSend,
-        attachmentCapabilitiesBeforeDispatch.fileBlockReason ??
-          "This connection cannot change threads.",
-      );
+      // do-code: a send that waited and was cancelled meanwhile (Stop) is not made.
+      if (!pressed?.cancelled)
+        setThreadError(
+          threadIdForSend,
+          attachmentCapabilitiesBeforeDispatch.fileBlockReason ??
+            "This connection cannot change threads.",
+        );
       setDockedDraftHeroThreadKey((currentThreadKey) =>
         currentThreadKey === activeThreadKey ? null : currentThreadKey,
       );
@@ -4264,9 +4371,7 @@ export default function ChatView(props: ChatViewProps) {
     const sentDraftThreadRef = isLocalDraftThread ? scopeThreadRef(threadIdForSend) : null;
     // Keep new-thread flows from reusing this draft while attachments and worktree setup settle.
     if (sentDraftThreadRef) markPromotedDraftThreadByRef(sentDraftThreadRef);
-    promptRef.current = "";
-    clearComposerDraftContent(composerDraftTarget);
-    composerRef.current?.resetCursorState();
+    takeComposer();
 
     let failure: AtomCommandResult<unknown, unknown> | null = null;
 
@@ -4309,6 +4414,7 @@ export default function ChatView(props: ChatViewProps) {
               text: outgoingMessageText,
               records: turnContext.records,
             });
+      if (isLocalDraftThread) madeInThisTab(threadIdForSend); // do-code
       const startPromise = isLocalDraftThread
         ? launchThread({
             threadId: threadIdForSend,
@@ -4613,6 +4719,7 @@ export default function ChatView(props: ChatViewProps) {
     };
 
     await sayPlaceOfSource(nextThreadId, activeThread.id); // do-code: it lives where the plan's thread does
+    madeInThisTab(nextThreadId); // do-code
     const createResult = await createThread({
       threadId: nextThreadId,
       model: ctxModel,
@@ -4724,8 +4831,10 @@ export default function ChatView(props: ChatViewProps) {
 
   const onComposerSendStable = useStableCallback(onSend);
   // do-code: what the composer sends with. A send pressed while the last one is unanswered or
-  // not yet acknowledged is made once it is, not dropped by `onSend` (sendWhenFree.ts). Whether it
-  // is acknowledged is said as the page is drawn; leaving the thread lets a waiting send go.
+  // not yet acknowledged is not dropped by `onSend`: its message is taken from the composer as it
+  // is at the press and waits, shown as queued, in the order pressed (sendWhenFree.ts). Whether
+  // the last one is acknowledged is said as the page is drawn. Stop, leaving the thread, or the
+  // thread going away gives what waits back to the composer.
   const sendHeld = isSendBusy && !sendQueuesBehindSetup;
   useLayoutEffect(() => {
     sendBusyRef.current = sendHeld;
@@ -4734,16 +4843,50 @@ export default function ChatView(props: ChatViewProps) {
     };
   });
   const onComposerSendWhenFree = useStableCallback(
-    (...[event, dispatchMode, submissionIntent]: Parameters<typeof onSend>) => {
-      const pressedIn = currentRouteThreadKeyRef.current;
-      return sendWhenFree({
-        inFlight: sendInFlightRef,
-        busy: sendBusyRef,
-        event,
-        stillHere: () => currentRouteThreadKeyRef.current === pressedIn,
-        send: (pressed) => onComposerSendStable(pressed, dispatchMode, submissionIntent),
+    async (...[event, dispatchMode, submissionIntent]: Parameters<typeof onSend>) => {
+      const holds: ReadonlyArray<Flag> = [
+        sendInFlightRef,
+        sendBusyRef,
+        ...(modeWriter ? [modeWriter.unanswered] : []),
+      ];
+      const context = composerRef.current?.getSendContext();
+      if (
+        !heldSends.mustWait(holds) ||
+        context === undefined ||
+        queuedRunEdit.isEditing ||
+        (activePendingProgress && context.answeringPendingUserInput)
+      )
+        return onComposerSendStable(event, dispatchMode, submissionIntent);
+      event?.preventDefault();
+      const prompt = promptRef.current;
+      const words = deriveComposerSendState({
+        prompt,
+        imageCount: context.images.length + context.files.length,
+        terminalContexts: context.terminalContexts,
+        elementContextCount: context.reviewComments.length + context.threadContexts.length,
+      });
+      if (!words.hasSendableContent) return;
+      const messageId = newMessageId();
+      promptRef.current = "";
+      clearComposerDraftContent(composerDraftTarget);
+      composerRef.current?.resetCursorState();
+      await heldSends.hold({
+        id: messageId,
+        message: { messageId, prompt, context, target: composerDraftTarget },
+        holds,
+        send: (pressed) => onComposerSendStable(undefined, dispatchMode, submissionIntent, pressed),
+        giveBack: (held) => giveBackHeldSendsStable([held]),
       });
     },
+  );
+  // Leaving the thread, or the thread going away, gives back what waits.
+  const threadGone = activeThread === undefined;
+  useEffect(() => {
+    if (threadGone) giveBackHeldSendsStable(heldSends.cancel());
+  }, [threadGone, heldSends, giveBackHeldSendsStable]);
+  useEffect(
+    () => () => giveBackHeldSendsStable(heldSends.cancel()),
+    [routeThreadKey, heldSends, giveBackHeldSendsStable],
   );
   const onComposerResumeStable = useStableCallback(onResume);
   const queuedRunsControl =
@@ -4757,7 +4900,7 @@ export default function ChatView(props: ChatViewProps) {
           context: { composerFocus: true },
         })}
         threadId={activeThread.id}
-        optimisticMessages={optimisticUserMessages}
+        optimisticMessages={withHeldSends(optimisticUserMessages, heldSendsWaiting)}
         editingRunId={queuedRunEdit.editingRunId}
         onEditQueuedRun={queuedRunEdit.beginEdit}
         onCancelEdit={queuedRunEdit.cancelEdit}

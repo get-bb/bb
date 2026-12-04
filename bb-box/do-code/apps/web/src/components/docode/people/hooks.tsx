@@ -6,6 +6,7 @@ import {
   owns,
   isWatching,
   peopleState,
+  readThread,
   usePeople,
   type PeopleRoster,
   type ThreadAccess,
@@ -75,7 +76,13 @@ export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
       if (stopAuthors === stop) stopAuthors = undefined;
     };
   }, [threadId, known]);
-  return threadId === null ? "write" : accessOf(people, threadId);
+  // Not listed once the list is read: asked for alone, so whose it is is known.
+  const access = threadId === null ? "write" : accessOf(people, threadId);
+  const askFor = access === "unknown" && people.ready ? threadId : null;
+  useEffect(() => {
+    if (askFor !== null) void readThread(askFor);
+  }, [askFor]);
+  return access;
 }
 
 export function MessageAuthor({ messageId }: { messageId: string }) {

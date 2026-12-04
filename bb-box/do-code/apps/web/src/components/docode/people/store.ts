@@ -297,12 +297,18 @@ export async function setThreadPrivate(threadId: string, hidden: boolean) {
 /** What the signed-in person may do in a thread, as far as this tab knows. */
 export type ThreadAccess = "unknown" | "write" | "read";
 export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
-  if (!people.ready) return "unknown";
-  const thread = people.threads.get(threadId);
-  // Not listed yet: one they have just made.
-  if (thread === undefined) return "write";
+  const thread = people.ready ? people.threads.get(threadId) : undefined;
   // Only the person who created a thread writes in it; every other member who sees it reads.
-  return owns(people, thread) ? "write" : "read";
+  if (thread !== undefined) return owns(people, thread) ? "write" : "read";
+  // Not listed (yet), or the list not read: one this tab made is theirs; of any other, nothing
+  // is known, and nothing that writes is offered until it is.
+  return madeHere.has(threadId) ? "write" : "unknown";
+}
+
+const madeHere = new Set<string>();
+/** A thread this tab makes: its creator is the person here, before any list says so. */
+export function madeInThisTab(threadId: string): void {
+  madeHere.add(threadId);
 }
 
 /**
