@@ -453,6 +453,7 @@ export interface EventProjectionDelegationMessage
     EventProjectionPresentedMessage {
   kind: "delegation";
   toolName: string;
+  toolArgs?: JsonObject;
   callId: string;
   childRef: string | null;
   background: boolean;

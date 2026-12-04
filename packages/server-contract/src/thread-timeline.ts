@@ -534,6 +534,7 @@ export interface TimelineDelegationWorkRow extends TimelineWorkRowBase {
   background: boolean;
   subagentType: string | null;
   description: string | null;
+  toolArgs?: JsonObject;
   output: string;
   completedAt: number | null;
   childRows: TimelineRow[] | null;
@@ -549,6 +550,7 @@ export const timelineDelegationWorkRowSchema = timelineWorkRowBaseSchema.extend(
     background: z.boolean(),
     subagentType: z.string().nullable(),
     description: z.string().nullable(),
+    toolArgs: z.record(z.string(), jsonValueSchema).optional(),
     output: z.string(),
     completedAt: z.number().nullable(),
     childRows: z.array(z.lazy(() => timelineRowSchema)).nullable(),

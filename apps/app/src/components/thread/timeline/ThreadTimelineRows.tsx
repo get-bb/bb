@@ -93,6 +93,7 @@ import {
   type TimelineTitleActionResolver,
 } from "./TimelineTitleView.js";
 import { WorkRowBody } from "./TimelineRowDetails.js";
+import { ToolCallDetailBlock } from "./ToolCallDetailBlock.js";
 import { TimelineDetailScroll } from "./TimelineDetailScroll.js";
 import { Button } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
@@ -1420,6 +1421,13 @@ function DelegationRowBody({ row }: { row: TimelineViewDelegationWorkRow }) {
     >
       <TimelineDetailSourceContext.Provider value={detailIdentity}>
         <div className="flex flex-col gap-3">
+          {row.toolArgs === undefined ? null : (
+            <ToolCallDetailBlock
+              toolName={row.toolName}
+              args={row.toolArgs}
+              output=""
+            />
+          )}
           {row.childRows === null ? (
             <DeferredDelegationChildRows
               fallbackRows={lastInlineChildRows}

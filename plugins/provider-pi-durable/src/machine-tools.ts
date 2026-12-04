@@ -178,12 +178,17 @@ function located(call: ToolCallView, path: string): string {
   return `${argument(call, "machine")}:${path}`;
 }
 
+function prompted(call: ToolCallView): string {
+  return `${argument(call, "machine")}$ ${argument(call, "command")}`;
+}
+
 const commandPresenter: ToolPresenter = {
   liveOutput: "command",
   open: (call) => ({
     type: "command",
     command: argument(call, "command"),
     cwd: located(call, argument(call, "cwd") || "~"),
+    description: prompted(call),
   }),
   close: (call, result) => {
     const exitCode = detail(result, "exitCode");
@@ -197,6 +202,7 @@ const commandPresenter: ToolPresenter = {
           call,
           typeof cwd === "string" ? cwd : argument(call, "cwd") || "~",
         ),
+        description: prompted(call),
         ...(result.durationMs === undefined
           ? {}
           : { durationMs: result.durationMs }),
@@ -213,6 +219,13 @@ const commandPresenter: ToolPresenter = {
 
 const readPresenter: ToolPresenter = {
   liveOutput: "none",
+  presentation: (call) => ({
+    label: {
+      pending: `Reading on ${argument(call, "machine")}`,
+      completed: `Read on ${argument(call, "machine")}`,
+    },
+    icon: { glyph: "FileText" },
+  }),
   open: (call) => ({
     type: "fileRead",
     path: located(call, argument(call, "path")),

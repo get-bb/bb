@@ -778,6 +778,9 @@ function convertMessage(
           background: message.background,
           subagentType: message.subagentType ?? null,
           description: message.description ?? null,
+          ...(message.toolArgs === undefined
+            ? {}
+            : { toolArgs: message.toolArgs }),
           output: message.output,
           completedAt: message.completedAt,
           childRows: omitChildRows

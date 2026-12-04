@@ -292,7 +292,11 @@ function summarizeTimelineWork(
         counts.imageViews += 1;
         break;
       case "delegation":
-        counts.delegations += 1;
+        if (row.toolArgs === undefined) {
+          counts.delegations += 1;
+        } else {
+          counts.tools += 1;
+        }
         break;
       case "question":
       case "form":
@@ -435,7 +439,7 @@ function getTimelineWorkSummaryCategory(
     case "image-view":
       return "imageViews";
     case "delegation":
-      return "delegations";
+      return row.toolArgs === undefined ? "delegations" : "tools";
     case "approval":
     case "question":
     case "form":
@@ -774,7 +778,7 @@ function rowConcept(row: TimelineViewWorkRow): TimelineWorkSummaryCategory {
     case "file-change":
       return "fileChanges";
     case "delegation":
-      return "delegations";
+      return row.toolArgs === undefined ? "delegations" : "tools";
     case "web-search":
     case "web-fetch":
       return "webResearch";

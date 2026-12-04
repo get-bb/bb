@@ -1,5 +1,6 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
+import { SCRIPT_PRESENTER, SCRIPT_TOOL_NAME } from "./code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./nested-calls.js";
 import {
   DEFAULT_TOOL_PRESENTER,
@@ -102,6 +103,20 @@ function withRecords(records: Record<string, ToolResultView>) {
   };
 }
 
+function shown(deltas: ReturnType<RunTranslator["sync"]>): string[] {
+  return deltas.flatMap((delta) =>
+    delta.kind === "item.open" || delta.kind === "item.close"
+      ? [
+          `${delta.kind} ${delta.item.type}: ${
+            delta.presentation === undefined
+              ? "as the app shows it"
+              : `${delta.presentation.label.pending} / ${delta.presentation.label.completed}`
+          }`,
+        ]
+      : [],
+  );
+}
+
 function translator(nested?: ReturnType<typeof withRecords>): RunTranslator {
   return new RunTranslator({
     clientRequestId: null,
@@ -113,6 +128,30 @@ function translator(nested?: ReturnType<typeof withRecords>): RunTranslator {
 }
 
 describe("rows of a script's nested calls", () => {
+  it("says a script is a script, at its start and at its end, and leaves other tools as the app shows them", () => {
+    const run = new RunTranslator({
+      clientRequestId: null,
+      contextWindow: null,
+      presenterFor: (name) =>
+        name === SCRIPT_TOOL_NAME ? SCRIPT_PRESENTER : DEFAULT_TOOL_PRESENTER,
+      startEntryId: 0,
+      nested: withRecords({ "s1/c1": known("Waited 1 second.") }),
+    });
+    expect(
+      shown([
+        ...run.sync(view([script(1, "s1")])),
+        ...run.sync(
+          view([script(1, "s1"), result(2, "s1", [{ id: 1, name: "wait" }])]),
+        ),
+      ]),
+    ).toEqual([
+      "item.open tool: Running script / Ran script",
+      "item.open tool: as the app shows it",
+      "item.close tool: as the app shows it",
+      "item.close tool: Running script / Ran script",
+    ]);
+  });
+
   it("opens a nested call under its script when it appears and closes it with its real result when it is done", () => {
     const run = translator(withRecords({ "s1/c1": known("Waited 1 second.") }));
     expect(

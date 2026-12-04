@@ -50,8 +50,11 @@ export function toolEndStatus(
   return result.isError ? "failed" : "completed";
 }
 
+type Presentation = NonNullable<DeltaOf<"item.open">["presentation"]>;
+
 export interface ToolPresenter {
   liveOutput: "command" | "progress" | "none";
+  presentation?(call: ToolCallView): Presentation;
   open(call: ToolCallView): ItemShape;
   close(call: ToolCallView, result: ToolResultView): ToolClose;
 }
@@ -173,6 +176,17 @@ interface ToolItem {
   output: string;
   progress: Set<string>;
   closed: boolean;
+}
+
+function presented(
+  presenter: ToolPresenter,
+  call: ToolCallView,
+): {
+  presentation?: Presentation;
+} {
+  return presenter.presentation === undefined
+    ? {}
+    : { presentation: presenter.presentation(call) };
 }
 
 export const DEFAULT_TOOL_PRESENTER: ToolPresenter = {
@@ -343,6 +357,7 @@ export class RunTranslator {
       out.push({
         kind: "item.close",
         key: keyOf(key, item),
+        ...presented(item.presenter, item.call),
         ...item.presenter.close(item.call, {
           text:
             outcome.status === "interrupted"
@@ -582,6 +597,7 @@ export class RunTranslator {
       kind: "item.open",
       key: keyOf(key, item),
       item: presenter.open(call),
+      ...presented(presenter, call),
     });
     return item;
   }
@@ -721,6 +737,7 @@ export class RunTranslator {
     out.push({
       kind: "item.close",
       key: keyOf(key, item),
+      ...presented(item.presenter, item.call),
       ...item.presenter.close(item.call, result),
     });
   }

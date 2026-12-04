@@ -20,6 +20,8 @@ import {
   codeModeSettings,
   createCodeMode,
   createScriptLedger,
+  SCRIPT_PRESENTER,
+  SCRIPT_TOOL_NAME,
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
@@ -149,9 +151,10 @@ export default function plugin(bb: BbPluginApi): void {
         harness: server,
         host,
         log,
-        presenters: new Map(
-          tools.map((entry) => [entry.tool.name, entry.presenter]),
-        ),
+        presenters: new Map([
+          ...tools.map((entry) => [entry.tool.name, entry.presenter] as const),
+          [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
+        ]),
         stops,
         stopLeftover: machineTools.stopLeftover,
         agent: {

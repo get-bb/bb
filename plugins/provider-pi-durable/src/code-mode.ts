@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
@@ -148,6 +149,16 @@ export interface CodeModeParts {
   ): AgentChange;
   close(): Promise<void>;
 }
+
+export const SCRIPT_TOOL_NAME = CODEMODE_TOOL_NAME;
+
+export const SCRIPT_PRESENTER: ToolPresenter = {
+  ...DEFAULT_TOOL_PRESENTER,
+  presentation: () => ({
+    label: { pending: "Running script", completed: "Ran script" },
+    icon: { glyph: "Code" },
+  }),
+};
 
 export function createCodeMode(args: CodeModeArgs): CodeModeParts {
   const sandbox = new LimitedSandbox({

@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PluginTimelineRendererProps } from "@get-bb/plugin-sdk";
 import {
   commandRow,
+  delegationRow,
   ECHO_RECEIPT_PRESENTATION,
   extensionRow,
   planStepsRow,
@@ -60,6 +61,58 @@ afterEach(() => {
 });
 
 describe("presentation-driven timeline rows", () => {
+  it("shows what a tool call was given above the calls made inside it, and calls it what its presentation says", () => {
+    const source = "const found = await lookup();\nreturn found;";
+    const row = {
+      ...delegationRow({
+        id: "tool_with_calls",
+        toolName: "runner",
+        description: null,
+        subagentType: null,
+        output: "The outer result.",
+        childRows: [
+          commandRow({ id: "inner_command", command: "echo inside", seq: 2 }),
+        ],
+      }),
+      toolArgs: { code: source },
+      presentation: {
+        label: { pending: "Running script", completed: "Ran script" },
+        icon: { glyph: "Code" },
+      },
+    };
+    const markup = toMarkup(
+      <ThreadTimelineRows
+        threadId="thr_main"
+        threadRuntimeDisplayStatus="idle"
+        timelineRows={[row]}
+        initialExpanded={new Set([row.id])}
+      />,
+    );
+    expect(markup).toContain("Ran script");
+    expect(markup).not.toContain("subagent");
+    expect(markup).toContain("const found = await lookup();");
+    expect(markup).toContain("return found;");
+    expect(markup).toContain("echo inside");
+    expect(markup).toContain("The outer result.");
+    expect(markup.indexOf("return found;")).toBeLessThan(
+      markup.indexOf("echo inside"),
+    );
+  });
+
+  it("shows no arguments on a row of delegated work that carries none", () => {
+    const row = delegationRow({ id: "plain_delegation", toolName: "runner" });
+    const markup = toMarkup(
+      <ThreadTimelineRows
+        threadId="thr_main"
+        threadRuntimeDisplayStatus="idle"
+        timelineRows={[row]}
+        initialExpanded={new Set([row.id])}
+      />,
+    );
+    expect(markup).toContain("Ran subagent:");
+    expect(markup).not.toContain(">runner<");
+  });
+
   it("renders an extension row from its declarative base: label, headline, glyph, tint, detail", () => {
     const row = extensionRow({
       presentation: { ...ECHO_RECEIPT_PRESENTATION, icon: { glyph: "Check" } },
