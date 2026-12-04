@@ -874,13 +874,14 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
 
       /** Records version `n` as refused, with why, and deletes its files. */
       const refuseVersion = (id: string, n: number, sentence: string) => {
+        // Its files first: a version recorded refused has none left.
+        rmSync(versionDir(id, n), { recursive: true, force: true });
         db.run(
           "update versions set state = 'refused', output = ? where app = ? and n = ?",
           sentence,
           id,
           n,
         );
-        rmSync(versionDir(id, n), { recursive: true, force: true });
       };
 
       /** "Version 3 is still live.", or that the app is not installed. */

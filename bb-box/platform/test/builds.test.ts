@@ -806,18 +806,21 @@ if (existsSync(process.env.HOME + "/closed")) {
     // Ctrl-C, as a person stops a push.
     process.kill(-pusher.pid!, "SIGINT");
     await waitUntil(() => !alive(script!) && !alive(child!), 30_000);
-    await waitUntil(async () => {
-      const app = await listed(platform, owner, workspace, "shouter");
-      return app === undefined || app.versions[0]?.state === "refused";
-    }, 30_000);
-    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), {
-      readOnly: true,
-    });
-    const row = db
-      .prepare("select state, output from versions where app = 'shouter'")
-      .get() as { state: string; output: string };
-    db.close();
-    expect(row).toEqual({
+    // The app is never listed (it was never live), so its record is read where it is kept.
+    const row = () => {
+      const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), {
+        readOnly: true,
+      });
+      try {
+        return db
+          .prepare("select state, output from versions where app = 'shouter'")
+          .get() as { state: string; output: string } | undefined;
+      } finally {
+        db.close();
+      }
+    };
+    await waitUntil(() => row()?.state === "refused", 30_000);
+    expect(row()).toEqual({
       state: "refused",
       output:
         "Shouter version 1 was not built: whoever sent it went away first.",
