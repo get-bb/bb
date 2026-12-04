@@ -265,6 +265,39 @@ describe("app shortcut keys across keyboard layouts", () => {
     ).toBe(true);
   });
 
+  it("keeps macOS Dvorak - QWERTY Command Option shortcuts on the Command layer", () => {
+    const layoutMap = new Map([
+      ["KeyS", "o"],
+      ["Semicolon", "s"],
+    ]);
+    const modAltS = shortcut("s", { mod: true, alt: true });
+
+    expect(
+      matchesAppShortcut(
+        press("s", "KeyS", { metaKey: true }),
+        shortcut("s", { mod: true }),
+        true,
+        { layoutMap },
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press("s", "KeyS", { metaKey: true, altKey: true }),
+        modAltS,
+        true,
+        { layoutMap },
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press(";", "Semicolon", { metaKey: true, altKey: true }),
+        modAltS,
+        true,
+        { layoutMap },
+      ),
+    ).toBe(false);
+  });
+
   it.each([
     {
       layout: "QWERTY",
