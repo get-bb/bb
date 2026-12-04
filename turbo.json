@@ -822,7 +822,7 @@
       "dependsOn": [
         "@bb/agent-runtime#generate:test-bridges",
         "bb-plugin-bb-guide#generate:api-index",
-        "bb-plugin-bb-harness#prepare:bundled",
+        "bb-plugin-bb--harness#prepare:bundled",
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
         "topo"
@@ -1698,10 +1698,10 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
-    "bb-plugin-bb-harness#typecheck": {
+    "bb-plugin-bb--harness#typecheck": {
       "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"]
     },
-    "bb-plugin-bb-harness#test": {
+    "bb-plugin-bb--harness#test": {
       "env": ["VITEST_MAX_WORKERS"],
       "dependsOn": [
         "//#ensure-native-modules",

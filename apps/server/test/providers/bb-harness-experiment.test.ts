@@ -16,8 +16,8 @@ import {
 } from "../helpers/server-placed.js";
 import {
   BB_HARNESS_PLUGIN_ID,
-  BB_HARNESS_PLUGIN_ROOT,
   BB_HARNESS_PROVIDER_ID,
+  installBbHarnessPlugin,
   lastAnswer,
 } from "../helpers/bb-harness.js";
 import {
@@ -65,7 +65,7 @@ async function setExperiment(
 }
 
 async function install(harness: TestAppHarness): Promise<void> {
-  const entry = await harness.pluginService.installPath(BB_HARNESS_PLUGIN_ROOT);
+  const entry = await installBbHarnessPlugin(harness);
   expect(entry.statusDetail ?? entry.status).toBe("running");
 }
 

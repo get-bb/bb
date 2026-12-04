@@ -1797,6 +1797,9 @@ importers:
       bb-plugin-bb--github-star:
         specifier: workspace:*
         version: link:../../plugins/github-star
+      bb-plugin-bb--harness:
+        specifier: workspace:*
+        version: link:../../plugins/bb-harness
       bb-plugin-bb--mcp:
         specifier: workspace:*
         version: link:../../plugins/mcp

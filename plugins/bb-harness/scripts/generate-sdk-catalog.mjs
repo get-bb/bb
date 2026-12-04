@@ -946,7 +946,7 @@ function main() {
   }
   if (check && stale.length > 0) {
     fail(
-      `The bb SDK changed and these generated files are stale: ${stale.join(", ")}. Run \`pnpm --filter bb-plugin-bb-harness generate:sdk\`.`,
+      `The bb SDK changed and these generated files are stale: ${stale.join(", ")}. Run \`pnpm --filter bb-plugin-bb--harness generate:sdk\`.`,
     );
   }
   if (process.argv.includes("--summary")) {
