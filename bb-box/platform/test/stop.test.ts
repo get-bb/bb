@@ -235,7 +235,8 @@ test("a request on a connection kept from before the stop is refused, and the co
   );
   await waitUntil(() => got.includes("HTTP/1.1 100 Continue"));
   const stopped = platform.stop("SIGTERM");
-  // The platform is stopping once it takes no new connection (both happen as it closes).
+  // The platform takes new connections while its backends stop (it answers each 503), and none
+  // once they have ended and it closes: a refused connection says the stop is that far along.
   const refused = () =>
     new Promise<boolean>((resolve) => {
       const probe = connect(platform.port, "127.0.0.1");

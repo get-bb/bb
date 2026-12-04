@@ -87,13 +87,18 @@ the backend and of the web app; their numbers are the ones below.
    private threads. Members and roles are the platform's: Do Code keeps no teams, and asks who
    is a member and who the owner is; what only an admin of a workspace could change is the
    owner's. A member changes none of what the server keeps for everyone by hand (its skills,
-   memory, model sign-ins, credentials, tool rules, settings, spend limits, worktree rules)
-   and all of her own (`apps/do-code/test/owner-only.test.ts`); the agent in a thread every
-   member reads still writes the server's memory, and asks the owner for a skill. Until this, the port kept Do Code's personal workspace beside the platform's.
+   memory, connectors, model sign-ins, credentials, tool rules, settings, spend limits, worktree
+   rules) and all of her own (`apps/do-code/test/owner-only.test.ts`). Her agent is held to the
+   same: in a thread she started it does not change the server's memory or connectors, and says
+   so (keep it as hers, or ask the owner), and it asks the owner for a skill. The owner's
+   threads, and one no person started, still change them. Until this, the port kept Do Code's personal workspace beside the platform's.
 8. **What a page keeps is the backend's.** A frame has no storage of its own, so what Do Code's
    page kept in the browser (drafts, the prompt stash, its own settings and layout) is kept by
    the backend for each member (`users.kept`, `users.keep`), and a page keeps nothing of its own
-   across a reload.
+   across a reload. A draft is written a moment after typing stops, and at once when a send or
+   a discard empties it or a file is taken out; a file the backend refused is not kept with it.
+   Words typed in the last moment before a reload can be lost: what a page sends as it is left
+   does not reach the backend ([platform-needs.md](platform-needs.md)).
 9. **Links are Do Code's own, on its open routes.** A picture, a file, a visual, a panel and a
    place to upload to are links Do Code signs for one person and one thing (HMAC with a key
    from the app's secret), served on the app's open routes `/pages` and `/uploads` with no
@@ -157,7 +162,14 @@ in Machines) or she pairs one of her own; until then her threads have no machine
 answers in words. Do Code has no shell and no sandboxes of its own. A new thread is given one
 of the person's computers by its id, and a folder on it, with its first message
 (`threads.send`'s `where.machineId` and `where.path`): it starts there. Otherwise the agent
-decides.
+decides. The computer is bound only by the first message that is taken (one refused, or sent
+again, binds nothing), and a later message naming a computer is refused; from then on only the
+agent changes it. A thread never moves to another computer by itself: when its computer is
+removed, or no longer shared with its creator, a command answers "Nothing ran." with which
+computer and why, and the thread's card says the same; shared again, it is the thread's again.
+A command for a computer that is offline is not tried: "Nothing ran: <name> is offline.
+Nothing runs there until its program is running again." The new thread's picker and the card
+say which computers are offline, and whose.
 
 ## Left out of the first pass
 
