@@ -12,6 +12,7 @@ import { Apps } from "./apps.ts";
 import { Auth } from "./auth.ts";
 import { Backends } from "./backends.ts";
 import { Box } from "./box/box.ts";
+import { Calls } from "./calls.ts";
 import { Callers } from "./callers.ts";
 import { Db } from "./db.ts";
 import { ApiRoutes } from "./http/api.ts";
@@ -27,7 +28,8 @@ import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 import { AgentTokens } from "./tokens.ts";
 
-export const Services = Box.layer.pipe(
+export const Services = Calls.layer.pipe(
+  Layer.provideMerge(Box.layer),
   Layer.provideMerge(Installs.layer),
   Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
