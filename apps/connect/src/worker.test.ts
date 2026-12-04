@@ -706,6 +706,79 @@ describe("machine gate auth", () => {
     expect(api.headers.get("set-cookie")).toBe("tenant=kept; Path=/; HttpOnly");
   });
 
+  it("forwards /health with an owner machine credential while gating unauthenticated /health", async () => {
+    mockVerifyMachine
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        machineId: "machine-other",
+        userId: OTHER,
+        lastSeenAt: null,
+      })
+      .mockResolvedValue({
+        machineId: "machine-owner",
+        userId: OWNER,
+        lastSeenAt: null,
+      });
+    const { env, ctx, captured } = makeEnv(() =>
+      Response.json({ ok: true, serverId: "srv_owner" }),
+    );
+
+    const anonymous = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health"),
+      env as never,
+      ctx,
+    );
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("content-type")).toContain("text/html");
+
+    const bogus = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bogus" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(bogus.status).toBe(403);
+
+    const crossTenant = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_other" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(crossTenant.status).toBe(403);
+
+    const shareHost = await worker.fetch(
+      visitorRequest("sawyer--8000.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_owner" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(shareHost.status).toBe(404);
+    expect(captured).toHaveLength(0);
+
+    const machineProbe = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_owner" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(machineProbe.status).toBe(200);
+    expect(await machineProbe.json()).toEqual({
+      ok: true,
+      serverId: "srv_owner",
+    });
+    expect(captured).toHaveLength(1);
+    expect(captured[0].headers.get("x-bb-connect-machine")).toBeNull();
+    expect(captured[0].headers.get(GATE_AUTH_HEADER)).toBe("machine");
+    expect(captured[0].headers.get(GATE_MACHINE_ID_HEADER)).toBe(
+      "machine-owner",
+    );
+  });
+
   it("forbids machine credentials from minting join codes", async () => {
     mockVerifyMachine.mockResolvedValue({
       machineId: "machine-owner",
