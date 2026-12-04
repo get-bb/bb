@@ -22,6 +22,8 @@
  *   DELETE /shell/apps/<id>  { with: [ids] }   removes it and the apps named, which must be
  *                                               exactly those that depend on it (409 with
  *                                               `removes` if not)
+ *   DELETE /shell/apps/<id>/data                deletes a removed app's own data, for good
+ *                                               (409 while it is installed)
  *
  * Each answers { app, version, message } when it worked, and a refusal of one sentence when not.
  */
@@ -324,6 +326,17 @@ export const ShellRoutes = HttpRouter.use((router) =>
             );
           }
           return yield* installs.remove(id ?? "", along as string[], member);
+        }),
+      true,
+    );
+
+    yield* route(
+      "DELETE",
+      "/shell/apps/:id/data",
+      (member) =>
+        Effect.gen(function* () {
+          const { id } = yield* HttpRouter.params;
+          return yield* installs.deleteData(id ?? "", member);
         }),
       true,
     );
