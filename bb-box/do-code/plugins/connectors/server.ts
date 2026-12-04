@@ -60,6 +60,12 @@ const TOKEN_FIELD = "ACCESS_TOKEN";
 const ANSWERED_ROW = "connectors.answered";
 /** Ids of asks that are no longer open, kept to say "already answered" and not "no such". */
 const MAX_CLOSED = 50;
+/**
+ * Said when the agent of a thread someone other than the owner started is asked to change the
+ * server's connectors, as that person would be on its page.
+ */
+export const OWNER_ONLY =
+  "Only the owner of this workspace changes its connectors, and this thread was started by someone else. Nothing was changed, and nothing was asked of the person. Tell them to ask the owner to add or change it.";
 
 /**
  * What the agent asked a person for about a connector, in a thread: to sign in to the service,
@@ -451,13 +457,16 @@ export const connectorsPlugin = definePlugin({
       };
 
       /**
-       * The server's connectors are the owner's to change by hand, as everyone's skills and
-       * memory are: a member is refused. The agent still adds one, or signs in to it, from a
-       * thread, as it writes everyone's memory. Connectors have no person's own scope.
+       * The server's connectors are the owner's to change, as everyone's skills and memory are:
+       * a member is refused. The agent acts as whoever started its thread, so it changes them
+       * only in the owner's threads; a thread no person started (the host's own) is the
+       * server's, and changes them. Connectors have no person's own scope.
        */
-      const byHand = (caller: { role: string; door: string }) => {
-        if (caller.role === "member" && caller.door !== "agent") {
-          deny("Only the owner changes the server's connectors.");
+      const ownersOnly = async (caller: { role: string; door: string; user: string | null }) => {
+        if (caller.role !== "member") return;
+        if (caller.door !== "agent") deny("Only the owner changes the server's connectors.");
+        if (caller.user !== null && (await bb.person(caller.user))?.role !== "owner") {
+          deny(OWNER_ONLY);
         }
       };
 
@@ -465,7 +474,7 @@ export const connectorsPlugin = definePlugin({
 
       bb.implement(connectors.add, (input, { caller }) =>
         answer(async () => {
-          byHand(caller);
+          await ownersOnly(caller);
           const name = input.name.trim();
           if (!name || name.length > 60)
             throw new ConnectorError("Give the connector a name of up to 60 characters.");
@@ -515,8 +524,8 @@ export const connectorsPlugin = definePlugin({
       );
 
       bb.implement(connectors.connect, ({ connectorId }, { caller }) =>
-        answer(() => {
-          byHand(caller);
+        answer(async () => {
+          await ownersOnly(caller);
           return connect(connectorId, caller.user, askedIn(caller));
         }),
       );
@@ -561,7 +570,7 @@ export const connectorsPlugin = definePlugin({
 
       bb.implement(connectors.setEnabled, ({ connectorId, enabled }, { caller }) =>
         answer(async () => {
-          byHand(caller);
+          await ownersOnly(caller);
           const found = await list.update((state) => {
             if (!Object.hasOwn(state.connectors, connectorId)) return false;
             state.connectors[connectorId]!.enabled = enabled;
@@ -575,7 +584,7 @@ export const connectorsPlugin = definePlugin({
 
       bb.implement(connectors.remove, ({ connectorId }, { caller }) =>
         answer(async () => {
-          byHand(caller);
+          await ownersOnly(caller);
           await get(connectorId);
           await list.update((state) => void delete state.connectors[connectorId]);
           drop(connectorId);
@@ -810,6 +819,11 @@ export const connectorsPlugin = definePlugin({
     });
 
     const asks = thread.doc(AsksDoc);
+    /** Whether this thread's agent may change the server's connectors: the owner's threads. */
+    const mayChange = async () => {
+      const starter = (await thread.info()).createdBy;
+      return starter === null || (await bb.person(starter))?.role === "owner";
+    };
     const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
     const refuse = (text: string) => ({ ...reply(text), isError: true });
 
@@ -1047,7 +1061,8 @@ export const connectorsPlugin = definePlugin({
         "Add and manage connectors: other services' remote MCP servers, whose tools become yours (named <connector>__<tool>) in every thread of this workspace. " +
         'action "list" shows each one, how it is doing and its tools. "add" needs `name` (what to call it) and `url` (the address of its MCP server, which the person or the service\'s documentation gives you, such as https://mcp.example.com/mcp). ' +
         "If the service has people sign in (OAuth), a Sign in button appears for the person above their message box, and you are told here once they have. If it is reached with a fixed access token or API key instead, pass `needs_token: true`: the person is asked to type it into a form and you never see it. Never ask for a token in the chat. " +
-        '"reconnect" tries one again (and asks for a fresh sign-in if it needs one); "enable", "disable" and "remove" need `name`.',
+        '"reconnect" tries one again (and asks for a fresh sign-in if it needs one); "enable", "disable" and "remove" need `name`. ' +
+        'Only the workspace\'s owner changes its connectors: in a thread someone else started, only "list" works, so ask the owner instead.',
       parameters: Type.Object({
         action: Type.Union([
           Type.Literal("list"),
@@ -1083,6 +1098,9 @@ export const connectorsPlugin = definePlugin({
                 .join("\n"),
             );
           }
+          // Asked before anything else, so that nothing is asked of the person that would be
+          // refused when they answer.
+          if (!(await mayChange())) return refuse(OWNER_ONLY);
           const wanted = (args.name ?? "").trim();
           if (wanted === "") return refuse(`"${args.action}" needs \`name\`.`);
           if (args.action === "add") {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Connector, ConnectorAppDetail, ConnectorOutcome } from "../connectors/contract.ts";
-import { connectorsPlugin, connectorToolName } from "../connectors/server.ts";
+import { connectorsPlugin, connectorToolName, OWNER_ONLY } from "../connectors/server.ts";
 import { APP_HTML, APP_URI, BIG_APP_URI, fakeMcp } from "./fake-mcp.ts";
 import type { ThreadState } from "@do-code/protocol";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
@@ -302,6 +302,43 @@ describe("connectors", () => {
     ]);
     await remove("sawyer", connector.id);
     expect(await list("sawyer")).toEqual([]);
+  });
+
+  it("lets a member's agent list the server's connectors and change none of them, asking her nothing; the owner's agent changes them", async () => {
+    const mcp = await fake({ token: TOKEN });
+    await fresh();
+    const { connector } = await add("sawyer", { name: "Team sums", url: mcp.url, token: TOKEN });
+    const before = await list("sawyer");
+
+    const mayas = await newThread(bb, "maya");
+    const listed = await callTool(bb, mayas.id, "connectors", { action: "list" }, "maya");
+    expect(listed.call.output).toContain("Team sums");
+    for (const args of [
+      { action: "add", name: "Maya's sums", url: mcp.url },
+      { action: "add", name: "Maya's metrics", url: mcp.url, needs_token: true },
+      { action: "reconnect", name: "Team sums" },
+      { action: "disable", name: "Team sums" },
+      { action: "remove", name: "Team sums" },
+    ]) {
+      const done = await callTool(bb, mayas.id, "connectors", args, "maya");
+      expect([done.call.status, done.call.output], `${args.action} ${args.name}`).toEqual([
+        "error",
+        OWNER_ONLY,
+      ]);
+      // No form is put in front of her that would be refused when she answers it.
+      expect(done.state.requests).toEqual([]);
+    }
+    expect(await list("sawyer")).toEqual(before);
+
+    // In Sawyer's thread his agent changes them, as before.
+    const sawyers = await newThread(bb);
+    const off = await callTool(bb, sawyers.id, "connectors", {
+      action: "disable",
+      name: "Team sums",
+    });
+    expect(off.call.status, off.call.output).toBe("done");
+    expect((await list("sawyer"))[0]).toMatchObject({ enabled: false });
+    await remove("sawyer", connector.id);
   });
 
   const stateOf = (threadId: string, user = "sawyer") =>
