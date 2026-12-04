@@ -48,7 +48,7 @@ import { markTurnTraceSpan } from "../system/turn-trace.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 
 const UPDATE_ENVIRONMENT_DIRECTORY_INSTRUCTIONS =
-  "If the user asks you to move this thread to another checkout, worktree, or directory, make sure the target directory exists, then call `update_environment_directory` with its absolute path. After it succeeds, end the current turn; bb starts the next turn in the updated environment automatically so you can continue there.";
+  "When the user asks you to move this thread to another checkout, worktree, or directory, or when you create a worktree or center this task's work in a different repository or checkout than this thread's directory, make sure the target directory exists, then call `update_environment_directory` with its absolute path so bb's working directory and Changes view match the active repository. After it succeeds, end the current turn; bb starts the next turn in the updated environment automatically so you can continue there.";
 
 export interface ThreadRuntimeCommandEnvironment {
   hostId: string;
