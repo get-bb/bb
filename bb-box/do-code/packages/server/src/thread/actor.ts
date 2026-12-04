@@ -108,6 +108,7 @@ import { flightOf, StallRecord, verdict } from "./watchdog.ts";
 import { envWithin, PREPARE_WAITS, type PrepareWaits, withDeadlines } from "./deadlines.ts";
 import { calledIn, deferredTools, keepLoaded, withLoaded } from "./deferred.ts";
 import { afterTick } from "../overdue-wake.ts";
+import { uploadHere } from "../uploads.ts";
 import { HARNESS_CACHE } from "../harness-cache.ts";
 import type { Drain } from "../drain.ts";
 import {
@@ -1810,7 +1811,10 @@ export class ThreadActor implements Actor {
         continue;
       }
       const key = `${userId ?? ""}/${file.id}`;
-      const upload = userId === null ? undefined : await uploads?.get(key);
+      // One whose time is up is gone, though the sweep may not have let go of it yet. One made
+      // to be saved by its link becomes, taken here, a file of its message like any other.
+      const upload =
+        userId === null ? undefined : uploadHere(await uploads?.get(key), this.#host.now());
       if (upload === undefined) {
         fail(
           "invalid",

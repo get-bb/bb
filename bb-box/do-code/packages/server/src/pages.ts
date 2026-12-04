@@ -29,6 +29,7 @@ import {
 import { threadAccess, wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import type { RealmHost } from "./realm.ts";
+import { uploadDue, uploadHere } from "./uploads.ts";
 
 // What links name, worked out without the server (the front reads them too): @do-code/protocol.
 export {
@@ -150,14 +151,18 @@ export async function signPageLink(
   return `${base}${link.kind}/${encodeURIComponent(link.threadId)}/${toBase64Url(encoder.encode(link.id))}?${query}`;
 }
 
-/** A link for this person to this page, good for `PAGE_LINK_TTL_MS` from `now`. */
+/**
+ * A link for this person to this page, good for `PAGE_LINK_TTL_MS` from `now`, and never past
+ * `until`, when what it names is let go of.
+ */
 export const pageLinkFor = async (
   secret: string,
   link: Omit<PageLink, "expiresAt">,
   now: number = Date.now(),
   base: string = PAGES_PREFIX,
+  until = Number.POSITIVE_INFINITY,
 ): Promise<{ url: string; expiresAt: number }> => {
-  const expiresAt = now + PAGE_LINK_TTL_MS;
+  const expiresAt = Math.min(now + PAGE_LINK_TTL_MS, until);
   return { url: await signPageLink(secret, { ...link, expiresAt }, base), expiresAt };
 };
 
@@ -221,6 +226,8 @@ export type StoredFile = {
   read(start: number, end: number): Promise<Uint8Array<ArrayBuffer>>;
   mimeType: string;
   name?: string;
+  /** Until when it may be read, where it is let go of at a time of its own (an upload). */
+  expiresAt?: number;
 };
 
 /** A file that is already in memory. */
@@ -394,8 +401,10 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
     };
   });
 
-  // One thing of a thread's, signed for the caller. Nothing is read here: serving the link
-  // reads it as the caller, and a thread named here was already held to what they may read.
+  // One thing of a thread's, signed for the caller. Nothing of a thread's is read here: serving
+  // the link reads it as the caller, and a thread named here was already held to what they may
+  // read. An upload is looked for: one whose time is up is not there, and its link lasts no
+  // longer than it does.
   host.core.implement(pagesContract.link, async ({ kind, threadId, id, download }, { caller }) => {
     if (caller.user === null) throw new OpError("forbidden", "Sign in first");
     const place = kind === "upload" ? UPLOAD_LINK_THREAD : threadId;
@@ -407,6 +416,12 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
       fail("invalid", "Only a message's picture or an upload is given as a file to save.");
     }
     if (secret() === "") fail("invalid", "This server has no secret to sign links with.");
+    let until: number | undefined;
+    if (kind === "upload") {
+      const found = uploadHere(await platform.uploads.head(uploadKey(caller.user, id)), now());
+      if (found === undefined) fail("not_found", "That upload is not there any more.");
+      until = uploadDue(found);
+    }
     return pageLinkFor(
       secret(),
       {
@@ -418,6 +433,7 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
       },
       now(),
       pagesBase(platform),
+      until,
     );
   });
 }
@@ -482,8 +498,15 @@ export async function servePage(
   }
   if (named.kind === "file" || named.kind === "upload") {
     const file = await reads.file(named).catch(() => undefined);
-    if (file === undefined) return gone();
-    return fileResponse(file, request.headers.get("range"), left, named.download === true);
+    // One let go of at a time of its own is gone from then, and kept by a browser no longer.
+    if (file === undefined || (file.expiresAt !== undefined && now() >= file.expiresAt)) {
+      return gone();
+    }
+    const kept =
+      file.expiresAt === undefined
+        ? left
+        : Math.min(left, Math.floor((file.expiresAt - now()) / 1000));
+    return fileResponse(file, request.headers.get("range"), kept, named.download === true);
   }
   if (named.kind === "media") {
     const file = await reads.media(named).catch(() => undefined);
@@ -572,6 +595,7 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
           mimeType: stored.contentType ?? "application/octet-stream",
           // The name it was uploaded with, which its place was signed for.
           ...(stored.name === undefined ? {} : { name: stored.name }),
+          expiresAt: uploadDue(stored),
         };
       }
       if ((await readerOf(link)) === undefined) return undefined;

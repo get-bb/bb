@@ -253,6 +253,11 @@ describe("links to what a page shows", () => {
     const read = await readPageLink(secret, new URL(picture.url, "http://docode.test"), Date.now());
     expect(read).toMatchObject({ kind: "image", threadId: thread.id, userId: "ada" });
     const upload = `u${"ab".repeat(16)}`;
+    // One that is not there is given no link.
+    expect(await status("ada", "pages.link", { kind: "upload", id: upload })).toBe(404);
+    await bb.platform.uploads.put(`ada/${upload}`, new Uint8Array([1]), {
+      contentType: "text/plain",
+    });
     const uploaded = await op<{ url: string }>("ada", "pages.link", { kind: "upload", id: upload });
     expect(
       await readPageLink(secret, new URL(uploaded.url, "http://docode.test"), Date.now()),

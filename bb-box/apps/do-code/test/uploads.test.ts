@@ -188,10 +188,10 @@ describe("uploads and links on open routes", () => {
     taken.searchParams.delete("d");
     expect((await ask(added.href)).status).toBe(404);
     expect((await ask(taken.href)).status).toBe(404);
-    // An upload is its uploader's alone, saved or shown.
-    expect(
-      (await ask(await linkTo(bea, { kind: "upload", id: place.id, download: true }))).status,
-    ).toBe(404);
+    // An upload is its uploader's alone, saved or shown: nobody else is given a link to it.
+    const theirs = await bea.call("pages.link", { kind: "upload", id: place.id, download: true });
+    expect(theirs.status).toBe(422);
+    expect(JSON.stringify(theirs.body)).toContain("NotFound");
 
     const thread = (await ada.ok("threads.create", { requestId: requestId() })) as { id: string };
     const messageId = `m-${requestId()}`;

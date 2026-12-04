@@ -8,7 +8,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FileBlobStore } from "@do-code/runtime/node";
-import { afterEach, expect, it } from "vitest";
+import type { ThreadState, ThreadSummary } from "@do-code/protocol";
+import { afterEach, expect, it, vi } from "vitest";
+import { linkSecret, pageLinkFor, PAGES_PREFIX, UPLOAD_LINK_THREAD } from "../src/pages.ts";
 import { blobFolder } from "../src/platform.node.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 import { sweepUploads, UPLOAD_BRIEF_MS, UPLOAD_KEPT_MS } from "../src/uploads.ts";
@@ -17,6 +19,7 @@ const bytes = new TextEncoder().encode("# A plan\n");
 
 let bb: TestDeployment | undefined;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await bb?.close();
   bb = undefined;
 });
@@ -82,4 +85,74 @@ it("the server's store lets go of every person's uploads whose time is up, by it
   await bb.op("ada", "server.presence", {});
   await until(async () => (await store.head(due)) === undefined);
   expect(await store.head(waiting)).toMatchObject({ size: bytes.length });
+});
+
+it("one whose time is up is there for nobody before the sweep comes; one sent in time is its message's", async () => {
+  bb = await createTestDeployment();
+  await bb.person("ada");
+  const store = bb.platform.uploads;
+  // The server's store opens, and lets go of what is due as it does; not again for an hour.
+  const swept = `ada/u${"e".repeat(32)}`;
+  await store.put(swept, bytes, { contentType: "text/markdown", expiresAt: Date.now() - 1 });
+  await bb.op("ada", "server.presence", {});
+  await until(async () => (await store.head(swept)) === undefined);
+
+  const late = `u${"c".repeat(32)}`;
+  const due = Date.now() + 60_000;
+  const early = `u${"d".repeat(32)}`;
+  const brief = { contentType: "text/markdown", name: "plan.md" };
+  await store.put(`ada/${late}`, bytes, { ...brief, expiresAt: Date.now() - 1 });
+  await store.put(`ada/${early}`, bytes, { ...brief, expiresAt: due });
+  const status = async (name: string, input: object) =>
+    (await bb!.request("ada", "POST", `/api/v1/ops/${name}`, input)).status;
+  const served = async (url: string) =>
+    (await bb!.serve(new Request(`http://docode.test${url}`), null))?.status;
+
+  // Past its time: not read back, given no link, not served under one made before, not sent.
+  expect(
+    (await bb.op<{ upload: unknown }>("ada", "uploads.about", { id: late })).upload,
+  ).toBeNull();
+  expect((await bb.op<{ upload: unknown }>("ada", "uploads.read", { id: late })).upload).toBeNull();
+  expect(await status("pages.link", { kind: "upload", id: late })).toBe(404);
+  const before = await pageLinkFor(
+    linkSecret(bb.platform),
+    { kind: "upload", threadId: UPLOAD_LINK_THREAD, id: late, userId: "ada" },
+    Date.now(),
+    PAGES_PREFIX,
+  );
+  expect(await served(before.url)).toBe(404);
+  const thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", { text: "hi" });
+  const file = { name: "plan.md", mimeType: "text/markdown", size: bytes.length };
+  const send = (id: string, requestId: string) =>
+    bb!.request("ada", "POST", `/api/v1/threads/${thread.id}/messages`, {
+      text: "the plan",
+      requestId,
+      delivery: "queue",
+      files: [{ ...file, id }],
+    });
+  const refused = await send(late, "late");
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("no longer on the server");
+
+  // In its time: its link lasts no longer than it does.
+  const link = await bb.op<{ url: string; expiresAt: number }>("ada", "pages.link", {
+    kind: "upload",
+    id: early,
+  });
+  expect(link.expiresAt).toBe(due);
+  expect(await served(link.url)).toBe(200);
+  // Sent with a message, it is the thread's file, kept as any other is: after its hour too.
+  expect((await send(early, "early")).status).toBeLessThan(300);
+  expect(await store.head(`ada/${early}`)).toBeUndefined();
+  vi.spyOn(Date, "now").mockReturnValue(due + 1);
+  const state = await bb.api<ThreadState>("ada", "GET", `/api/v1/threads/${thread.id}/state`);
+  expect(state.messages.find((one) => one.role === "user" && one.files?.length)?.files).toEqual([
+    { ...file, id: early },
+  ]);
+  const kept = await bb.op<{ url: string }>("ada", "pages.link", {
+    kind: "file",
+    threadId: thread.id,
+    id: early,
+  });
+  expect(await served(kept.url)).toBe(200);
 });

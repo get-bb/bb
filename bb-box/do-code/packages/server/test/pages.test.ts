@@ -135,7 +135,10 @@ function world() {
     file: async (named) => {
       asked.push(named);
       if (!theirs(named)) return undefined;
-      if (named.kind === "upload" && named.id === UPLOAD) return bytesFile(CLIP, "video/mp4");
+      // Let go of two minutes from now, as a brief upload is at its hour.
+      if (named.kind === "upload" && named.id === UPLOAD) {
+        return { ...bytesFile(CLIP, "video/mp4"), expiresAt: NOW + 120_000 };
+      }
       if (named.kind === "file" && named.threadId === "thr1" && named.id === UPLOAD) {
         return bytesFile(CLIP, "video/mp4", "clip one.mp4");
       }
@@ -274,11 +277,16 @@ describe("a picture, a file and an upload under a link", () => {
     expect((await serve(url)).status).toBe(404);
   });
 
-  it("serves an upload that waits for its message to its uploader", async () => {
-    const { serve, linkFor } = world();
-    const response = await serve(await linkFor("upload", UPLOAD_LINK_THREAD, UPLOAD));
+  it("serves an upload that waits for its message to its uploader, until its own time is up", async () => {
+    const { serve, linkFor, later } = world();
+    const url = await linkFor("upload", UPLOAD_LINK_THREAD, UPLOAD);
+    const response = await serve(url);
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(CLIP);
+    // Kept by the browser no longer than the upload is, though the link lasts longer.
+    expect(response.headers.get("cache-control")).toBe("private, max-age=120");
+    later(120_000);
+    expect((await serve(url)).status).toBe(404);
   });
 
   it("serves a picture on a machine, kept only for a moment, and not once the reader may not read", async () => {

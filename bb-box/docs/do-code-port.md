@@ -105,7 +105,10 @@ the backend and of the web app; their numbers are the ones below.
    given and again when the upload is kept, refused in words (409). An upload no message took
    is kept seven days, as a draft may wait that long with it, and one made only to be saved by
    its link (`uploads.place` with `brief`) an hour; the server's store lets go of what is older
-   as it opens and every hour after. What a link names is written in its path base64url, as a picture's path
+   as it opens and every hour after. From the moment its time is up it is there for nobody,
+   swept or not: not read back, not given or served under a link (a link to an upload lasts no
+   longer than it does, and a browser keeps it no longer), not sent with a message. One a
+   message takes in time is that thread's file from then, kept as any other. What a link names is written in its path base64url, as a picture's path
    holds a `/`, which the platform's open routes refuse escaped. A file is saved under the
    name it was uploaded or sent with (`uploads.place` takes it and signs it into the place),
    cleaned of folders and control characters and at most 200 characters, or under one made up

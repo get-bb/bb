@@ -8,7 +8,7 @@
 // server's store lets go of what is older every hour (`sweepUploads`).
 import { fail, OpError, uploads as uploadOps } from "@do-code/plugin";
 import { BodyTooLarge, MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_IMAGE_CHARS } from "@do-code/protocol";
-import type { BlobStore } from "@do-code/runtime";
+import type { BlobObject, BlobStore } from "@do-code/runtime";
 import { wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import { cleanFileName } from "./file-names.ts";
@@ -29,12 +29,23 @@ export const MAX_UNSENT_BYTES = 1024 * 1024 * 1024;
  * came. Until then each counts towards its person's limits.
  */
 export async function sweepUploads(store: BlobStore, prefix: string, now: number): Promise<number> {
-  const due = (await store.list(prefix)).filter(
-    (one) => now >= (one.expiresAt ?? one.uploadedAt + UPLOAD_KEPT_MS),
-  );
+  const due = (await store.list(prefix)).filter((one) => now >= uploadDue(one));
   await Promise.all(due.map((one) => store.delete(one.key)));
   return due.length;
 }
+
+/** When an upload's time is up (`sweepUploads`). */
+export const uploadDue = (one: Pick<BlobObject, "expiresAt" | "uploadedAt">): number =>
+  one.expiresAt ?? one.uploadedAt + UPLOAD_KEPT_MS;
+
+/**
+ * An upload as whoever reads it finds it: none once its time is up, though the sweep may not
+ * have let go of it yet. Every read of one goes through this.
+ */
+export const uploadHere = <T extends BlobObject>(
+  found: T | undefined,
+  now: number,
+): T | undefined => (found !== undefined && now < uploadDue(found) ? found : undefined);
 
 /** What a person has waiting for a message, as a refusal in words where one more is too many. */
 async function unsentRefusal(
@@ -406,13 +417,13 @@ export function implementUploads(
   host.core.implement(uploadOps.about, async ({ id }, { caller }) => {
     const userId = person(caller);
     if (!isUploadId(id)) return { upload: null };
-    const found = await store.head(uploadKey(userId, id));
+    const found = uploadHere(await store.head(uploadKey(userId, id)), now());
     return { upload: found === undefined ? null : about(found) };
   });
   host.core.implement(uploadOps.read, async ({ id }, { caller }) => {
     const userId = person(caller);
     if (!isUploadId(id)) return { upload: null };
-    const found = await store.get(uploadKey(userId, id));
+    const found = uploadHere(await store.get(uploadKey(userId, id)), now());
     if (found === undefined) return { upload: null };
     if (found.size > MAX_READ_BYTES)
       fail("invalid", "That upload is too large to send as a picture.");
