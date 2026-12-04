@@ -289,7 +289,7 @@ function dialPort(request: TunnelSocketRequest): Promise<TunnelSocket> {
 /** Keep one connection open for as long as the process lives. Resolves when it should exit. */
 async function run(config: Config): Promise<void> {
   let socket: WebSocket | undefined;
-  const io: DaemonIO = { ...nodeDaemonIO({ home: HOME, audit }), ws: dialPort };
+  const io: DaemonIO = { ...nodeDaemonIO({ home: HOME, dir: CONFIG_DIR, audit }), ws: dialPort };
   // Terminals do not outlive the daemon. One killed outright leaves them their closed input,
   // which ends them as well.
   process.on("exit", () => io.terminals?.closeAll());

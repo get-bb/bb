@@ -3,7 +3,18 @@
  * a second computer enrolled by a token, worked on by the same operations; who may use which;
  * a page refused; the daemon dialling back after Machines restarts.
  */
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { isOpen, openEvents } from "../../../platform/test/events.ts";
@@ -882,6 +893,42 @@ describe("Machines", () => {
       await platform.stop("SIGTERM");
       await gone(7607, 7608, 7609);
       expect(existsSync(`/proc/${daemonPid}`)).toBe(false);
+    });
+
+    test("stopping bb box stops the server's computer's own jobs at once, and nothing else of the user's that runs from the same home", async () => {
+      // The user who runs bb box has run another daemon from the same home: its jobs are in
+      // ~/.do-code/jobs too, thousands of them over time, and one runs now.
+      const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-box-test-home-")));
+      const theirs = join(home, ".do-code", "jobs", "their-scope");
+      for (let i = 0; i < 5000; i++) {
+        const dir = join(theirs, `old${i}`);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "pid"), "999999999");
+      }
+      const running = spawn("sleep", ["7951"], { detached: true, stdio: "ignore" });
+      running.unref();
+      try {
+        mkdirSync(join(theirs, "now"));
+        writeFileSync(join(theirs, "now", "pid"), String(running.pid));
+        writeFileSync(join(theirs, "now", "output.log"), "");
+
+        const { platform, ada, workspace } = await start({ HOME: home });
+        const viaAda = new Via(platform, ada, workspace);
+        const server = await online(viaAda, (one) => one.server);
+        await startWork(viaAda, server.id, [7952, 7953]);
+        const at = Date.now();
+        await platform.stop("SIGTERM");
+        const took = Date.now() - at;
+        await gone(7952, 7953);
+        expect(platform.output()).not.toContain("did not stop in time");
+        // Its own were stopped; the other daemon's job runs on, and its log is its own.
+        expect(sleeping(7951)).toHaveLength(1);
+        expect(readFileSync(join(theirs, "now", "output.log"), "utf8")).toBe("");
+        expect(took).toBeLessThan(3_000);
+      } finally {
+        running.kill("SIGKILL");
+        rmSync(home, { recursive: true, force: true });
+      }
     });
 
     test("a daemon killed outright does not leave its worker running", async () => {

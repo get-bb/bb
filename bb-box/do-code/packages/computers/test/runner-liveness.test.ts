@@ -35,7 +35,7 @@ it("cancels only execs, not other requests on the same link", async () => {
 
 it("kills a running daemon exec and frees the daemon when it is cancelled", async () => {
   const home = await mkdtemp(join(tmpdir(), "dc-cancel-"));
-  const io = nodeDaemonIO({ home, audit() {}, shell: "sh" });
+  const io = nodeDaemonIO({ home, dir: join(home, ".do-code"), audit() {}, shell: "sh" });
   const link: LinkCore = new LinkCore((frame) => {
     daemon.onFrame(frame);
     return true;
@@ -85,7 +85,12 @@ it("tells the daemon to stop a command whose host deadline passed", async () => 
 it("starts no daemon exec that was stopped already", async () => {
   const controller = new AbortController();
   controller.abort();
-  const io = nodeDaemonIO({ home: "/tmp", shell: "/does/not/exist", audit() {} });
+  const io = nodeDaemonIO({
+    home: "/tmp",
+    dir: "/tmp/.do-code",
+    shell: "/does/not/exist",
+    audit() {},
+  });
   expect(
     await io.exec("must not run", { env: {}, timeoutMs: 1000, signal: controller.signal }),
   ).toMatchObject({ exitCode: 130 });
@@ -98,7 +103,7 @@ it.skipIf(process.platform !== "linux")(
     const file = join(home, "pid");
     let pid = 0;
     try {
-      const io = nodeDaemonIO({ home, shell: "/bin/sh", audit() {} });
+      const io = nodeDaemonIO({ home, dir: join(home, ".do-code"), shell: "/bin/sh", audit() {} });
       const result = io.exec("setsid -f sh -c 'echo $$ > \"$PID_FILE\"; exec sleep 30' &", {
         env: { PID_FILE: file },
         timeoutMs: 200,

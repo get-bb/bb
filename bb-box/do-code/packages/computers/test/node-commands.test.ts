@@ -6,7 +6,12 @@ import { nodeDaemonIO } from "../src/node-io.ts";
 
 const open = (shell?: string) => {
   const home = mkdtempSync(join(tmpdir(), "docode-commands-"));
-  const io = nodeDaemonIO({ home, audit: () => {}, ...(shell === undefined ? {} : { shell }) });
+  const io = nodeDaemonIO({
+    home,
+    dir: join(home, ".do-code"),
+    audit: () => {},
+    ...(shell === undefined ? {} : { shell }),
+  });
   return { home, io, jobs: io.jobs!("agent") };
 };
 const exec = (io: ReturnType<typeof open>["io"], command: string, cwd?: string) =>

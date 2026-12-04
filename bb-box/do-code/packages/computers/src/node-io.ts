@@ -16,6 +16,11 @@ import { TerminalBook } from "./terminals.ts";
 export type NodeDaemonIOOptions = {
   /** Where relative paths and commands start. */
   readonly home: string;
+  /**
+   * The daemon's own folder (its config's): it records there the jobs it starts, which are the
+   * ones it stops when told to stop everything.
+   */
+  readonly dir: string;
   readonly audit: (entry: Record<string, unknown>) => void;
   /** The shell commands run in. Default `bash`, falling back to `sh` where bash is missing. */
   readonly shell?: string;
@@ -43,7 +48,12 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
           : target;
     return path.isAbsolute(expanded) ? expanded : path.join(options.home, expanded);
   };
-  const jobs = nodeJobs({ home: options.home, shell: options.shell, resolve });
+  const jobs = nodeJobs({
+    home: options.home,
+    shell: options.shell,
+    resolve,
+    record: path.join(options.dir, "jobs-started"),
+  });
   return {
     jobs,
     stopJobs: (why) => jobs.stopAll(why),

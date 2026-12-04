@@ -34,8 +34,14 @@ function line(home: string, options: { reconnectMs?: number; fileOpTimeoutMs?: n
     queueMicrotask(() => link.onFrame(frame));
     return true;
   };
-  const make = (io: DaemonIO = nodeDaemonIO({ home, audit: () => {}, shell: "sh" })) =>
-    new DaemonCore(io, fromDaemon);
+  const make = (
+    io: DaemonIO = nodeDaemonIO({
+      home,
+      dir: join(home, ".do-code"),
+      audit: () => {},
+      shell: "sh",
+    }),
+  ) => new DaemonCore(io, fromDaemon);
   daemon = make();
   return {
     link,
@@ -182,7 +188,7 @@ describe("a job asked about while the connection drops", () => {
     // A daemon slow to answer, and a link that would give it a minute.
     const slow = new DaemonCore(
       {
-        ...nodeDaemonIO({ home, audit: () => {}, shell: "sh" }),
+        ...nodeDaemonIO({ home, dir: join(home, ".do-code"), audit: () => {}, shell: "sh" }),
         stat: () => new Promise(() => {}),
       },
       () => true,
