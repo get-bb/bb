@@ -87,6 +87,7 @@ import type {
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 const NO_AGENT_SECTIONS: readonly SessionOptionMenuSection[] = [];
+const NO_SERVICE_TIER_OPTIONS: readonly ProviderOptionDescriptor[] = [];
 function ignoreAgentOptionChange(): void {}
 
 interface ResolvedProviderPreview {
@@ -211,6 +212,7 @@ interface ModelReasoningPickerProps {
   align?: "start" | "center" | "end";
   disabled?: boolean;
   handoff?: ModelReasoningPickerHandoff;
+  mixed?: boolean;
 }
 
 export function ModelReasoningPicker({
@@ -246,6 +248,7 @@ export function ModelReasoningPicker({
   align = "start",
   disabled,
   handoff,
+  mixed = false,
 }: ModelReasoningPickerProps) {
   const isCompactViewport = useIsCompactViewport();
   const [open, setOpen] = useState(false);
@@ -337,17 +340,22 @@ export function ModelReasoningPicker({
       : "Could not load models.";
   const triggerModelLabel = showLoadingTrigger
     ? "Loading models..."
-    : hasSelectedModel
-      ? stripModelBrandPrefix(selectedModelLabel, selectedProvider?.brandPrefix)
-      : selectedModelLoadFailed
-        ? hasAlternateSelectionPath
-          ? "Select model"
-          : FAILED_TO_LOAD_MODELS_LABEL
-        : modelOptions.length === 0
-          ? canSwitchProviders
+    : mixed
+      ? "Mixed"
+      : hasSelectedModel
+        ? stripModelBrandPrefix(
+            selectedModelLabel,
+            selectedProvider?.brandPrefix,
+          )
+        : selectedModelLoadFailed
+          ? hasAlternateSelectionPath
             ? "Select model"
-            : "No models available"
-          : "Select model";
+            : FAILED_TO_LOAD_MODELS_LABEL
+          : modelOptions.length === 0
+            ? canSwitchProviders
+              ? "Select model"
+              : "No models available"
+            : "Select model";
   const triggerModelValueIsDestructive =
     triggerModelLabel === FAILED_TO_LOAD_MODELS_LABEL;
   const { base: triggerModelBase, tag: triggerModelTag } =
@@ -356,10 +364,13 @@ export function ModelReasoningPicker({
   const selectedReasoningOption = reasoningOptions.find(
     (r) => r.value === reasoningValue,
   );
-  const triggerReasoningLabel = hasSelectedModel
-    ? (selectedReasoningOption?.label ??
-      (modelIsLoading ? reasoningLevelLabel(reasoningValue, undefined) : null))
-    : null;
+  const triggerReasoningLabel =
+    !hasSelectedModel || mixed
+      ? null
+      : (selectedReasoningOption?.label ??
+        (modelIsLoading
+          ? reasoningLevelLabel(reasoningValue, undefined)
+          : null));
 
   const isPreviewing =
     previewProviderId !== null && previewProviderId !== selectedProviderId;
@@ -554,10 +565,11 @@ export function ModelReasoningPicker({
         ? previewServiceTierOptions
         : serviceTierOptions;
   const selectedServiceTierOption =
-    hasSelectedModel && modelOptions.length > 0
+    hasSelectedModel && modelOptions.length > 0 && !mixed
       ? serviceTierOptions.find((option) => option.id === serviceTierValue)
       : undefined;
   const showReasoningSection =
+    !(mixed && !isPreviewing && !handoffMode) &&
     !isShowingModelError &&
     activeReasoningOptions.length > 0 &&
     (isPreviewing
@@ -1180,7 +1192,7 @@ export function ModelReasoningPicker({
           moreModelsOpenedBy={moreModelsOpenedBy}
           onMoreModelsOpenedByChange={setMoreModelsOpenedBy}
           isPreviewing={isPreviewing}
-          modelValue={modelValue}
+          modelValue={mixed ? "" : modelValue}
           selectionBlocked={previewSelectionBlocked}
           onModelSelect={handleModelSelect}
           showReasoningSection={showReasoningSection}
@@ -1188,7 +1200,11 @@ export function ModelReasoningPicker({
           reasoningValue={activeReasoningValue}
           reasoningOptions={activeReasoningOptions}
           onReasoningSelect={handleReasoningSelect}
-          serviceTierOptions={activeServiceTierOptions}
+          serviceTierOptions={
+            mixed && !isPreviewing
+              ? NO_SERVICE_TIER_OPTIONS
+              : activeServiceTierOptions
+          }
           serviceTierValue={serviceTierValue}
           onServiceTierChange={onServiceTierChange}
           agentSections={isPreviewing ? NO_AGENT_SECTIONS : agentSections}

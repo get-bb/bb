@@ -50,6 +50,11 @@
     "icon": "EditFile"
   },
   {
+    "id": "bulk-reply",
+    "name": "Bulk reply",
+    "icon": "ArrowTurnBackward"
+  },
+  {
     "id": "monaco-editor",
     "name": "File Editor",
     "icon": "Code"

@@ -786,7 +786,7 @@ function FollowUpPromptBoxWithComposer({
         compact={compactConfig}
         surface="thread"
         onCollapse={isCompactViewport ? undefined : collapseWidePromptBox}
-        handoff={
+        destination={
           execution.handoff?.active ? (
             <div className="flex min-h-7 items-center gap-1.5 text-xs text-subtle-foreground">
               <Icon

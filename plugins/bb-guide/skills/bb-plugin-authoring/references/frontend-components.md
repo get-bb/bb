@@ -32,7 +32,7 @@ message.role ? { label: title, run: () => run(message) } : null }`. The host own
 - `experimental_ProviderModelPicker` — bb's controlled provider, model, and
   reasoning picker. Props:
   `{ value: { providerId, model, reasoningLevel, serviceTier? }, onChange,
-routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing` is
+routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where `routing` is
   `{ kind: "host", hostId }`, `{ kind: "environment", environmentId }`, or
   `{ kind: "project", projectId }`.
   It uses the same live catalog, defaults, capability
@@ -63,7 +63,10 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   reasoning, and service-tier controls available for the fixed `providerId`.
   This is independent of routing: one environment can run several providers.
   `align` optionally sets the popover to `"start"`, `"center"`, or `"end"`;
-  it defaults to `"start"`.
+  it defaults to `"start"`. `mixed` shows "Mixed" for a picker standing for
+  several threads whose settings differ: no model is checked, reasoning and
+  speed stay hidden, and nothing is reported until the user picks a model.
+  Clear it when `onChange` reports that pick.
 
   Omit `routing` for server-machine discovery. Route by host for a selected
   machine, by environment when the catalog depends on an existing workspace,
@@ -363,6 +366,20 @@ serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   `docs/api_to_audit.md` is audited. Give it real width — the control row
   does not fit in a ~420px column.
 
+- `experimental_FollowUpComposer` — bb's composer box for a message to
+  threads that already exist (SDK 0.6.227): mentions, slash commands,
+  attachments, voice, prompt history and other plugins' composer
+  customizations, which see the scope `{ kind: "threads", threadIds,
+projectId, environmentId }`. Props: `{ threadIds, projectId, environmentId,
+providerId, onSubmit, draftKey?, placeholder?, submitLabel?, destination?,
+executionControls?, steerable?, autoFocus? }`. `destination` renders inside
+  the box above the editor (a recipients row); `executionControls` sits where
+  bb puts its model picker. `onSubmit({ input, mode, sendAt?,
+pluginSubmission? })` gets fields `bb.sdk.threads.send` takes; send them to
+  each thread yourself. `steerable` adds the steer action; Enter then queues
+  or steers per the user's follow-up setting, as in a thread's composer. The
+  box clears the draft on submit and restores it if `onSubmit` rejects. Bulk reply (`plugins/bulk-reply`) is the reference
+  caller.
 - `experimental_VoiceInputTextarea` — a controlled textarea with bb's voice
   input (the prompt box's microphone preference, transcription service, and
   errors). Props: `value`, `onValueChange(value)`, optional

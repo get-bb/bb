@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -257,7 +252,7 @@ const sendLater: ComposerSendMenuItem = {
 export default definePluginApp((app) => {
   app.composer.customize({
     id: "send-later",
-    scopes: ["thread", "new-thread"],
+    scopes: ["thread", "new-thread", "threads"],
     sendMenu: [sendLater],
     banners: [{ id: "send-later", chrome: "bare", component: SendLaterPicker }],
   });

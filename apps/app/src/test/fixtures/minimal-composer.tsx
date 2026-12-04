@@ -146,6 +146,7 @@ function MinimalComposer() {
       }}
     >
       <ComposerRoot rootRef={rootRef} editor={editor} />
+      {renderer.input.destination}
       <textarea
         ref={textareaRef}
         aria-label={renderer.input.placeholder ?? "Message"}

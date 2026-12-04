@@ -1255,8 +1255,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
-`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
+`inlineVisEmbedAssets`, and `replyToThreads`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1308,6 +1308,12 @@ either way.
   never sends the bb connect session cookie, so without embedding those files
   fail to load remotely. While it is off, they load from the file routes as
   before.
+- `replyToThreads` (on for early adopters) shows the Bulk reply plugin's
+  Reply to N threads in the sidebar selection menu. It opens one composer
+  whose message is sent to every selected thread as a follow-up, queued
+  behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
+  with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
+  `bb bulk-reply send` command works either way.
 
 ## Thread Timeline Window
 

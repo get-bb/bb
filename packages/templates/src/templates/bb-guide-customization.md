@@ -236,10 +236,14 @@ Update all, and counts them in the sidebar updates badge; see `bb guide plugins`
 `inlineVisEmbedAssets` embeds the images, media, scripts and stylesheets an
 HTML file shown with `::inline-vis` references into the page, so they load
 over bb connect. It defaults on for early adopters.
+`replyToThreads` shows the Bulk reply plugin's Reply to N threads in the
+sidebar selection menu, one composer that sends a follow-up to every selected
+thread; `bb bulk-reply send` does the same from the CLI. It defaults on for
+early adopters.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
-`compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
-`inlineVisEmbedAssets`; an experiment you set yourself keeps your value.
+`compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
+and `replyToThreads`; an experiment you set yourself keeps your value.
 
 Launcher settings
 
