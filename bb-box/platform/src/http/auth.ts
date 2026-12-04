@@ -38,8 +38,10 @@ const names: Record<number, string> = {
 };
 
 /**
- * Sign-in attempts allowed per socket address and email in a minute. Keyed on both, so behind a
- * proxy (where every client is 127.0.0.1) one person's wrong guesses do not lock out another.
+ * Sign-in attempts allowed per address and email in a minute: the address every limit counts
+ * (remote.ts: behind a proxy, with BB_BOX_TRUST_PROXY, the one the proxy saw). Keyed on both, so
+ * behind a proxy without the setting (where every client is 127.0.0.1) one person's wrong guesses
+ * do not lock out another.
  */
 export const signInAttempts = 10;
 const signInWindowMs = 60_000;
@@ -75,7 +77,7 @@ export const AuthRoutes = HttpRouter.use((router) =>
         const body = yield* readBody(request);
         if (path === "/sign-in/email") {
           const email = String(json(body)["email"] ?? "").toLowerCase();
-          if (tooMany(`${clientAddress(request)}|${email}`)) {
+          if (tooMany(`${clientAddress(request, settings.trustProxy)}|${email}`)) {
             return yield* new Refused({
               status: 429,
               name: "TooManyRequests",
@@ -111,7 +113,7 @@ export const AuthRoutes = HttpRouter.use((router) =>
           const value = header(request, name);
           if (value !== undefined) headers.set(name, value);
         }
-        headers.set(clientIpHeader, clientAddress(request));
+        headers.set(clientIpHeader, clientAddress(request, settings.trustProxy));
         const response = yield* Effect.promise(() =>
           auth.handler(
             new Request(`${settings.publicUrl}${authBasePath}${path}`, {

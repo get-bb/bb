@@ -29,7 +29,8 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   It listens on `127.0.0.1` only. For others to reach it, put an address in front of it (say,
   `tailscale serve 4500`) and start it with `BB_BOX_URL=https://<that address>` and
   `BB_BOX_TRUST_PROXY=1`: the proxy puts each caller's address last in `X-Forwarded-For`, and
-  the setting tells the platform to count open-route callers by it rather than all as the proxy.
+  the setting tells the platform to count callers by it (open routes, sign-in attempts) rather
+  than all as the proxy.
   `BB_BOX_OPEN_PER_ADDRESS` (default 50) is how many open-route requests and WebSockets one
   address may hold open at once: raise it when many daemons dial from one address (every
   sandbox's daemon on this machine dials from loopback, and so does everyone behind a proxy

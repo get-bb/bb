@@ -1,6 +1,7 @@
 import { ByteSize, Effect, Option } from "effect";
 import { Cookies, HttpIncomingMessage, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { forbidden, invalidInput, Refused } from "../errors.ts";
+import { remoteAddress } from "../remote.ts";
 import { originFor, type SettingsShape } from "../settings.ts";
 
 export const refusal = (error: Refused, headers?: Record<string, string>) =>
@@ -24,8 +25,13 @@ export const header = (request: HttpServerRequest.HttpServerRequest, name: strin
 export const urlOf = (request: HttpServerRequest.HttpServerRequest) =>
   new URL(request.url, "http://platform");
 
-export const clientAddress = (request: HttpServerRequest.HttpServerRequest) =>
-  Option.getOrElse(request.remoteAddress, () => "unknown");
+/** Where a request comes from, as every limit counts it (remote.ts). */
+export const clientAddress = (request: HttpServerRequest.HttpServerRequest, trustProxy: boolean) =>
+  remoteAddress(
+    Option.getOrUndefined(request.remoteAddress),
+    header(request, "x-forwarded-for"),
+    trustProxy,
+  );
 
 /**
  * A body may be at most 64 KB, and an operation call's input 256 KB unless the operation declares
