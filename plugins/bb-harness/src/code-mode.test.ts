@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveGrammarConstrainedSampling } from "@earendil-works/pi-ai/api/constrained-sampling";
 import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
@@ -8,7 +9,11 @@ import {
   createCodeMode,
   createScriptLedger,
   explainResult,
+  SCRIPT_DESCRIPTION_MAX_CHARS,
+  SCRIPT_PRESENTER,
   SCRIPT_TIMEOUT_MAX_MS,
+  SCRIPT_TOOL_NAME,
+  scriptDescription,
   SCRIPT_TIMEOUT_MS,
   scriptTimeoutMs,
   toCodeMode,
@@ -69,7 +74,10 @@ function startServer(directory: string, mode: CodeMode): Server {
       readAttachment: () => Promise.reject(new Error("no attachments")),
     },
     log,
-    presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),
+    presenters: new Map([
+      [waitTool.tool.name, DEFAULT_TOOL_PRESENTER],
+      [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
+    ]),
     stops: createStopLedger(),
     nested,
     agentChange: async () => codeMode.agentChange(mode, [TOOLS]),
@@ -96,8 +104,20 @@ async function say(server: Server, text: string): Promise<string> {
   return "creq_1";
 }
 
-function script(code: string): string {
-  return `/tool codemode ${JSON.stringify({ code })}`;
+function script(code: string, description?: string): string {
+  return `/tool codemode ${JSON.stringify(description === undefined ? { code } : { description, code })}`;
+}
+
+function scriptLabels(server: Server): string[] {
+  return server.deltas.flatMap((delta) =>
+    (delta.kind === "item.open" || delta.kind === "item.close") &&
+    delta.item.type === "tool" &&
+    delta.item.tool === SCRIPT_TOOL_NAME
+      ? [
+          `${delta.kind}: ${delta.presentation?.label.pending} / ${delta.presentation?.label.completed}`,
+        ]
+      : [],
+  );
 }
 
 function closes(server: Server): Record<string, string> {
@@ -209,6 +229,74 @@ describe("code mode through the real bridge and pi-durable", () => {
     );
   });
 
+  it("runs a script that says what it does, and titles its row with that while it runs and after", async () => {
+    const server = boot();
+    await say(
+      server,
+      script(
+        `return "got " + (await tools.wait({ seconds: 0 }));`,
+        "  Waiting   for nothing ",
+      ),
+    );
+    await until("the turn to end", () => ended(server));
+    expect(closes(server)).toEqual({
+      "wait under the script": "completed: Waited 0 seconds.",
+      "codemode under nothing": "completed: got Waited 0 seconds.",
+    });
+    expect(scriptLabels(server)).toEqual([
+      "item.open: Waiting for nothing / Waiting for nothing",
+      "item.close: Waiting for nothing / Waiting for nothing",
+    ]);
+  });
+
+  it("lets the stand-in model call a tool without saying so first, as a model that does not talk between calls", async () => {
+    const said = (server: Server) =>
+      server.deltas.flatMap((delta) =>
+        delta.kind === "item.textClose" ? [delta.text] : [],
+      );
+    const talking = boot();
+    await say(talking, script(`return 1;`));
+    await until("the turn to end", () => ended(talking));
+    expect(said(talking)[0]).toBe("Calling codemode.");
+    await talking.bridge.dispose?.();
+    await talking.codeMode.close();
+    rmSync(directory, { recursive: true, force: true });
+    directory = mkdtempSync(join(tmpdir(), "bb-pi-code-mode-"));
+    const quiet = boot();
+    await say(quiet, `/quiet\n${script(`return 1;`)}`);
+    await until("the turn to end", () => ended(quiet));
+    expect(closes(quiet)["codemode under nothing"]).toBe("completed: 1");
+    expect(said(quiet)).not.toContain("Calling codemode.");
+  });
+
+  it("titles a script from its first comment line when it has no description", async () => {
+    const commented = boot();
+    await say(
+      commented,
+      script(
+        `// @options: {"timeout_ms": 60000}\n// Checking the wait tool\nreturn await tools.wait({ seconds: 0 });`,
+      ),
+    );
+    await until("the turn to end", () => ended(commented));
+    expect(closes(commented)["codemode under nothing"]).toBe(
+      "completed: Waited 0 seconds.",
+    );
+    expect(scriptLabels(commented)[0]).toBe(
+      "item.open: Checking the wait tool / Checking the wait tool",
+    );
+  });
+
+  it("runs a script with neither a description nor a comment under the plain label", async () => {
+    const plain = boot();
+    await say(plain, script(`return 1;`));
+    await until("the turn to end", () => ended(plain));
+    expect(closes(plain)["codemode under nothing"]).toBe("completed: 1");
+    expect(scriptLabels(plain)).toEqual([
+      "item.open: Running script / Ran script",
+      "item.close: Running script / Ran script",
+    ]);
+  });
+
   it("in direct mode the codemode tool is not offered, and a call of it fails", async () => {
     const direct = boot("direct");
     await say(direct, script(`return 1;`));
@@ -251,6 +339,60 @@ describe("the rules of code mode", () => {
     expect(toCodeMode("both")).toBe("both");
     expect(toCodeMode("something else")).toBe("code-only");
     void codeMode.close();
+  });
+
+  it("offers a description argument beside the code, and keeps the code the one required string so grammar sampling still works", () => {
+    const codeMode = createCodeMode({
+      hooks: [],
+      scripts: createScriptLedger(),
+    });
+    const change = codeMode.agentChange("code-only", [TOOLS]);
+    const offered = (
+      change.modelTools as { name: string; parameters: object }[]
+    )[0];
+    const parameters = offered?.parameters as {
+      required?: string[];
+      properties?: Record<string, { type?: string; description?: string }>;
+    };
+    expect(parameters.required).toEqual(["code"]);
+    expect(parameters.properties?.description?.type).toBe("string");
+    expect(parameters.properties?.description?.description).toContain(
+      "Reading the config files",
+    );
+    expect(
+      resolveGrammarConstrainedSampling(offered as never, true)?.inputProperty,
+    ).toBe("code");
+    void codeMode.close();
+  });
+
+  it("reads a script's description from its argument, else its first comment line, cut to the cap", () => {
+    expect(
+      scriptDescription({
+        code: "return 1",
+        description: " Reading\n the files ",
+      }),
+    ).toBe("Reading the files");
+    expect(
+      scriptDescription({ code: "// Listing the machines\nreturn 1" }),
+    ).toBe("Listing the machines");
+    expect(
+      scriptDescription({
+        code: '// @options: {"timeout_ms": 1000}\n\n  //   Building the app\nreturn 1',
+      }),
+    ).toBe("Building the app");
+    expect(
+      scriptDescription({ code: "return 1 // not a title" }),
+    ).toBeUndefined();
+    expect(
+      scriptDescription({ code: "// @ts-check\nreturn 1" }),
+    ).toBeUndefined();
+    expect(
+      scriptDescription({ code: "return 1", description: "   " }),
+    ).toBeUndefined();
+    expect(scriptDescription({ description: 7, code: 3 })).toBeUndefined();
+    const long = scriptDescription({ code: "", description: "x".repeat(200) });
+    expect(long?.length).toBe(SCRIPT_DESCRIPTION_MAX_CHARS);
+    expect(long?.endsWith("…")).toBe(true);
   });
 
   it("gives a script 15 minutes from its start unless it asks, never more than 60, and counts the time a restart took", () => {
