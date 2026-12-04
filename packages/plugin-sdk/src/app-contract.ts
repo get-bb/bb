@@ -6113,8 +6113,10 @@ export interface FollowUpComposerProps {
    */
   executionControls?: ReactNode;
   /**
-   * Offer the steer action (⌘ Enter, or the send button's alternate action)
-   * that submits with `mode: "steer-if-active"`.
+   * Offer the steer action, which submits with `mode: "steer-if-active"`.
+   * Enter and ⌘ Enter then follow the user's follow-up setting as in a
+   * thread's own composer: Enter queues and ⌘ Enter steers, or the reverse
+   * when the user chose to steer on Enter.
    */
   steerable?: boolean;
   autoFocus?: boolean;

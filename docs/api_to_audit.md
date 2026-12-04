@@ -3698,7 +3698,9 @@ SDK 0.6.226. The host-owned composer box for a message to threads that
 already exist: bb's `ComposerBox` with mentions, slash commands, attachments
 (when `projectId` is set), voice, prompt history, other plugins' composer
 customizations, a plugin-supplied `destination` row and `executionControls`,
-and an optional steer action (`steerable`). It calls
+and an optional steer action (`steerable`); with it, Enter queues or steers
+per the user's `steerActiveThreadOnEnter` setting, as `FollowUpPromptBox`
+does for a running thread. It calls
 `onSubmit({ input, mode, sendAt?, pluginSubmission? })`, each field in the
 shape `bb.sdk.threads.send` takes, and the plugin sends it to whichever
 threads it chooses. The draft persists under `draftKey`, scoped to the

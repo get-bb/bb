@@ -1311,8 +1311,8 @@ either way.
 - `replyToThreads` (on for early adopters) shows the Bulk reply plugin's
   Reply to N threads in the sidebar selection menu. It opens one composer
   whose message is sent to every selected thread as a follow-up, queued
-  behind a running turn or steered in, with bb's model picker when the
-  threads share a provider. It gates only the menu entry; the plugin's
+  behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
+  with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
   `bb bulk-reply send` command works either way.
 
 ## Thread Timeline Window

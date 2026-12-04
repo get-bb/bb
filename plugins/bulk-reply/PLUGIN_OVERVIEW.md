@@ -13,7 +13,7 @@ Send one follow-up to several threads at once.
 2. Right-click the selection and choose **Reply to N threads**.
 3. Write the message and press Enter.
 
-Each thread gets the message as an ordinary follow-up, queued behind a running turn. When a recipient is working, the send button's steer action sends it into the running turn instead. Drafts' **Save draft…** and **Send later…** work here too and apply to every thread.
+Each thread gets the message as an ordinary follow-up. When a recipient is working, Enter and ⌘ Enter queue or steer it the same way they do in a thread's own composer, following **Settings → General → Default thread followup behavior**. Drafts' **Save draft…** and **Send later…** work here too and apply to every thread.
 
 If some threads fail, the composer stays open for only those threads with your message, and a toast says how many missed it. Closing the dialog keeps the draft for next time.
 

@@ -376,8 +376,9 @@ executionControls?, steerable?, autoFocus? }`. `destination` renders inside
   the box above the editor (a recipients row); `executionControls` sits where
   bb puts its model picker. `onSubmit({ input, mode, sendAt?,
 pluginSubmission? })` gets fields `bb.sdk.threads.send` takes; send them to
-  each thread yourself. The box clears the draft on submit and restores it
-  if `onSubmit` rejects. Bulk reply (`plugins/bulk-reply`) is the reference
+  each thread yourself. `steerable` adds the steer action; Enter then queues
+  or steers per the user's follow-up setting, as in a thread's composer. The
+  box clears the draft on submit and restores it if `onSubmit` rejects. Bulk reply (`plugins/bulk-reply`) is the reference
   caller.
 - `experimental_VoiceInputTextarea` — a controlled textarea with bb's voice
   input (the prompt box's microphone preference, transcription service, and

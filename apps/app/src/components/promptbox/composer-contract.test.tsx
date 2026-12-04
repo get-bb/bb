@@ -288,40 +288,59 @@ const THREAD_SCOPE = {
 
 const cancelDestination = vi.fn();
 
-const FOLLOW_UP_SURFACE: Surface = {
+const FOLLOW_UP_THREAD_IDS = ["thr_contract", "thr_other"];
+
+function followUpComposerSurface({
+  name,
+  steerOnEnter,
+}: {
+  name: string;
+  steerOnEnter: boolean;
+}): Surface {
+  return {
+    name,
+    scope: {
+      kind: "threads",
+      threadIds: FOLLOW_UP_THREAD_IDS,
+      projectId: "proj_test",
+      environmentId: null,
+    },
+    customizable: true,
+    enter: steerOnEnter ? "modifier" : "submit",
+    pluginSubmit: steerOnEnter ? "modifier" : "submit",
+    running: false,
+    render: ({ host, store, onSubmit, onModifierSubmit }) => (
+      <FollowUpComposerBox
+        host={host}
+        draft={store}
+        threadIds={FOLLOW_UP_THREAD_IDS}
+        projectId="proj_test"
+        environmentId={null}
+        providerId={null}
+        steerable
+        steerOnEnter={steerOnEnter}
+        onSubmit={(request) =>
+          request.mode === "steer-if-active" ? onModifierSubmit() : onSubmit()
+        }
+        destination={
+          <div>
+            <span>To 3 threads</span>
+            <button
+              type="button"
+              aria-label="Cancel reply"
+              onClick={cancelDestination}
+            />
+          </div>
+        }
+      />
+    ),
+  };
+}
+
+const FOLLOW_UP_SURFACE = followUpComposerSurface({
   name: "follow-up composer for several threads",
-  scope: {
-    kind: "threads",
-    threadIds: ["thr_contract", "thr_other"],
-    projectId: "proj_test",
-    environmentId: null,
-  },
-  customizable: true,
-  enter: "submit",
-  pluginSubmit: "submit",
-  running: false,
-  render: ({ host, store, onSubmit }) => (
-    <FollowUpComposerBox
-      host={host}
-      draft={store}
-      threadIds={["thr_contract", "thr_other"]}
-      projectId="proj_test"
-      environmentId={null}
-      providerId={null}
-      onSubmit={onSubmit}
-      destination={
-        <div>
-          <span>To 3 threads</span>
-          <button
-            type="button"
-            aria-label="Cancel reply"
-            onClick={cancelDestination}
-          />
-        </div>
-      }
-    />
-  ),
-};
+  steerOnEnter: false,
+});
 
 const SURFACES: readonly Surface[] = [
   followUpSurface({
@@ -414,6 +433,10 @@ const SURFACES: readonly Surface[] = [
     ),
   },
   FOLLOW_UP_SURFACE,
+  followUpComposerSurface({
+    name: "follow-up composer that steers on Enter",
+    steerOnEnter: true,
+  }),
 ];
 
 const COMPOSERS: readonly Composer[] = [

@@ -36,12 +36,14 @@ import { useDraftAttachmentUploads } from "@/components/thread/composer";
 import { useProjectPromptHistory } from "@/hooks/queries/project-queries";
 import { usePromptDraftController } from "@/hooks/usePromptDraftStorage";
 import { usePromptHistoryEnabled } from "@/hooks/usePromptHistoryEnabled";
+import { useSteerActiveThreadOnEnter } from "@/hooks/useSteerActiveThreadOnEnter";
 import { usePromptMentionTriggers } from "@/hooks/usePromptMentions";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import { promptHistoryEntriesToDrafts } from "@/lib/prompt-history";
 
 export function PluginFollowUpComposer(props: FollowUpComposerProps) {
   const pluginId = useContext(PluginContext) ?? "unknown";
+  const steerOnEnter = useSteerActiveThreadOnEnter();
   const controller = usePromptDraftController({
     kind: "plugin-follow-up",
     key: `${pluginId}/${props.draftKey ?? pluginId}`,
@@ -76,7 +78,14 @@ export function PluginFollowUpComposer(props: FollowUpComposerProps) {
       threadKey,
     ],
   );
-  return <FollowUpComposerBox {...props} host={host} draft={draft} />;
+  return (
+    <FollowUpComposerBox
+      {...props}
+      host={host}
+      draft={draft}
+      steerOnEnter={steerOnEnter}
+    />
+  );
 }
 
 export function FollowUpComposerBox({
@@ -92,10 +101,13 @@ export function FollowUpComposerBox({
   steerable = false,
   autoFocus = false,
   onSubmit,
+  steerOnEnter,
 }: FollowUpComposerProps & {
   host: PluginComposerHost;
   draft: ComposerDraftStore;
+  steerOnEnter: boolean;
 }) {
+  const enterSteers = steerable && steerOnEnter;
   const promptBoxRef = useRef<PromptBoxHandle>(null);
   const focusDefault = useCallback(() => {
     promptBoxRef.current?.focusEnd();
@@ -225,7 +237,11 @@ export function FollowUpComposerBox({
   };
   const voice = usePromptVoice(
     promptBoxRef,
-    { ...host, submit: () => submit("queue-if-active", undefined) },
+    {
+      ...host,
+      submit: () =>
+        submit(enterSteers ? "steer-if-active" : "queue-if-active", undefined),
+    },
     scopeKey,
   );
   return (
@@ -261,6 +277,7 @@ export function FollowUpComposerBox({
                     onModifierSubmit: (extras) =>
                       submit("steer-if-active", extras),
                     showModifierSubmitAction: true,
+                    swapSubmitActions: enterSteers,
                   }
                 : {}),
             }}

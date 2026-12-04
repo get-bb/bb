@@ -1191,7 +1191,7 @@ const EXPERIMENT_DEFINITIONS: Record<
   replyToThreads: {
     label: "Reply to several threads",
     description:
-      "Select threads in the sidebar and choose Reply to N threads to send one follow-up to all of them from a single composer. Threads that are working queue it behind their turn, or take it now with the steer shortcut.",
+      "Select threads in the sidebar and choose Reply to N threads to send one follow-up to all of them from a single composer. Threads that are working queue it or take it now, following your follow-up setting.",
   },
   serverMove: {
     label: "Server move",
