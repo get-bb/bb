@@ -15,6 +15,26 @@ Either way, install its optional peers too: `better-sqlite3` for backend tests,
 and React, React DOM, and Testing Library for frontend tests. Add jsdom as a
 test-runner development dependency.
 
+Point Vitest's `globalSetup` at `@get-bb/plugin-sdk/testing/vitest-global-setup`
+so test temp files are removed when the run ends:
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+  test: { globalSetup: ["@get-bb/plugin-sdk/testing/vitest-global-setup"] },
+});
+```
+
+It points `TMPDIR`, `TEMP` and `TMP` at a `bb-vt-*` sandbox for the run,
+gives Git an empty global config inside it, and deletes the sandbox at
+teardown, in Vitest's main process. A fake host creates its
+`bb-fake-plugin-host-*` directory on the first `bb.storage.database()` or
+`experimental_directory()` call, and `harness.lifecycle.dispose()` removes it.
+Without the sandbox, every host that opened storage and was never disposed
+leaves its directory behind. Code that runs outside Vitest can call the named
+`experimental_sandboxTempDir({ beforeRemove })` export, which returns the async
+teardown.
+
 The fake plugin host's `bb` satisfies `BbPluginApi` with host-faithful
 semantics: real better-sqlite3 temporary storage (never mock the db), the kv
 256KB cap, schema-RPC validation/error/strict-JSON behavior, additive events,
