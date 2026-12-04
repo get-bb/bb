@@ -4,6 +4,7 @@ import type {
   Conversation,
   ConversationId,
   ConversationView,
+  Extension,
   Harness,
   ModelRef,
   Report,
@@ -22,6 +23,7 @@ import {
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
+import type { PluginTools } from "./plugin-tools.js";
 import {
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
@@ -63,7 +65,13 @@ export interface PiBridgeArgs {
   stopLeftover?(memos: Readonly<Record<string, unknown>> | undefined): void;
   agent?: AgentChoices;
   nested?: NestedCalls;
-  agentChange?(): Promise<AgentChange>;
+  pluginTools?: PluginTools;
+  agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
+}
+
+export interface TurnAgentInput {
+  pluginToolExtensions: readonly Extension[];
+  instructions: string;
 }
 
 export interface AgentChoices {
@@ -156,8 +164,13 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
   const windowOf = args.agent?.contextWindowOf ?? contextWindowFor;
   let disposed = false;
 
-  function presenterFor(toolName: string): ToolPresenter {
-    return args.presenters.get(toolName) ?? DEFAULT_TOOL_PRESENTER;
+  function presentersOf(
+    conversationId: ConversationId,
+  ): (toolName: string) => ToolPresenter {
+    return (toolName) =>
+      args.presenters.get(toolName) ??
+      args.pluginTools?.presenterFor(conversationId, toolName) ??
+      DEFAULT_TOOL_PRESENTER;
   }
 
   async function followOnce(
@@ -294,6 +307,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     ) {
       return false;
     }
+    await args.pluginTools?.restore(harness, conversation.id);
     const agent = await conversation.agent(PI_CONTEXT);
     await args.nested?.preload(harness, conversation.id);
     track(threadId, {
@@ -302,7 +316,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       translator: new RunTranslator({
         clientRequestId: record.requestId ?? clientRequestId,
         contextWindow: agent.model === undefined ? null : windowOf(agent.model),
-        presenterFor,
+        presenterFor: presentersOf(conversation.id),
         startEntryId: record.entry,
         nested: args.nested?.of(conversation.id),
       }),
@@ -375,9 +389,17 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       args.stops?.clear(conversation.id);
       args.nested?.clear(conversation.id);
       await conversation.configure(
-        { ...settings, ...(await args.agentChange?.()) },
+        {
+          ...settings,
+          ...(await args.agentChange?.({
+            pluginToolExtensions:
+              args.pluginTools?.use(conversation.id, params.dynamicTools) ?? [],
+            instructions: params.options.instructions ?? "",
+          })),
+        },
         PI_CONTEXT,
       );
+      await args.pluginTools?.remember(await server.current(), conversation);
       const submission = await conversation.submit(
         {
           type: "input",
@@ -399,7 +421,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         translator: new RunTranslator({
           clientRequestId: params.clientRequestId,
           contextWindow: windowOf(model),
-          presenterFor,
+          presenterFor: presentersOf(conversation.id),
           startEntryId: record.entry,
           nested: args.nested?.of(conversation.id),
         }),

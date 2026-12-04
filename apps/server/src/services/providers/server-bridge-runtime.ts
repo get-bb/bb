@@ -567,6 +567,7 @@ export function createServerBridgeRuntime(
         input: turn.input,
         clientRequestId: turn.clientRequestId,
         options,
+        dynamicTools: turn.dynamicTools,
       });
       return { providerThreadId: session.providerThreadId };
     },

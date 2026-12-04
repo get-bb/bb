@@ -25,6 +25,7 @@ import {
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import { createPluginTools } from "./src/plugin-tools.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
@@ -162,11 +163,29 @@ export default function plugin(bb: BbPluginApi): void {
           contextWindowOf: agentModels.contextWindowOf,
         },
         nested,
-        agentChange: async () => {
+        pluginTools: createPluginTools({
+          callTool: (request) => host.callTool(request),
+          threadOf: (conversationId) => server.threadOf(conversationId),
+          install: (extension) => {
+            server.install(extension);
+          },
+          ownToolNames: new Set([
+            ...tools.map((entry) => entry.tool.name),
+            SCRIPT_TOOL_NAME,
+          ]),
+          log,
+        }),
+        agentChange: async ({ pluginToolExtensions, instructions }) => {
           const mode = toCodeMode((await settings.get()).toolMode);
           return {
-            ...codeMode.agentChange(mode, [toolsExtension]),
-            instructions: systemPromptFor(mode),
+            ...codeMode.agentChange(mode, [
+              toolsExtension,
+              ...pluginToolExtensions,
+            ]),
+            instructions: systemPromptFor(mode, {
+              pluginTools: pluginToolExtensions.length > 0,
+              more: instructions,
+            }),
           };
         },
       });

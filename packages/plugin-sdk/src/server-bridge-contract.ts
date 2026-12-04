@@ -46,6 +46,11 @@ export interface PluginServerBridgeTurnStartParams {
   input: PromptInput[];
   clientRequestId: ClientTurnRequestId;
   options: BridgeExecutionOptions;
+  /** The thread's dynamic tools as they are at this turn. `thread/start` and
+   * `thread/resume` reach a server bridge once per session, and its session
+   * outlives turns, so this is how a list that changed (a plugin loaded,
+   * reloaded or disabled) reaches a thread that is already open. */
+  dynamicTools: DynamicTool[];
 }
 
 /** `thread/stop` as a function call. `activeTurnId` is bb's turn id. */

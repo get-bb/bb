@@ -80,6 +80,7 @@ export interface ServerHarness {
   ensureConversation(threadId: string, model: ModelRef): Promise<Conversation>;
   threadOf(conversationId: ConversationId): Promise<string | undefined>;
   forget(threadId: string): Promise<ForgottenThread | undefined>;
+  install(extension: Extension): void;
   close(): Promise<void>;
 }
 
@@ -322,6 +323,10 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
       conversationIds.delete(threadId);
       threadIds.delete(conversationId);
       return { conversationId };
+    },
+
+    install(extension) {
+      registry.install(defineExtension(extension));
     },
 
     async close() {

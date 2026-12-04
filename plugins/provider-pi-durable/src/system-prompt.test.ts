@@ -66,4 +66,34 @@ describe("the server agent's system prompt", () => {
     expect(systemPromptFor("code-only").length).toBeLessThan(3_800);
     expect(systemPromptFor("both").length).toBeLessThan(3_800);
   });
+
+  it("adds a paragraph on plugin tools only for a thread that has some, and what bb sends as instructions after its own text", () => {
+    for (const mode of CODE_MODES) {
+      const plain = systemPromptFor(mode);
+      expect(systemPromptFor(mode, { pluginTools: false, more: "  " })).toBe(
+        plain,
+      );
+      expect(plain).not.toContain("Plugin tools");
+      const prompt = systemPromptFor(mode, {
+        pluginTools: true,
+        more: "\nThe house rules of this bb.\n",
+      });
+      expect(prompt.startsWith(plain.slice(0, 200))).toBe(true);
+      const paragraph = prompt.indexOf("Plugin tools\nSome of your tools");
+      const closing = prompt.indexOf("Work the way a careful engineer would");
+      const more = prompt.indexOf("The house rules of this bb.");
+      expect(paragraph).toBeGreaterThan(0);
+      expect(closing).toBeGreaterThan(paragraph);
+      expect(more).toBeGreaterThan(closing);
+      expect(prompt.endsWith("The house rules of this bb.")).toBe(true);
+      const said = sentences(systemPromptFor(mode, { pluginTools: true }));
+      expect(said.filter((one, index) => said.indexOf(one) !== index)).toEqual(
+        [],
+      );
+      expect(prompt.split("inside the bb server")).toHaveLength(2);
+    }
+    expect(
+      systemPromptFor("direct", { pluginTools: true, more: "x" }),
+    ).not.toMatch(/codemode|script|tools\.\w/u);
+  });
 });
