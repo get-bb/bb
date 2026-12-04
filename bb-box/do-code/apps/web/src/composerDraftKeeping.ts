@@ -22,6 +22,14 @@ const keysOf = (prefix: string): string[] => {
 };
 const draftKeys = () => keysOf(COMPOSER_DRAFT_KEY_PREFIX);
 
+/**
+ * Each draft as the store last read it or wrote it, by its key. A write leaves a draft the
+ * store has not changed since as it is kept: changed elsewhere meanwhile (another tab, or the
+ * page left a moment ago), and not read yet, it is not written over with the store's older copy
+ * (K25). Nor is a draft the store has never read taken out.
+ */
+const seen = new Map<string, string>();
+
 const parsed = (text: string | null): unknown => {
   if (text === null) return null;
   try {
@@ -46,9 +54,12 @@ function readDrafts(name: string, withPictures: boolean): string | null {
   if (own === null || typeof own !== "object" || Object.keys(own).length > 0)
     return frameStorage.getItem(name);
   const drafts: Record<string, unknown> = {};
+  seen.clear();
   for (const key of draftKeys()) {
-    const draft = parsed(frameStorage.getItem(key));
+    const text = frameStorage.getItem(key);
+    const draft = parsed(text);
     if (draft === null || typeof draft !== "object") continue;
+    if (text !== null) seen.set(key, text);
     const threadKey = key.slice(COMPOSER_DRAFT_KEY_PREFIX.length);
     const pictures = withPictures
       ? parsed(frameStorage.getItem(`${PICTURES_KEY_PREFIX}${threadKey}`))
@@ -76,14 +87,23 @@ export const composerDraftStorage = {
       const key = `${COMPOSER_DRAFT_KEY_PREFIX}${threadKey}`;
       const { attachments, ...words } = draft as { attachments?: unknown[] };
       written.add(key);
-      frameStorage.setItem(key, JSON.stringify({ ...words, attachments: [] }));
+      const text = JSON.stringify({ ...words, attachments: [] });
+      if (seen.get(key) !== text) {
+        seen.set(key, text);
+        frameStorage.setItem(key, text);
+      }
       if (attachments !== undefined && attachments.length > 0) {
         const picturesKey = `${PICTURES_KEY_PREFIX}${threadKey}`;
         written.add(picturesKey);
         frameStorage.setItem(picturesKey, JSON.stringify(attachments));
       }
     }
-    for (const key of [...draftKeys(), ...keysOf(PICTURES_KEY_PREFIX)])
+    for (const key of draftKeys()) {
+      if (written.has(key) || !seen.has(key)) continue;
+      seen.delete(key);
+      frameStorage.removeItem(key);
+    }
+    for (const key of keysOf(PICTURES_KEY_PREFIX))
       if (!written.has(key)) frameStorage.removeItem(key);
     frameStorage.setItem(
       name,
@@ -91,6 +111,7 @@ export const composerDraftStorage = {
     );
   },
   removeItem(name: string): void {
+    seen.clear();
     for (const key of [...draftKeys(), ...keysOf(PICTURES_KEY_PREFIX)])
       frameStorage.removeItem(key);
     frameStorage.removeItem(name);

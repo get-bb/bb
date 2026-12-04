@@ -7,11 +7,13 @@ import type { Viewer } from "../../src/page/viewer.ts";
 /** A backend whose first `drops` answers never came. */
 function gateway(drops: number) {
   const asked: string[] = [];
+  const options: unknown[] = [];
   let left = drops;
   const viewer = {
     user: { id: "ada", name: "Ada", email: "ada@example.com" },
-    call: async (op: string) => {
+    call: async (op: string, _input: unknown, given?: unknown) => {
       asked.push(op);
+      options.push(given);
       if (left > 0) {
         left--;
         throw new Unreached(op, "Failed to fetch");
@@ -19,7 +21,7 @@ function gateway(drops: number) {
       return { ok: true };
     },
   } satisfies Viewer;
-  return { viewer, asked };
+  return { viewer, asked, options };
 }
 
 describe("a call whose answer never came", () => {
@@ -66,5 +68,20 @@ describe("a call whose answer never came", () => {
       settle(runCall(down.viewer, { op: "threads.create", input: { requestId: "cmd_2" } })),
     ).rejects.toThrow();
     expect(down.asked).toHaveLength(5);
+  });
+
+  it("is sent with its keepalive and signal, each time, and not again once called off", async () => {
+    const { viewer, asked, options } = gateway(1);
+    const message = { op: "threads.send", input: { threadId: "t", requestId: "cmd_3" } };
+    await settle(runCall(viewer, message, { keepalive: true }));
+    expect(options).toEqual([{ keepalive: true }, { keepalive: true }]);
+    const callOff = new AbortController();
+    callOff.abort();
+    const off = gateway(1);
+    await expect(
+      settle(runCall(off.viewer, message, { signal: callOff.signal })),
+    ).rejects.toBeInstanceOf(Unreached);
+    expect(off.asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
   });
 });

@@ -2,6 +2,7 @@
 // operation by name, through the platform (host.ts).
 /** One operation to call, by name, with its input. */
 export type DoCodeCall = { op: string; input: Record<string, unknown> };
+import type { CallOptions } from "./host.ts";
 import type { Viewer } from "./viewer.ts";
 
 /** A call the backend (or the platform for it) refused, with a sentence a person can read. */
@@ -47,8 +48,9 @@ export class Unreached extends Error {
 }
 
 /**
- * A call that was never sent: it waited for a backend that was away, and what made it let go
- * first (the person left the thread it is about, or its signal was aborted). Not a refusal.
+ * A call given up by what made it: one that waited for a backend that was away, and was never
+ * sent (the person left the thread it is about, or its signal was aborted), or one called off
+ * by its signal on its way, whose answer, if any, is not taken. Not a refusal.
  */
 export class GivenUp extends Error {
   readonly op: string;
@@ -81,21 +83,35 @@ const landsOnce = (call: DoCodeCall) =>
   LANDS_ONCE.has(call.op) && typeof (call.input as { requestId?: unknown }).requestId === "string";
 
 /**
- * Make a call on Do Code's backend as the person. `keepalive` is accepted for the callers that
- * pass it (a command the person made): a frame's calls go through the platform as they are.
+ * Make a call on Do Code's backend as the person, with its `signal` and `keepalive` (host.ts).
+ *
+ * Every command a person makes is sent `keepalive`, and app-kit sends such a call once more,
+ * without it, when the browser refuses it, which it cannot tell from a connection that broke
+ * before the answer: a command may so reach the backend twice. Each lands once. A message and a
+ * new thread by their `requestId` (sent again here, too); a delete finding the thread gone has
+ * done it (threadRows.ts); the rows' others, `threads.configure`, and the queue's edit, reorder
+ * and resume set what they set again. The second of a queued message's removal or promotion
+ * finds it gone, and of a request's answer finds it answered: refused, and not done twice.
  */
 export async function runCall(
   viewer: Viewer,
   call: DoCodeCall,
-  _options: { keepalive?: boolean } = {},
+  options: CallOptions = {},
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await viewer.call(call.op, call.input);
+      return await viewer.call(call.op, call.input, options);
     } catch (error) {
-      // A call that was never answered may be sent again where it lands once by its id.
+      // A call that was never answered may be sent again where it lands once by its id, unless
+      // what made it called it off.
       const wait = RESEND_AFTER_MS[attempt];
-      if (error instanceof CallError || !landsOnce(call) || wait === undefined) throw error;
+      if (
+        error instanceof CallError ||
+        options.signal?.aborted === true ||
+        !landsOnce(call) ||
+        wait === undefined
+      )
+        throw error;
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }

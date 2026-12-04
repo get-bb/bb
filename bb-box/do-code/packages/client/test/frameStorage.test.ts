@@ -2,7 +2,12 @@
 // page of the person's kept a key. The backend's side is apps/do-code/test/threads.test.ts ("what
 // a page keeps") and packages/server/test/kept.test.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { frameStorage, keepFrameStorage, type KeptItem } from "../src/frameStorage.ts";
+import {
+  flushFrameStorage,
+  frameStorage,
+  keepFrameStorage,
+  type KeptItem,
+} from "../src/frameStorage.ts";
 
 class Away extends Error {}
 
@@ -13,10 +18,13 @@ function backend(items: Record<string, string> = {}) {
     Object.entries(items).map(([key, value]) => [key, { key, value, revision: ++revision }]),
   );
   const writes: [string, string | null][] = [];
+  /** Each write's `keepalive`, as it was sent. */
+  const keepalive: boolean[] = [];
   let heard: ((key: string, revision: number) => void) | undefined;
   let closed: (() => void) | undefined;
   const state = {
     writes,
+    keepalive,
     kept,
     away: false,
     refuse: undefined as string | undefined,
@@ -40,7 +48,8 @@ function backend(items: Record<string, string> = {}) {
       if (state.away) throw new Away("away");
       return [...kept.values()].filter((item) => keys === undefined || keys.includes(item.key));
     },
-    keep: async (key: string, value: string | null) => {
+    keep: async (key: string, value: string | null, options?: { keepalive?: boolean }) => {
+      keepalive.push(options?.keepalive === true);
       if (state.away) throw new Away("away");
       if (state.refuse !== undefined) throw new Error(state.refuse);
       if (state.holding) await new Promise<void>((release) => state.held.push(release));
@@ -113,6 +122,24 @@ describe("keepFrameStorage", () => {
     expect(world.state.writes).toEqual([]);
     await vi.advanceTimersByTimeAsync(500);
     expect(world.state.writes).toEqual([["do-code:composer-draft:v1:t1", "Hello"]]);
+  });
+
+  it("sends what waits at once when flushed, so that it leaves as the page goes", async () => {
+    vi.useFakeTimers();
+    const world = backend();
+    await start(world, { delayOf: () => 600 });
+    // Sooner than its wait (K24): sent as any write is.
+    frameStorage.setItem("do-code:composer-draft:v1:t1", "Sent");
+    flushFrameStorage();
+    // The page going (`pagehide`): sent so that it still leaves after the page has gone.
+    frameStorage.setItem("do-code:composer-draft:v1:t2", "Typed a moment ago");
+    flushFrameStorage({ keepalive: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(world.state.writes).toEqual([
+      ["do-code:composer-draft:v1:t1", "Sent"],
+      ["do-code:composer-draft:v1:t2", "Typed a moment ago"],
+    ]);
+    expect(world.state.keepalive).toEqual([false, true]);
   });
 
   it("keeps the page's own items to itself", async () => {

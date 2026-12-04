@@ -26,6 +26,14 @@ export type CallOptions = {
    * away), and rejects.
    */
   signal?: AbortSignal;
+  /**
+   * Sent so that it still leaves if the page goes now (the browser's `keepalive`): a command the
+   * person made, and what the page keeps as it goes. A browser takes about 64 KB of such bodies
+   * at once; one over that is sent once more without it (app-kit), which a page that is going
+   * may not get out. A call whose connection breaks before its answer may so reach the backend
+   * twice: commands made with it land once (calls.ts).
+   */
+  keepalive?: boolean;
 };
 
 export type PageHost = {

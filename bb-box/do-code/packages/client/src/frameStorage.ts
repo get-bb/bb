@@ -76,8 +76,11 @@ export type KeptItem = { key: string; value: string; revision: number };
 export type Keeper = {
   /** Every key of the person's, or those named. */
   kept(keys?: readonly string[]): Promise<readonly KeptItem[]>;
-  /** Keep a value (`null`: forget it); resolves with the write's number. */
-  keep(key: string, value: string | null): Promise<number>;
+  /**
+   * Keep a value (`null`: forget it); resolves with the write's number. `keepalive`: the page
+   * is going, and the write must still leave (`flushFrameStorage`).
+   */
+  keep(key: string, value: string | null, options?: { keepalive?: boolean }): Promise<number>;
   /**
    * Hear each key another page of the person's (or this one) kept, by its write's number, and
    * when hearing ends. Resolves with what stops it, or undefined where it could not be heard.
@@ -184,7 +187,7 @@ export async function keepFrameStorage(
     if (!quietly) options.changed?.(key, old, value);
   };
 
-  const send = (key: string) => {
+  const send = (key: string, keepalive = false) => {
     const state = stateOf(key);
     state.timer = undefined;
     if (stopped || !filled || state.sending) return;
@@ -200,7 +203,7 @@ export async function keepFrameStorage(
     state.sending = true;
     let retry = false;
     void keeper
-      .keep(key, value)
+      .keep(key, value, keepalive ? { keepalive } : undefined)
       .then(
         (revision) => {
           state.held = Math.max(state.held, revision);
@@ -342,11 +345,11 @@ export async function keepFrameStorage(
     for (const timer of timers) clearTimeout(timer);
     stopFollowing?.();
   }
-  flushing = () => {
+  flushing = (keepalive) => {
     for (const [key, state] of keys) {
       if (state.timer === undefined) continue;
       clearTimeout(state.timer);
-      send(key);
+      send(key, keepalive);
     }
   };
 
@@ -356,8 +359,13 @@ export async function keepFrameStorage(
   return stop;
 }
 
-/** Send what waits to be written now (the page is going away). */
-export function flushFrameStorage(): void {
-  flushing?.();
+/**
+ * Send what waits to be written now. `keepalive` where the page is going (`pagehide`): each
+ * write is sent so that it still leaves after the page has gone. A browser takes about 64 KB of
+ * such bodies at once; a write past that is sent once more without it (app-kit), which a page
+ * that is going may not get out, and then what it held since the last write is lost.
+ */
+export function flushFrameStorage(options: { keepalive?: boolean } = {}): void {
+  flushing?.(options.keepalive === true);
 }
-let flushing: (() => void) | undefined;
+let flushing: ((keepalive: boolean) => void) | undefined;

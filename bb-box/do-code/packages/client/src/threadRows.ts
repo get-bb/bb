@@ -54,6 +54,11 @@ export type ThreadRowsOptions = {
   /** Where the rows are kept between visits, so a page that cannot reach the server shows them. */
   storage?: ThreadRowsStorage;
   /**
+   * Told as a delete of a thread is sent from here, and as one made elsewhere is heard; what it
+   * returns is called once the delete is done or failed (`Threads.deleting`).
+   */
+  deleting?(threadId: string): () => void;
+  /**
    * Every thread the person may read is their Inbox (bb box: threads are for all members
    * unless private). Without it the Inbox is Do Code's own: the threads they own, watch or
    * wrote in.
@@ -272,6 +277,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
             // it is still theirs to read: a writer's row returns, a reader's view ends. One the
             // page lost already (they were taken out of it) is not theirs: nothing to ask.
             const open = isOpen(event.threadId) && !lostHere.has(event.threadId);
+            options.deleting?.(event.threadId)();
             remove(event.threadId);
             if (open) void refresh(event.threadId).catch(() => {});
           }
@@ -463,10 +469,13 @@ export function createThreadRows(options: ThreadRowsOptions) {
       };
       const run = async () => {
         let answer: unknown;
+        const deleted = op === "threads.delete" ? options.deleting?.(threadId) : undefined;
         try {
           answer = await options.call(op, { ...input, threadId }, { keepalive: true });
         } catch (error) {
           if (!(op === "threads.delete" && options.statusOf(error) === 404)) throw error;
+        } finally {
+          deleted?.();
         }
         if (op === "threads.delete") remove(threadId);
         else await refresh(threadId).catch(() => {});

@@ -31,8 +31,8 @@ export async function keepWhatThePageKeeps(): Promise<void> {
             items: { key: string; value: string; revision: number }[];
           }
         ).items,
-      keep: async (key, value) =>
-        ((await page.call("users.keep", { key, value })) as { revision: number }).revision,
+      keep: async (key, value, options) =>
+        ((await page.call("users.keep", { key, value }, options)) as { revision: number }).revision,
       follow: (handlers) =>
         page.followMember({
           event(event) {
@@ -60,5 +60,7 @@ export async function keepWhatThePageKeeps(): Promise<void> {
         window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })),
     },
   );
-  window.addEventListener("pagehide", flushFrameStorage);
+  // The page going: what waits is written now, and still leaves after it has gone (a reload
+  // keeps the words typed in its last half second).
+  window.addEventListener("pagehide", () => flushFrameStorage({ keepalive: true }));
 }

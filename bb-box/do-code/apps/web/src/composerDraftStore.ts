@@ -2910,6 +2910,8 @@ export const useComposerDraftStore = composerDraftStore;
 
 // do-code: a draft another tab of the person's kept reaches this one (kept.ts says it as a
 // `storage` event): the store reads its drafts again, once for the changes that came together.
+// What the person changed here a moment ago, still in the store's wait, is written first, so
+// that the read has it: read before, it would take back what they typed (K25).
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   let reading = false;
   window.addEventListener("storage", (event) => {
@@ -2919,6 +2921,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     reading = true;
     queueMicrotask(() => {
       reading = false;
+      composerDebouncedStorage.flush();
       void composerDraftStore.persist.rehydrate();
     });
   });

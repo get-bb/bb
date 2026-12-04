@@ -105,13 +105,14 @@ function createHub(
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
       everyThread: true,
+      deleting: (threadId) => threads.deleting(threadId),
     });
   const ownsRows = options.rows === undefined;
   /** The threads the person follows: the page's own (`options.threads`), or this hub's. */
   const threads: Threads =
     options.threads?.(first) ??
     createThreads({
-      call: (op, input) => runCall(viewer, { op, input }),
+      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
       events: (threadId, signal) => eventsOf(viewer, threadId, signal, options.threadEvents),
       lost: (threadId) => rows.lost(threadId),
