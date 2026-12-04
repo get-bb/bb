@@ -49,6 +49,17 @@ export interface Machine {
   readonly createdAt: number;
 }
 
+/**
+ * The computer a thread settled on and can no longer use (`machines.current`'s `lost`, the
+ * server's `LostMachine`): removed by its owner, or no longer shared with the thread's creator.
+ * `name` is null only for a thread settled before the server kept names.
+ */
+export interface LostMachine {
+  readonly id: string;
+  readonly name: string | null;
+  readonly reason: "removed" | "unshared";
+}
+
 /** What a thread's details card says of the computer the thread works on. */
 export interface ThreadComputer {
   readonly name: string;
@@ -81,6 +92,8 @@ export function threadComputerOf(input: {
   readonly tracked: string | null;
   /** `machines.current`'s machine for the creator: undefined until it answers, or if it failed. */
   readonly current: Machine | null | undefined;
+  /** `machines.current`'s `lost`: the computer it settled on, where it can no longer use it. */
+  readonly lost?: LostMachine | null;
   readonly me: string | null;
   readonly members: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }): ThreadComputer | "none" | null {
@@ -88,7 +101,12 @@ export function threadComputerOf(input: {
   if (reads || current === undefined) {
     return tracked === null ? null : { name: tracked, detail: null };
   }
-  if (current === null) return tracked === null ? "none" : { name: tracked, detail: null };
+  if (current === null) {
+    // Its computer was removed or is no longer shared: named, with why nothing runs, never
+    // "No machine yet". The thread is not moved to another (the server keeps it bound).
+    if (input.lost != null) return lostComputer(input.lost);
+    return tracked === null ? "none" : { name: tracked, detail: null };
+  }
   const whose = whoseComputer(current, me, members);
   const can =
     current.online === false
@@ -133,4 +151,15 @@ export function computerNote(
   const until = "nothing runs until it is back";
   if (whose === null) return `Offline: ${until}`;
   return `${whose.replace(/ computer$/, "")}, offline: ${until}`;
+}
+
+/** The card for a computer the thread can no longer use: its name, and why nothing runs there. */
+function lostComputer(lost: LostMachine): ThreadComputer {
+  const name = lost.name ?? "Its computer";
+  const why =
+    lost.reason === "removed" ? `${name} was removed` : `${name} is no longer shared with you`;
+  return {
+    name,
+    detail: `${why}, so nothing runs there. This thread does not move to another computer by itself.`,
+  };
 }

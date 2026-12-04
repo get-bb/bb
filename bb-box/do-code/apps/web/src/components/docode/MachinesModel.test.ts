@@ -71,6 +71,34 @@ describe("the computer a thread's card names", async () => {
     ).toEqual({ name: "server", detail: "Your computer. Runs commands and changes files." });
   });
 
+  it("names a computer the thread can no longer use, says why, and that it does not move", () => {
+    const lost = (reason: "removed" | "unshared", name: string | null = "lab2") =>
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: null,
+        lost: { id: "machines:lab2", name, reason },
+        me: "ada",
+        members,
+      });
+    expect(lost("unshared")).toEqual({
+      name: "lab2",
+      detail:
+        "lab2 is no longer shared with you, so nothing runs there. This thread does not move to another computer by itself.",
+    });
+    expect(lost("removed")).toEqual({
+      name: "lab2",
+      detail:
+        "lab2 was removed, so nothing runs there. This thread does not move to another computer by itself.",
+    });
+    // Settled before the backend kept names: said without one.
+    expect(lost("removed", null)).toEqual({
+      name: "Its computer",
+      detail:
+        "Its computer was removed, so nothing runs there. This thread does not move to another computer by itself.",
+    });
+  });
+
   it("says there is none only where the backend says so", () => {
     expect(
       threadComputerOf({ reads: false, tracked: null, current: null, me: "ada", members }),
