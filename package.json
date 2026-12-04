@@ -108,7 +108,8 @@
       "@hugeicons/react-native@1.0.16": "patches/@hugeicons__react-native@1.0.16.patch",
       "mermaid@11.17.2": "patches/mermaid@11.17.2.patch",
       "@better-auth/api-key@1.7.18": "patches/@better-auth__api-key@1.7.18.patch",
-      "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch"
+      "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch",
+      "@earendil-works/pi-ai@1.8.0": "patches/@earendil-works__pi-ai@1.8.0.patch"
     }
   }
 }

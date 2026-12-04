@@ -72,6 +72,84 @@ describe("a provider placed in the bb server", () => {
     expect(harness.db.select().from(environments).all()).toEqual([]);
   });
 
+  it("D2: a server-placed provider supplies its own model list with no machine, its default is the model of a thread that names none, and ProviderInfo says where it runs", async () => {
+    const globals = globalThis as {
+      __echoServerModels?: readonly string[] | "broken";
+    };
+    interface Options {
+      providers: { id: string; placement?: string }[];
+      models: { model: string; isDefault: boolean }[];
+      modelLoadError: { code: string; detail: string | null } | null;
+    }
+    const options = () =>
+      api<Options>(
+        harness,
+        "GET",
+        `/system/execution-options?providerId=${PROVIDER_ID}`,
+      );
+    const modelAsked = (threadId: string) =>
+      storedRows(harness, threadId)
+        .filter((row) => row.type === "client/turn/requested")
+        .map((row) => (row.data.execution as { model?: string }).model);
+    try {
+      const declared = await options();
+      expect(declared.modelLoadError).toBeNull();
+      expect(declared.models.map((model) => model.model)).toEqual([
+        "echo-server-1",
+      ]);
+      expect(
+        declared.providers.find((provider) => provider.id === PROVIDER_ID)
+          ?.placement,
+      ).toBe("server");
+
+      globals.__echoServerModels = ["first", "second-default", "third"];
+      const offered = await options();
+      expect(
+        offered.models.map((model) => [model.model, model.isDefault]),
+      ).toEqual([
+        ["first", false],
+        ["second-default", true],
+        ["third", false],
+      ]);
+      const unnamed = await createThread(harness, "which model am I");
+      await waitForTimeline(harness, unnamed.id, "echo: which model am I");
+      expect(modelAsked(unnamed.id)).toEqual(["second-default"]);
+
+      globals.__echoServerModels = ["only", "other"];
+      expect(
+        (await options()).models.map((model) => [model.model, model.isDefault]),
+      ).toEqual([
+        ["only", true],
+        ["other", false],
+      ]);
+      const named = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        "a model nobody listed",
+        { model: "unlisted" },
+      );
+      await waitForTimeline(harness, named.id, "echo: a model nobody listed");
+      expect(modelAsked(named.id)).toEqual(["unlisted"]);
+
+      globals.__echoServerModels = [];
+      expect(await options()).toMatchObject({
+        models: [],
+        modelLoadError: null,
+      });
+
+      globals.__echoServerModels = "broken";
+      expect(await options()).toMatchObject({
+        models: [],
+        modelLoadError: {
+          code: "failed",
+          detail: "the model list is broken today",
+        },
+      });
+    } finally {
+      delete globals.__echoServerModels;
+    }
+  });
+
   it("A1+A2: a thread with no environment streams a reply and takes a second turn", async () => {
     const thread = await createThread(harness, "hello server");
     expect(thread).toMatchObject({

@@ -12,6 +12,7 @@ export interface ModelStandInRequest {
     model?: string;
     system?: unknown;
     thinking?: unknown;
+    tools?: { name: string; input_schema?: { required?: string[] } }[];
     messages?: { role: string; content: unknown }[];
   };
 }
@@ -91,6 +92,7 @@ function pause(ms: number): Promise<void> {
 
 interface Planned {
   thinking: string | null;
+  fallbackAfter?: string;
   text: string;
   tool: { name: string; input: unknown } | null;
   delayMs: number;
@@ -132,6 +134,16 @@ function plan(body: ModelStandInRequest["body"]): Planned {
     return {
       thinking: null,
       text: `The tool returned:\n\n${results.at(-1) ?? ""}`,
+      tool: null,
+      delayMs: 0,
+    };
+  }
+  const fallback = /^\/fallback\s+([\s\S]+)$/u.exec(said);
+  if (fallback?.[1] !== undefined) {
+    return {
+      thinking: null,
+      fallbackAfter: "This part came before the fallback. ",
+      text: `stand-in after the fallback: ${fallback[1].trim()}`,
       tool: null,
       delayMs: 0,
     };
@@ -282,6 +294,23 @@ export async function startModelStandIn(
         delta: { type: "signature_delta", signature: "standin-signature" },
       });
       send("content_block_stop", { index });
+      index += 1;
+    }
+    if (planned.fallbackAfter !== undefined) {
+      send("content_block_start", {
+        index,
+        content_block: { type: "text", text: "" },
+      });
+      send("content_block_delta", {
+        index,
+        delta: { type: "text_delta", text: planned.fallbackAfter },
+      });
+      send("content_block_stop", { index });
+      index += 1;
+      send("content_block_start", {
+        index,
+        content_block: { type: "fallback", to: { model: "standin-small" } },
+      });
       index += 1;
     }
     send("content_block_start", {

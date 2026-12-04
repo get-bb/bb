@@ -1,5 +1,3 @@
-import { ECHO_MODEL_ID } from "./echo-model.js";
-
 export const PROVIDER_ID = "server-agent";
 
 export const providerDeclaration = {
@@ -8,8 +6,9 @@ export const providerDeclaration = {
   icon: "Server",
   strings: {
     signInHint:
-      "Nothing to sign in to yet: this agent answers with a scripted echo model.",
-    expiredHint: "The echo model's sessions never expire.",
+      "Sign in to a model provider under Settings, Plugins, Server agent.",
+    expiredHint:
+      "The sign-in has run out. Sign in again under Settings, Plugins, Server agent.",
     installUrl: "https://github.com/get-bb/bb",
   },
   maintenance: { health: false, usage: false, installation: false },
@@ -21,23 +20,16 @@ export const providerDeclaration = {
     supportsThreadArchive: false,
     supportsThreadRename: false,
     permissionModes: ["full"],
-    reasoningLevels: ["medium"],
+    reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
-  reasoningLevels: [{ id: "medium", label: "Medium" }],
+  reasoningLevels: [
+    { id: "none", label: "Off" },
+    { id: "low", label: "Low" },
+    { id: "medium", label: "Medium" },
+    { id: "high", label: "High" },
+    { id: "xhigh", label: "Extra high" },
+    { id: "max", label: "Max" },
+  ],
   composerActions: [],
-  models: {
-    fallback: [
-      {
-        id: ECHO_MODEL_ID,
-        displayName: "Echo",
-        description:
-          "A scripted model that needs no key: it repeats the message, and calls a tool when the message says /tool <name> <json>.",
-        supportedReasoningEfforts: [
-          { reasoningEffort: "medium", description: "Medium" },
-        ],
-        defaultReasoningEffort: "medium",
-        isDefault: true,
-      },
-    ],
-  },
+  models: {},
 } as const;

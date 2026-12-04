@@ -346,6 +346,32 @@ function createBridge(
       return Promise.resolve({});
     },
 
+    get listModels() {
+      const offered = (
+        globalThis as { __echoServerModels?: readonly string[] | "broken" }
+      ).__echoServerModels;
+      if (offered === undefined) {
+        return undefined;
+      }
+      return () => {
+        if (offered === "broken") {
+          return Promise.reject(new Error("the model list is broken today"));
+        }
+        return Promise.resolve({
+          models: offered.map((id) => ({
+            id,
+            displayName: `Echo ${id}`,
+            description: `The echo agent as ${id}`,
+            supportedReasoningEfforts: [
+              { reasoningEffort: "medium", description: "Speak" },
+            ],
+            defaultReasoningEffort: "medium",
+            isDefault: id.endsWith("-default"),
+          })),
+        });
+      };
+    },
+
     dispose() {
       for (const session of sessions.values()) {
         for (const timer of session.timers) {

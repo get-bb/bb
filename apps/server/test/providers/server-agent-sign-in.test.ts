@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { hosts } from "@bb/db";
 import {
   startModelStandIn,
   type ModelStandIn,
@@ -199,9 +200,9 @@ describe("the server agent: signing in to model providers", () => {
     expect(ended.status).toBe("done");
   }
 
-  function thread(prompt: string, model: string, extra = {}) {
+  function thread(prompt: string, model: string | undefined, extra = {}) {
     return createServerPlacedThread(harness, PROVIDER_ID, prompt, {
-      model,
+      ...(model === undefined ? {} : { model }),
       ...extra,
     });
   }
@@ -559,7 +560,7 @@ describe("the server agent: signing in to model providers", () => {
     await signInByCode();
     standIn.tokenLifetimeSeconds = 3_600;
     const tokened = await thread(
-      "/tool machines {}\nwith the token after a refresh",
+      '/tool wait {"seconds":0}\nwith the token after a refresh',
       SMALL,
     );
     await waitForStatus(harness, tokened.id, "idle", SLOW);
@@ -693,5 +694,141 @@ describe("the server agent: signing in to model providers", () => {
     expect((await rpc<Step>("signIns.cancel", { id: started.id })).status).toBe(
       "cancelled",
     );
+  }, 60_000);
+
+  it("D2: the picker lists the signed-in providers' models with context windows and reasoning levels, with no machine enrolled, and the echo model only with the development switch", async () => {
+    expect(harness.db.select().from(hosts).all()).toEqual([]);
+    expect(await offeredModels()).toEqual([]);
+    await expect(thread("nothing to run on", undefined)).rejects.toThrow(
+      /400.*model_required/u,
+    );
+
+    await signInByKey("standin-key-for-the-list");
+    const models = await offeredModels();
+    expect(
+      models.map((model) => [
+        model.model,
+        model.displayName,
+        model.description,
+        model.isDefault,
+        model.defaultReasoningEffort,
+        model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
+      ]),
+    ).toEqual([
+      [
+        LARGE,
+        "Stand-in Large",
+        "Stand-in, 1M context",
+        true,
+        "medium",
+        ["none", "low", "medium", "high"],
+      ],
+      [
+        SMALL,
+        "Stand-in Small",
+        "Stand-in, 200K context",
+        false,
+        "none",
+        ["none"],
+      ],
+    ]);
+
+    process.env.BB_SERVER_AGENT_ECHO = "1";
+    expect((await offeredModels()).map((model) => model.model)).toEqual([
+      LARGE,
+      SMALL,
+      "echo-1",
+    ]);
+    delete process.env.BB_SERVER_AGENT_ECHO;
+    expect((await offeredModels()).map((model) => model.model)).toEqual([
+      LARGE,
+      SMALL,
+    ]);
+
+    const unnamed = await thread("which model is the default", undefined);
+    await waitForStatus(harness, unnamed.id, "idle", SLOW);
+    expect(await timelineText(harness, unnamed.id)).toContain(
+      "stand-in (standin-large): which model is the default",
+    );
+  }, 60_000);
+
+  it("D2: bb's reasoning level reaches the model as its thinking level, and the reasoning is shown", async () => {
+    await signInByKey("standin-key-for-thinking");
+    const thinking = await thread("think it over", LARGE, {
+      reasoningLevel: "high",
+    });
+    await waitForStatus(harness, thinking.id, "idle", SLOW);
+    expect(standIn.requests.at(-1)?.body.thinking).toMatchObject({
+      type: "enabled",
+    });
+    expect(await timelineText(harness, thinking.id)).toContain(
+      "stand-in (standin-large): think it over",
+    );
+    const reasoning = storedRows(harness, thinking.id).filter(
+      (row) =>
+        row.type === "item/completed" &&
+        (row.data.item as { type?: string }).type === "reasoning",
+    );
+    expect(reasoning).toHaveLength(1);
+    expect(JSON.stringify(reasoning)).toContain(
+      "Thinking about: think it over",
+    );
+
+    const plain = await thread("no thinking please", LARGE, {
+      reasoningLevel: "none",
+    });
+    await waitForStatus(harness, plain.id, "idle", SLOW);
+    const asked = standIn.requests.at(-1)?.body.thinking as
+      | { type?: string }
+      | undefined;
+    expect(asked === undefined || asked.type === "disabled").toBe(true);
+    expect(JSON.stringify(storedRows(harness, plain.id))).not.toContain(
+      "Thinking about:",
+    );
+  }, 60_000);
+
+  it("D2: a real model is given the system prompt and tools that each name a machine, and its tool call runs and goes back to it", async () => {
+    await signInByKey("standin-key-for-tools");
+    const created = await thread('/tool wait {"seconds":1}', SMALL);
+    await waitForStatus(harness, created.id, "idle", SLOW);
+    expect(completedTurns(harness, created.id)).toEqual(["completed"]);
+    expect(standIn.requests).toHaveLength(2);
+
+    const first = standIn.requests[0]?.body;
+    const system = JSON.stringify(first?.system);
+    expect(system).toContain("You run inside the bb server itself");
+    expect(system).toContain("take a required `machine` field");
+    const tools = new Map(
+      (first?.tools ?? []).map((tool) => [tool.name, tool.input_schema]),
+    );
+    expect([...tools.keys()].sort()).toEqual([
+      "bash",
+      "edit",
+      "machines",
+      "read",
+      "wait",
+      "write",
+    ]);
+    for (const name of ["bash", "read", "write", "edit"]) {
+      expect(tools.get(name)?.required).toContain("machine");
+    }
+
+    const second = JSON.stringify(standIn.requests[1]?.body.messages);
+    expect(second).toContain("tool_result");
+    expect(second).toContain("Waited 1 seconds.");
+    expect(await timelineText(harness, created.id)).toContain(
+      "The tool returned:",
+    );
+  }, 60_000);
+
+  it("D2: an answer the provider carries on with a fallback model after output has started is kept whole (the pi-ai patch carried from Do Code)", async () => {
+    await signInByKey("standin-key-for-the-fallback");
+    const created = await thread("/fallback carry on", LARGE);
+    await settled(created.id);
+    expect(completedTurns(harness, created.id)).toEqual(["completed"]);
+    const timeline = await timelineText(harness, created.id);
+    expect(timeline).toContain("This part came before the fallback.");
+    expect(timeline).toContain("stand-in after the fallback: carry on");
+    expect(timeline).not.toContain("unsupported mid-output model fallback");
   }, 60_000);
 });
