@@ -44,7 +44,14 @@ export default experimental_defineHostEntry({
       textResult(transcribeCodexVoice(input, context.signal)),
     "codex.ai.status": async (): Promise<CodexAiStatus> => {
       try {
-        await readCodexAuthCredentials(process.env);
+        const credentials = await readCodexAuthCredentials(process.env);
+        if (credentials.type === "chatgpt" && credentials.expired) {
+          return {
+            ready: false,
+            message:
+              "Your Codex session expired. Run `codex login` on the primary machine to sign in",
+          };
+        }
         return { ready: true };
       } catch (error) {
         return {
