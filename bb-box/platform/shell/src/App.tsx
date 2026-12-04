@@ -6,7 +6,18 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { ConfirmDialog, Group, ListRow, Mark, Page, Row, Section, Sheet } from "@bb-box/ui";
+import {
+  ConfirmDialog,
+  CopyLine,
+  Group,
+  ListRow,
+  Mark,
+  Page,
+  Row,
+  Section,
+  Sheet,
+  UnderRow,
+} from "@bb-box/ui";
 import {
   useCallback,
   useEffect,
@@ -27,7 +38,6 @@ import {
   type SignUp,
 } from "./api.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
-import { CheckIcon, CopyIcon } from "./icons.tsx";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
 /**
@@ -380,7 +390,6 @@ function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
 function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [members, setMembers] = useState<Person[]>([]);
   const [link, setLink] = useState<string | undefined>(undefined);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   /** Who the owner asked to remove, while the question is open. */
   const [removing, setRemoving] = useState<Person | undefined>(undefined);
@@ -452,33 +461,15 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
                 onClick={() =>
                   act(async () => {
                     setLink(location.origin + (await api.invite()).path);
-                    setCopied(false);
                   })
                 }
               />
             }
           />
           {link && (
-            <div className="bbx-row invitation">
-              <TextInput
-                label="Invitation link"
-                isLabelHidden
-                isReadOnly
-                size="sm"
-                value={link}
-                onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
-              />
-              <Button
-                size="sm"
-                label="Copy"
-                icon={copied ? <CheckIcon /> : <CopyIcon />}
-                onClick={() =>
-                  void navigator.clipboard?.writeText(link).then(() => setCopied(true))
-                }
-              >
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
+            <UnderRow>
+              <CopyLine label="Invitation link" value={link} />
+            </UnderRow>
           )}
         </Group>
       )}

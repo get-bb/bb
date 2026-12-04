@@ -145,10 +145,60 @@ body {
   flex-direction: column;
   gap: 0.125rem;
 }
-/* A refusal, said where it happened. */
+/* A group with nothing in it yet: one quiet line in place of rows. */
+.bbx-empty {
+  margin: 0;
+  padding: 0.875rem 1rem;
+}
+/* A line under the row it belongs to, in the same group, with no divider between. */
+.bbx-group-box > .bbx-under {
+  border-top: 0;
+}
+.bbx-under {
+  padding: 0 1rem 0.875rem;
+}
+/* A line to copy, and Copy beside it. */
+.bbx-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bbx-copy > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbx-copy input {
+  font-family: var(--font-family-code);
+}
+/* Its icon's lines at one width in screen pixels, as the shell's icons. */
+.bbx-copy svg * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke, 1.25px);
+}
+/* A refusal, said where it happened; nothing is drawn while there is nothing to say. */
 .bbx-refusal {
   margin: 0;
   color: var(--color-text-error);
+}
+.bbx-refusal:empty {
+  display: none;
+}
+/* A dialog with a task in it: what it asks, then its buttons at the foot. */
+.bbx-task-form {
+  display: contents;
+}
+.bbx-task-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+}
+.bbx-task-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 /* The question asked before something is undone for good. */
 .bbx-confirm,

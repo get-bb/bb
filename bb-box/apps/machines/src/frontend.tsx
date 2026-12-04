@@ -4,7 +4,7 @@
  * computer being paired sends its owner to confirm it. Calls Machines' API as the member.
  */
 import { connect } from "@bb-box/app-kit/frontend";
-import { SessionProvider, useSession, useTheme } from "@bb-box/app-kit/react";
+import { SessionProvider, useMembers, useSession, useTheme } from "@bb-box/app-kit/react";
 import { Sheet, UiProvider } from "@bb-box/ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,7 +30,9 @@ function Machines() {
     session.navigate(to);
     setAddress(to);
   };
-  const members = useMembers();
+  // For their names and the share dialog. Until the first answer (or if none comes), nobody: a
+  // name is then said as "Someone no longer here".
+  const members = useMembers().data ?? [];
   const page = pageOf(address);
   const title = page === "computers" ? "Computers" : "Connect a computer";
   useEffect(() => session.setTitle(title), [session, title]);
@@ -50,31 +52,6 @@ function Machines() {
       </Sheet>
     </UiProvider>
   );
-}
-
-/**
- * Everyone in the workspace, for their names and the share dialog: asked again when the frame
- * has the focus back, as the list of computers is. Until the first answer, nobody.
- */
-function useMembers() {
-  const session = useSession();
-  const [members, setMembers] = useState<Awaited<ReturnType<typeof session.members>>>([]);
-  useEffect(() => {
-    let current = true;
-    const read = () =>
-      void session.members().then(
-        (all) => current && setMembers(all),
-        // Names are then said as "Someone no longer here" until the next read.
-        (failure: unknown) => console.warn("machines: members not read", failure),
-      );
-    read();
-    window.addEventListener("focus", read);
-    return () => {
-      current = false;
-      window.removeEventListener("focus", read);
-    };
-  }, [session]);
-  return members;
 }
 
 createRoot(document.getElementById("root")!).render(

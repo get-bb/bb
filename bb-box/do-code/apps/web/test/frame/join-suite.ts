@@ -1937,7 +1937,8 @@ export function joinSuite(engine: Engine) {
       await ada.page.goto(`${platform.url}/a/machines/`);
       const command = app(ada).getByLabel("Command to connect a computer");
       await command.waitFor({ timeout: 30_000 });
-      expect(await command.textContent()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
+      // A line to copy (@bb-box/ui's CopyLine): a read-only field.
+      expect(await command.inputValue()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
       expect(await shown(ada, "commands run as that user")).toBeGreaterThan(0);
       expect(await shown(ada, "Sharing a computer shares what is on it.")).toBeGreaterThan(0);
       // A code nothing asked with is not valid: typed here, it is said so on the pairing page.

@@ -274,7 +274,8 @@ export const browserSuite = (engine: Engine) =>
               .poll(count, { timeout: 30_000, message: `${signal}, increment ${i + 1}` })
               .toBe(before + 1);
           }
-          expect(await ownerFrame.getByRole("alert").textContent()).toBe("");
+          // Hello's refusal line is there, and says nothing (it is not drawn while it says nothing).
+          expect(await ownerFrame.locator("[role=alert]").textContent()).toBe("");
         }
       } finally {
         await own.stop();
@@ -906,6 +907,35 @@ export const browserSuite = (engine: Engine) =>
       await page.goBack();
       await expect.poll(address).toBe("/a/router/");
       await expect.poll(() => frame.locator("#path").textContent()).toBe("/");
+      await page.close();
+    });
+
+    test("a page that reads window.frameElement (Astryx's dialogs and menus do) is told null, with no error said", async () => {
+      const page = await ada.context().newPage();
+      const errors: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      // WebKit's "Blocked a frame ... lacks the allow-same-origin flag" comes this way.
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(`${platform.url}/a/hello/`);
+      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      const hello = page.frames().find((frame) => frame.url().includes("/apps/hello/"))!;
+      // In a sandboxed frame it is null; WebKit says a security error at every read by the
+      // page's own script otherwise, which app-kit's connect() spares every app.
+      const read = await hello.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const script = document.createElement("script");
+            script.textContent =
+              "document.body.dataset.frameElement = String([window.frameElement, window.frameElement]);";
+            document.head.append(script);
+            resolve(document.body.dataset["frameElement"]);
+          }),
+      );
+      expect(read).toBe(",");
+      await page.waitForTimeout(200);
+      expect(errors).toEqual([]);
       await page.close();
     });
 

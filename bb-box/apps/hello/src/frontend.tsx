@@ -20,7 +20,7 @@ import {
   useSession,
   useTheme,
 } from "@bb-box/app-kit/react";
-import { Page, Sheet, UiProvider } from "@bb-box/ui";
+import { Page, Refusal, Sheet, UiProvider } from "@bb-box/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { HelloApi } from "./api.ts";
@@ -192,9 +192,7 @@ function Greeting({
           </div>
         </>
       )}
-      <p role="alert" className="bbx-refusal">
-        {refusal || (failure !== undefined && !notYet ? explain(failure) : "")}
-      </p>
+      <Refusal>{refusal || (failure !== undefined && !notYet ? explain(failure) : "")}</Refusal>
     </Page>
   );
 }
@@ -287,9 +285,7 @@ function Live({ nav }: { readonly nav: ReactNode }) {
           <li key={index}>{reply}</li>
         ))}
       </ul>
-      <p role="alert" className="bbx-refusal">
-        {refusal}
-      </p>
+      <Refusal>{refusal}</Refusal>
     </Page>
   );
 }
