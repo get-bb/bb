@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ancestorsOf, buildTree, filterTree } from "./file-tree.js";
+import {
+  absoluteTreePath,
+  ancestorsOf,
+  buildTree,
+  filterTree,
+  treeRelativePath,
+} from "./file-tree.js";
 
 describe("buildTree", () => {
   it("nests flat paths and sorts directories before files", () => {
@@ -81,5 +87,23 @@ describe("filterTree", () => {
 
     expect(filtered.nodes).toHaveLength(2);
     expect(filtered.expand.size).toBe(0);
+  });
+});
+
+describe("tree paths", () => {
+  it.each([
+    { root: "/repo/src", absolute: "/repo/src/lib/util.ts" },
+    { root: "/", absolute: "/util.ts" },
+    { root: "C:\\repo", absolute: "C:\\repo\\lib\\util.ts" },
+    { root: "C:\\", absolute: "C:\\util.ts" },
+  ])("round-trips entries under $root", ({ root, absolute }) => {
+    const entry = treeRelativePath(root, absolute);
+    expect(entry).not.toBeNull();
+    expect(entry).not.toContain("\\");
+    expect(absoluteTreePath(root, entry!)).toBe(absolute);
+  });
+
+  it("does not map a sibling folder that shares the root's prefix", () => {
+    expect(treeRelativePath("/repo/src", "/repo/src-old/util.ts")).toBeNull();
   });
 });
