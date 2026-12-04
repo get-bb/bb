@@ -19,6 +19,22 @@ another engineer's block. In the page loop the frame lanes use +60/+66/+72/+78 a
 otherwise. No permissions, privacy, pairing, masking or sandbox assertion is optional in the
 blocking Chromium suite for its area.
 
+## When changing words a person reads
+
+Before handing over your hash, search for the **old** words in the frame and package tests.
+From `bb-box/`:
+
+```sh
+git grep -n -F -- 'old words' do-code/apps/web/test/frame/join-suite.ts package/test
+```
+
+Do this for headings, menu items, navigation labels, empty states and errors. Update a
+matching text expectation if only the wording changed; if the behaviour changed, flag it to
+the lead instead of dropping the assertion. Rebuild the changed page and run `pnpm loop page`
+for a match in the frame suite. If it is in the exhaustive Settings walk, use
+`BB_BOX_EXTENDED=1 pnpm loop page` to include that walk in Chromium. List package matches
+for the lead's packaged check. A string edit does not need a suite restructure.
+
 ## Remote gates
 
 Install `tools/gate.sh` alongside (not over) the original `check-on-omarchy.sh` on bee. Use
