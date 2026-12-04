@@ -1415,15 +1415,19 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     }
   }
 
+  async function forgetLoadedPlugin(id: string): Promise<void> {
+    await withLifecycleLock(id, () => disposeOne(id));
+    statuses.delete(id);
+    handlerStats.delete(id);
+    registrationProblems.delete(id);
+    appBundles.delete(id);
+    brandingAssets.delete(id);
+    identities.delete(id);
+  }
+
   async function removeInstalled(row: InstalledPluginRow): Promise<void> {
     const providerIds = pluginProviderIds(row);
-    await withLifecycleLock(row.id, () => disposeOne(row.id));
-    statuses.delete(row.id);
-    handlerStats.delete(row.id);
-    registrationProblems.delete(row.id);
-    appBundles.delete(row.id);
-    brandingAssets.delete(row.id);
-    identities.delete(row.id);
+    await forgetLoadedPlugin(row.id);
     await deleteRemovedPluginData(row, providerIds);
     deleteInstalledPlugin(deps.db, row.id);
     const managedDir =
@@ -1905,13 +1909,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
         const row = getInstalledPlugin(deps.db, id);
         if (row === undefined) {
-          await withLifecycleLock(id, () => disposeOne(id));
-          statuses.delete(id);
-          handlerStats.delete(id);
-          registrationProblems.delete(id);
-          appBundles.delete(id);
-          brandingAssets.delete(id);
-          identities.delete(id);
+          await forgetLoadedPlugin(id);
           await syncCliSkill();
           notifyPluginsChanged();
           return false;

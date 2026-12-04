@@ -41,6 +41,15 @@ export function upsertPluginSourceInstall(
     .run();
 }
 
+export function deletePluginSourceInstall(
+  db: DbQueryConnection,
+  pluginId: string,
+): void {
+  db.delete(pluginSourceInstalls)
+    .where(eq(pluginSourceInstalls.pluginId, pluginId))
+    .run();
+}
+
 export function listUserPluginChoices(
   db: DbQueryConnection,
 ): UserPluginChoiceRow[] {

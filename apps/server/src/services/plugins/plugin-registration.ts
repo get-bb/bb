@@ -14,6 +14,7 @@ import {
 import {
   getInstalledPlugin,
   clearUserPluginChoices,
+  deletePluginSourceInstall,
   listUnnormalizedPluginRegistrations,
   normalizeInstalledPluginRegistration,
   setInstalledPluginSourceClassification,
@@ -418,7 +419,9 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
           enabled: movedFrom?.enabled ?? true,
         });
         clearUserPluginChoices(deps.db, manifest.id);
-        if (args.offeredBy !== null) {
+        if (args.offeredBy === null) {
+          deletePluginSourceInstall(deps.db, manifest.id);
+        } else {
           upsertPluginSourceInstall(deps.db, {
             pluginId: manifest.id,
             ...args.offeredBy,

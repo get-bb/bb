@@ -66,6 +66,29 @@ function packagedLoadCount(): number {
   return (globals.__packagedBuiltinLoads as number | undefined) ?? 0;
 }
 
+async function writeTeamNotesPlugin(workDir: string): Promise<string> {
+  const teamRoot = join(workDir, "bb-plugin-team-notes");
+  await mkdir(teamRoot, { recursive: true });
+  await writeFile(
+    join(teamRoot, "package.json"),
+    JSON.stringify({
+      name: "bb-plugin-team-notes",
+      version: "0.1.0",
+      bb: {
+        name: "Team notes",
+        description: "Installed by another source.",
+        branding: { icon: "Zap" },
+        server: "./server.ts",
+      },
+    }),
+  );
+  await writeFile(
+    join(teamRoot, "server.ts"),
+    "export default function plugin() {}",
+  );
+  return teamRoot;
+}
+
 async function writePackagedBuiltinSource(
   workDir: string,
   names: readonly string[],
@@ -633,25 +656,7 @@ describe("builtin plugin reconciliation", () => {
   });
 
   it("leaves plugins another source installed alone when only bb's built-ins reconcile", async () => {
-    const teamRoot = join(workDir, "bb-plugin-team-notes");
-    await mkdir(teamRoot, { recursive: true });
-    await writeFile(
-      join(teamRoot, "package.json"),
-      JSON.stringify({
-        name: "bb-plugin-team-notes",
-        version: "0.1.0",
-        bb: {
-          name: "Team notes",
-          description: "Installed by another source.",
-          branding: { icon: "Zap" },
-          server: "./server.ts",
-        },
-      }),
-    );
-    await writeFile(
-      join(teamRoot, "server.ts"),
-      "export default function plugin() {}",
-    );
+    const teamRoot = await writeTeamNotesPlugin(workDir);
     service = createService({ db, dataDir: join(workDir, "data") });
     await service.start();
     await service.installPath(teamRoot);
@@ -674,6 +679,27 @@ describe("builtin plugin reconciliation", () => {
         status: "running",
         offeredBy: { sourceId: "team", installedBy: "source" },
       },
+    ]);
+  });
+
+  it("forgets the source that installed a plugin once the user reinstalls it from their own source", async () => {
+    const teamRoot = await writeTeamNotesPlugin(workDir);
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+    await service.installPath(teamRoot);
+    upsertPluginSourceInstall(db, {
+      pluginId: "team-notes",
+      sourceId: "team",
+      sourceName: "Team",
+      installedBy: "source",
+      updatedAt: 1,
+    });
+
+    await service.installPath(teamRoot);
+
+    expect(service.list()).toMatchObject([
+      { id: "builtin-fixture" },
+      { id: "team-notes", status: "running", offeredBy: null },
     ]);
   });
 
