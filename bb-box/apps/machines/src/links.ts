@@ -490,19 +490,25 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         const started = startsWithinHour(address, now);
         const waitingHere =
           store.get<{ n: number }>(
-            "select count(*) as n from pairing where address = ? and machine is null",
+            "select count(*) as n from pairing where address = ? and machine is null and refused = 0",
             address,
           )?.n ?? 0;
-        if (
-          waitingHere >= MAX_PENDING_PER_ADDRESS ||
-          started.length >= MAX_STARTS_PER_ADDRESS_HOUR
-        ) {
+        if (started.length >= MAX_STARTS_PER_ADDRESS_HOUR) {
           return {
             status: 429,
             body: {
               name: "TooMany",
               error:
                 "This address has asked to pair too many computers just now. Pair the ones waiting, or try again in an hour.",
+            },
+          };
+        }
+        if (waitingHere >= MAX_PENDING_PER_ADDRESS) {
+          return {
+            status: 429,
+            body: {
+              name: "TooMany",
+              error: `${MAX_PENDING_PER_ADDRESS} computers from this address are waiting to be paired. Pair one or cancel one on the page its code opens, or wait up to ten minutes for one to run out, then try again.`,
             },
           };
         }
@@ -543,7 +549,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         };
       };
 
-      /** Whether a member confirmed: then its token, handed over once. */
+      /** Whether a member confirmed, or cancelled: then its token, handed over once. */
       const pairPoll = (input: unknown) => {
         const said = (typeof input === "object" && input !== null ? input : {}) as Record<
           string,
@@ -551,11 +557,20 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         >;
         const pollToken = typeof said["pollToken"] === "string" ? said["pollToken"] : "";
         return store.transaction(() => {
-          const row = store.get<{ code: string; expires_at: number; machine: string | null }>(
-            "select code, expires_at, machine from pairing where poll_hash = ?",
+          const row = store.get<{
+            code: string;
+            expires_at: number;
+            machine: string | null;
+            refused: number;
+          }>(
+            "select code, expires_at, machine, refused from pairing where poll_hash = ?",
             sha256(pollToken),
           );
           if (row === undefined || row.expires_at < Date.now()) return { status: "expired" };
+          if (row.refused === 1) {
+            store.run("delete from pairing where code = ?", row.code);
+            return { status: "refused" };
+          }
           if (row.machine === null) return { status: "pending" };
           store.run("delete from pairing where code = ?", row.code);
           const machine = store.get<{ id: string; name: string }>(
@@ -652,7 +667,7 @@ DIR="\${DOCODE_DAEMON_DIR:-$HOME/.do-code}"
 mkdir -p "$DIR/bin"
 curl -fsSL "${server}/daemon.js" -o "$DIR/bin/daemon.cjs"
 chmod 755 "$DIR/bin/daemon.cjs"
-echo "Installed the daemon to $DIR/bin/daemon.cjs"
+echo "Installed the program to $DIR/bin/daemon.cjs"
 echo "To keep it running in the background later: node $DIR/bin/daemon.cjs ${server} --install-service"
 exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
 `);

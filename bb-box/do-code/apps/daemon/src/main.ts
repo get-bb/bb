@@ -136,7 +136,7 @@ async function pair(server: string, readOnly: boolean, name: string | undefined)
     for (;;) {
       await sleep(POLL_INTERVAL_MS);
       const result = await post<{
-        status: "pending" | "approved" | "expired";
+        status: "pending" | "approved" | "expired" | "refused";
         computerId?: string;
         name?: string;
         token?: string;
@@ -147,6 +147,11 @@ async function pair(server: string, readOnly: boolean, name: string | undefined)
       if (result.status === "expired") {
         log("That code expired. Starting over.");
         break;
+      }
+      if (result.status === "refused") {
+        throw new Refused(
+          "Pairing was cancelled on the page. To pair this computer, run the command again.",
+        );
       }
       const config: Config = {
         server,

@@ -90,6 +90,26 @@ function Asking({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
 
+  /**
+   * Cancel refuses the request: the program asking hears so and stops, and the code stops
+   * counting among its address's waiting ones at once. A code gone meanwhile is as good.
+   */
+  const refuse = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await machines.call("pairing.refuse", { code: pairing.code });
+    } catch (failure) {
+      if (!(failure instanceof BbError && failure.name === "NotFound")) {
+        setError(failure instanceof Error ? failure.message : "Something went wrong.");
+        setBusy(false);
+        return;
+      }
+    }
+    cancel();
+  };
+
   const confirm = async () => {
     if (busy) return;
     setBusy(true);
@@ -137,7 +157,7 @@ function Asking({
       {error !== undefined && <Refusal>{error}</Refusal>}
       <div className="mx-actions">
         <Button label="Confirm" variant="primary" isLoading={busy} onClick={() => void confirm()} />
-        <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
+        <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={() => void refuse()} />
       </div>
     </Page>
   );

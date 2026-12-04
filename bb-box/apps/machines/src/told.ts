@@ -6,10 +6,18 @@
  * is told to nobody: no member's page lists it as hers.
  *
  * Best effort: a word that is not told leaves a page to read again when it is next looked at.
+ * One not told because Machines is stopping (`stopTelling`) is not worth a line: every link
+ * closes then, and the platform is going too.
  */
 import { members, publish } from "@bb-box/app-kit";
 import { machinesApi } from "./api.ts";
 import type { MachineRow, StoreShape } from "./store.ts";
+
+let stopping = false;
+/** Machines is stopping: what is not told from now on is not said in the log. */
+export const stopTelling = () => {
+  stopping = true;
+};
 
 /** The members who may see a computer, as a page of theirs lists it. */
 export const seers = async (store: StoreShape, row: MachineRow | undefined) => {
@@ -50,6 +58,8 @@ export const tell = (
     await Promise.all(
       told.map(({ member, type }) => publish(machinesApi, "computers", member, { type, machine })),
     );
-  })().catch((error: unknown) =>
-    console.error(`A change of ${machine} was not told to every page: ${String(error)}`),
-  );
+  })().catch((error: unknown) => {
+    if (!stopping) {
+      console.error(`A change of ${machine} was not told to every page: ${String(error)}`);
+    }
+  });

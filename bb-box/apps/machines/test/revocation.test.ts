@@ -417,6 +417,8 @@ describe("ending access ends the work", () => {
       const took = Date.now() - at;
       await gone(7952, 7953);
       expect(platform.output()).not.toContain("did not stop in time");
+      // Its computer going offline as Machines stops is not a change worth a line.
+      expect(platform.output()).not.toContain("was not told to every page");
       // Its own were stopped; the other daemon's job runs on, and its log is its own.
       expect(sleeping(7951)).toEqual([running.pid]);
       expect(readFileSync(join(theirs, "now", "output.log"), "utf8")).toBe("");

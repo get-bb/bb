@@ -717,6 +717,34 @@
         "TooMany"
       ]
     },
+    "pairing.refuse": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "TooMany"
+      ]
+    },
     "update": {
       "kind": "mutation",
       "visibility": "public",

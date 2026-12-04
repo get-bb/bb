@@ -61,7 +61,9 @@ const schema = `
     expires_at integer not null,
     machine text,
     -- Who asked, as \`addressKey\` counts them: one address has at most 5 waiting.
-    address text
+    address text,
+    -- Cancelled on the confirm page: no longer waiting, and its daemon's next poll is told.
+    refused integer not null default 0
   );
   -- Jobs an app asked to be told the end of (\`jobs.watch\`), by the scope on the machine and
   -- the app's own: asked of the daemon again each time it connects, until the end is told.
@@ -151,6 +153,9 @@ export class Store extends Context.Service<Store, StoreShape>()("machines/Store"
           const columns = db.prepare("pragma table_info(pairing)").all() as Array<{ name: string }>;
           if (!columns.some((column) => column.name === "address")) {
             db.exec("alter table pairing add column address text");
+          }
+          if (!columns.some((column) => column.name === "refused")) {
+            db.exec("alter table pairing add column refused integer not null default 0");
           }
           chmodSync(file, 0o600);
           return db;
