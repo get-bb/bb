@@ -513,8 +513,10 @@ export function implementWorktreeIndex(bb: ServerApi): void {
           reason: NO_WAY,
         })),
       ],
-      rules: after.rules,
-      lastRun: toldTo(after.lastRun, caller.user),
+      // The rules, and how they last ran, are the owner's.
+      ...(caller.role === "owner"
+        ? { rules: after.rules, lastRun: toldTo(after.lastRun, caller.user) }
+        : {}),
     };
   });
 

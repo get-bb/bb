@@ -88,8 +88,8 @@ type Listed = {
     thread: { id: string } | null;
   }[];
   unreachable: { machineId: string; machine: string; reason: string }[];
-  rules: Record<string, unknown>;
-  lastRun: {
+  rules?: Record<string, unknown>;
+  lastRun?: {
     results: { machine: string; path: string; outcome: string; reason: string }[];
   } | null;
 };
@@ -137,9 +137,13 @@ test("a person lists and removes the worktrees their threads made and nobody els
   ).toMatchObject({ results: [{ outcome: "failed", reason: "not a known worktree" }] });
   expect([await there(adasPath), await there(beasPath)]).toEqual(["there", "there"]);
 
-  // The rules are the owner's: Bea may read them, not set them or sweep by them.
+  // The rules are the owner's: Bea is not told them, nor how they last ran, and may not set
+  // them or sweep by them.
+  expect(beasList).not.toHaveProperty("rules");
+  expect(beasList).not.toHaveProperty("lastRun");
+  expect(adasList.rules).toMatchObject({ archivedDays: null });
   for (const [op, input] of [
-    ["git.setWorktreeRules", { rules: { ...beasList.rules, archivedDays: 0 } }],
+    ["git.setWorktreeRules", { rules: { ...adasList.rules, archivedDays: 0 } }],
     ["git.sweepWorktrees", {}],
   ] as const) {
     const { status, body } = await bea.call(op, input);
@@ -150,16 +154,14 @@ test("a person lists and removes the worktrees their threads made and nobody els
   }
 
   // Ada's rule takes Bea's worktree once her thread is archived, done as Bea; Ada is told
-  // nothing of it, and Bea is.
+  // nothing of it, and Bea finds it gone from her list.
   await ada.ok("git.setWorktreeRules", { rules: { ...adasList.rules, archivedDays: 0 } });
   await bea.ok("threads.archive", { threadId: beas });
   expect(await ada.ok("git.sweepWorktrees", {})).toMatchObject({ by: "now", results: [] });
   expect([await there(adasPath), await there(beasPath)]).toEqual(["there", "gone"]);
   const after = await listOf(bea);
   expect(after.worktrees).toEqual([]);
-  expect(after.lastRun?.results).toMatchObject([
-    { path: beasPath, outcome: "removed", reason: "archived" },
-  ]);
+  expect(after).not.toHaveProperty("lastRun");
   expect((await listOf(ada)).lastRun?.results).toEqual([]);
 
   // Ada removes her own.
@@ -201,14 +203,12 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   ).toMatchObject({ results: [{ path: onePath, machine: "renamed-box", outcome: "removed" }] });
   expect(await there(onePath)).toBe("gone");
 
-  // Swept by the rules, as Bea, who is told it.
+  // Swept by the rules, as Bea.
   await ada.ok("git.setWorktreeRules", { rules: { ...listed.rules, archivedDays: 0 } });
   await bea.ok("threads.archive", { threadId: beas });
   await ada.ok("git.sweepWorktrees", {});
   expect(await there(beasPath)).toBe("gone");
-  expect((await listOf(bea)).lastRun?.results).toMatchObject([
-    { path: beasPath, machine: "renamed-box", outcome: "removed", reason: "archived" },
-  ]);
+  expect(pathsOf(await listOf(bea))).toEqual([]);
   await ada.ok("git.setWorktreeRules", { rules: listed.rules });
 
   // Read-only, it cannot be reached: its worktree is still listed, as last known, and why is said.

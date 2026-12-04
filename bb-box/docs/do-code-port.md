@@ -59,7 +59,8 @@ the backend and of the web app; their numbers are the ones below.
    plans, and its plans, and does neither. The worktrees a person's threads make are that
    person's: listed and removed on their own Worktrees page (`git.listWorktrees`,
    `git.removeWorktrees`), never shown to anyone else, the server's owner and a thread's reader
-   included. The rules by which the server sweeps them every hour are the owner's to set. A
+   included. The rules by which the server sweeps them every hour are the owner's to set, and
+   the owner's alone to read, with how they last ran: anyone else's list has neither. A
    worktree is only reached through a thread of whoever made it, as them (its own, or another
    of theirs where it was deleted), so the machines they may use decide; nothing is run on a
    computer with no thread behind it. The index keeps a worktree by its computer's id, which a

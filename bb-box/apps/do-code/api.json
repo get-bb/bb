@@ -580,9 +580,7 @@
         },
         "required": [
           "worktrees",
-          "unreachable",
-          "rules",
-          "lastRun"
+          "unreachable"
         ]
       },
       "errors": [

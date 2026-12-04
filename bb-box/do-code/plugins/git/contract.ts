@@ -289,7 +289,8 @@ export const git = contract("git", {
   /**
    * The worktrees the caller's threads made, with what each machine says of them now, looked at
    * through a thread of theirs, as them. Nobody else's: a thread's reader sees none of them. The
-   * rules are the server's, the same for everyone, and the last sweep's results are the caller's.
+   * rules, and the last sweep's results (the caller's own), are told to the owner alone: they
+   * are absent from anyone else's reply.
    */
   listWorktrees: op({
     scope: "store",
@@ -304,8 +305,8 @@ export const git = contract("git", {
       unreachable: Type.Array(
         Type.Object({ machineId: Type.String(), machine: Type.String(), reason: Type.String() }),
       ),
-      rules: Type.Unsafe<WorktreeRules>(Type.Any()),
-      lastRun: Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()]),
+      rules: Type.Optional(Type.Unsafe<WorktreeRules>(Type.Any())),
+      lastRun: Type.Optional(Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()])),
     }),
     description: "The worktrees your threads made, on every machine",
     doors: { http: { method: "GET", path: "/worktrees" } },
