@@ -22,8 +22,11 @@ export const sweepMs = 60 * 1000;
 export const keepAliveMs = 10_000;
 /** A connection whose unsent bytes pass this is closed; the frame reconnects from its position. */
 export const maxUnsentBytes = 512 * 1024;
-/** A comment line follows the last event of a burst once nothing has been written for this long. */
-export const trailerMs = 10;
+/**
+ * A comment line follows the last event of a burst once nothing has been written for each of
+ * these: the first soon after it, the others in case the reader took the first with the event.
+ */
+export const trailersMs = [10, 100, 500];
 /** Subscriptions one connection may hold. */
 export const maxSubscriptions = 100;
 /** A connection told it is closed that has not finished within this long is destroyed. */
@@ -245,9 +248,11 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         const id = `c_${randomBytes(8).toString("hex")}`;
         let closed = false;
         const keepAlive = setInterval(() => write(": ping\n\n"), keepAliveMs);
-        /** When the last event was written, and the timer that follows it with a trailer. */
+        /** When the last event was written, the timer that follows it with a trailer, and how
+         * many of `trailersMs` have gone out since. */
         let lastEventAt = 0;
         let trailer: NodeJS.Timeout | undefined;
+        let trailed = 0;
         const close = (reason?: { name: string; message: string }) => {
           if (closed) return;
           closed = true;
@@ -275,24 +280,31 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           if (response.writableLength > maxUnsentBytes) close();
           return !closed;
         };
-        // Some readers (Playwright's WebKit) hand the page only the start of what arrives and
-        // hold the rest until more bytes arrive. So a short comment line follows the last event
-        // of a burst, once nothing more has been written for `trailerMs`: it must arrive on its
-        // own to push the rest through, and so must not go out with the event. One per burst,
-        // not one per event.
+        // Some readers (Playwright's WebKit) hand the page nothing of a read until another
+        // read brings more bytes. So a short comment line follows the last event of a burst,
+        // once nothing more has been written for 10 ms: it must arrive in a read of its own to
+        // push the event through. A reader slow to read (a busy machine) takes the event and
+        // that line in one read, and would hold both until the keep-alive: so another follows
+        // at 100 ms of quiet, and another at 500. Three per burst, not per event.
         const trail = () => {
           const quiet = Date.now() - lastEventAt;
-          if (quiet < trailerMs) {
-            trailer = setTimeout(trail, trailerMs - quiet);
+          const due = trailersMs[trailed]!;
+          if (quiet < due) {
+            trailer = setTimeout(trail, due - quiet);
             return;
           }
-          trailer = undefined;
           write(":\n\n");
+          trailed++;
+          trailer =
+            trailed < trailersMs.length
+              ? setTimeout(trail, trailersMs[trailed]! - quiet)
+              : undefined;
         };
         const send = (text: string) => {
           if (!write(text)) return;
           lastEventAt = Date.now();
-          trailer ??= setTimeout(trail, trailerMs);
+          trailed = 0;
+          trailer ??= setTimeout(trail, trailersMs[0]);
         };
         const connection: Live = {
           id,
