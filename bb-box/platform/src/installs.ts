@@ -19,6 +19,7 @@ import {
   existsSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   renameSync,
   rmSync,
@@ -40,6 +41,7 @@ import { forbidden, invalidInput, notFound, Refused } from "./errors.ts";
 import { privateDir } from "./files.ts";
 import { Settings } from "./settings.ts";
 import { unpack, UnpackRefused } from "./unpack.ts";
+import { commitArchive, deleteRepo, mainTip, repoDir } from "./repos.ts";
 
 /** Who asks for a change: a member, by id and role. Only the owner may. */
 export interface Asker {
@@ -50,8 +52,13 @@ export interface Asker {
 /** One version of an app, as the list shows it. */
 export interface VersionView {
   readonly n: number;
-  /** `bb-box`: came with bb box, run in place. `upload`: a `.tgz` the owner installed. */
-  readonly source: "bb-box" | "upload";
+  /**
+   * `bb-box`: came with bb box, run in place. `upload`: a `.tgz` the owner installed. `git`: a
+   * commit pushed to `main` of the app's repository (git.ts).
+   */
+  readonly source: "bb-box" | "upload" | "git";
+  /** For a version that came by push: the commit's full hash. */
+  readonly commit?: string;
   readonly installedBy: string | null;
   readonly installedAt: number;
   /** `ready` (its files are there), `refused` (it did not go live) or `gone`. */
@@ -81,6 +88,20 @@ export interface AppView {
   readonly versions: ReadonlyArray<VersionView>;
   /** Whether its own data folder (`<data>/apps/<id>`) is there: kept after a removal. */
   readonly dataKept: boolean;
+  /**
+   * Whether it has a git repository with a `main` (`<data>/git/<id>.git`): kept after a
+   * removal, and installed again from by `installAgain` when no version came with bb box.
+   */
+  readonly repository: boolean;
+}
+
+/** Where a version comes from when it is not an upload: a commit pushed to `main` (git.ts). */
+export interface Pushed {
+  readonly source: "git";
+  /** The commit's full hash. */
+  readonly commit: string;
+  /** The repository's name: `app.json`'s `id` must be the same. */
+  readonly repository: string;
 }
 
 /** What an operation that worked did, in a sentence. */
@@ -103,6 +124,7 @@ export interface InstallsShape {
   readonly install: (
     archive: AsyncIterable<Uint8Array>,
     by: Asker,
+    pushed?: Pushed,
   ) => Effect.Effect<Done, Refused>;
   /** Makes a version that is there live: going back, or forward again. */
   readonly makeLive: (
@@ -122,14 +144,59 @@ export interface InstallsShape {
     Done & { readonly removed: ReadonlyArray<string> },
     Refused
   >;
-  /** Makes the version that came with bb box live again (after a removal, say). */
+  /**
+   * Makes the version that came with bb box live again (after a removal, say); for an app with
+   * none, installs the tip of `main` of its repository, as a push of it would.
+   */
   readonly installAgain: (
     id: string,
     by: Asker,
   ) => Effect.Effect<Done, Refused>;
-  /** Deletes a removed app's own data folder, for good. Refused while the app is installed. */
+  /**
+   * Deletes a removed app's own data folder and its repository, for good. Refused while the app
+   * is installed.
+   */
   readonly deleteData: (id: string, by: Asker) => Effect.Effect<Done, Refused>;
 }
+
+/** An id an app may have, as a name in a path (apps.ts checks the manifest's). */
+const appIdPattern = /^[a-z0-9-]+$/;
+
+/**
+ * Why a version cannot run as it was sent: it has a backend, its `package.json` names
+ * dependencies, and there is no `node_modules` beside it. Nothing is installed or built on the
+ * box yet (step 3), so what is sent is what runs; this is said before anything is started,
+ * rather than as the backend's failure to load what it imports.
+ */
+export const dependenciesMissing = (folder: AppFolder, dir: string) => {
+  if (folder.backend === undefined) return undefined;
+  const file = join(dir, "package.json");
+  if (!existsSync(file) || existsSync(join(dir, "node_modules")))
+    return undefined;
+  let names: string[] = [];
+  try {
+    const json = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const dependencies =
+      typeof json === "object" && json !== null
+        ? (json as Record<string, unknown>)["dependencies"]
+        : undefined;
+    if (
+      typeof dependencies === "object" &&
+      dependencies !== null &&
+      !Array.isArray(dependencies)
+    )
+      names = Object.keys(dependencies);
+  } catch {
+    // Not JSON: Node will say so when the backend starts; nothing to say here.
+    return undefined;
+  }
+  if (names.length === 0) return undefined;
+  const shown =
+    names.length > 3
+      ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
+      : names.join(", ");
+  return `package.json: it names dependencies (${shown}), and there is no node_modules beside it. Nothing is installed or built on the box yet, so what is sent is what runs: send node_modules with it, bundle the backend into files of its own, or move what only the page's build needs to devDependencies.`;
+};
 
 /** How many versions of an app the owner installed are kept besides the live one. */
 export const keptVersions = 4;
@@ -142,7 +209,8 @@ interface AppRow {
 interface VersionRow {
   readonly app: string;
   readonly n: number;
-  readonly source: "bb-box" | "upload";
+  readonly source: "bb-box" | "upload" | "git";
+  readonly git_commit: string | null;
   readonly installed_by: string | null;
   readonly installed_at: number;
   readonly digest: string | null;
@@ -406,13 +474,15 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       /** Removes these apps: out of the router and the rail, backends stopped, files deleted. */
       const removeAll = (ids: ReadonlyArray<string>, by: string | null) =>
         Effect.promise(async () => {
+          // The record first: the rail's list changes with `drop`, and a page that reads the
+          // list of apps then must find them removed.
+          for (const id of ids) setLive(id, null, by);
           for (const id of ids) apps.drop(id);
           await Promise.all(ids.map((id) => backends.stop(id)));
           for (const id of ids) {
-            setLive(id, null, by);
             problems.delete(id);
             db.run(
-              "update versions set state = 'gone' where app = ? and source = 'upload' and state = 'ready'",
+              "update versions set state = 'gone' where app = ? and source != 'bb-box' and state = 'ready'",
               id,
             );
             // The app's own data (`<data>/apps/<id>`) is kept: installing it again finds it.
@@ -425,7 +495,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
         const live = appRow(id)?.live ?? null;
         const ready = db
           .all<{ n: number }>(
-            "select n from versions where app = ? and source = 'upload' and state = 'ready' order by n desc",
+            "select n from versions where app = ? and source != 'bb-box' and state = 'ready' order by n desc",
             id,
           )
           .filter((row) => row.n !== live);
@@ -447,6 +517,13 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       // ---- At start (docs/installing-apps.md, "At start") ---------------------------------
 
       yield* Effect.gen(function* () {
+        // A table from before pushes were taken has no column for the commit.
+        if (
+          !db
+            .all<{ name: string }>("pragma table_info(versions)")
+            .some((column) => column.name === "git_commit")
+        )
+          db.exec("alter table versions add column git_commit text");
         privateDir(versionsDir);
         const { apps: found, refused } = loadApps(settings.appsDir);
         for (const sentence of refused)
@@ -562,7 +639,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
               setLive(id, null, null);
               problems.delete(id);
               db.run(
-                "update versions set state = 'gone' where app = ? and source = 'upload' and state = 'ready'",
+                "update versions set state = 'gone' where app = ? and source != 'bb-box' and state = 'ready'",
                 id,
               );
               rmSync(join(versionsDir, id), { recursive: true, force: true });
@@ -578,7 +655,11 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           }
           for (const n of existsSync(at) ? readdirSync(at) : []) {
             const row = /^\d+$/.test(n) ? versionRow(id, Number(n)) : undefined;
-            if (row?.source !== "upload" || row.state !== "ready")
+            if (
+              row === undefined ||
+              row.source === "bb-box" ||
+              row.state !== "ready"
+            )
               rmSync(join(at, n), { recursive: true, force: true });
           }
         }
@@ -587,7 +668,11 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
 
       // ---- The operations ----------------------------------------------------------------
 
-      const install = (archive: AsyncIterable<Uint8Array>, by: Asker) =>
+      const install = (
+        archive: AsyncIterable<Uint8Array>,
+        by: Asker,
+        pushed?: Pushed,
+      ) =>
         Effect.gen(function* () {
           yield* ownerOnly(by);
           const staging = join(
@@ -620,8 +705,22 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           if (typeof loaded !== "object") {
             discard();
             return yield* invalidInput(
-              loaded ?? "The archive has no app.json at its top.",
+              loaded ??
+                (pushed === undefined
+                  ? "The archive has no app.json at its top."
+                  : `Commit ${pushed.commit.slice(0, 7)} has no app.json at the top of the repository.`),
             );
+          }
+          if (pushed !== undefined && loaded.id !== pushed.repository) {
+            discard();
+            return yield* invalidInput(
+              `app.json: its id is "${loaded.id}", and this is the repository of "${pushed.repository}". Push it to the repository named for its id, or change the id.`,
+            );
+          }
+          const missing = dependenciesMissing(loaded, unpacked);
+          if (missing !== undefined) {
+            discard();
+            return yield* invalidInput(missing);
           }
           const digest = folderDigest(unpacked);
           // Once begun, an operation runs to its end even if whoever asked has gone: never half
@@ -629,7 +728,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           return yield* lock
             .withPermit(
               Effect.uninterruptible(
-                installUnpacked(loaded, unpacked, digest, discard, by),
+                installUnpacked(loaded, unpacked, digest, discard, by, pushed),
               ),
             )
             .pipe(Effect.onInterrupt(() => Effect.sync(discard)));
@@ -642,6 +741,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
         digest: string,
         discard: () => void,
         by: Asker,
+        pushed: Pushed | undefined,
       ) =>
         Effect.gen(function* () {
           const current = apps.byId(loaded.id);
@@ -671,9 +771,11 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           discard();
           ensureApp(loaded.id, by.id);
           db.run(
-            "insert into versions (app, n, source, installed_by, installed_at, digest, state) values (?, ?, 'upload', ?, ?, ?, 'ready')",
+            "insert into versions (app, n, source, git_commit, installed_by, installed_at, digest, state) values (?, ?, ?, ?, ?, ?, ?, 'ready')",
             loaded.id,
             n,
+            pushed?.source ?? "upload",
+            pushed?.commit ?? null,
             by.id,
             Date.now(),
             digest,
@@ -799,9 +901,37 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             id,
           );
           if (row === undefined || row.state !== "ready") {
-            return yield* notFound(`${id} does not come with this bb box.`);
+            return yield* notFound(
+              `${id} does not come with this bb box, and has no repository here with a main.`,
+            );
           }
           return yield* makeLive(id, row.n, by);
+        });
+
+      /**
+       * Install again: the version that came with bb box, or else the tip of `main` of the app's
+       * repository, installed as a push of it would be (unpacked before the lock, as any install).
+       */
+      const installAgainOrTip = (id: string, by: Asker) =>
+        Effect.gen(function* () {
+          yield* ownerOnly(by);
+          const bundledRow = db.get<VersionRow>(
+            "select * from versions where app = ? and source = 'bb-box' and state = 'ready'",
+            id,
+          );
+          const tip =
+            bundledRow === undefined && appIdPattern.test(id)
+              ? mainTip(settings.dataDir, id)
+              : undefined;
+          if (tip === undefined)
+            return yield* lock.withPermit(
+              Effect.uninterruptible(installAgain(id, by)),
+            );
+          return yield* install(
+            commitArchive(settings.dataDir, repoDir(settings.dataDir, id), tip),
+            by,
+            { source: "git", commit: tip, repository: id },
+          );
         });
 
       const deleteData = (id: string, by: Asker) =>
@@ -820,14 +950,21 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           }
           // An id as app.json has it, so the folder is always one inside `<data>/apps`.
           const dir = dataDirOf(id);
-          if (!/^[a-z0-9-]+$/.test(id) || !existsSync(dir)) {
+          const repo = repoDir(settings.dataDir, id);
+          const kept = appIdPattern.test(id) && existsSync(dir);
+          const pushed = appIdPattern.test(id) && existsSync(repo);
+          if (!kept && !pushed) {
             return yield* notFound(`There is no data of ${name} kept here.`);
           }
           rmSync(dir, { recursive: true, force: true });
+          // Its repository goes with it: what was pushed is the app's too.
+          deleteRepo(settings.dataDir, id);
           return {
             app: id,
             version: null,
-            message: `The data of ${name} is deleted.`,
+            message: pushed
+              ? `The data of ${name} and its repository are deleted.`
+              : `The data of ${name} is deleted.`,
           };
         });
 
@@ -840,10 +977,15 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             const versions = versionRows(row.id);
             const app = apps.byId(row.id);
             const dataKept = existsSync(dataDirOf(row.id));
-            // A removed app is listed while there is a version to make live, or its data.
+            const repository =
+              existsSync(repoDir(settings.dataDir, row.id)) &&
+              mainTip(settings.dataDir, row.id) !== undefined;
+            // A removed app is listed while there is a version to make live, its data, or its
+            // repository.
             if (
               row.live === null &&
               !dataKept &&
+              !repository &&
               !versions.some((version) => version.state === "ready")
             )
               return [];
@@ -863,12 +1005,16 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
                 versions: versions.map((version) => ({
                   n: version.n,
                   source: version.source,
+                  ...(version.git_commit === null
+                    ? {}
+                    : { commit: version.git_commit }),
                   installedBy: version.installed_by,
                   installedAt: version.installed_at,
                   state: version.state,
                   ...(version.output === "" ? {} : { output: version.output }),
                 })),
                 dataKept,
+                repository,
               },
             ];
           });
@@ -881,8 +1027,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           lock.withPermit(Effect.uninterruptible(makeLive(id, n, by))),
         remove: (id, along, by) =>
           lock.withPermit(Effect.uninterruptible(remove(id, along, by))),
-        installAgain: (id, by) =>
-          lock.withPermit(Effect.uninterruptible(installAgain(id, by))),
+        installAgain: installAgainOrTip,
         deleteData: (id, by) =>
           lock.withPermit(Effect.uninterruptible(deleteData(id, by))),
       });

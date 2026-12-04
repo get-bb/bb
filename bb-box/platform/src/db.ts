@@ -106,13 +106,15 @@ export const schema = `
     changed_by text
   );
   -- Each app's versions, numbered from 1, never reused. The source is 'bb-box' (came with bb
-  -- box, run in place from the apps folder) or 'upload' (unpacked to versions/<id>/<n>/). The
-  -- state: 'ready' (its files are there), 'refused' (it did not go live; output says why) or 'gone'
-  -- (its files are deleted, or the apps folder no longer has it).
+  -- box, run in place from the apps folder), 'upload' or 'git' (unpacked to versions/<id>/<n>/;
+  -- 'git' was pushed, git_commit is the commit). The state: 'ready' (its files are there),
+  -- 'refused' (it did not go live; output says why) or 'gone' (its files are deleted, or the
+  -- apps folder no longer has it). git_commit is added to an older table at start (installs.ts).
   create table if not exists versions (
     app text not null references apps (id),
     n integer not null,
     source text not null,
+    git_commit text,
     installed_by text,
     installed_at integer not null,
     digest text,

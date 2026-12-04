@@ -108,7 +108,7 @@ describe("app.bb.box", () => {
       "guide",
     ]);
     expect(served.raw.map((route: { prefix: string }) => route.prefix)).toEqual(
-      ["/install", "/starter.tgz", "/guide.md"],
+      ["/install", "/starter.tgz", "/git", "/guide.md"],
     );
     // Every item says what it is.
     for (const item of [

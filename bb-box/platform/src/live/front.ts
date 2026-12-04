@@ -13,6 +13,9 @@
  *                                                    (`box`'s, the platform's own, served here:
  *                                                    box/box.ts)
  *   ANY  /open/<app-id>/<prefix>/<rest>             an open route: no caller, HTTP or WebSocket
+ *   ANY  /git/<id>.git/...                           an app's git repository (git.ts), also at
+ *                                                    /api/w/<ws>/raw/box/git/<id>.git/...
+ *   POST /bb/git/hook                                a push's git hook (loopback only, git.ts)
  *
  * Why not in Effect's router: its upgrade hands over a parsed WebSocket, and a raw route here
  * passes the upgraded connection's bytes through without reading a frame; and these
@@ -49,6 +52,7 @@ import {
 import { Backends } from "../backends.ts";
 import { boxAppId } from "../box/api.ts";
 import type { BoxShape } from "../box/box.ts";
+import type { GitDoorShape } from "../git.ts";
 import { bearer, callerOf, Callers, type MemberCaller } from "../callers.ts";
 import {
   backendFailed,
@@ -85,6 +89,11 @@ export interface FrontDoorShape {
    * at start, before the server listens.
    */
   readonly serveOwn: (raw: BoxShape["raw"]) => void;
+  /**
+   * Who serves apps' git repositories (`/git/...`, the raw route `/raw/box/git/...` and the hook's
+   * `/bb/git/hook`, git.ts): set once, at start, before the server listens.
+   */
+  readonly serveGit: (door: GitDoorShape) => void;
 }
 
 /** One published event (a JSON body, or one line of ndjson) may be at most this many bytes. */
@@ -757,6 +766,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         if (path === "/bb/members") return { kind: "members" as const };
         if (path === "/bb/members/removed") return { kind: "removed" as const };
         if (path === "/bb/members/joined") return { kind: "joined" as const };
+        if (path === "/bb/git/hook") return { kind: "gitHook" as const };
+        const git = /^\/git(\/.*)$/.exec(path);
+        if (git !== null) return { kind: "git" as const, rest: git[1]! };
         const open = /^\/open(\/.*)$/.exec(path);
         if (open !== null) return { kind: "open" as const, rest: open[1]! };
         const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
@@ -1584,6 +1596,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
 
       /** Who serves the platform's own raw routes (box/box.ts), once it has said. */
       let own: BoxShape["raw"] | undefined;
+      /** Who serves apps' git repositories (git.ts), once it has said. */
+      let gitDoor: GitDoorShape | undefined;
 
       /**
        * A raw route of the platform's own API, served here: the caller was checked as for any
@@ -1680,6 +1694,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
+        // app.bb.box's raw route /git: the git door, which makes the same checks itself.
+        const git = /^\/box\/git(\/.*)?$/.exec(rest);
+        if (git !== null && gitDoor !== undefined)
+          return gitDoor.serve(request, response, git[1] ?? "", ws, proceed);
         const target = rawTarget(
           bearer(one(request.headers.authorization)),
           ws,
@@ -2322,8 +2340,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
             const large =
               request.method === "POST" &&
               ((request.url ?? "").split("?")[0] === "/shell/apps" ||
+                target?.kind === "git" ||
                 (target?.kind === "raw" &&
-                  /^\/box\/install(\/|$)/.test(target.rest)))
+                  /^\/box\/(install|git)(\/|$)/.test(target.rest)))
                 ? ("idle" as const)
                 : target?.kind === "open" &&
                   (openRouteFor(target.rest)?.maxBodyBytes ?? 0) >
@@ -2359,6 +2378,29 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
             }
             if (target.kind === "removed" || target.kind === "joined") {
               memberChanges(request, response, safe, target.kind);
+              return true;
+            }
+            if (target.kind === "gitHook" || target.kind === "git") {
+              const refused =
+                target.kind === "git" ? guard(request) : undefined;
+              if (gitDoor === undefined || refused !== undefined) {
+                request.resume();
+                refuse(
+                  response,
+                  refused ??
+                    backendUnavailable("bb box's git is not ready yet."),
+                );
+              } else if (target.kind === "gitHook") {
+                gitDoor.hook(request, response);
+              } else {
+                gitDoor.serve(
+                  request,
+                  response,
+                  target.rest,
+                  undefined,
+                  proceed,
+                );
+              }
               return true;
             }
             const refused = guard(request);
@@ -2447,6 +2489,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         untilStop,
         serveOwn: (raw) => {
           own = raw;
+        },
+        serveGit: (door) => {
+          gitDoor = door;
         },
       });
     }),

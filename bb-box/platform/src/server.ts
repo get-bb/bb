@@ -21,13 +21,14 @@ import { Guard } from "./http/guard.ts";
 import { ShellRoutes } from "./http/shell.ts";
 import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
+import { GitDoor } from "./git.ts";
 import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 import { AgentTokens } from "./tokens.ts";
 
-export const Services = Box.layer.pipe(
+export const Services = Layer.mergeAll(Box.layer, GitDoor.layer).pipe(
   Layer.provideMerge(Installs.layer),
   Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
