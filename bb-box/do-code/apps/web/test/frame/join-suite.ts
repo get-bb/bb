@@ -927,7 +927,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           "Rename thread",
           "Regenerate title",
           "Mark unread",
-          "Auto-settle behavior",
+          "Auto-settle behaviour",
           "Copy",
           "Archive thread",
           "Delete",
@@ -1863,15 +1863,19 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       // everywhere (its rows say who sees them).
       await beforeLeaving(ada);
       await ada.page.goto(`${platform.url}/a/do-code/no/such/page`);
-      await app(ada).getByText("Page not found").waitFor({ timeout: 30_000 });
-      await app(ada).getByText("This link doesn't point to a page in Do Code.").waitFor();
+      await app(ada).getByText("This page is not here").waitFor({ timeout: 30_000 });
+      await app(ada).getByText("There is no page at this address in Do Code.").waitFor();
+      expect(new URL(ada.page.url()).pathname).toBe("/a/do-code/no/such/page");
       await app(ada).locator("[data-thread-no-project]", { hasText: "Shared" }).first().waitFor();
       await quiet(ada);
-      // API (tokens, webhooks, Do Code's own MCP server): none of it served here.
+      // API (tokens, webhooks, Do Code's own MCP server): none of it served here, and the page
+      // says so in one sentence and offers nothing.
       await ada.page.goto(`${platform.url}/a/do-code/settings/api`);
-      await app(ada).getByText("This is not available here yet.").first().waitFor({
-        timeout: 30_000,
-      });
+      await app(ada)
+        .getByText("Programs outside a browser cannot reach Do Code here yet")
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(await shown(ada, "claude mcp add")).toBe(0);
       await shot(ada, "7-settings-not-yet");
       // Finding a theme online would ask another host from the frame: not here yet. (What the
       // page asks of another host is checked at the end.)
@@ -1955,9 +1959,10 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           "api",
         ];
         // A part that is not served yet, though it is to be, says so in one line where it would be:
-        // remote connectors, and API tokens, webhooks and Do Code's own MCP server. (Worktrees are
-        // served: each person's own, and the rules the owner's.)
-        const NOT_YET = ["skills", "api"];
+        // remote connectors. (API, with none of its parts served, is one sentence of its own,
+        // checked with the Inbox. Worktrees are served: each person's own, and the rules the
+        // owner's.)
+        const NOT_YET = ["skills"];
         const notYet: string[] = [];
         for (const name of pages) {
           const before = ada.errors.length;
