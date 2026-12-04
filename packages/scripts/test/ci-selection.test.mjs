@@ -251,13 +251,40 @@ it("falls back to full coverage for unknown paths", () => {
 }, 30_000);
 
 it("skips the matrix for CI documentation", () => {
-  const plan = fixture().plan("docs/ci-performance.md");
+  const plan = fixture().plan("docs/windows-ci.md");
   expect(plan.tests.include).toEqual([]);
   expect(plan["windows-tests"].include).toEqual([]);
   expect(plan.buildNeeded).toBe(false);
   expect(plan.staticNeeded).toBe(false);
   expect(plan.packaging).toBe(false);
   expect(plan.renderInvariants).toBe(false);
+}, 30_000);
+
+it.each(["bb-box/platform/src/main.ts", ".github/workflows/bb-box.yml"])(
+  "leaves %s to bb box's own workflow",
+  (path) => {
+    const plan = fixture().plan(path);
+    expect(plan.reason).toBe("bb box only: checked by its own workflow");
+    expect(plan.tests.include).toEqual([]);
+    expect(plan["windows-tests"].include).toEqual([]);
+    expect(plan.foundation).toBe(false);
+    expect(plan.buildNeeded).toBe(false);
+    expect(plan.staticNeeded).toBe(false);
+    expect(plan.packaging).toBe(false);
+    expect(plan.forks).toBe(false);
+    expect(plan.renderInvariants).toBe(false);
+  },
+  30_000,
+);
+
+it("selects only the app's checks when a change touches the app and bb box", () => {
+  const f = fixture();
+  f.put("bb-box/platform/src/main.ts", "export const value = 2;\n");
+  const plan = f.plan("apps/app/src/index.ts");
+  expect(plan.reason).toBe("Affected checks for 1 changed paths");
+  expect(plan.tests.include.length).toBeGreaterThan(0);
+  expect(plan.packaging).toBe(false);
+  expect(plan["windows-tests"].include).toEqual([]);
 }, 30_000);
 
 it.each([
@@ -314,7 +341,9 @@ it.each([
   [".pnpmfile.cjs", true],
   ["patches/sonner.patch", true],
   ["apps/app/src/index.ts", false],
-  ["docs/ci-performance.md", false],
+  ["docs/windows-ci.md", false],
+  ["bb-box/pnpm-lock.yaml", false],
+  ["bb-box/platform/package.json", false],
 ])(
   "requires dependency validation for %s: %s",
   (path, required) => {

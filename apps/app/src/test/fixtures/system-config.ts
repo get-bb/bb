@@ -27,6 +27,7 @@ export function makeSystemConfig(
     defaultKeybindings: [],
     keybindingOverrides: [],
     experiments: defaultExperiments,
+    requireSignIn: false,
     performanceDiagnosticsAvailable: false,
     appearance: defaultAppTheme,
     customThemes: [],

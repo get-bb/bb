@@ -34,6 +34,7 @@ import {
 import { usePierreStrictModeRecoveryOptions } from "@/lib/pierre-strict-mode-recovery";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
+  hashSourceContents,
   truncateSourceCode,
   type SourceCodeTruncation,
 } from "./source-code-budget";
@@ -239,7 +240,10 @@ function BbSourceCode({
   scrollToHighlightedLines = false,
   onSelectionAddToChat,
 }: BbSourceCodeProps) {
-  const fileCacheKey = cacheKey ?? path;
+  const fileCacheKey = useMemo(
+    () => cacheKey ?? `source-code:${path}:${hashSourceContents(content)}`,
+    [cacheKey, content, path],
+  );
   const file = useMemo<PierreFileContents>(
     () => ({ name: path, contents: content, cacheKey: fileCacheKey }),
     [content, fileCacheKey, path],
@@ -447,6 +451,7 @@ function BbSourceCode({
   }, [
     renderedFile.contents,
     renderedFile.name,
+    renderedFileMountKey,
     shouldWaitForWorkerPool,
     targetLineNumber,
     workerHighlightCacheState,

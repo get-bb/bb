@@ -161,23 +161,23 @@ describe("assembleSkillList", () => {
     ]);
   });
 
-  it("protects a Cursor skill discovered through a symlinked root", () => {
-    const cursor = {
+  it("protects a Grok Build skill discovered through a symlinked root", () => {
+    const grokSkill = {
       ...discovered(
         "impeccable",
         "provider-project",
-        "/cwd/.cursor/skills/impeccable/SKILL.md",
+        "/cwd/.grok/skills/impeccable/SKILL.md",
       ),
       linked: true,
     };
 
     expect(
-      assembleSkillList([{ provider: "acp-cursor", skills: [cursor] }]),
+      assembleSkillList([{ provider: "acp-grok", skills: [grokSkill] }]),
     ).toContainEqual(
       expect.objectContaining({
         name: "impeccable",
         scope: "provider-project",
-        provider: "acp-cursor",
+        provider: "acp-grok",
         manageable: false,
       }),
     );

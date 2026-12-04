@@ -5,10 +5,13 @@ import type {
 } from "@get-bb/plugin-sdk";
 import {
   AUTOMATIC_REPLACEMENT_PROVIDER,
+  BUILT_IN_REPLACEMENT_PROVIDER,
   NO_AUTOMATIC_RULE,
   REPLACEMENT_RULE,
+  replacementProviderKey,
   resolveExclusive,
   type ExclusiveBootState,
+  type ReplacementProviderIdentity,
 } from "./plugin-replacement-preference";
 import type {
   PluginCodeFenceRendererSlot,
@@ -310,22 +313,34 @@ export function resolveMessageDirectiveRegistry(
 
 export type ResolvedCodeFenceRenderer =
   | { status: "ok"; slot: PluginCodeFenceRendererSlot }
+  | { status: "loading" }
+  | { status: "waiting"; plugin: ReplacementProviderIdentity }
   | { status: "builtin" };
 
 export function resolveCodeFenceRendererRegistry(
   registrations: readonly PluginCodeFenceRendererSlot[],
   picks: Readonly<Record<string, string>>,
   boot: ExclusiveBootState,
+  remembered: Readonly<Record<string, ReplacementProviderIdentity>>,
 ): ReadonlyMap<string, ResolvedCodeFenceRenderer> {
-  const resolved = new Map<string, ResolvedCodeFenceRenderer>();
-  for (const [language, claimants] of groupClaimants(
+  const claimantsByLanguage = groupClaimants(
     registrations,
     (registration) => registration.languages,
-  )) {
+  );
+  for (const language of Object.keys(remembered)) {
+    if (!claimantsByLanguage.has(language)) {
+      claimantsByLanguage.set(language, []);
+    }
+  }
+  const resolved = new Map<string, ResolvedCodeFenceRenderer>();
+  for (const [language, claimants] of claimantsByLanguage) {
+    const pick = picks[language] ?? AUTOMATIC_REPLACEMENT_PROVIDER;
+    const awaited = remembered[language];
     const renderer = resolveExclusive({
       claimants,
-      pick: picks[language] ?? AUTOMATIC_REPLACEMENT_PROVIDER,
-      rememberedAutomatic: null,
+      pick,
+      rememberedAutomatic:
+        awaited === undefined ? null : replacementProviderKey(awaited),
       rule: REPLACEMENT_RULE,
       ...boot,
     });
@@ -333,7 +348,11 @@ export function resolveCodeFenceRendererRegistry(
       language,
       renderer.kind === "plugin"
         ? { status: "ok", slot: renderer.registration }
-        : { status: "builtin" },
+        : renderer.kind === "loading"
+          ? { status: "loading" }
+          : awaited !== undefined && pick !== BUILT_IN_REPLACEMENT_PROVIDER
+            ? { status: "waiting", plugin: awaited }
+            : { status: "builtin" },
     );
   }
   return resolved;

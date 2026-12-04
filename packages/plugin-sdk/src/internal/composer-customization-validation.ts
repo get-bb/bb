@@ -80,7 +80,7 @@ export function requireEnvironmentProviderId(
 
 /**
  * Provider ids follow the same character rules as slot ids, but they name a
- * provider the host knows (`codex`, `acp-cursor`), not a per-plugin slot.
+ * provider the host knows (`codex`, `acp-grok`), not a per-plugin slot.
  */
 export function requireProviderId(kind: string, value: unknown): string {
   if (typeof value !== "string" || !PLUGIN_SLOT_ID_PATTERN.test(value)) {
@@ -391,7 +391,8 @@ export function collectComposerCustomization(
           scope !== "thread" &&
           scope !== "queued-message" &&
           scope !== "side-chat" &&
-          scope !== "new-thread"
+          scope !== "new-thread" &&
+          scope !== "threads"
         ) {
           throw new Error(
             `${kind}: invalid scope kind ${JSON.stringify(scope)}`,

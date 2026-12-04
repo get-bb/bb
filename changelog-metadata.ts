@@ -4,6 +4,10 @@ type ReleaseMeta = {
 };
 
 export const RELEASE_META: Record<string, ReleaseMeta> = {
+  "0.51.0": {
+    date: "December 2, 2026",
+    headline: "Warm worktrees, multi-folder projects, and new agents",
+  },
   "0.50.0": {
     date: "November 18, 2026",
     headline: "Automatic updates, steadier turns, and a faster app",

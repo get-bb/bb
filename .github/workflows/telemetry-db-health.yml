@@ -1,0 +1,29 @@
+name: Telemetry Database Health
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check that telemetry is reaching ClickHouse
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check
+        env:
+          TELEMETRY_DB_READER_PASSWORD: ${{ secrets.TELEMETRY_DB_READER_PASSWORD }}
+        run: |
+          if [ -z "$TELEMETRY_DB_READER_PASSWORD" ]; then
+            echo "::notice::TELEMETRY_DB_READER_PASSWORD is not set, so nothing was checked."
+            exit 0
+          fi
+          apps/telemetry/db/health.sh

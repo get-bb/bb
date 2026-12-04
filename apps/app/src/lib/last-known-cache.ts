@@ -5,6 +5,8 @@ interface LastKnownCache<T> {
   key(...scope: ReadonlyArray<string | null>): string;
   read(key: string): T | null;
   write(key: string, value: T): void;
+  keys(): string[];
+  remove(key: string): void;
   clear(): void;
 }
 
@@ -85,6 +87,21 @@ export function createLastKnownCache<T>({
       }
     } catch {}
   };
+  const ownedKeys = (): string[] => {
+    const owned: string[] = [];
+    try {
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const stored = window.localStorage.key(index);
+        if (
+          stored !== null &&
+          (stored === zeroScopeKey || stored.startsWith(versionPrefix))
+        ) {
+          owned.push(stored);
+        }
+      }
+    } catch {}
+    return owned;
+  };
   return {
     key: (...scope) =>
       [prefix, version, ...scope.map((part) => part ?? "-")].join("."),
@@ -107,19 +124,15 @@ export function createLastKnownCache<T>({
         storage.setItem(key, value);
       } catch {}
     },
+    keys: ownedKeys,
+    remove: (key) => {
+      try {
+        storage.removeItem(key);
+      } catch {}
+    },
     clear: () => {
       try {
-        const owned: string[] = [];
-        for (let index = 0; index < window.localStorage.length; index += 1) {
-          const stored = window.localStorage.key(index);
-          if (
-            stored !== null &&
-            (stored === zeroScopeKey || stored.startsWith(versionPrefix))
-          ) {
-            owned.push(stored);
-          }
-        }
-        for (const key of owned) window.localStorage.removeItem(key);
+        for (const key of ownedKeys()) window.localStorage.removeItem(key);
       } catch {}
     },
   };

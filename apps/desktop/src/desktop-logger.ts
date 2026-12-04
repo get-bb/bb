@@ -17,8 +17,14 @@ export function createDesktopLogger(args: {
   let reportedWriteFailure = false;
 
   function writeStderr(message: string): void {
+    const stderr = process.stderr;
+    if (!stderr.writable) return;
     try {
-      process.stderr.write(`${message}\n`);
+      stderr.write(`${message}\n`, (error) => {
+        if (error && stderr.listenerCount("error") === 0) {
+          stderr.once("error", () => {});
+        }
+      });
     } catch {}
   }
 

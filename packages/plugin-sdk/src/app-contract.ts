@@ -49,6 +49,19 @@ import type {
   ThreadPluginMetadataUpdateArgs,
 } from "@bb/sdk";
 import type { JsonValue } from "./json-value.js";
+import type {
+  McpElicitation,
+  McpFormField,
+  McpFormValidation,
+} from "./internal/mcp-elicitation.js";
+
+export type {
+  McpElicitation,
+  McpElicitationResponse,
+  McpFormContent,
+  McpFormField,
+  McpFormValidation,
+} from "./internal/mcp-elicitation.js";
 import type { PluginMentionTrigger } from "./backend-contract.js";
 
 /**
@@ -1089,9 +1102,10 @@ export interface PluginNavPanelRegistration {
   /**
    * Sidebar shown instead of the thread list while this panel's route is
    * active, in the same section sidebar as Settings, Plugins and Skills. BB
-   * keeps the navigation rail, top chrome and resize handle; in the top-list
-   * layout it adds a "Back to app" row and the panel title, and Back to app
-   * (Escape) returns to the last app page. Receives the page's current
+   * keeps the navigation rail, top chrome and resize handle, and names the
+   * sidebar region by the panel title for assistive technology; in the
+   * top-list layout it adds a "Back to app" row, and Back to app (Escape)
+   * returns to the last app page. Receives the page's current
    * subPath. Other routes keep their usual sidebar. A crash shows a crash
    * notice until the subPath or plugin generation changes.
    * Experimental: see docs/api_to_audit.md.
@@ -1702,6 +1716,14 @@ export interface PluginCodeThemeState {
 export interface ExperimentalClipboardContent {
   text: string;
   html?: string;
+  /**
+   * An image to copy with the text, such as one of
+   * `ThreadChatMessageReference.experimental_imageUrls`. bb fetches it and
+   * writes it as PNG beside the text, plus HTML holding both, in place of
+   * `html`. The copy fails, writing nothing, when the image cannot be
+   * fetched or written; bb Desktop accepts only same-origin http(s) images.
+   */
+  imageUrl?: string;
 }
 
 /**
@@ -1762,6 +1784,16 @@ export type PluginBrowserBbSdk = Omit<BbSdkAreas, "threads"> & {
 };
 
 /** Props for {@link PluginSdkApp.ThreadTitle}. */
+/**
+ * The fields {@link PluginSdkApp.experimental_threadDisplayTitle} reads. A
+ * {@link PluginSidebarThread} and an {@link ExperimentalThread} both fit.
+ */
+export interface ExperimentalThreadDisplayTitleInput {
+  id: string;
+  title: string | null;
+  titleFallback: string | null;
+}
+
 export interface PluginThreadTitleProps {
   /** A thread in the sidebar's live view; renders nothing for an unknown id. */
   threadId: string;
@@ -2162,8 +2194,9 @@ export interface ExperimentalThreadContextSegmentInput {
   threadId: string;
   projectId: string;
   /**
-   * The thread's environment, or null when the thread has no environment,
-   * its host is not active, or the environment is not a usable checkout.
+   * The thread's environment, null only when the thread has no environment
+   * or the row belongs to an embedded `ThreadChat`. Read its state (host,
+   * checkout, git) yourself, as card rows and Info rows do.
    */
   environment: ExperimentalThreadEnvironment | null;
 }
@@ -2191,9 +2224,12 @@ export interface ExperimentalThreadContextSegmentProps extends ExperimentalThrea
 }
 
 /**
- * A segment of the context row above an existing thread's composer. bb's
- * parent thread and changed files register through this slot too. The host
- * mounts each component in its own crash boundary.
+ * A segment of the context row above an existing thread's composer, shown in
+ * every pane. The host mounts each component in its own crash boundary. To
+ * show the same thing in the thread context card, register an
+ * {@link ExperimentalThreadContextItemRegistration} with `banner` and `card`
+ * parts instead: bb then leaves the banner part out of panes that show the
+ * card.
  */
 export interface ExperimentalThreadContextSegmentRegistration {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
@@ -2220,6 +2256,73 @@ export interface ExperimentalThreadContextSegmentRegistration {
    * it out of `segments`. Omit to always show.
    */
   useVisible?(input: ExperimentalThreadContextSegmentInput): boolean;
+}
+
+/**
+ * The banner part of an {@link ExperimentalThreadContextItemRegistration}: a
+ * segment of the context row above an existing thread's composer, with the
+ * same components and visibility as an
+ * {@link ExperimentalThreadContextSegmentRegistration}.
+ */
+export interface ExperimentalThreadContextItemBanner {
+  /** Renders in the context row. */
+  summary: ComponentType<ExperimentalThreadContextSegmentProps>;
+  /** Renders at the row's end, after every segment's summary. */
+  action?: ComponentType<ExperimentalThreadContextSegmentProps>;
+  /** Renders below the row; show content only while `isExpanded`. */
+  details?: ComponentType<ExperimentalThreadContextSegmentProps>;
+  /**
+   * Runs in plugin scope for each thread; false hides the banner part and
+   * leaves it out of `segments`. Omit to always show.
+   */
+  useVisible?(input: ExperimentalThreadContextSegmentInput): boolean;
+}
+
+/**
+ * The card part of an {@link ExperimentalThreadContextItemRegistration}: one
+ * row in the thread context card's top block, or one section below the rows.
+ * A `row` renders `experimental_ThreadContextCardRow` elements, a `section`
+ * one `experimental_InfoSection`; either renders null to show nothing for the
+ * thread.
+ */
+export type ExperimentalThreadContextItemCard =
+  | { row: ComponentType<ExperimentalThreadContextCardProps> }
+  | { section: ComponentType<ExperimentalThreadContextCardProps> };
+
+/**
+ * One piece of thread context, such as the parent thread or a pull request,
+ * that bb places on the thread's surfaces. Register the parts you draw:
+ * `banner` for the context row above the composer, `card` for the thread
+ * context card at the pane's upper right, or both. A pane uses the card when
+ * the thread is open as a page in a pane wide enough to fit it beside the
+ * transcript, never on a phone or inside a panel; other panes use the context
+ * row. bb shows the banner part in panes that use the context row, and also
+ * in panes that use the card when the item has no card part. The card part
+ * mounts wherever the card does. The host mounts each component in its own
+ * crash boundary.
+ */
+export interface ExperimentalThreadContextItemRegistration {
+  /**
+   * Unique within the plugin across thread context items, segments, and card
+   * rows and sections; letters, digits, `-`, `_`. The banner part's segment
+   * key is `<pluginId>/<id>`.
+   */
+  id: string;
+  /** Accessible name of the group the host wraps around the banner summary. */
+  title: string;
+  /**
+   * Items sort by `group` (string compare), then by `order` within a group
+   * (unset sorts last), then by registration order, with bb's own first on a
+   * tie, on each surface they render on. bb's groups are
+   * {@link PluginSdkApp.experimental_THREAD_INFO_ROW_GROUPS}, and
+   * {@link PluginSdkApp.experimental_THREAD_INFO_SECTION_GROUPS} for an item
+   * whose card part is a section; any other string is a group of its own,
+   * placed where it sorts.
+   */
+  group: string;
+  order?: number;
+  banner?: ExperimentalThreadContextItemBanner;
+  card?: ExperimentalThreadContextItemCard;
 }
 
 /**
@@ -2483,24 +2586,16 @@ export interface ExperimentalThreadContextCardProps {
 }
 
 /**
- * How a thread pane shows its thread context: `banner` in the context row
- * above the composer, `card` in the thread context card at the pane's
- * upper-right. bb picks one per pane.
- */
-export type ExperimentalThreadContextKind = "banner" | "card";
-
-/**
  * A row in the thread context card at a thread pane's upper-right, below the
  * header, beside bb's own rows; the card's counterpart of
  * `experimental_threadInfoRow`. Render one or more
  * `experimental_ThreadContextCardRow` elements, or null to show nothing for
  * this thread. bb draws the card and places it, and mounts rows only in panes
- * whose thread context kind is `card`. The card is behind the "Thread context
- * card" experiment, off by default, and never shows on a phone (a compact
- * viewport with a coarse pointer); every other pane uses the `banner` kind, so
- * register an `experimental_threadContextSegment` or
- * `experimental_threadInfoRow` as well to reach it. A crash removes only this
- * row for that thread.
+ * that use the card. The card never shows on a phone (a
+ * compact viewport with a coarse pointer) or for a thread shown inside a
+ * panel; to reach those, register an `experimental_threadContextItem` with
+ * this row as its card part and a banner part, or an
+ * `experimental_threadInfoRow`. A crash removes only this row for that thread.
  */
 export interface ExperimentalThreadContextCardRowRegistration {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
@@ -2525,8 +2620,8 @@ export interface ExperimentalThreadContextCardRowRegistration {
  * divider above it. Sections start open; bb remembers the ones the person folds
  * by `pluginId/id` across threads and restarts. While folded, the component
  * stays mounted and the `experimental_InfoSection` children unmount. Like
- * card rows, sections mount only where the card shows: behind the "Thread
- * context card" experiment, off by default, and never on a phone. A crash
+ * card rows, sections mount only where the card shows: never on a phone or
+ * for a thread shown inside a panel. A crash
  * removes only this section for that thread.
  */
 export interface ExperimentalThreadContextCardSectionRegistration {
@@ -3336,6 +3431,11 @@ export interface ExperimentalComposerCommandSuggestion {
   origin: "builtin" | "project" | "user";
   description: string | null;
   argumentHint: string | null;
+  /**
+   * True for bb's own standalone commands, such as `/compact`, which run as
+   * soon as they are picked. Other commands insert so the user can add input.
+   */
+  submitOnSelect: boolean;
   /** The plugin that contributed the command; absent for the provider's own. */
   pluginId?: string;
 }
@@ -3444,8 +3544,9 @@ export interface ExperimentalComposerPromptAction {
  * Everything the host passes to a composer box for one surface. Read and
  * write the draft with `useComposer().draft` and `replace`, and submit with
  * `useComposer().submit()`; inside a composer box they are bound to this box.
- * The box decides where bb's controls (`executionControls`, `handoff`,
- * `compactBeforeSend`) go, or whether to show them.
+ * The box decides where bb's controls (`executionControls`,
+ * `compactBeforeSend`) go, or whether to show them. `destination` is not
+ * optional to show: render it whenever the host passes it.
  */
 export interface ExperimentalComposerInput {
   id?: string;
@@ -3459,8 +3560,16 @@ export interface ExperimentalComposerInput {
   autoFocus?: boolean;
   /** bb's model, reasoning effort and mode controls for this composer. */
   executionControls?: ReactNode;
-  /** The "Handoff to new thread" banner, while a handoff is active. */
-  handoff?: ReactNode;
+  /**
+   * Where this message goes when that is not simply the box's thread or the
+   * New thread screen: the "Handoff to new thread" banner during a handoff,
+   * or the recipients a plugin passes to `experimental_FollowUpComposer`.
+   * Every composer must render it while present, above or beside the editor,
+   * at the box's full width; without it the user cannot tell where Enter
+   * sends. Composers built against SDKs before 0.6.227 read the same node as
+   * `handoff`, which bb still passes and no longer documents.
+   */
+  destination?: ReactNode;
   /** bb's chip offering to compact the context before sending. */
   compactBeforeSend?: ReactNode;
   submission: ExperimentalComposerSubmission;
@@ -3836,6 +3945,12 @@ export interface ExperimentalThreadTitleTextProps {
   className?: string;
   /** Shows the title's display text as the native tooltip, for a title that may truncate. */
   tooltip?: boolean;
+  /**
+   * True flows the title in the surrounding line of text, such as "Forked
+   * from <title>"; the default lays it out as its own row that shrinks its
+   * mention chips to fit.
+   */
+  inline?: boolean;
 }
 
 /**
@@ -3901,6 +4016,28 @@ export interface ThreadChatMessageReference {
    * which can differ from the acceptance sequence in `sourceSeqEnd`.
    */
   experimental_messageSeq: number;
+  /**
+   * False while the message can still change: an assistant message that is
+   * still streaming, or a user message whose request is still pending (queued
+   * or not yet accepted). bb's Copy link waits for true. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_settled: boolean;
+  /**
+   * The files the user attached to the message, in the shape
+   * `PluginComposerApi.replace` takes, so they can be added to a draft as
+   * bb's Add to chat does with `experimental_appendQuoteToDraft`. Empty for
+   * assistant messages and for messages with only remote images.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_attachments: readonly ComposerAttachment[];
+  /**
+   * The URLs bb displays the message's images from, in display order, without
+   * videos. Pass one to `experimental_copyToClipboard` as `imageUrl` to copy
+   * it, as bb's Copy does with the first. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_imageUrls: readonly string[];
 }
 
 /** Stable identity and creation time of one rendered conversation message. */
@@ -3947,6 +4084,113 @@ export interface ExperimentalMessageMetadataRegistration {
 
 /** A timeline a `messageAction` can show in; see {@link PluginMessageActionRegistration.experimental_surfaces}. */
 export type ExperimentalMessageActionSurface = "thread-view" | "embedded-chat";
+
+/**
+ * Where a `messageAction`'s `experimental_item` shows; see
+ * {@link PluginMessageActionRegistration.experimental_placement}. The
+ * text-selection menu has its own `experimental_selectionItem`.
+ *
+ * - `"inline"`: an icon button in the message's action row. When the row is
+ *   too narrow for every inline action, the ones that do not fit move into
+ *   the row's overflow ("…") menu as one block, in row order, placed where
+ *   the row's first inline action sorts among the menu actions. On compact
+ *   screens the menu lists every inline action, and on touch screens every
+ *   message but the latest shows only the menu.
+ * - `"menu"`: a row in the overflow menu only.
+ */
+export type ExperimentalMessageActionPlacement = "inline" | "menu";
+
+/**
+ * The control the user activated to run a message action: an inline
+ * `"button"` in the action row, a `"menu"` row in the overflow menu, or a
+ * button in the `"selection"` menu.
+ */
+export type ExperimentalMessageActionInvocation =
+  | "button"
+  | "menu"
+  | "selection";
+
+/**
+ * What a `messageAction`'s `experimental_useData` receives: the thread whose
+ * timeline shows the action. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionDataInput {
+  threadId: string;
+}
+
+/**
+ * What a `messageAction`'s `experimental_item` receives for one message.
+ * `composer` is the composer of the message's thread on this surface, or
+ * the inline editor of that thread's queued message while the user edits
+ * one, or null when the surface has none, as in a `ThreadChat` with
+ * `variant: "timeline"`; bb's Add to chat quotes into it with
+ * `experimental_appendQuoteToDraft`. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionItemInput<
+  Data,
+> extends ExperimentalPluginActionContext {
+  message: ThreadChatMessageReference;
+  /**
+   * Opens bb's inline editor on this user message, as bb's Edit does;
+   * sending the edit rewinds the thread to it. Null unless this is a user
+   * message the user typed, sent on its own (not grouped with others),
+   * accepted, and without remote images, and the thread can be edited now:
+   * it has a composer here, its provider supports editing, no question or
+   * approval is pending, no send is in flight, and no other message is
+   * being edited.
+   */
+  requestEdit: (() => void) | null;
+  /** What `experimental_useData` last returned; undefined without it. */
+  data: Data;
+}
+
+/**
+ * What a `messageAction`'s `experimental_selectionItem` receives: the
+ * message's {@link ExperimentalMessageActionItemInput} plus the text the
+ * user highlighted in it. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionSelectionInput<
+  Data,
+> extends ExperimentalMessageActionItemInput<Data> {
+  selection: {
+    /** The exact text the user highlighted. */
+    text: string;
+    /**
+     * The selection as the Markdown source it was rendered from (code
+     * spans, emphasis and lists keep their syntax), which bb's Add to chat
+     * quotes; `text` when bb cannot map the selection to its source.
+     */
+    markdown: string;
+  };
+}
+
+/** What an evaluated message action's `run` receives. */
+export interface ExperimentalMessageActionRunInput {
+  invokedFrom: ExperimentalMessageActionInvocation;
+  /**
+   * Confirms the action succeeded, as bb's Copy does: an inline button shows
+   * a check mark for 2 seconds and ignores clicks meanwhile. Does nothing when
+   * the action ran from a menu.
+   */
+  confirm(): void;
+}
+
+/**
+ * One evaluated message action: what a registration shows on one message
+ * or selection. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageAction {
+  label: string;
+  /** Defaults to the registration's `icon`. */
+  icon?: BbIconName;
+  /** Shows the action greyed out and ignores activation. */
+  disabled?: boolean;
+  /**
+   * Runs when the user activates the action. Errors (sync or async) are
+   * contained and logged; they never break the timeline.
+   */
+  run(input: ExperimentalMessageActionRunInput): void | Promise<void>;
+}
 
 /**
  * bb's own Archive and Delete flows, the ones its thread menus and selection
@@ -4014,7 +4258,10 @@ export interface ExperimentalComposerActionContext extends ExperimentalPluginAct
   composer: PluginComposerApi;
 }
 
-/** Context handed to a `messageAction`'s `run`. */
+/**
+ * Context handed to a `messageAction`'s `run` in the original, run-only
+ * form of the registration.
+ */
 export interface PluginMessageActionContext extends ExperimentalPluginActionContext {
   /** The thread whose timeline surfaced the action. */
   threadId: string;
@@ -4034,14 +4281,35 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
 
 /**
  * An action on chat messages in every thread timeline, including embedded
- * `ThreadChat` timelines unless `experimental_surfaces` narrows it: an icon
- * button in the per-message action bar (user and assistant messages) and an
- * entry in the assistant-message text-selection menu. Host-rendered chrome —
- * the plugin supplies title, icon, and `run` behavior only. Resolved icon
- * names take precedence over plugin branding; omitted or unknown names fall
- * back to branding.
+ * `ThreadChat` timelines unless `experimental_surfaces` narrows it.
+ * Host-rendered chrome. bb's own Copy link, Copy, Edit, Add to chat and Fork
+ * are registrations of this same shape. Generated messages (from
+ * automations, other threads or bb itself) show no actions.
+ *
+ * The registration takes one of two forms:
+ *
+ * - `experimental_item` and/or `experimental_selectionItem`, the model
+ *   `experimental_threadAction` uses. `experimental_useData({ threadId })` is a
+ *   React hook bb calls once per timeline on screen, with that timeline's
+ *   thread, never per message; it runs while the timeline is mounted. Read
+ *   thread and plugin state there and return only what `experimental_item`
+ *   needs: every message's actions are derived again whenever any
+ *   registration's value changes. bb's Fork reads `experimental_useThread`
+ *   and `experimental_useProviders` and returns whether the thread can fork.
+ *   `experimental_item` is pure and synchronous: it derives the action for
+ *   one message from that message and `data`, closing over
+ *   everything `run` needs, or returns null to leave it off the message.
+ *   bb calls it while rendering each message. `experimental_selectionItem`
+ *   does the same for text the user selects in an assistant message. A
+ *   throw from any of them drops this registration and is logged.
+ *   Experimental: see docs/api_to_audit.md.
+ * - `run` alone: an icon button in the action row of every user and
+ *   assistant message and a button in the selection menu, labelled `title`.
+ *
+ * Resolved icon names take precedence over plugin branding; omitted or
+ * unknown names fall back to branding.
  */
-export interface PluginMessageActionRegistration {
+export interface PluginMessageActionRegistration<Data = undefined> {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
   id: string;
   /** Tooltip / menu label for the action. */
@@ -4054,11 +4322,54 @@ export interface PluginMessageActionRegistration {
    */
   experimental_surfaces?: readonly ExperimentalMessageActionSurface[];
   /**
-   * Runs when the user activates the action. Errors (sync or async) are
-   * contained and logged; they never break the timeline.
+   * Where `experimental_item` shows (see
+   * {@link ExperimentalMessageActionPlacement}); defaults to `"inline"`.
+   * Experimental: see docs/api_to_audit.md.
    */
-  run(context: PluginMessageActionContext): void | Promise<void>;
+  experimental_placement?: ExperimentalMessageActionPlacement;
+  /**
+   * The action row, its overflow menu and the selection menu sort by
+   * `experimental_group` (string compare; unset sorts after every group),
+   * then by `experimental_order` within a group (ascending; unset sorts
+   * last), then by registration order, with bb's own first on a tie. Groups
+   * only order actions; the menus draw no separator between them. bb's groups
+   * are {@link PluginSdkApp.experimental_MESSAGE_ACTION_GROUPS}; any other
+   * string is a group of its own, placed where it sorts. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_group?: string;
+  /** See `experimental_group`. Experimental: see docs/api_to_audit.md. */
+  experimental_order?: number;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_item?(
+    input: ExperimentalMessageActionItemInput<Data>,
+  ): ExperimentalMessageAction | null;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_selectionItem?(
+    input: ExperimentalMessageActionSelectionInput<Data>,
+  ): ExperimentalMessageAction | null;
+  /**
+   * The run-only form: runs when the user activates the action. Not
+   * allowed with `experimental_item` or `experimental_selectionItem`.
+   * Errors (sync or async) are contained and logged; they never break the
+   * timeline.
+   */
+  run?(context: PluginMessageActionContext): void | Promise<void>;
 }
+
+/**
+ * A message action for one `ThreadChat` instance (see
+ * {@link ThreadChatProps.experimental_messageActions}): a registration in
+ * the item form without `experimental_surfaces` or `experimental_useData`,
+ * since it can read the rendering component's state directly.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export type ExperimentalThreadChatMessageAction = Omit<
+  PluginMessageActionRegistration,
+  "experimental_surfaces" | "experimental_useData" | "run"
+>;
 
 /**
  * Current context for palette and keyboard command invocations. `navigate`
@@ -4196,7 +4507,7 @@ export interface PluginProviderIconRegistration {
   providerKind: "agent" | "machine" | "environment";
   /**
    * The provider this mark is for — the id bb knows the provider by (the
-   * provider declaration's id, e.g. `codex` or `acp-cursor`), not the plugin
+   * provider declaration's id, e.g. `codex` or `acp-grok`), not the plugin
    * id. Letters, digits, `-`, `_`.
    */
   providerId: string;
@@ -4479,6 +4790,15 @@ export interface PluginAppSlots {
     registration: ExperimentalThreadRailOutlineRegistration,
   ): void;
   /**
+   * Add thread context that bb places in the context row above the composer,
+   * the thread context card, or both (see
+   * {@link ExperimentalThreadContextItemRegistration}). Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_threadContextItem(
+    registration: ExperimentalThreadContextItemRegistration,
+  ): void;
+  /**
    * Add a row to the thread context card, in panes that show one (see
    * {@link ExperimentalThreadContextCardRowRegistration}). Experimental: see
    * docs/api_to_audit.md.
@@ -4536,7 +4856,9 @@ export interface PluginAppSlots {
   experimental_codeFenceRenderer(
     registration: ExperimentalCodeFenceRendererRegistration,
   ): void;
-  messageAction(registration: PluginMessageActionRegistration): void;
+  messageAction<Data = undefined>(
+    registration: PluginMessageActionRegistration<Data>,
+  ): void;
   /** Register React message metadata. Experimental: see docs/api_to_audit.md. */
   experimental_messageMetadata(
     registration: ExperimentalMessageMetadataRegistration,
@@ -4780,6 +5102,18 @@ export type PluginComposerScope =
       kind: "new-thread";
       /** Root compose's effective selected project; null only while unresolved. */
       projectId: string | null;
+    }
+  | {
+      /**
+       * An `experimental_FollowUpComposer` whose message goes to several
+       * existing threads at once.
+       */
+      kind: "threads";
+      threadIds: readonly string[];
+      /** The project every thread shares; null when they differ. */
+      projectId: string | null;
+      /** The environment every thread shares; null when they differ or have none. */
+      environmentId: string | null;
     };
 
 /** One plugin-owned composer customization registration. */
@@ -5335,31 +5669,6 @@ export type ExperimentalComposerSubmitOptions = ComposerSubmitOptions;
 // ---------------------------------------------------------------------------
 
 /**
- * A consumer-supplied action on the messages of one `ThreadChat` instance,
- * rendered in the embedded timeline's per-message action bar alongside the
- * native and slot-registered `messageAction` actions. Unlike the
- * `messageAction` slot this is scoped to the rendering component, not
- * registered globally.
- */
-export interface ThreadChatMessageAction {
-  /** Unique within this ThreadChat instance; letters, digits, `-`, `_`. */
-  id: string;
-  /** Tooltip / menu label for the action. */
-  title: string;
-  icon?: BbIconName;
-  /**
-   * Message roles the action applies to. Omitted = both user and assistant
-   * messages.
-   */
-  roles?: readonly ("user" | "assistant")[];
-  /**
-   * Runs when the user activates the action. Errors (sync or async) are
-   * contained and logged; they never break the timeline.
-   */
-  run(message: ThreadChatMessageReference): void | Promise<void>;
-}
-
-/**
  * Props of the host-owned `ThreadChat` component — one thread's chat
  * (timeline, and for the composer variants the full send/queue/draft
  * engine), rendered by the BB app inside a plugin slot. This is the
@@ -5396,10 +5705,14 @@ export interface ThreadChatProps {
   /** Rendered above the conversation, scrolling with it. */
   leadingContent?: ReactNode;
   /**
-   * Actions rendered in this instance's per-message action bar (see
-   * {@link ThreadChatMessageAction}).
+   * Message actions for this instance only (see
+   * {@link ExperimentalThreadChatMessageAction}), validated and shown like
+   * `slots.messageAction` registrations (ids must be unique within the
+   * list); in ties of `experimental_order` they follow every registered
+   * action. They run with the rendering plugin's context. Experimental: see
+   * docs/api_to_audit.md.
    */
-  messageActions?: readonly ThreadChatMessageAction[];
+  experimental_messageActions?: readonly ExperimentalThreadChatMessageAction[];
 }
 
 // ---------------------------------------------------------------------------
@@ -5424,10 +5737,15 @@ export interface ExperimentalProviderModelPickerValue {
   serviceTier?: ServiceTier;
 }
 
-/** Where the picker resolves the live provider and model catalog. */
+/**
+ * Where the picker resolves the live provider and model catalog. `project`
+ * uses the machine new threads in that project default to, as decided by the
+ * server.
+ */
 export type ExperimentalProviderModelPickerRouting =
   | { kind: "host"; hostId: string }
-  | { kind: "environment"; environmentId: string };
+  | { kind: "environment"; environmentId: string }
+  | { kind: "project"; projectId: string };
 
 /**
  * Props of the host-owned `experimental_ProviderModelPicker` component.
@@ -5448,6 +5766,13 @@ export interface ExperimentalProviderModelPickerProps {
   align?: "start" | "center" | "end";
   /** Render the shared selection summary without allowing changes. */
   disabled?: boolean;
+  /**
+   * Show "Mixed" with no model checked, for a picker that stands for several
+   * threads whose settings differ. `value` still seeds the menu. The picker
+   * reports nothing until the user picks a model; clear `mixed` once
+   * `onChange` reports that pick.
+   */
+  mixed?: boolean;
   className?: string;
 }
 
@@ -5715,6 +6040,95 @@ export interface NewThreadComposerProps {
   onSubmit: (request: NewThreadRequest) => void | Promise<void>;
 }
 
+// ---------------------------------------------------------------------------
+// experimental_FollowUpComposer — the host-owned compose surface for existing
+// threads.
+// ---------------------------------------------------------------------------
+
+/**
+ * What `experimental_FollowUpComposer` submits. Forward each field unchanged
+ * to `bb.sdk.threads.send` for every thread it is meant for.
+ */
+export interface FollowUpRequest {
+  input: PromptInput[];
+  /**
+   * `"queue-if-active"` for Enter; `"steer-if-active"` for the steer action,
+   * which the composer offers only while `steerable` is true.
+   */
+  mode: "queue-if-active" | "steer-if-active";
+  /**
+   * Epoch ms the message should send at. Present only when a plugin's
+   * `useComposer().submit` scheduled it, such as Send later's.
+   */
+  sendAt?: number;
+  /**
+   * The `experimental_data` a plugin passed to `useComposer().submit` from
+   * this composer, such as Drafts' "Save draft", stamped with that plugin's
+   * id. Forward it unchanged so that plugin's dispatch hook can act on it.
+   */
+  pluginSubmission?: { pluginId: string; data: JsonValue };
+}
+
+/**
+ * Props of the host-owned `experimental_FollowUpComposer` component — bb's
+ * composer box (editor with @-mentions and slash commands, attachments,
+ * voice, other plugins' composer customizations, and submit) for a message
+ * to threads that already exist. The plugin decides which threads receive
+ * it and sends it with `bb.sdk.threads.send`; the composer reports the
+ * `"threads"` composer scope to other plugins.
+ *
+ * It is the follow-up counterpart to `experimental_NewThreadComposer`, with
+ * the same exception to the no-host-components rule.
+ */
+export interface FollowUpComposerProps {
+  /** The threads the message goes to, reported in the composer scope. */
+  threadIds: readonly string[];
+  /**
+   * The project every thread shares, or null when they differ. Attachments
+   * and @-mentions of project files need it; without it the composer offers
+   * neither.
+   */
+  projectId: string | null;
+  /** The environment every thread shares, or null. Scopes @-mentions. */
+  environmentId: string | null;
+  /** The provider every thread shares, or null. Scopes slash commands. */
+  providerId: string | null;
+  /**
+   * Names where bb keeps this composer's draft, across closing and reopening
+   * it, scoped to the calling plugin. Defaults to the plugin's id.
+   */
+  draftKey?: string;
+  placeholder?: string;
+  /** Tooltip and accessible name of the send button. */
+  submitLabel?: string;
+  /**
+   * Rendered inside the box above the editor, such as a recipients row with
+   * its own controls. Every composer renders it (see
+   * `ExperimentalComposerInput.destination`).
+   */
+  destination?: ReactNode;
+  /**
+   * Rendered in the composer's toolbar where bb puts its model picker, such
+   * as an `experimental_ProviderModelPicker`.
+   */
+  executionControls?: ReactNode;
+  /**
+   * Offer the steer action, which submits with `mode: "steer-if-active"`.
+   * Enter and ⌘ Enter then follow the user's follow-up setting as in a
+   * thread's own composer: Enter queues and ⌘ Enter steers, or the reverse
+   * when the user chose to steer on Enter.
+   */
+  steerable?: boolean;
+  autoFocus?: boolean;
+  /**
+   * Called on Enter and on other plugins' `useComposer().submit`. The
+   * composer clears its draft at once and puts it back if the returned
+   * promise rejects, so a plugin can reject after a failed send to keep the
+   * message for another try.
+   */
+  onSubmit(request: FollowUpRequest): void | Promise<void>;
+}
+
 /**
  * Props of the host-owned `Markdown` component — bb's chat message renderer
  * (the same typography, spacing, and code styling as timeline messages).
@@ -5964,6 +6378,7 @@ export type ExperimentalSettingsSection =
   | "projects"
   | "machines"
   | "mobile"
+  | "devices"
   | "environment-variables"
   | "updates"
   | "plugins"
@@ -6355,15 +6770,6 @@ export interface PluginSdkApp {
    */
   experimental_useExperiment(key: string): boolean;
   /**
-   * How the thread pane the calling component renders in shows its thread
-   * context (see {@link ExperimentalThreadContextKind}); `banner` outside a
-   * thread pane. A context segment whose content is also a thread context card
-   * row or section hides itself in `useVisible` while this is `card`; other
-   * segments keep showing above the composer.
-   * Experimental: see docs/api_to_audit.md.
-   */
-  experimental_useThreadContextKind(): ExperimentalThreadContextKind;
-  /**
    * The latest state the calling plugin's provider bridge emitted for one of
    * its declared extension kinds on a thread (`kind` is the local name from
    * `extensionKinds`, without the plugin id), or null when there is none or
@@ -6563,10 +6969,23 @@ export interface PluginSdkApp {
     readonly lifecycle: "4_lifecycle";
   };
   /**
+   * bb's message action groups, for a `messageAction` that joins one: `copy`
+   * (Copy link, Copy), `edit` (Edit), `compose` (Add to chat, in the row menu
+   * and the selection menu) and `branch` (Fork into new thread). Experimental:
+   * see docs/api_to_audit.md.
+   */
+  experimental_MESSAGE_ACTION_GROUPS: {
+    readonly copy: "1_copy";
+    readonly edit: "2_edit";
+    readonly compose: "3_compose";
+    readonly branch: "4_branch";
+  };
+  /**
    * bb's thread context segment groups, for an
    * `experimental_threadContextSegment` that joins one: `thread` (Parent
-   * thread) and `git` (Changed files). A plugin names its own
-   * group to sort between them, such as `"2_pullRequest"`. Experimental: see
+   * thread) and `git` (Changed files). They hold the same values as
+   * {@link PluginSdkApp.experimental_THREAD_INFO_ROW_GROUPS}, which thread
+   * context items use, so segments and items interleave. Experimental: see
    * docs/api_to_audit.md.
    */
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS: {
@@ -6574,17 +6993,18 @@ export interface PluginSdkApp {
     readonly git: "3_git";
   };
   /**
-   * bb's thread Info row groups, for an `experimental_threadInfoRow` that
-   * joins one: `thread` (Parent, Notify parent, Project), `environment`
-   * (Environment, Machine, provisioning failure, Directory), `git` (Branch,
-   * Merge base, Git status), `pullRequest`, and `lifecycle` (Archived).
-   * Experimental: see docs/api_to_audit.md.
+   * bb's thread Info row groups, for an `experimental_threadInfoRow`,
+   * `experimental_threadContextCardRow`, or `experimental_threadContextItem`
+   * that joins one: `thread` (Parent, Notify parent, Project), `environment`
+   * (Environment, Machine, provisioning failure, Directory), `pullRequest`,
+   * `git` (Branch, Merge base, Git status, Changed files), and `lifecycle`
+   * (Archived). Experimental: see docs/api_to_audit.md.
    */
   experimental_THREAD_INFO_ROW_GROUPS: {
     readonly thread: "1_thread";
     readonly environment: "2_environment";
+    readonly pullRequest: "2_pullRequest";
     readonly git: "3_git";
-    readonly pullRequest: "4_pullRequest";
     readonly lifecycle: "5_lifecycle";
   };
   /**
@@ -6761,6 +7181,34 @@ export interface PluginSdkApp {
     input: PluginThreadStatusInput,
   ): PluginThreadStatus;
   /**
+   * Reads a pending interaction payload that a provider bridge built with
+   * `experimental_normalizeMcpElicitation` (`@get-bb/plugin-sdk/provider-bridge`):
+   * an MCP form, a URL to open, or a request bb cannot show, which the user
+   * can only decline. Returns null for any other value. A pure function, not
+   * a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_parseMcpElicitation(value: unknown): McpElicitation | null;
+  /**
+   * Checks MCP form values with the rules the provider bridge applies before
+   * it answers the server: required fields, value types, lengths, ranges,
+   * formats, and offered options. Errors are keyed by field name. A pure
+   * function, not a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_validateMcpFormContent(
+    fields: readonly McpFormField[],
+    content: unknown,
+  ): McpFormValidation;
+  /**
+   * The title bb shows for a thread, before mentions resolve: `title`, else
+   * `titleFallback`, else `Thread ` and the id's first 8 characters. Pass it
+   * to `experimental_ThreadTitleText` to draw mention chips, or to
+   * `experimental_useThreadTitleDisplayText` for plain text. A pure function,
+   * not a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_threadDisplayTitle(
+    thread: ExperimentalThreadDisplayTitleInput,
+  ): string;
+  /**
    * Every `experimental_threadRowMetadata` contribution for one thread row (see
    * {@link ExperimentalThreadRowMetadataRegistration}), the items bb's sidebar
    * draws on its rows' metadata line. Render it under your row's title, in
@@ -6826,6 +7274,20 @@ export interface PluginSdkApp {
     content: ExperimentalClipboardContent,
   ): Promise<boolean>;
   /**
+   * bb's Add to chat quoting: returns `draft` with `text` appended as a `> `
+   * blockquote on its own lines and every attachment in `attachments` whose
+   * path the draft does not hold yet. Blank text adds no quote, and the
+   * draft comes back unchanged when nothing is added. Pure; pass it to
+   * `composer.replace`, as bb's own Add to chat does:
+   * `composer.replace((current) => experimental_appendQuoteToDraft(current, text))`.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_appendQuoteToDraft(
+    draft: ComposerDraftSnapshot,
+    text: string,
+    attachments?: readonly ComposerAttachment[],
+  ): ComposerDraftSnapshot;
+  /**
    * Shows the error toast bb's own actions show when a request fails. A plain
    * function, callable from components, action callbacks, and command
    * callbacks. Nothing shows when `error` is an `AbortError`. When the server
@@ -6885,6 +7347,11 @@ export interface PluginSdkApp {
    * docs/api_to_audit.md for what to audit before the prefix drops.
    */
   experimental_NewThreadComposer: ComponentType<NewThreadComposerProps>;
+  /**
+   * The host-owned compose surface for a message to existing threads (see
+   * {@link FollowUpComposerProps}). Experimental: see docs/api_to_audit.md.
+   */
+  experimental_FollowUpComposer: ComponentType<FollowUpComposerProps>;
   /**
    * BB's textarea with voice input (see
    * {@link ExperimentalVoiceInputTextareaProps}): the same microphone

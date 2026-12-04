@@ -78,8 +78,8 @@ import {
   type PromptWithGroups,
 } from "./deferred-first-turn-context.js";
 import type {
-  TelemetryEvent,
   TelemetryInitiator,
+  TelemetryMessageSource,
 } from "../system/telemetry.js";
 import {
   initiatorTelemetryProperty,
@@ -394,28 +394,21 @@ export async function appendPluginMentionContext(
   };
 }
 
-type UserMessageSentProperties = Extract<
-  TelemetryEvent,
-  { name: "user_message_sent" }
->["properties"];
-
-export function captureUserMessageSentTelemetry(
+export function countMessageSent(
   deps: Pick<LoggedPendingInteractionWorkSessionDeps, "config" | "telemetry">,
   args: {
     isChildThread: boolean;
-    messageSource: UserMessageSentProperties["message_source"];
+    messageSource: TelemetryMessageSource;
     providerId: string;
     initiator: TelemetryInitiator;
   },
 ): void {
-  deps.telemetry.capture({
-    name: "user_message_sent",
-    properties: {
-      is_child_thread: args.isChildThread,
-      message_source: args.messageSource,
-      provider: args.providerId,
-      ...initiatorTelemetryProperty(deps.config.featureFlags, args.initiator),
-    },
+  deps.telemetry.count({
+    name: "message_sent",
+    provider: args.providerId,
+    ...initiatorTelemetryProperty(deps.config.featureFlags, args.initiator),
+    isChildThread: args.isChildThread,
+    messageSource: args.messageSource,
   });
 }
 
@@ -687,7 +680,7 @@ async function sendThreadMessageWithoutContextClear(
   });
   if (reprovisionDispatch !== null) {
     if (shouldCaptureUserMessageSent) {
-      captureUserMessageSentTelemetry(deps, {
+      countMessageSent(deps, {
         isChildThread: thread.parentThreadId !== null,
         messageSource: "thread_send",
         providerId: thread.providerId,
@@ -809,7 +802,7 @@ async function sendThreadMessageWithoutContextClear(
       },
     });
     if (shouldCaptureUserMessageSent) {
-      captureUserMessageSentTelemetry(deps, {
+      countMessageSent(deps, {
         isChildThread: thread.parentThreadId !== null,
         messageSource: "thread_send",
         providerId: thread.providerId,
@@ -888,7 +881,7 @@ async function sendThreadMessageWithoutContextClear(
     },
   });
   if (shouldCaptureUserMessageSent) {
-    captureUserMessageSentTelemetry(deps, {
+    countMessageSent(deps, {
       isChildThread: thread.parentThreadId !== null,
       messageSource: "thread_send",
       providerId: thread.providerId,

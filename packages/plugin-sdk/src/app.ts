@@ -124,6 +124,9 @@ export const UrlLink = runtimeComponent("UrlLink");
 export const experimental_NewThreadComposer = runtimeComponent(
   "experimental_NewThreadComposer",
 );
+export const experimental_FollowUpComposer = runtimeComponent(
+  "experimental_FollowUpComposer",
+);
 export const experimental_VoiceInputTextarea = runtimeComponent(
   "experimental_VoiceInputTextarea",
 );
@@ -301,9 +304,7 @@ export const experimental_useThreadStorageFiles = runtimeFunction(
 export const experimental_useEnvironment = runtimeFunction(
   "experimental_useEnvironment",
 );
-export const experimental_useThread = runtimeFunction(
-  "experimental_useThread",
-);
+export const experimental_useThread = runtimeFunction("experimental_useThread");
 export const experimental_useConversationOutline = runtimeFunction(
   "experimental_useConversationOutline",
 );
@@ -333,16 +334,15 @@ export const experimental_ThreadActionsContextMenu = runtimeComponent(
   "experimental_ThreadActionsContextMenu",
 );
 export { experimental_THREAD_ACTION_GROUPS } from "./thread-action-groups.js";
+export { experimental_MESSAGE_ACTION_GROUPS } from "./message-action-groups.js";
 export {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "./thread-info-groups.js";
+export { experimental_threadDisplayTitle } from "./thread-display-title.js";
 export const experimental_useExperiment = runtimeFunction(
   "experimental_useExperiment",
-);
-export const experimental_useThreadContextKind = runtimeFunction(
-  "experimental_useThreadContextKind",
 );
 export const experimental_usePanelTabs = runtimeFunction(
   "experimental_usePanelTabs",
@@ -381,6 +381,12 @@ export const experimental_ThreadStatusGlyph = runtimeComponent(
   "experimental_ThreadStatusGlyph",
 );
 export { experimental_resolveThreadStatus } from "./internal/thread-status.js";
+export const experimental_parseMcpElicitation = runtimeFunction(
+  "experimental_parseMcpElicitation",
+);
+export const experimental_validateMcpFormContent = runtimeFunction(
+  "experimental_validateMcpFormContent",
+);
 export const experimental_ThreadRowMetadata = runtimeComponent(
   "experimental_ThreadRowMetadata",
 );
@@ -402,6 +408,11 @@ export const experimental_useCodeTheme = runtimeFunction(
 // see docs/api_to_audit.md).
 export const experimental_copyToClipboard = runtimeFunction(
   "experimental_copyToClipboard",
+);
+// bb's Add to chat quoting, for `composer.replace` (experimental — see
+// docs/api_to_audit.md).
+export const experimental_appendQuoteToDraft = runtimeFunction(
+  "experimental_appendQuoteToDraft",
 );
 export const experimental_showErrorToast = runtimeFunction(
   "experimental_showErrorToast",

@@ -1,4 +1,3 @@
-import { isLoopbackAddress } from "@bb/config/loopback";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import {
   APP_SURFACE_API,
@@ -9,6 +8,7 @@ import {
   type RequestAppSurface,
 } from "@bb/config/app-surface";
 import type { Context } from "hono";
+import { getRequestAccess, isLoopbackPeer } from "./request-access.js";
 import {
   PLUGIN_RPC_CALLER_HEADER,
   type PluginRpcCallerResolution,
@@ -17,13 +17,14 @@ import {
 export const TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY = "bbTrustedRemoteAddress";
 const GATE_AUTH_HEADER_NAME = "x-bb-gate-auth";
 const GATE_MACHINE_ID_HEADER_NAME = "x-bb-gate-machine-id";
+const GATE_OAUTH_SCOPE_HEADER_NAME = "x-bb-gate-oauth-scope";
 type GateAuthKind = "machine" | "session";
 
 export interface RequestHeaderReader {
   req: { header(name: string): string | undefined };
 }
 
-interface TrustedRemoteAddressReader {
+export interface TrustedRemoteAddressReader {
   get(key: typeof TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY): string | undefined;
 }
 
@@ -37,7 +38,7 @@ export function captureTrustedRemoteAddress(context: Context): void {
   try {
     context.set(
       TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY,
-      getConnInfo(context).remote.address,
+      getConnInfo(context).remote.address ?? "",
     );
   } catch {
     context.set(TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY, undefined);
@@ -57,6 +58,12 @@ export function getGateAuthKind(
   return value === "machine" || value === "session" ? value : null;
 }
 
+export function getGateOAuthScopes(context: RequestHeaderReader): string[] {
+  return (context.req.header(GATE_OAUTH_SCOPE_HEADER_NAME) ?? "")
+    .split(/\s+/u)
+    .filter((scope) => scope.length > 0);
+}
+
 export function getGateMachineId(context: RequestHeaderReader): string | null {
   const value = context.req.header(GATE_MACHINE_ID_HEADER_NAME)?.trim();
   return value ? value : null;
@@ -65,16 +72,29 @@ export function getGateMachineId(context: RequestHeaderReader): string | null {
 export function resolveRequestAccessRoute(
   context: Context,
 ): "connect" | "direct" | "loopback" | null {
-  if (
-    context.req.path.startsWith("/internal/") ||
-    getGateAuthKind(context) === "machine"
-  ) {
-    return null;
+  if (context.req.path.startsWith("/internal/")) return null;
+  const access = getRequestAccess(context);
+  switch (access.kind) {
+    case "machine":
+      return null;
+    case "oauth":
+      return "connect";
+    case "owner":
+      switch (access.via) {
+        case "connect":
+          return "connect";
+        case "credential":
+          return "direct";
+        case "open":
+          return isLoopbackPeer(getTrustedRemoteAddress(context))
+            ? "loopback"
+            : "direct";
+        default:
+          return "loopback";
+      }
+    case "anonymous":
+      return access.via;
   }
-  const address = getTrustedRemoteAddress(context);
-  return address === undefined || isLoopbackAddress(address)
-    ? "loopback"
-    : "direct";
 }
 
 export function resolveRequestAppSurface(

@@ -185,7 +185,7 @@ function ThreadStorageList({
                 }
               }}
               className={cn(
-                "h-5 min-w-0 flex-1 rounded border-input/50 px-1.5 py-0 focus-visible:ring-0 max-md:pointer-coarse:-my-2 max-md:pointer-coarse:h-9",
+                "h-5 min-w-0 flex-1 rounded border-input/50 px-1.5 py-0 focus-visible:border-input/50 focus-visible:ring-0 max-md:pointer-coarse:-my-2 max-md:pointer-coarse:h-9",
                 COARSE_POINTER_TEXT_SM_CLASS,
               )}
             />

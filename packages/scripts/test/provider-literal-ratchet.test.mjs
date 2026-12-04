@@ -30,18 +30,30 @@ function run(args = [], env = {}) {
 }
 
 let dir;
+const git = (...args) =>
+  execFileSync("git", args, {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ratchet-fixture-"));
   mkdirSync(join(dir, "packages", "core"), { recursive: true });
   mkdirSync(join(dir, "plugins", "provider-codex"), { recursive: true });
   mkdirSync(join(dir, "packages", "core", "__fixtures__"), { recursive: true });
+  git("init", "-q");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function write(rel, content) {
+function writeUntracked(rel, content) {
   const abs = join(dir, rel);
   mkdirSync(join(abs, ".."), { recursive: true });
   writeFileSync(abs, content);
+}
+
+function write(rel, content) {
+  writeUntracked(rel, content);
+  git("add", "--", rel);
 }
 
 describe("scanTree (pure)", () => {
@@ -58,14 +70,15 @@ describe("scanTree (pure)", () => {
       "packages/plugin-sdk/.runtime-test-repro/provider-bridge-testing.js",
       "packages/plugin-sdk/src/provider-bridge.ts",
     ],
-  ])(
-    "excludes generated artifact %s while scanning source",
-    (artifact, source) => {
-      write(artifact, 'const id = "codex";\n');
-      write(source, 'const id = "claude-code";\n');
-      expect(scanTree(dir).files).toEqual({ [source]: 1 });
-    },
-  );
+    [
+      "packages/bb-app/.managed-json-cli-fGILQS/bb-app.mjs",
+      "packages/bb-app/src/index.ts",
+    ],
+  ])("does not count the untracked artifact %s", (artifact, source) => {
+    writeUntracked(artifact, 'const id = "codex";\n');
+    write(source, 'const id = "claude-code";\n');
+    expect(scanTree(dir).files).toEqual({ [source]: 1 });
+  });
 
   it("counts every occurrence, including two ids on one line", () => {
     write(
@@ -87,7 +100,7 @@ describe("scanTree (pure)", () => {
 
   it("catches ids in .mjs and .js, not only .ts", () => {
     write("packages/core/x.mjs", 'export const id = "codex";\n');
-    write("packages/core/y.js", 'export const id = "acp-cursor";\n');
+    write("packages/core/y.js", 'export const id = "acp-grok";\n');
     const { files } = scanTree(dir);
     expect(files["packages/core/x.mjs"]).toBe(1);
     expect(files["packages/core/y.js"]).toBe(1);
@@ -126,12 +139,12 @@ describe("scanTree (pure)", () => {
   it("excludes the published provider bridge kit but not its neighbours", () => {
     write(
       "packages/provider-bridge-acp/src/dialect.ts",
-      'const dialects = { "cursor-agent": "cursor" };\n',
+      'const dialects = { "acp-grok": "grok" };\n',
     );
     expect(scanTree(dir).total).toBe(0);
     write(
       "packages/provider-bridge-protocol/src/a.ts",
-      'const id = "acp-cursor";\n',
+      'const id = "acp-grok";\n',
     );
     expect(scanTree(dir).total).toBe(1);
   });
@@ -141,12 +154,12 @@ describe("scanTree (pure)", () => {
     expect(line.match(providerLiteralRegex())).toHaveLength(1);
   });
 
-  it("does not count a bare cursor: an editor id or a pagination cursor, not the acp-cursor provider", () => {
+  it("does not count a bare cursor: an editor id or a pagination cursor, not an acp-* provider", () => {
     write(
       "packages/core/open.ts",
       'const editor = { id: "cursor", executable: "cursor" }; const page = option(args, "cursor");\n',
     );
-    write("packages/core/agent.ts", 'const id = "acp-cursor";\n');
+    write("packages/core/agent.ts", 'const id = "acp-grok";\n');
     const { files, total } = scanTree(dir);
     expect(files["packages/core/open.ts"]).toBeUndefined();
     expect(files["packages/core/agent.ts"]).toBe(1);
@@ -260,13 +273,6 @@ describe("ratchet CLI refusal paths (fixture root)", () => {
   });
 
   it("fails --base when a file's count rose vs the base ref, even with a regenerated baseline", () => {
-    const git = (...args) =>
-      execFileSync("git", args, {
-        cwd: dir,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    git("init", "-q");
     git("config", "user.email", "ratchet@test");
     git("config", "user.name", "ratchet");
     write("packages/core/a.ts", 'const id = "codex";\n');

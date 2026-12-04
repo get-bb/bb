@@ -1,9 +1,11 @@
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
+  rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -169,6 +171,8 @@ export const PLUGIN_APP_CHUNK_DIRECTORY = "chunks";
 const RETIRED_PLUGIN_SDK_APP_EXPORTS: Readonly<Record<string, string>> = {
   experimental_useSidebarThreadPullRequest:
     'Render <experimental_ThreadRowMetadata thread={thread} /> in the row to draw bb\'s pull request badge, or read pull requests from the GitHub PR Status plugin: experimental_useRpcKeyedQuery({ pluginId: "bb--github-pr-status", contract, method: "pullRequests", keys: [thread.environment.id] }). See "Migrating from experimental_useSidebarThreadPullRequest" in the bb-plugin-authoring skill.',
+  experimental_useThreadContextKind:
+    "To keep a context segment out of the context row where the thread context card shows the same thing, register it with app.slots.experimental_threadContextItem({ id, title, group, banner: { summary, action, details, useVisible }, card: { row } }) instead of checking the kind in useVisible: bb then leaves the banner part out of panes that show the card. See frontend-thread-context-card.md in the bb-plugin-authoring skill.",
 };
 
 const NAMED_IMPORT_PATTERN =
@@ -750,6 +754,35 @@ async function startChunkSlotsWithImports(
   }
 }
 
+async function removeChunksExcept(
+  chunkDir: string,
+  keep: ReadonlySet<string>,
+): Promise<void> {
+  let present: string[];
+  try {
+    present = await readdir(chunkDir);
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return;
+    throw error;
+  }
+  await Promise.all(
+    present
+      .filter((file) => !keep.has(file))
+      .map((file) =>
+        rm(join(chunkDir, file), { recursive: true, force: true }),
+      ),
+  );
+  if (keep.size > 0) return;
+  await rmdir(chunkDir).catch((error: unknown) => {
+    if (
+      isRecord(error) &&
+      (error.code === "ENOENT" || error.code === "ENOTEMPTY")
+    )
+      return;
+    throw error;
+  });
+}
+
 interface PluginAppBuildResult {
   jsPath: string;
   cssPath: string;
@@ -796,7 +829,7 @@ export async function buildPluginApp(
     const bundle = await esbuild.build({
       entryPoints: { app: appEntry },
       outdir: stageDir,
-      chunkNames: `${PLUGIN_APP_CHUNK_DIRECTORY}/[name]-[hash]`,
+      chunkNames: `${PLUGIN_APP_CHUNK_DIRECTORY}/chunk-[hash]`,
       splitting: true,
       absWorkingDir: rootDir,
       bundle: true,
@@ -901,12 +934,18 @@ export async function buildPluginApp(
       ) + "\n",
     );
 
-    await rm(chunkDir, { recursive: true, force: true });
-    if (graph.chunks.length > 0)
-      await renameIntoPlace(stagedChunkDir, chunkDir);
+    const chunkFiles = await readdir(stagedChunkDir).catch((error: unknown) => {
+      if (isRecord(error) && error.code === "ENOENT") return [];
+      throw error;
+    });
+    if (chunkFiles.length > 0) await mkdir(chunkDir, { recursive: true });
+    for (const file of chunkFiles) {
+      await renameIntoPlace(join(stagedChunkDir, file), join(chunkDir, file));
+    }
     await renameIntoPlace(stagedJsPath, jsPath);
     await renameIntoPlace(stagedCssPath, cssPath);
     await renameIntoPlace(stagedMetaPath, metaPath);
+    await removeChunksExcept(chunkDir, new Set(chunkFiles));
     chunkPaths = graph.chunks.map((file) => join(distDir, file));
   } finally {
     await rm(stageDir, { recursive: true, force: true });

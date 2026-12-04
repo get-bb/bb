@@ -235,7 +235,7 @@ export const timelineOperationSystemRowSchema = z.discriminatedUnion(
   ],
 );
 
-export const timelineSystemRowSchema = z.union([
+export const timelineSystemRowSchema = z.discriminatedUnion("systemKind", [
   timelineNonOperationSystemRowSchema,
   timelineOperationSystemRowSchema,
 ]);
@@ -540,8 +540,8 @@ export interface TimelineDelegationWorkRow extends TimelineWorkRowBase {
   presentation?: TimelineRowPresentation;
 }
 
-export const timelineDelegationWorkRowSchema: z.ZodType<TimelineDelegationWorkRow> =
-  timelineWorkRowBaseSchema.extend({
+export const timelineDelegationWorkRowSchema = timelineWorkRowBaseSchema.extend(
+  {
     workKind: z.literal("delegation"),
     callId: z.string(),
     toolName: z.string(),
@@ -553,7 +553,8 @@ export const timelineDelegationWorkRowSchema: z.ZodType<TimelineDelegationWorkRo
     completedAt: z.number().nullable(),
     childRows: z.array(z.lazy(() => timelineRowSchema)).nullable(),
     ...timelineRowPresentationField,
-  });
+  },
+) satisfies z.ZodType<TimelineDelegationWorkRow>;
 
 export const timelineWorkflowWorkRowSchema = timelineWorkRowBaseSchema.extend({
   workKind: z.literal("workflow"),
@@ -593,7 +594,7 @@ export type TimelineWorkRow =
   | TimelineDelegationWorkRow
   | TimelineWorkflowWorkRow;
 
-export const timelineWorkRowSchema: z.ZodType<TimelineWorkRow> = z.union([
+export const timelineWorkRowSchema = z.discriminatedUnion("workKind", [
   timelineCommandWorkRowSchema,
   timelineToolWorkRowSchema,
   timelineFileChangeWorkRowSchema,
@@ -610,7 +611,7 @@ export const timelineWorkRowSchema: z.ZodType<TimelineWorkRow> = z.union([
   timelineFormWorkRowSchema,
   timelineDelegationWorkRowSchema,
   timelineWorkflowWorkRowSchema,
-]);
+]) satisfies z.ZodType<TimelineWorkRow>;
 
 export interface TimelineTurnRow extends TimelineRowBase {
   kind: "turn";
@@ -621,16 +622,14 @@ export interface TimelineTurnRow extends TimelineRowBase {
   children: TimelineRow[] | null;
 }
 
-export const timelineTurnRowSchema: z.ZodType<TimelineTurnRow> = z.lazy(() =>
-  timelineRowBaseSchema.extend({
-    kind: z.literal("turn"),
-    turnId: z.string().min(1),
-    status: timelineRowStatusSchema,
-    summaryCount: z.number().int().nonnegative(),
-    completedAt: z.number().nullable(),
-    children: z.array(timelineRowSchema).nullable(),
-  }),
-);
+export const timelineTurnRowSchema = timelineRowBaseSchema.extend({
+  kind: z.literal("turn"),
+  turnId: z.string().min(1),
+  status: timelineRowStatusSchema,
+  summaryCount: z.number().int().nonnegative(),
+  completedAt: z.number().nullable(),
+  children: z.array(z.lazy(() => timelineRowSchema)).nullable(),
+}) satisfies z.ZodType<TimelineTurnRow>;
 
 export type TimelineSourceRow =
   | TimelineConversationRow
@@ -639,13 +638,14 @@ export type TimelineSourceRow =
 
 export type TimelineRow = TimelineSourceRow | TimelineTurnRow;
 
-export const timelineRowSchema: z.ZodType<TimelineRow> = z.lazy(() =>
-  z.union([
+export const timelineRowSchema: z.ZodType<TimelineRow> = z.discriminatedUnion(
+  "kind",
+  [
     timelineConversationRowSchema,
     timelineWorkRowSchema,
     timelineSystemRowSchema,
     timelineTurnRowSchema,
-  ]),
+  ],
 );
 
 export type TimelineToolArgs = JsonObject | null;

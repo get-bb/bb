@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import {
   createApplicationLinkApprovals,
   APPLICATION_LINK_APPROVALS_STORAGE_KEY,
@@ -130,7 +131,9 @@ describe("plugin SDK Markdown", () => {
     "renders $name through the shared host path",
     async ({ content, elements }) => {
       const Markdown = pluginSdkAppImplementation.Markdown;
-      const { container } = render(<Markdown content={content} />);
+      const { container } = render(<Markdown content={content} />, {
+        wrapper: TestQueryClientProvider,
+      });
       await waitFor(() => {
         for (const [selector, expected] of Object.entries(elements)) {
           expect(
@@ -185,6 +188,7 @@ describe("plugin SDK Markdown", () => {
             </ThreadTitleMentionResourcesProvider>
           </RouteNavigationProvider>
         </MemoryRouter>,
+        { wrapper: TestQueryClientProvider },
       );
 
       const link = await screen.findByRole("link", {
@@ -214,6 +218,7 @@ describe("plugin SDK Markdown", () => {
           <Markdown content="Open [README](README.md), ![chart](images/chart.png), or [the docs](https://example.com/docs)." />
         </ThreadTimelineNavigationProvider>
       </AppNavigationHostProvider>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const fileLink = await screen.findByRole("link", { name: "README" });
@@ -277,6 +282,7 @@ describe("plugin SDK Markdown", () => {
             </ThreadTimelineNavigationProvider>
           </AppNavigationHostProvider>
         </QueryClientProvider>,
+        { wrapper: TestQueryClientProvider },
       );
       fireEvent.click(await screen.findByRole("link", { name: "Sibling" }));
       expect(openFilePreview).toHaveBeenLastCalledWith({
@@ -340,6 +346,7 @@ describe("plugin SDK Markdown", () => {
           </ThreadTimelineNavigationProvider>
         </AppNavigationHostProvider>
       </QueryClientProvider>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(
       (await screen.findByRole("link", { name: "Escape" })).getAttribute(
@@ -368,6 +375,7 @@ describe("plugin SDK Markdown", () => {
       <AppNavigationHostProvider capabilities={{ openUrl }}>
         <Markdown content="[Docs](https://example.com/docs)" />
       </AppNavigationHostProvider>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(await screen.findByRole("link", { name: "Docs" }));
     expect(openUrl).toHaveBeenCalledWith({ url: "https://example.com/docs" });
@@ -401,6 +409,7 @@ describe("plugin SDK navigation components", () => {
           </AppNavigationHostProvider>
         </MemoryRouter>
       </QueryClientProvider>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(results).toEqual([true]);
@@ -422,6 +431,7 @@ describe("plugin SDK navigation components", () => {
           result.md
         </FileLink>
       </AppNavigationHostProvider>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "result.md" }));
     expect(openFilePreview).toHaveBeenCalledWith({
@@ -483,6 +493,7 @@ describe("plugin SDK detail rows", () => {
           Even with main
         </DetailRow>
       </dl>,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(container.querySelector("dt svg")).not.toBeNull();
@@ -511,6 +522,7 @@ describe("application approval management", () => {
         <QueryClientProvider client={approvalQueryClient}>
           <ApplicationLinkApprovalsSettings />
         </QueryClientProvider>,
+        { wrapper: TestQueryClientProvider },
       );
       await screen.findByRole("button", { name: "Remove linear approval" });
       if (surface === "settings") {

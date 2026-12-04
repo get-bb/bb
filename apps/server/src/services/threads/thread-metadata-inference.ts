@@ -4,6 +4,7 @@ import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import {
   applyGeneratedThreadTitle,
   generateThreadMetadataWithOutcome,
+  readTitleInput,
 } from "./title-generation.js";
 import { dispatchThreadRenameCommand } from "./thread-commands.js";
 import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
@@ -11,13 +12,26 @@ import { perDbRegistry } from "../lib/per-db-registry.js";
 
 const pendingTitles = new WeakMap<object, Map<string, Promise<void>>>();
 
+interface ThreadTitleGenerationArgs {
+  input: PromptInput[];
+  projectId: string;
+  threadId: string;
+}
+
 async function inferThreadTitle(
   deps: LoggedPendingInteractionWorkSessionDeps,
-  args: { input: PromptInput[]; threadId: string },
+  args: ThreadTitleGenerationArgs,
 ): Promise<void> {
-  const outcome = await generateThreadMetadataWithOutcome(deps, args);
+  const outcome = await generateThreadMetadataWithOutcome(deps, {
+    input: await readTitleInput(deps, args),
+    threadId: args.threadId,
+  });
   const title = outcome.metadata?.title;
-  if (!title || !applyGeneratedThreadTitle(deps, { ...args, title })) return;
+  if (
+    !title ||
+    !applyGeneratedThreadTitle(deps, { threadId: args.threadId, title })
+  )
+    return;
   const thread = getThread(deps.db, args.threadId);
   const environment = thread?.environmentId
     ? getEnvironment(deps.db, thread.environmentId)
@@ -38,7 +52,7 @@ async function inferThreadTitle(
 
 export function startThreadTitleGeneration(
   deps: LoggedPendingInteractionWorkSessionDeps,
-  args: { input: PromptInput[]; threadId: string },
+  args: ThreadTitleGenerationArgs,
 ): void {
   const pending = perDbRegistry(pendingTitles, deps.db);
   if (pending.has(args.threadId)) return;

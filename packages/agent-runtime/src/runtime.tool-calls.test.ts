@@ -79,6 +79,7 @@ describe("createAgentRuntime tool calls", () => {
         options: fullRuntimeOptions,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223z",
         threadId: "t1",
@@ -134,6 +135,7 @@ describe("createAgentRuntime tool calls", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222223z",
       threadId: "t1",
@@ -196,6 +198,7 @@ describe("createAgentRuntime tool calls", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222223y",
       threadId: "t1",
@@ -377,6 +380,7 @@ describe("createAgentRuntime tool calls", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_2222222242",
       threadId: "t1",
@@ -421,6 +425,7 @@ describe("createAgentRuntime tool calls", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_2222222243",
       threadId: "t1",

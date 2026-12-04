@@ -15,16 +15,14 @@ import {
 import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.js";
 import { ThreadTimelineRows } from "./ThreadTimelineRows.js";
 import { useAutoLoadOlderRows } from "./useAutoLoadOlderRows.js";
+import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
 import { TimelineReasoningExpansionProvider } from "./TimelineReasoningExpansion.js";
 import { TimelineWorkingIndicator } from "./TimelineWorkingIndicator.js";
 import type {
-  ThreadTimelineForkMessageHandler,
   ThreadTimelineEditMessageHandler,
   ThreadTimelineInlineMessageEditor,
-  ThreadTimelineAddToChatHandler,
-  ThreadTimelineConsumerMessageAction,
   ThreadTimelineUnreadDividerPlacement,
 } from "./types.js";
 
@@ -34,7 +32,6 @@ export interface HostConnectionNotice {
 
 export interface ThreadTimelineSurfaceProps {
   activeThinking: ActiveThinking | null;
-  canSpawnChild?: boolean;
   contextBoundarySeq: number | null;
   hasOlderTimelineRows?: boolean;
   hostConnectionNotice?: HostConnectionNotice | null;
@@ -44,12 +41,9 @@ export interface ThreadTimelineSurfaceProps {
   timelineError: boolean;
   loadingContent?: ReactNode;
   leadingContent?: ReactNode;
-  onForkMessage?: ThreadTimelineForkMessageHandler;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
-  onMessageAddToChat?: ThreadTimelineAddToChatHandler;
-  onSelectionAddToChat?: ThreadTimelineAddToChatHandler;
-  consumerMessageActions?: readonly ThreadTimelineConsumerMessageAction[];
+  instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
   onTitleAction?: TimelineTitleActionResolver;
   projectId?: string;
@@ -129,7 +123,6 @@ function useTimelineRowsWithPendingStop({
 
 export function ThreadTimelineSurface({
   activeThinking,
-  canSpawnChild,
   contextBoundarySeq,
   hasOlderTimelineRows = false,
   hostConnectionNotice,
@@ -139,12 +132,9 @@ export function ThreadTimelineSurface({
   timelineError,
   loadingContent,
   leadingContent,
-  onForkMessage,
   onEditMessage,
   inlineMessageEditor,
-  onMessageAddToChat,
-  onSelectionAddToChat,
-  consumerMessageActions,
+  instanceMessageActions,
   onLoadOlderRows,
   onTitleAction,
   projectId,
@@ -216,13 +206,9 @@ export function ThreadTimelineSurface({
           />
         ) : timelineRowsWithPendingStop.length > 0 ? (
           <ThreadTimelineRows
-            canSpawnChild={canSpawnChild}
-            onForkMessage={onForkMessage}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
-            onMessageAddToChat={onMessageAddToChat}
-            onSelectionAddToChat={onSelectionAddToChat}
-            consumerMessageActions={consumerMessageActions}
+            instanceMessageActions={instanceMessageActions}
             onTitleAction={onTitleAction}
             projectId={projectId}
             resolveMentionLink={resolveMentionLink}

@@ -1,0 +1,1248 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 1`] = `
+{
+  "ids": [],
+  "latest": null,
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 2`] = `
+{
+  "ids": [
+    "u1",
+  ],
+  "latest": {
+    "at": 1794268801000,
+    "id": "u1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 3`] = `
+{
+  "ids": [
+    "u1",
+    "a1:0",
+  ],
+  "latest": {
+    "at": 1794268801000,
+    "id": "u1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 4`] = `
+{
+  "ids": [
+    "u1",
+    "a1:0",
+    "q1",
+  ],
+  "latest": {
+    "at": 1794268850000,
+    "id": "q1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 5`] = `
+{
+  "ids": [
+    "u1",
+    "a1:0",
+    "q1",
+    "s1",
+  ],
+  "latest": {
+    "at": 1794268851000,
+    "id": "s1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 6`] = `
+{
+  "ids": [
+    "u1",
+    "a1:0",
+    "q1",
+    "s1",
+    "a2:0",
+  ],
+  "latest": {
+    "at": 1794268805000,
+    "id": "s1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 7`] = `
+{
+  "ids": [
+    "u1",
+    "a1:0",
+    "q1",
+    "s1",
+    "a2:0",
+  ],
+  "latest": {
+    "at": 1794268805000,
+    "id": "s1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 8`] = `
+{
+  "ids": [
+    "q2",
+    "q1",
+    "a3:0",
+    "a3:1",
+  ],
+  "latest": {
+    "at": 1794268807000,
+    "id": "q1",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 9`] = `
+{
+  "ids": [
+    "q1",
+    "a3:0",
+    "u9",
+    "a9:0",
+  ],
+  "latest": {
+    "at": 1794268820000,
+    "id": "u9",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 10`] = `
+{
+  "ids": [
+    "q1",
+    "a3:0",
+    "u9",
+    "a9:0",
+    "u10",
+  ],
+  "latest": {
+    "at": 1794268830000,
+    "id": "u10",
+    "user": true,
+  },
+}
+`;
+
+exports[`heard messages > say the person's latest message and how many there are, as the projection did 11`] = `
+{
+  "ids": [
+    "q1",
+    "a3:0",
+    "u9",
+    "a9:0",
+    "u10",
+    "q4",
+    "a10:0",
+    "q3",
+  ],
+  "latest": {
+    "at": 1794268833000,
+    "id": "q3",
+    "user": true,
+  },
+}
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 1`] = `[]`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 2`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 3`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 4`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 5`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 6`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:07.000Z",
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "completed",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 7`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:07.000Z",
+    "id": "attempt:run:u1",
+    "rootNodeId": "node:run:u1",
+    "runId": "run:u1",
+    "status": "completed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:q1",
+    "rootNodeId": "node:run:q1",
+    "runId": "run:q1",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 8`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "attempt:run:q1",
+    "rootNodeId": "node:run:q1",
+    "runId": "run:q1",
+    "status": "completed",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 9`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "attempt:run:q1",
+    "rootNodeId": "node:run:q1",
+    "runId": "run:q1",
+    "status": "completed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:22.000Z",
+    "id": "attempt:run:u9",
+    "rootNodeId": "node:run:u9",
+    "runId": "run:u9",
+    "status": "failed",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 10`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "attempt:run:q1",
+    "rootNodeId": "node:run:q1",
+    "runId": "run:q1",
+    "status": "completed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:22.000Z",
+    "id": "attempt:run:u9",
+    "rootNodeId": "node:run:u9",
+    "runId": "run:u9",
+    "status": "failed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u10",
+    "rootNodeId": "node:run:u10",
+    "runId": "run:u10",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept where it did not change 11`] = `
+[
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "attempt:run:q1",
+    "rootNodeId": "node:run:q1",
+    "runId": "run:q1",
+    "status": "completed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": "2026-11-10T00:00:22.000Z",
+    "id": "attempt:run:u9",
+    "rootNodeId": "node:run:u9",
+    "runId": "run:u9",
+    "status": "failed",
+  },
+  {
+    "attemptOrdinal": 1,
+    "completedAt": null,
+    "id": "attempt:run:u10",
+    "rootNodeId": "node:run:u10",
+    "runId": "run:u10",
+    "status": "running",
+  },
+]
+`;
+
+exports[`threadBesideOf > marks what is beside the thread as the projection did 1`] = `
+{
+  "panels": "",
+}
+`;
+
+exports[`threadBesideOf > marks what is beside the thread as the projection did 2`] = `
+{
+  "panels": "1sv17ky",
+}
+`;
+
+exports[`threadBesideOf > marks what is beside the thread as the projection did 3`] = `
+{
+  "panels": "",
+}
+`;
+
+exports[`unlistedThreadShellOf > draws a thread saved in plan mode with a prop… as the projection did 1`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": "2026-11-10T00:00:40.000Z",
+  "autoSettleDisabledAt": null,
+  "branch": "b",
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": "r",
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": "2026-11-10T00:00:03.000Z",
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "completed",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": "2026-11-10T00:00:02.000Z",
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "completed",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:09.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": "dc://thr_1/m/w",
+}
+`;
+
+exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 1`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": true,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a1:0",
+    "completedAt": "2026-11-10T00:00:03.000Z",
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "completed",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "completed",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:03.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 2`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": true,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a1:0",
+    "completedAt": "2026-11-10T00:00:03.000Z",
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "completed",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "completed",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:04.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 3`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": true,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a1:0",
+    "completedAt": "2026-11-10T00:00:03.000Z",
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "completed",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "completed",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:05.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 4`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": true,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a1:0",
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "running",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u1",
+    "activityStartedAt": "2026-11-10T00:00:01.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:06.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 1`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": null,
+  "latestUserMessageAt": null,
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": null,
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:01.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 2`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "running",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u1",
+    "activityStartedAt": "2026-11-10T00:00:01.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:01.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:01.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 3`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a1:0",
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:01.000Z",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:01.000Z",
+    "status": "running",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:01.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u1",
+    "activityStartedAt": "2026-11-10T00:00:01.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:02.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:02.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 4`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:50.000Z",
+    "runId": "run:q1",
+    "startedAt": null,
+    "status": "queued",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:50.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u1",
+    "activityStartedAt": "2026-11-10T00:00:01.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:02.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:02.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 5`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:50.000Z",
+    "runId": "run:q1",
+    "startedAt": null,
+    "status": "queued",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:51.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u1",
+    "activityStartedAt": "2026-11-10T00:00:01.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:02.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:51.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 6`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:50.000Z",
+    "runId": "run:q1",
+    "startedAt": null,
+    "status": "queued",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:05.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "queued",
+    "updatedAt": "2026-11-10T00:00:07.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:07.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 7`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:07.000Z",
+    "runId": "run:q1",
+    "startedAt": "2026-11-10T00:00:07.000Z",
+    "status": "running",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:05.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:q1",
+    "activityStartedAt": "2026-11-10T00:00:07.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:08.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:08.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 8`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:50.000Z",
+    "runId": "run:q2",
+    "startedAt": null,
+    "status": "queued",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:07.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "queued",
+    "updatedAt": "2026-11-10T00:00:09.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:09.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 9`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": "a9:0",
+    "completedAt": "2026-11-10T00:00:22.000Z",
+    "requestedAt": "2026-11-10T00:00:20.000Z",
+    "runId": "run:u9",
+    "startedAt": "2026-11-10T00:00:20.000Z",
+    "status": "failed",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:20.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": null,
+    "activityStartedAt": null,
+    "lastError": "The run failed.",
+    "lastErrorClass": "unknown",
+    "status": "failed",
+    "updatedAt": "2026-11-10T00:00:22.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:22.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 10`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:30.000Z",
+    "runId": "run:u10",
+    "startedAt": "2026-11-10T00:00:30.000Z",
+    "status": "running",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:30.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u10",
+    "activityStartedAt": "2026-11-10T00:00:30.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:30.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:30.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;
+
+exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 11`] = `
+{
+  "activeOrderKey": null,
+  "archivedAt": null,
+  "autoSettleDisabledAt": null,
+  "branch": null,
+  "createdAt": "2026-11-10T00:00:00.000Z",
+  "doCodeRepository": null,
+  "hasPendingApprovals": false,
+  "hasPendingUserInput": false,
+  "id": "thr_1",
+  "itemCount": 7,
+  "lastVisitedAt": null,
+  "latestRun": {
+    "assistantMessageId": null,
+    "completedAt": null,
+    "requestedAt": "2026-11-10T00:00:51.000Z",
+    "runId": "run:q4",
+    "startedAt": null,
+    "status": "queued",
+  },
+  "latestUserMessageAt": "2026-11-10T00:00:33.000Z",
+  "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "thr_1",
+  },
+  "model": {
+    "model": "echo/echo-1",
+    "thinking": "medium",
+  },
+  "pinOrderKey": null,
+  "pinnedAt": null,
+  "pullRequests": [],
+  "runtime": {
+    "activeRunId": "run:u10",
+    "activityStartedAt": "2026-11-10T00:00:30.000Z",
+    "lastError": null,
+    "lastErrorClass": null,
+    "status": "running",
+    "updatedAt": "2026-11-10T00:00:33.000Z",
+    "usageLimitResetAt": null,
+  },
+  "settledAt": null,
+  "settledOverride": null,
+  "snoozedAt": null,
+  "snoozedUntil": null,
+  "title": "A thread",
+  "titleRegeneration": null,
+  "unsettledAt": null,
+  "updatedAt": "2026-11-10T00:00:33.000Z",
+  "visibleItemCount": 7,
+  "worktreePath": null,
+}
+`;

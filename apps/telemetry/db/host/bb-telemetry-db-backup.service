@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the bb telemetry database to R2
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/bb-telemetry-db/backup.sh

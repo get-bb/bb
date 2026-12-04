@@ -1,0 +1,133 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: a start that was refused 1`] = `[]`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: none started 1`] = `[]`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one at work 1`] = `
+[
+  {
+    "childThreadId": "thr_a",
+    "completedAt": null,
+    "id": "subagent:thr_a",
+    "model": "anthropic/claude",
+    "prompt": "Do thr_a",
+    "result": null,
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "running",
+    "threadId": "thr_1",
+    "title": "thr_a",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+  },
+]
+`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one given more to do after it reported 1`] = `
+[
+  {
+    "childThreadId": "thr_a",
+    "completedAt": null,
+    "id": "subagent:thr_a",
+    "model": null,
+    "prompt": "Do thr_a",
+    "result": null,
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "running",
+    "threadId": "thr_1",
+    "title": "thr_a",
+    "updatedAt": "2026-11-10T00:00:22.000Z",
+  },
+]
+`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one named only by its output 1`] = `
+[
+  {
+    "childThreadId": "thr_z",
+    "completedAt": null,
+    "id": "subagent:thr_z",
+    "model": null,
+    "prompt": "y",
+    "result": null,
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "running",
+    "threadId": "thr_1",
+    "title": "Sub-thread",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+  },
+]
+`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one that failed, one stopped 1`] = `
+[
+  {
+    "childThreadId": "thr_a",
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "subagent:thr_a",
+    "model": null,
+    "prompt": "Do thr_a",
+    "result": "Crashed",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "failed",
+    "threadId": "thr_1",
+    "title": "thr_a",
+    "updatedAt": "2026-11-10T00:00:09.000Z",
+  },
+  {
+    "childThreadId": "thr_b",
+    "completedAt": "2026-11-10T00:00:10.000Z",
+    "id": "subagent:thr_b",
+    "model": null,
+    "prompt": "Do thr_b",
+    "result": null,
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:03.000Z",
+    "status": "cancelled",
+    "threadId": "thr_1",
+    "title": "thr_b",
+    "updatedAt": "2026-11-10T00:00:10.000Z",
+  },
+]
+`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one that reported 1`] = `
+[
+  {
+    "childThreadId": "thr_a",
+    "completedAt": "2026-11-10T00:00:09.000Z",
+    "id": "subagent:thr_a",
+    "model": null,
+    "prompt": "Do thr_a",
+    "result": "All done",
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "completed",
+    "threadId": "thr_1",
+    "title": "thr_a",
+    "updatedAt": "2026-11-10T00:00:09.000Z",
+  },
+]
+`;
+
+exports[`the sub-threads a thread started > are its projection's sub-agents: one waiting on a person 1`] = `
+[
+  {
+    "childThreadId": "thr_a",
+    "completedAt": null,
+    "id": "subagent:thr_a",
+    "model": null,
+    "prompt": "Do thr_a",
+    "result": null,
+    "runId": "run:u1",
+    "startedAt": "2026-11-10T00:00:02.000Z",
+    "status": "waiting",
+    "threadId": "thr_1",
+    "title": "thr_a",
+    "updatedAt": "2026-11-10T00:00:03.000Z",
+  },
+]
+`;

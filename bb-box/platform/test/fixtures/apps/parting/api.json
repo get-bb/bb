@@ -1,0 +1,88 @@
+{
+  "name": "test.bb.parting",
+  "permissions": {
+    "use": {
+      "title": "Use the parting app",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "note": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "notes": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["notes"]
+      },
+      "errors": []
+    },
+    "hold": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "release": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    }
+  },
+  "topics": {},
+  "raw": []
+}

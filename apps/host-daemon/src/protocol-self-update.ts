@@ -12,7 +12,7 @@ import {
 } from "@bb/file-transfer";
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
 import type { HostDaemonLogger } from "./logger.js";
-import type { FetchFn } from "./server-client.js";
+import { responseContent, type FetchFn } from "./server-client.js";
 import type { ServerRouteTarget } from "./server-routes.js";
 
 const execFileAsync = execHostFile;
@@ -149,8 +149,6 @@ function parseContentLength(value: string | null): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-async function* emptyBody(): AsyncGenerator<Uint8Array> {}
-
 async function packageDownload(response: Response): Promise<{
   body: AsyncIterable<Uint8Array>;
   digest: string;
@@ -177,7 +175,7 @@ async function packageDownload(response: Response): Promise<{
       );
     }
     return {
-      body: response.body ?? emptyBody(),
+      body: responseContent(response),
       digest,
       expected: { maxBytes: HOST_PACKAGE_MAX_BYTES, sha256: digest, sizeBytes },
     };

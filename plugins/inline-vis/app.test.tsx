@@ -222,6 +222,7 @@ describe("InlineVisDirective", () => {
               threadId: "thr_1",
               file: "demo.html",
               source: "project",
+              embedAssets: false,
             });
             throw new Error(
               'Invalid option: expected "workspace"|"thread-storage"',
@@ -243,6 +244,7 @@ describe("InlineVisDirective", () => {
           threadId: "thr_1",
           file: "demo.html",
           source: "project",
+          embedAssets: false,
         },
       },
     ]);
@@ -253,11 +255,13 @@ describe("InlineVisDirective", () => {
       app.messageDirectives[0]!,
       directiveProps({ file: "charts/demo file.html" }),
       {
+        experiments: ["inlineVisEmbedAssets"],
         rpc: {
           preparePreview: (input) => {
             expect(input).toEqual({
               threadId: "thr_1",
               file: "charts/demo file.html",
+              embedAssets: true,
             });
             return htmlPreview("charts/demo file.html", {
               content: "<h1>Quarterly chart</h1>",
@@ -320,6 +324,7 @@ describe("InlineVisDirective", () => {
         input: {
           threadId: "thr_1",
           file: "charts/demo file.html",
+          embedAssets: true,
         },
       },
     ]);
@@ -339,6 +344,7 @@ describe("InlineVisDirective", () => {
               threadId: "thr_1",
               file: "reports/result file.html",
               source: "thread-storage",
+              embedAssets: false,
             });
             return {
               kind: "html",
@@ -660,6 +666,7 @@ describe("InlineVisDirective", () => {
             expect(input).toEqual({
               threadId: "thr_1",
               file: "reports/notes.md",
+              embedAssets: false,
             });
             return {
               kind: "markdown",
@@ -914,12 +921,25 @@ describe("InlineVisFence", () => {
     );
     expect(frameBox(await findFrame(sibling)).style.height).toBe("224px");
   });
+
+  it("starts a reopened page's frame at the height it last reported", async () => {
+    const props = fenceProps({ messageId: "msg_fence_reload", index: 0 });
+    const first = renderSlot(app.codeFenceRenderers[0]!, props);
+    postMessageFrom((await findFrame(first)).contentWindow, sizeChanged(456));
+    first.unmount();
+
+    vi.resetModules();
+    const reloaded = await loadPluginApp(() => import("./app"));
+    const reopened = renderSlot(reloaded.codeFenceRenderers[0]!, props);
+    expect(frameBox(await findFrame(reopened)).style.height).toBe("456px");
+  });
 });
 
 describe("expanded page opener", () => {
   it("draws BB's preview of the file with the themed page as its body", async () => {
     document.documentElement.classList.add("dark");
     const url = `${window.location.origin}/api/v1/threads/thr_1/thread-storage/files/reports/result%20file.html`;
+    const inlineRequests: unknown[] = [];
     const slot = renderSlot(
       app.fileOpeners[0]!,
       {
@@ -937,19 +957,67 @@ describe("expanded page opener", () => {
           target.kind === "thread-storage" &&
           target.threadId === "thr_1" &&
           target.path === "reports/result file.html"
-            ? { content: "<h1>Report</h1>", url }
+            ? { content: '<h1>Report</h1><img src="chart.png">', url }
             : null,
+        experiments: ["inlineVisEmbedAssets"],
+        rpc: {
+          inlineAssets: (input) => {
+            inlineRequests.push(input);
+            return {
+              content: '<h1>Report</h1><img src="data:image/png;base64,AA==">',
+            };
+          },
+        },
       },
     );
 
     const srcDoc = (await findFrame(slot)).getAttribute("srcdoc") ?? "";
-    expect(
-      slot.getByTestId("bb-file-preview").getAttribute("data-path"),
-    ).toBe("reports/result file.html");
+    expect(inlineRequests).toEqual([
+      {
+        target: {
+          kind: "thread-storage",
+          threadId: "thr_1",
+          path: "reports/result file.html",
+        },
+        content: '<h1>Report</h1><img src="chart.png">',
+      },
+    ]);
+    expect(srcDoc).toContain('<img src="data:image/png;base64,AA==">');
+    expect(slot.getByTestId("bb-file-preview").getAttribute("data-path")).toBe(
+      "reports/result file.html",
+    );
     expect(srcDoc).toContain('<style id="bb-theme">:root{color-scheme:dark;');
     expect(srcDoc).toContain(`<base href="${url}">`);
     expect(srcDoc).toContain("<h1>Report</h1>");
     expect(slot.queryByText("Built-in preview")).toBeNull();
+  });
+
+  it("draws the file's own content without embedding while the experiment is off", async () => {
+    const url = `${window.location.origin}/api/v1/threads/thr_1/thread-storage/files/reports/result.html`;
+    const slot = renderSlot(
+      app.fileOpeners[0]!,
+      {
+        path: "reports/result.html",
+        source: {
+          kind: "thread-storage",
+          threadId: "thr_1",
+          environmentId: null,
+          projectId: null,
+        },
+        Original: () => <div>Built-in preview</div>,
+      },
+      {
+        filePreview: () => ({
+          content: '<h1>Report</h1><img src="chart.png">',
+          url,
+        }),
+      },
+    );
+
+    const srcDoc = (await findFrame(slot)).getAttribute("srcdoc") ?? "";
+    expect(srcDoc).toContain('<img src="chart.png">');
+    expect(srcDoc).toContain(`<base href="${url}">`);
+    expect(slot.rpcCalls).toEqual([]);
   });
 
   it("leaves files it cannot address to BB's preview", () => {

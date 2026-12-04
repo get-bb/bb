@@ -268,6 +268,11 @@ function composerSubmission(
 interface RetiredComposerRendererMembers {
   view: ComposerView;
   key: string;
+  input: ExperimentalComposerInput & RetiredComposerInputMembers;
+}
+
+interface RetiredComposerInputMembers {
+  handoff?: ReactNode;
 }
 
 const ComposerRendererContext =
@@ -607,6 +612,9 @@ function useComposerRendererHostApi({
     {
       input: {
         ...input,
+        ...(input.destination === undefined
+          ? {}
+          : { handoff: input.destination }),
         ...(mountedInFocusedPane ? {} : { autoFocus: false }),
         ...(maxHeight === undefined ? {} : { maxHeight }),
         submission: inputSubmission,

@@ -133,7 +133,11 @@ forward. While controlled, a desktop tab never takes keyboard focus from the
 composer or other apps; press Take over to type into it. Pass
 `--tab <tab-id>` only to take over an existing tab; `close` preserves that tab.
 The plugin records every tab opened under the session's control lease, and
-`close` disposes the plugin-created tab and those pages. `stop` releases
+`close` disposes the plugin-created tab and those pages. A foreground tab that a
+controlled page opens itself, for example with `window.open` and no popup
+features, joins the lease and keeps its opener. A controlled tab closing,
+including a page closing itself, leaves control of the remaining tabs in place;
+control ends when the last one closes. `stop` releases
 control and preserves desktop tabs, including plugin-created ones, until close
 or cleanup.
 

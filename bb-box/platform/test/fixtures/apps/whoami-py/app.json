@@ -1,0 +1,6 @@
+{
+  "id": "whoami-py",
+  "name": "Whoami in Python",
+  "backend": { "start": "python3 main.py" },
+  "api": "api.json"
+}

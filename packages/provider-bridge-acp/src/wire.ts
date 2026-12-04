@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isJsonObject } from "./session/decode.js";
 
 const acpTextContentBlockSchema = z
   .object({
@@ -208,29 +209,77 @@ export const acpCompactionUpdateSchema = z
   .passthrough();
 export type AcpCompactionUpdate = z.infer<typeof acpCompactionUpdateSchema>;
 
-const openCodeCompactionMarkerSchema = z.object({
-  _meta: z.object({
-    "opencode/compaction": z.object({
-      messageId: z.string().min(1),
-      status: z.enum(["started", "completed", "failed"]),
-      error: z.object({ message: z.string() }).nullish(),
-    }),
-  }),
+const EXTENSION_COMPACTION_SUFFIX = "/compaction";
+
+const acpExtensionCompactionSchema = z.object({
+  status: z.enum([
+    "started",
+    "in_progress",
+    "completed",
+    "failed",
+    "cancelled",
+  ]),
+  compactionId: z.string().min(1).optional(),
+  messageId: z.string().min(1).optional(),
+  error: z.union([z.string(), z.object({ message: z.string() })]).nullish(),
 });
 
-export function readOpenCodeCompactionUpdate(
-  update: AcpSessionUpdate,
-): AcpCompactionUpdate | undefined {
-  if (update.sessionUpdate !== "session_info_update") return undefined;
-  const parsed = openCodeCompactionMarkerSchema.safeParse(update);
+export interface AcpExtensionCompaction {
+  extension: string;
+  compactionId: string | undefined;
+  status: "in_progress" | "completed" | "failed" | "cancelled";
+  error: string | undefined;
+}
+
+function readExtensionCompaction(
+  extension: string,
+  value: unknown,
+): AcpExtensionCompaction | undefined {
+  const parsed = acpExtensionCompactionSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const marker = parsed.data._meta["opencode/compaction"];
+  const { status, compactionId, messageId, error } = parsed.data;
   return {
-    sessionUpdate: "compaction_update",
-    compactionId: marker.messageId,
-    status: marker.status === "started" ? "in_progress" : marker.status,
-    ...(marker.error ? { error: marker.error.message } : {}),
+    extension,
+    compactionId: compactionId ?? messageId,
+    status: status === "started" ? "in_progress" : status,
+    error: typeof error === "string" ? error || undefined : error?.message,
   };
+}
+
+export function readAcpMetaCompaction(
+  update: AcpSessionUpdate,
+): AcpExtensionCompaction | undefined {
+  if (update.sessionUpdate !== "session_info_update") return undefined;
+  const meta = update["_meta"];
+  if (!isJsonObject(meta)) return undefined;
+  for (const [key, value] of Object.entries(meta)) {
+    if (!key.endsWith(EXTENSION_COMPACTION_SUFFIX)) continue;
+    const compaction = readExtensionCompaction(key, value);
+    if (compaction !== undefined) return compaction;
+  }
+  return undefined;
+}
+
+const acpExtensionNotificationParamsSchema = z
+  .object({ sessionId: z.string().min(1) })
+  .passthrough();
+
+export function readAcpExtensionCompactionNotification(
+  method: string,
+  params: unknown,
+): { sessionId: string; compaction: AcpExtensionCompaction } | undefined {
+  if (
+    !method.startsWith("_") ||
+    !method.endsWith(EXTENSION_COMPACTION_SUFFIX)
+  ) {
+    return undefined;
+  }
+  const parsed = acpExtensionNotificationParamsSchema.safeParse(params);
+  if (!parsed.success) return undefined;
+  const compaction = readExtensionCompaction(method.slice(1), parsed.data);
+  return compaction === undefined
+    ? undefined
+    : { sessionId: parsed.data.sessionId, compaction };
 }
 
 const acpOtherSessionUpdateSchema = z

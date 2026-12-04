@@ -2,7 +2,7 @@
 
 Every Windows job in `.github/workflows/ci.yml` runs on Blacksmith Windows
 Server 2025 x64 alongside the Linux checks. Main pushes run all of them; pull
-requests run the jobs that [PR selection](ci-performance.md#pr-selection)
+requests run the jobs that PR selection (`scripts/plan-ci.mjs`)
 picks, and frontend-only pull requests leave their Windows coverage to main. A
 selected Windows job is blocking, not advisory.
 
@@ -57,8 +57,7 @@ suite exactly once:
   negative filters exclude the groups above and the nine host packages, so a
   new package lands here without a workflow change.
 
-Shard timings depend on the selected packages and available build outputs;
-see [ci-performance.md](ci-performance.md#windows-test-shards).
+Shard timings depend on the selected packages and available build outputs.
 
 App shards install the app and database dependency closures. Server shards
 install the server, host daemon, app, and plugin dependency closures, including
@@ -72,7 +71,14 @@ shard retains the full install when its selected tests include mobile; other
 affected PRs omit the mobile toolchain. Full main and manual runs keep mobile
 coverage. All use
 `--ignore-scripts`; Turbo runs the
-generators and native-module preparation the suites depend on. They restore
+generators and native-module preparation the suites depend on. Because install
+scripts are skipped, native preparation installs the better-sqlite3 prebuilt
+itself. The test, host-package, and app smoke jobs restore that download from a
+cache keyed on the better-sqlite3 version and Node ABI
+(`.github/actions/cache-native-prebuilds`), so only the first run after either
+changes fetches it from GitHub. GitHub release downloads from Windows runners
+intermittently fail, and the source-build fallback is unavailable in scoped
+installs, which omit `node-gyp`. The jobs restore
 and save Turbo outputs. The cache key includes the runner OS, so a restored
 result was produced on Windows; a suite whose inputs are unchanged is not run
 again. Before saving, the job removes every cache entry that its own Turbo run
@@ -120,9 +126,7 @@ one and a half to two minutes of setup. Current CI omits pnpm store archives:
 the October 24 comparison found that restoring and linking a scoped store
 was slower than a fresh install. CI now restores an exact dependency disk
 when available and otherwise installs normally. Main runs warm the disk
-independently; every consumer retains its frozen install. See the
-[dependency-cache measurements](ci-performance.md#windows-dependency-cache-measurements)
-for timings, verification, cache keys, and fallback behavior.
+independently; every consumer retains its frozen install.
 
 ## Windows runner rules
 

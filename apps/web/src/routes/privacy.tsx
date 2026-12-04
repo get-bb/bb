@@ -71,16 +71,20 @@ function PrivacyRoute() {
 
           <p>
             Unless you turn it off, the bb app sends us anonymous usage events
-            through PostHog about how you use bb, including starting the app,
-            setting it up, and using threads and plugins. We use these events
-            to see how bb is used and to decide what to improve. Each
-            event carries a random install ID, the app version, and basic system
-            details such as your operating system, processor type, and Node.js
-            version. PostHog also records the IP address each event comes from
-            and the approximate location it maps to. Events never include your
-            prompts, code, file names, project names, or account details. To
-            turn this off, go to Settings → General → Share anonymous usage
-            data, or set <code>BB_TELEMETRY=false</code>.
+            about how you use bb, including starting the app, setting it up,
+            using plugins, and starting a thread or sending a message: when it
+            happened and with which agent provider, never what it said. We use
+            these events to see how bb is used and to decide what to improve.
+            Each event carries a random install ID, the app version, and basic
+            system details such as your operating system, processor type, and
+            Node.js version. Events go to our server at getbb.app, which adds
+            the approximate location (country, region, and city) Cloudflare
+            derives from your connection and drops your IP address. It stores
+            them in a database we run, and passes them to PostHog for analysis
+            with threads and messages reduced to daily counts. Events never
+            include your prompts, code, file names, project names, or account
+            details. To turn this off, go to Settings → General → Share
+            anonymous usage data, or set <code>BB_TELEMETRY=false</code>.
           </p>
 
           <p>The iOS and Android apps store the following on your device:</p>

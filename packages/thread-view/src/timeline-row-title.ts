@@ -59,7 +59,7 @@ import {
   type TimelineViewWorkflowWorkRow,
 } from "./timeline-view.js";
 
-export type TimelineTitleTone = "default" | "summary";
+export type TimelineTitleTone = "default" | "summary" | "warning";
 type TimelineStatusDecorationStatus = "denied" | "error" | "interrupted";
 
 export type TimelineTitleLink = { kind: "thread"; threadId: string };
@@ -1639,9 +1639,13 @@ function mapSystemTitle(row: TimelineSystemViewRow): TimelineTitle {
       ? filterNull([durationDecoration(row.startedAt, row.completedAt)])
       : [];
   const shimmer = row.status === "pending";
+  const isWarning =
+    row.systemKind === "operation" &&
+    (row.operationKind === "warning" || row.operationKind === "deprecation");
   return makeTitle({
     segments: [segment(titleText, { shimmer, truncate: true })],
     decorations,
+    tone: isWarning ? "warning" : "default",
   });
 }
 

@@ -1,5 +1,12 @@
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
+import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
+import {
+  forgetMarkdownImageSize,
+  recallMarkdownImageSize,
+  rememberMarkdownImageSize,
+  type MarkdownImageSize,
+} from "./markdown-image-sizes";
 import {
   Children,
   cloneElement,
@@ -36,7 +43,7 @@ import type {
   Options as ReactMarkdownOptions,
   UrlTransform,
 } from "react-markdown";
-import { LazyMarkdownHtml } from "./lazy-markdown-html";
+import { LazyMarkdownHtml, useMarkdownHtmlSupport } from "./lazy-markdown-html";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -123,7 +130,6 @@ import {
 import {
   createMarkdownPieceCache,
   resolveMarkdownPieces,
-  resolveMarkdownPiecesUnlessHtml,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces.js";
 import { normalizePromptBlockquoteBoundaries } from "./markdown-prompt-blockquote-boundaries.js";
@@ -149,7 +155,6 @@ interface MarkdownPreviewProps {
   allowHtml?: boolean;
   className?: string;
   content: string;
-  sourcePrefix?: string;
   imagePolicy?: MarkdownImagePolicy;
   incrementalBlocks?: boolean;
   tableLayout?: "breakout" | "contained";
@@ -187,8 +192,8 @@ interface BuildMarkdownComponentsArgs {
 
 interface MarkdownRenderOptions {
   imagePolicy: MarkdownImagePolicy;
-  imageSourceOffset: number;
   linkRouting: MarkdownLinkRouting | undefined;
+  localImageSources: ReadonlySet<string>;
   preferredTheme: Theme;
   rewriteLocalhostLinks: boolean;
   setExpandedImage: ExpandedMarkdownImageSetter;
@@ -199,10 +204,12 @@ interface BuildLocalAwareUrlTransformArgs {
   fallbackUrlTransform: UrlTransform | undefined;
   localFileRouting: MarkdownLocalFileLinkRouting | undefined;
   localImageRouting: MarkdownLocalImageRouting | undefined;
+  localImageSources: Set<string>;
 }
 
 interface MarkdownImageRendererArgs {
   alt: ComponentPropsWithoutRef<"img">["alt"];
+  isLocalImage: boolean;
   sourceOffset: number | undefined;
   imageAttributes: MarkdownImageRenderAttributes;
   setExpandedImage: ExpandedMarkdownImageSetter;
@@ -289,7 +296,6 @@ interface MarkdownInlineCodeFileLinkProps {
 }
 
 interface MarkdownCodeRendererProps extends MarkdownCodeProps {
-  codeFenceSourceOffset: number;
   imagePolicy: MarkdownImagePolicy;
   linkRouting?: MarkdownLinkRouting;
   preferredTheme: Theme;
@@ -516,7 +522,6 @@ const areMarkdownPreviewPropsEqual: MarkdownPreviewPropsEqual = (
   (previous.allowHtml ?? false) === (next.allowHtml ?? false) &&
   previous.className === next.className &&
   previous.content === next.content &&
-  (previous.sourcePrefix ?? "") === (next.sourcePrefix ?? "") &&
   (previous.imagePolicy ?? "render") === (next.imagePolicy ?? "render") &&
   (previous.incrementalBlocks ?? false) === (next.incrementalBlocks ?? false) &&
   previous.urlTransform === next.urlTransform &&
@@ -542,6 +547,7 @@ function buildLocalAwareUrlTransform({
   fallbackUrlTransform,
   localFileRouting,
   localImageRouting,
+  localImageSources,
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
     if (key === "href" && localFileRouting !== undefined) {
@@ -565,10 +571,12 @@ function buildLocalAwareUrlTransform({
         localImageRouting.relativePaths,
       );
       if (localImage !== null) {
-        return localImageRouting.resolveSrc(
+        const src = localImageRouting.resolveSrc(
           localImage.link,
           localImage.sourceKind,
         );
+        localImageSources.add(src);
+        return src;
       }
     }
 
@@ -882,7 +890,6 @@ function MarkdownCodeBlock({
 function MarkdownCode({
   className: codeClassName,
   children,
-  codeFenceSourceOffset,
   imagePolicy,
   linkRouting,
   node: _node,
@@ -913,7 +920,7 @@ function MarkdownCode({
         closed={codeFenceClosed === "true"}
         code={codeText}
         language={language}
-        offset={codeFenceSourceOffset + Number(codeFenceOffset)}
+        offset={Number(codeFenceOffset)}
         original={original}
       />
     );
@@ -1163,25 +1170,80 @@ function MarkdownTableCell({ children, style }: MarkdownTableCellProps) {
   );
 }
 
+type ReservedMarkdownImageStyle = CSSProperties &
+  Record<"--markdown-image-width" | "--markdown-image-height", string>;
+
 function MarkdownRenderedImage({
   alt,
+  isLocalImage,
   sourceOffset,
   imageAttributes,
   setExpandedImage,
   src,
 }: MarkdownImageRendererArgs) {
   const openGallery = useContext(InlineImageGalleryContext);
-  const imageUrl = typeof src === "string" ? src : "";
+  const sourceUrl = typeof src === "string" ? src : "";
+  const imageUrl = useRecheckedLocalImageSrc(sourceUrl, isLocalImage);
+  const [learned, setLearned] = useState<{
+    src: string;
+    size: MarkdownImageSize | null;
+  } | null>(null);
+  const learnedHere = learned?.src === sourceUrl ? learned : null;
+  const size =
+    learnedHere === null
+      ? recallMarkdownImageSize(sourceUrl)
+      : learnedHere.size;
+  const authorSized =
+    imageAttributes.width !== undefined ||
+    imageAttributes.height !== undefined ||
+    imageAttributes.style !== undefined;
+  const reservedStyle: ReservedMarkdownImageStyle | null =
+    size === null || authorSized
+      ? null
+      : {
+          "--markdown-image-width": String(size.width),
+          "--markdown-image-height": String(size.height),
+        };
+  const awaitingSize = !authorSized && size === null && learnedHere === null;
   if (!imageUrl) return null;
   return (
     <img
       {...imageAttributes}
       src={imageUrl}
       alt={typeof alt === "string" ? alt : "Image"}
-      className="my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain"
+      className={cn(
+        "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
+        reservedStyle !== null &&
+          "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
+        awaitingSize && "[contain-intrinsic-size:0_0] [contain:size]",
+      )}
+      style={reservedStyle ?? imageAttributes.style}
       loading="lazy"
       data-markdown-image=""
       data-markdown-image-offset={sourceOffset}
+      onLoad={(event) => {
+        const { naturalWidth, naturalHeight } = event.currentTarget;
+        if (naturalWidth === 0 || naturalHeight === 0) {
+          if (awaitingSize) setLearned({ src: sourceUrl, size: null });
+          return;
+        }
+        rememberMarkdownImageSize(sourceUrl, {
+          width: naturalWidth,
+          height: naturalHeight,
+        });
+        if (size?.width !== naturalWidth || size.height !== naturalHeight) {
+          setLearned({
+            src: sourceUrl,
+            size: { width: naturalWidth, height: naturalHeight },
+          });
+        }
+      }}
+      onError={() => {
+        forgetMarkdownImageSize(sourceUrl);
+        if (learnedHere === null || learnedHere.size !== null) {
+          setLearned({ src: sourceUrl, size: null });
+        }
+      }}
       onClick={(event) => {
         if (openGallery) {
           openGallery(event.currentTarget);
@@ -1424,17 +1486,11 @@ function MarkdownLink(props: MarkdownAnchorProps) {
 }
 
 function MarkdownCodeRenderer(props: MarkdownCodeProps) {
-  const {
-    imagePolicy,
-    imageSourceOffset,
-    linkRouting,
-    preferredTheme,
-    rewriteLocalhostLinks,
-  } = useMarkdownRenderOptions();
+  const { imagePolicy, linkRouting, preferredTheme, rewriteLocalhostLinks } =
+    useMarkdownRenderOptions();
   return (
     <MarkdownCode
       {...props}
-      codeFenceSourceOffset={imageSourceOffset}
       imagePolicy={imagePolicy}
       linkRouting={linkRouting}
       preferredTheme={preferredTheme}
@@ -1451,7 +1507,7 @@ function MarkdownImage({
   "data-markdown-image-offset": pieceOffset,
   ...imageAttributes
 }: MarkdownImageProps) {
-  const { imagePolicy, imageSourceOffset, setExpandedImage } =
+  const { imagePolicy, localImageSources, setExpandedImage } =
     useMarkdownRenderOptions();
   if (imagePolicy === "alt-text") {
     return (
@@ -1464,11 +1520,8 @@ function MarkdownImage({
   return (
     <MarkdownRenderedImage
       alt={alt}
-      sourceOffset={
-        sourceOffset === undefined
-          ? undefined
-          : imageSourceOffset + sourceOffset
-      }
+      isLocalImage={typeof src === "string" && localImageSources.has(src)}
+      sourceOffset={sourceOffset}
       imageAttributes={imageAttributes}
       setExpandedImage={setExpandedImage}
       src={src}
@@ -1622,6 +1675,71 @@ function readMarkdownTableGeometry(
   };
 }
 
+const markdownTableGeometryByColumn = new WeakMap<
+  Element,
+  MarkdownTableGeometryMeasurement
+>();
+interface MarkdownTableColumnState {
+  tables: number;
+  unobserveIdleColumn: (() => void) | null;
+}
+
+const markdownTableColumns = new WeakMap<Element, MarkdownTableColumnState>();
+
+function forgetMarkdownTableColumn(column: Element): void {
+  markdownTableGeometryByColumn.delete(column);
+  markdownTableColumns.delete(column);
+}
+
+function watchIdleMarkdownTableColumn(
+  column: Element,
+  state: MarkdownTableColumnState,
+): void {
+  if (state.tables > 0 || markdownTableColumns.get(column) !== state) return;
+  if (!column.isConnected || !markdownTableGeometryByColumn.has(column)) {
+    forgetMarkdownTableColumn(column);
+    return;
+  }
+  let idleWidth: number | null = null;
+  const unobserve = observeSharedResize(column, {
+    read: () => column.getBoundingClientRect().width,
+    write: (width) => {
+      if (idleWidth === null && width > 0) {
+        idleWidth = width;
+        return;
+      }
+      if (width === idleWidth) return;
+      unobserve();
+      state.unobserveIdleColumn = null;
+      forgetMarkdownTableColumn(column);
+    },
+  });
+  state.unobserveIdleColumn = unobserve;
+}
+
+function retainMarkdownTableColumn(column: Element): () => void {
+  let state = markdownTableColumns.get(column);
+  if (state === undefined) {
+    state = { tables: 0, unobserveIdleColumn: null };
+    markdownTableColumns.set(column, state);
+  }
+  const retained = state;
+  retained.tables += 1;
+  retained.unobserveIdleColumn?.();
+  retained.unobserveIdleColumn = null;
+  return () => {
+    retained.tables -= 1;
+    if (retained.tables > 0) return;
+    queueMicrotask(() => watchIdleMarkdownTableColumn(column, retained));
+  };
+}
+
+function markdownTableColumn(content: HTMLElement): Element | null {
+  return content.closest('[data-message-column="assistant"]') === null
+    ? null
+    : content.closest("[data-timeline-row-list]");
+}
+
 function observeMarkdownTableGeometry(
   registration: MarkdownTableGeometryRegistration,
 ): () => void {
@@ -1641,22 +1759,46 @@ function observeMarkdownTableGeometry(
   };
   let unobserveClip: (() => void) | null = null;
   let clipFrame: number | null = null;
+  const observeClip = () => {
+    const clip = registration.clip;
+    if (clip && clip !== registration.content) {
+      clipFrame = requestAnimationFrame(() => {
+        clipFrame = null;
+        unobserveClip = observeSharedResize(clip, phases);
+      });
+    }
+  };
+  const column = markdownTableColumn(registration.content);
+  const releaseColumn =
+    column === null ? null : retainMarkdownTableColumn(column);
+  const remembered =
+    column === null ? undefined : markdownTableGeometryByColumn.get(column);
+  if (remembered === undefined) {
+    const measured = phases.read();
+    observeClip();
+    phases.write(measured);
+    if (column !== null && measured !== null) {
+      markdownTableGeometryByColumn.set(column, measured);
+    }
+  } else {
+    phases.write(remembered);
+  }
   const unobserveContent = observeSharedResize(registration.content, {
     read: () => {
       const firstRead = registration.clip === undefined;
       const measurement = phases.read();
-      const clip = registration.clip;
-      if (firstRead && clip && clip !== registration.content) {
-        clipFrame = requestAnimationFrame(() => {
-          clipFrame = null;
-          unobserveClip = observeSharedResize(clip, phases);
-        });
-      }
+      if (firstRead) observeClip();
       return measurement;
     },
-    write: phases.write,
+    write: (measurement) => {
+      if (measurement !== null && column !== null) {
+        markdownTableGeometryByColumn.set(column, measurement);
+      }
+      phases.write(measurement);
+    },
   });
   return () => {
+    releaseColumn?.();
     unobserveContent();
     unobserveClip?.();
     if (clipFrame !== null) cancelAnimationFrame(clipFrame);
@@ -1815,7 +1957,6 @@ function MarkdownPreviewComponent({
   allowHtml = false,
   className,
   content,
-  sourcePrefix = "",
   imagePolicy = "render",
   incrementalBlocks = false,
   tableLayout = "breakout",
@@ -1831,18 +1972,16 @@ function MarkdownPreviewComponent({
     useState<ExpandedMarkdownImage | null>(null);
   const [markdownPieceCache] = useState(createMarkdownPieceCache);
   const mayRenderHtml = allowHtml && content.includes("<");
+  const loadedHtmlSupport = useMarkdownHtmlSupport();
+  const htmlSupport = allowHtml ? loadedHtmlSupport : null;
   const usesIncrementalBlocks =
-    incrementalBlocks && promptMentions === undefined;
+    incrementalBlocks &&
+    promptMentions === undefined &&
+    !(mayRenderHtml && htmlSupport === null);
   const localFileRouting = linkRouting?.localFile;
   const localImageRouting = linkRouting?.localImage;
   const normalizeLocalFileLinks =
     localFileRouting !== undefined || localImageRouting !== undefined;
-  const imageSourceOffset = useMemo(() => {
-    const prefix = normalizeLocalFileLinks
-      ? normalizeLocalFileMarkdownLinks(sourcePrefix)
-      : sourcePrefix;
-    return normalizeMathFences(splitMarkdownFrontmatter(prefix).body).length;
-  }, [sourcePrefix, normalizeLocalFileLinks]);
   const promptMentionSubstitution = useMemo(
     () =>
       promptMentions
@@ -1910,11 +2049,23 @@ function MarkdownPreviewComponent({
       }),
     [tableLayout, hasThreadMentions, hasPromptMentions, hasMessageDirectives],
   );
+  const { localImageSources, resolvedUrlTransform } = useMemo(() => {
+    const sources = new Set<string>();
+    return {
+      localImageSources: sources,
+      resolvedUrlTransform: buildLocalAwareUrlTransform({
+        fallbackUrlTransform: urlTransform,
+        localFileRouting,
+        localImageRouting,
+        localImageSources: sources,
+      }),
+    };
+  }, [localFileRouting, localImageRouting, urlTransform]);
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
       imagePolicy,
-      imageSourceOffset,
       linkRouting,
+      localImageSources,
       preferredTheme,
       rewriteLocalhostLinks,
       setExpandedImage,
@@ -1922,8 +2073,8 @@ function MarkdownPreviewComponent({
     }),
     [
       imagePolicy,
-      imageSourceOffset,
       linkRouting,
+      localImageSources,
       preferredTheme,
       rewriteLocalhostLinks,
       threadMentions,
@@ -1960,15 +2111,6 @@ function MarkdownPreviewComponent({
     }
     return plugins;
   }, [baseRemarkPlugins, messageDirectiveMounts, codeFenceRegistry]);
-  const resolvedUrlTransform = useMemo(
-    () =>
-      buildLocalAwareUrlTransform({
-        fallbackUrlTransform: urlTransform,
-        localFileRouting,
-        localImageRouting,
-      }),
-    [localFileRouting, localImageRouting, urlTransform],
-  );
 
   const rehypeKatex = useRehypeKatex(markdownMayContainMath(body));
   const rehypePlugins = useMemo(
@@ -1980,12 +2122,14 @@ function MarkdownPreviewComponent({
     (): MarkdownPieceRenderConfig => ({
       codeFenceRendererRegistry: codeFenceRegistry,
       components: markdownComponents,
+      html: htmlSupport,
       messageDirectiveRegistry: messageDirectiveMounts?.registry ?? null,
       rehypePlugins,
       remarkPlugins: baseRemarkPlugins,
       urlTransform: resolvedUrlTransform,
     }),
     [
+      htmlSupport,
       codeFenceRegistry,
       markdownComponents,
       messageDirectiveMounts,
@@ -1994,19 +2138,9 @@ function MarkdownPreviewComponent({
       resolvedUrlTransform,
     ],
   );
-  const markdownPieces = !usesIncrementalBlocks
-    ? null
-    : mayRenderHtml
-      ? resolveMarkdownPiecesUnlessHtml(
-          markdownPieceCache,
-          markdownPieceRenderConfig,
-          body,
-        )
-      : resolveMarkdownPieces(
-          markdownPieceCache,
-          markdownPieceRenderConfig,
-          body,
-        );
+  const markdownPieces = usesIncrementalBlocks
+    ? resolveMarkdownPieces(markdownPieceCache, markdownPieceRenderConfig, body)
+    : null;
   const rendersHtml = mayRenderHtml && markdownPieces === null;
 
   const Markdown = rendersHtml ? LazyMarkdownHtml : ReactMarkdown;

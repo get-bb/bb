@@ -19,8 +19,10 @@ import {
   getThreadEvents,
   getThreadOutput,
 } from "./api.js";
+import { scaleTimeoutMs } from "./time.js";
 
 const POLL_INTERVAL_MS = 100;
+const DEFAULT_WAIT_TIMEOUT_MS = scaleTimeoutMs(10_000);
 
 type PublicApiClient = ReturnType<typeof createPublicApiClient>;
 
@@ -85,7 +87,7 @@ export async function waitForThreadStatus(
   api: PublicApiClient,
   threadId: string,
   status: ThreadStatus,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<Thread> {
   let currentStatus: ThreadStatus | "unknown" = "unknown";
   try {
@@ -132,7 +134,7 @@ export async function waitForThreadOutputContaining(
   api: PublicApiClient,
   threadId: string,
   expectedText: string,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<string> {
   let currentOutput = "";
   return pollUntil(
@@ -151,7 +153,7 @@ export async function waitForEventType(
   api: PublicApiClient,
   threadId: string,
   eventType: string,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<ThreadEventRow> {
   let lastTypes = "none";
   return pollUntil(
@@ -168,7 +170,7 @@ export async function waitForEventType(
 
 export async function waitForHostConnected(
   api: PublicApiClient,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<Host> {
   let currentHosts = "none";
   return pollUntil(
@@ -191,7 +193,7 @@ export async function waitForHostConnected(
 export async function waitForHostDisconnected(
   api: PublicApiClient,
   hostId: string,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<void> {
   let currentStatus = "unknown";
   await pollUntil(
@@ -210,7 +212,7 @@ export async function waitForEnvironmentStatus(
   api: PublicApiClient,
   environmentId: string,
   status: EnvironmentStatus,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<Environment> {
   let currentStatus = "unknown";
   return pollUntil(
@@ -227,7 +229,7 @@ export async function waitForEnvironmentStatus(
 
 export async function waitForPathRemoval(
   pathToCheck: string,
-  timeoutMs = 10_000,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<void> {
   await pollUntil(
     async () => {

@@ -12,6 +12,7 @@ import {
   providerRawEventSchema,
   threadEventItemPresentationSchema,
   threadEventItemStatusSchema,
+  threadEventMcpSignInSchema,
   threadEventPlanStepSchema,
   threadEventSearchModeSchema,
   threadEventTokenUsageBreakdownSchema,
@@ -402,6 +403,7 @@ export const threadDeltaSchema = z.discriminatedUnion("kind", [
     details: z.string().optional(),
     category: threadEventWarningCategorySchema.optional(),
     vouchedTurn: z.boolean().optional(),
+    mcpSignIn: threadEventMcpSignInSchema.optional(),
   }),
 
   z.object({

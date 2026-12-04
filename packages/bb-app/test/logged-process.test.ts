@@ -1,5 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import {
+  appendFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -160,13 +162,14 @@ describe("spawnLoggedProcess", () => {
     );
   });
 
-  it("moves an oversized capture aside at spawn, keeping one previous file", async () => {
+  it("moves an oversized capture aside at spawn, keeping its last 10 MB", async () => {
     const logDir = scratchDir();
     const logPath = join(logDir, "host-daemon-stdio.log");
     const previousPath = join(logDir, "host-daemon-stdio.1.log");
     writeFileSync(previousPath, "older capture");
     writeFileSync(logPath, "oversized capture");
-    truncateSync(logPath, 10 * 1024 * 1024 + 1);
+    truncateSync(logPath, 25 * 1024 * 1024);
+    appendFileSync(logPath, "crash before restart\n");
 
     const child = spawnLoggedProcess({
       command: process.execPath,
@@ -178,10 +181,33 @@ describe("spawnLoggedProcess", () => {
 
     expect(await waitForExit(child)).toBe(1);
     expect(readFileSync(logPath, "utf8")).toBe("fresh startup\n");
-    expect(statSync(previousPath).size).toBe(10 * 1024 * 1024 + 1);
+    expect(statSync(previousPath).size).toBe(10 * 1024 * 1024);
     expect(
-      readFileSync(previousPath, "utf8").startsWith("oversized capture"),
+      readFileSync(previousPath, "utf8").endsWith("crash before restart\n"),
     ).toBe(true);
+  });
+
+  it("trims an oversized previous capture left by an earlier run", async () => {
+    const logDir = scratchDir();
+    const previousPath = join(logDir, "server-stdio.1.log");
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(previousPath, "older capture");
+    truncateSync(previousPath, 600 * 1024 * 1024);
+    appendFileSync(previousPath, "last line\n");
+
+    const child = spawnLoggedProcess({
+      command: process.execPath,
+      args: ["-e", "process.exit(0)"],
+      env: process.env,
+      logDir,
+      logName: "server",
+    });
+
+    expect(await waitForExit(child)).toBe(0);
+    expect(statSync(previousPath).size).toBe(10 * 1024 * 1024);
+    expect(readFileSync(previousPath, "utf8").endsWith("last line\n")).toBe(
+      true,
+    );
   });
 
   it("fails instead of falling back to terminal output when logs cannot be opened", () => {

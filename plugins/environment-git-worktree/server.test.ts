@@ -219,6 +219,19 @@ describe("worktree resource operations", () => {
     expect(fixture.order).toEqual([`setup ${WORKTREE_PATH}`, "branchName"]);
   });
 
+  it("creates when saved worktree inputs omit folders", async () => {
+    const fixture = await setup();
+    const created = await fixture.provider.create({
+      ...fixture.context,
+      inputs: { branch: { kind: "named", name: "release" } },
+    });
+    expect(created).toMatchObject({ status: "created", path: WORKTREE_PATH });
+    expect(fixture.harness.experimental_hostRpcCalls[0]?.input).toMatchObject({
+      baseBranch: { kind: "named", name: "release" },
+      branchMode: "reset",
+    });
+  });
+
   it("removes the worktree and the branch it may have made when naming fails", async () => {
     const fixture = await setup((call) => {
       if (call.method === "create")
@@ -263,6 +276,20 @@ describe("worktree resource operations", () => {
       branchMode: "reuse-existing",
       pathKey: "replacement",
     });
+  });
+
+  it("restores when saved worktree inputs omit folders", async () => {
+    const fixture = await setup();
+    const restored = await fixture.restore({
+      ...restoreContext(fixture.context, "bb/original-thread"),
+      inputs: { branch: { kind: "named", name: "release" } },
+    });
+    expect(restored).toMatchObject({ status: "created", path: WORKTREE_PATH });
+    expect(fixture.harness.experimental_hostRpcCalls[0]?.input).toMatchObject({
+      branchName: "bb/original-thread",
+      branchMode: "reuse-existing",
+    });
+    expect(fixture.order).toEqual([`setup ${WORKTREE_PATH}`]);
   });
 
   it("refuses to restore a worktree that had no branch checked out", async () => {

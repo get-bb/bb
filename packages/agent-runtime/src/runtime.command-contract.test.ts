@@ -86,6 +86,7 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t1Roots,
       });
       await runtime.startThread({
@@ -94,9 +95,11 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t2Roots,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t1Roots,
         clientRequestId: "creq_222222225t",
         threadId: "t1",
@@ -145,9 +148,11 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: withFolder,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: withoutFolder,
         clientRequestId: "creq_222222226t",
         threadId: "t1",
@@ -159,6 +164,53 @@ describe("createAgentRuntime command contracts", () => {
         threadId: "t1",
         options: {
           providerOptions: { additionalWorkspaceWriteRoots: withoutFolder },
+        },
+      });
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
+  it("forwards additionalDirectories separately from additionalWorkspaceWriteRoots", async () => {
+    const writeRoots = ["/repo/.git/worktrees/bb13", "/data/thread-storage/t1"];
+    const additionalDirectories = ["/data/thread-storage/t1"];
+    const { record, runtime } = createContractRuntime();
+
+    try {
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t1",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        additionalWorkspaceWriteRoots: writeRoots,
+        additionalDirectories,
+      });
+      await runtime.runTurn({
+        additionalWorkspaceWriteRoots: ["/repo/.git/worktrees/bb13"],
+        additionalDirectories: [],
+        clientRequestId: "creq_222222227t",
+        threadId: "t1",
+        input: [promptTextInput({ text: "hello" })],
+        options: fullRuntimeOptions,
+      });
+
+      expect(record.last("thread/start")?.params).toMatchObject({
+        threadId: "t1",
+        options: {
+          providerOptions: {
+            additionalWorkspaceWriteRoots: writeRoots,
+            additionalDirectories,
+          },
+        },
+      });
+      expect(record.last("turn/start")?.params).toMatchObject({
+        threadId: "t1",
+        options: {
+          providerOptions: {
+            additionalWorkspaceWriteRoots: ["/repo/.git/worktrees/bb13"],
+            additionalDirectories: [],
+          },
         },
       });
     } finally {
@@ -456,6 +508,7 @@ describe("createAgentRuntime command contracts", () => {
       method: "turn/start",
       send: (runtime: LaunchBoundAgentRuntime) =>
         runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222224t",
           threadId: "t1",
@@ -697,6 +750,7 @@ describe("createAgentRuntime command contracts", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222224v",
       threadId: "t1",

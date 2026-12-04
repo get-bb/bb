@@ -176,3 +176,6 @@ silently stop working:
   {thread.displayTitle}
 </a>
 ```
+
+The rows only supply order and thread ids. bb opens the chosen thread itself
+and never clicks the row, so a row's own click handler does not run.

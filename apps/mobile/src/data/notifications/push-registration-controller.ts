@@ -52,6 +52,17 @@ export function createPushRegistrationController(
   >();
   let permission: PushPermissionState | null = null;
   let lastDeviceToken: string | null = null;
+  let expoPushToken: string | null = null;
+  const syncDeps: PushSyncDeps = {
+    ...deps,
+    notifications: {
+      ...deps.notifications,
+      async getExpoPushToken(projectId) {
+        expoPushToken ??= await deps.notifications.getExpoPushToken(projectId);
+        return expoPushToken;
+      },
+    },
+  };
   let operations: Promise<void> = Promise.resolve();
 
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -71,6 +82,7 @@ export function createPushRegistrationController(
     ) {
       await deps.notifications.unregisterDevicePushToken();
       lastDeviceToken = null;
+      expoPushToken = null;
     }
   }
 
@@ -95,10 +107,26 @@ export function createPushRegistrationController(
     for (const listener of listeners) listener();
   }
 
-  async function runSync(profile: PushSyncProfile): Promise<PushSyncOutcome> {
+  function withFailedToken(error: string): PushSyncDeps {
+    return {
+      ...syncDeps,
+      notifications: {
+        ...syncDeps.notifications,
+        getExpoPushToken: () => Promise.reject(new Error(error)),
+      },
+    };
+  }
+
+  async function runSync(
+    profile: PushSyncProfile,
+    tokenError: string | null,
+  ): Promise<PushSyncOutcome> {
     patch(profile.id, { syncing: true, permission });
     return enqueue(async () => {
-      let outcome = await syncPushRegistration(deps, profile);
+      let outcome = await syncPushRegistration(
+        tokenError === null ? syncDeps : withFailedToken(tokenError),
+        profile,
+      );
       try {
         await releaseUnusedDeviceToken();
       } catch (error) {
@@ -127,11 +155,16 @@ export function createPushRegistrationController(
       rerun: null,
     };
     entry.promise = (async () => {
-      let outcome = await runSync(profile);
+      let outcome = await runSync(profile, null);
       while (entry.rerun) {
         const next = entry.rerun;
         entry.rerun = null;
-        outcome = await runSync(next);
+        outcome = await runSync(
+          next,
+          outcome.action === "failed" && outcome.step === "token"
+            ? outcome.error
+            : null,
+        );
       }
       inFlight.delete(profile.id);
       return outcome;
@@ -177,6 +210,7 @@ export function createPushRegistrationController(
     async handleTokenRolled(profiles, deviceToken) {
       if (deviceToken === lastDeviceToken) return;
       lastDeviceToken = deviceToken;
+      expoPushToken = null;
       for (const profile of profiles) {
         if (!deps.store.getRegistration(profile.id)) continue;
         if (inFlight.has(profile.id)) continue;

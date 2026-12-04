@@ -29,7 +29,6 @@ Hooks:
   durable server state on subsequent transitions to `connected` (not the first
   connection) because plugin signals are ephemeral and are not replayed.
 - `experimental_useExperiment(key)` → whether a known bb experiment is enabled, following live changes; false while configuration loads or for unknown keys.
-- `experimental_useThreadContextKind()` → `"banner"` or `"card"`: how the calling component's thread pane shows its thread context; `banner` outside a thread pane. See frontend-thread-context-card.md.
 - `experimental_useThreadExtensionState(threadId, kind)` → the latest state your provider bridge emitted for one of your declared `extensionKinds` (the local name, without your plugin id) on that thread, or null when there is none. It follows live updates while bb shows the thread; parse the value with your kind's schema before use. Only your own plugin's kinds are readable.
 - `useSettings()` → `{ values, isLoading }` — effective non-secret values
   (secret settings are excluded; read them server-side only).
@@ -77,7 +76,7 @@ experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; se
   directly (no `useRef` copy). Its reactive fields re-render the component
   when they change; depend on those fields, not on the handle, in memo
   dependency lists.
-  - State: `scope` (`thread`, `queued-message`, or `new-thread`, with that
+  - State: `scope` (`thread`, `queued-message`, `new-thread` or `threads`, with that
     surface's ids and project; thread scopes add `environmentId`), `key` (stable identity for the composer's draft:
     the same across remounts and reloads, per editing session for queued and
     sent-message editors), `layout`
@@ -198,7 +197,7 @@ Composer customizations:
 
 - Register with `app.composer.customize({ id, scopes?, actions?, experimental_popups?, plusMenu?,
 sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
-  queued-message, and new-thread composers.
+  queued-message, new-thread and threads composers.
 - `actions` and `banners` are plugin React components. `useComposer()` inside
   them is bound to the composer that mounted the component. Actions render
   before native voice/submit and are unavailable in compact layout; banners
@@ -244,7 +243,7 @@ sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
 UI components use vendored shadcn source that you own. The app module exports
 only focused BB capability components (frontend-components.md): `ThreadChat`,
 `Markdown`, file links, pickers, source and diff viewers, and the new-thread
-composer.
+and follow-up composers.
 
 - Most builtin plugins in this repo import shared UI from `@bb/shared-ui`
   (the single source of truth the app also consumes and the registry
@@ -309,6 +308,7 @@ composer.
   installs each item's declared deps). Users of your prebuilt artifact need no
   npm. Managed source installs run bb's bundled npm.
 - `@bb/settings-section`: bb's settings cards and rows (frontend-core-slots.md).
+- `@bb/settings-choice-dropdown`: a settings row whose dropdown describes each option (frontend-core-slots.md).
 - `EmptyState` ships as `npx shadcn add @bb/empty-state`. There is no
   `PageBody` or `Spinner`; write your own (each is a few lines; see
   `plugins/github/components/` for reference implementations).

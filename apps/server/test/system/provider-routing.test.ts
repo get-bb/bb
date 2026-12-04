@@ -217,6 +217,60 @@ describe("system provider host routing", () => {
     });
   });
 
+  it("routes a project-only lookup to the machine new threads in that project default to", async () => {
+    await withTestHarness({}, async (harness) => {
+      const primary = seedHostSession(harness.deps, {
+        id: "host-project-primary",
+      });
+      const remote = seedHostSession(harness.deps, {
+        id: "host-project-remote",
+      });
+      seedPrimaryHost(harness.deps, primary.host.id);
+      updateHost(harness.db, harness.hub, primary.host.id, {
+        maxPermissionMode: "accept-edits",
+      });
+      registerHostRpcResponder(harness, {
+        hostId: primary.host.id,
+        sessionId: primary.session.id,
+        handle: (request) =>
+          providerHostResponse(request, "acp-opencode", "primary-model"),
+      });
+      registerHostRpcResponder(harness, {
+        hostId: remote.host.id,
+        sessionId: remote.session.id,
+        handle: (request) =>
+          providerHostResponse(request, "acp-opencode", "remote-model"),
+      });
+      const { project: remoteProject } = seedProjectWithSource(harness.deps, {
+        hostId: remote.host.id,
+      });
+      const { project: primaryProject } = seedProjectWithSource(harness.deps, {
+        hostId: primary.host.id,
+      });
+
+      const executionOptions = async (projectId: string) =>
+        systemExecutionOptionsResponseSchema.parse(
+          await readJson(
+            await harness.app.request(
+              `/api/v1/system/execution-options?projectId=${projectId}&providerId=codex`,
+            ),
+          ),
+        );
+
+      const remoteOptions = await executionOptions(remoteProject.id);
+      expect(remoteOptions.permissionCeiling).toBe("full");
+      expect(remoteOptions.models.map((model) => model.model)).toEqual([
+        "remote-model",
+      ]);
+
+      const primaryOptions = await executionOptions(primaryProject.id);
+      expect(primaryOptions.permissionCeiling).toBe("accept-edits");
+      expect(primaryOptions.models.map((model) => model.model)).toEqual([
+        "primary-model",
+      ]);
+    });
+  });
+
   it.each(["providers", "execution-options"])(
     "rejects simultaneous host and environment selectors for %s",
     async (route) => {
@@ -294,7 +348,7 @@ const interleavedProviderOrder = [
   "acp-opencode",
   "codex",
   "pi",
-  "acp-cursor",
+  "acp-grok",
 ];
 
 describe("persisted provider ordering", () => {
@@ -402,7 +456,7 @@ describe("persisted provider ordering", () => {
         await providerIds(
           await harness.app.request("/api/v1/system/providers"),
         ),
-      ).toEqual(["claude-code", "codex", "pi", "acp-cursor"]);
+      ).toEqual(["claude-code", "codex", "pi", "acp-grok"]);
     });
   });
 

@@ -39,7 +39,7 @@
     "@better-auth/drizzle-adapter": "^1.7.18",
     "@get-bb/plugin-sdk": "workspace:*",
     "@hono/node-server": "^1.19.18",
-    "@hono/node-ws": "^1.3.1",
+    "@hono/node-ws": "^1.3.2",
     "@opentelemetry/api": "1.10.0",
     "bb-plugin-bb--git": "workspace:*",
     "better-auth": "^1.7.18",

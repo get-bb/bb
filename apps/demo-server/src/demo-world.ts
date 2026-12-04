@@ -64,6 +64,7 @@ const SYSTEM_CONFIG = systemConfigResponseSchema.parse({
   performanceDiagnosticsAvailable: false,
   generalSettings: defaultAppSettings,
   experiments: { ...defaultExperiments },
+  requireSignIn: false,
   appearance: defaultAppTheme,
   featureFlags: defaultFeatureFlags,
   serverUrl: "https://demo.invalid",

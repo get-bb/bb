@@ -11,6 +11,7 @@ import { pathExists } from "./path-exists.js";
 import { toWatchErrorMessage } from "./watch-error.js";
 import {
   canonicalizePath,
+  changesIgnoreRules,
   collectWorkspaceStatusChanges,
   resolveMetadataWatchSpecs,
   type WatchSubscriptionSpec,
@@ -21,7 +22,10 @@ import {
   type WorkspaceStatusWatchArgs,
   type WorkspaceStatusWatchError,
 } from "./watch-status-types.js";
-import { resolveWorkspaceRootIgnores } from "./workspace-root-ignores.js";
+import {
+  resolveWorkspaceRootIgnores,
+  type IgnoredPathFilter,
+} from "./workspace-root-ignores.js";
 
 const WORKSPACE_STATUS_WATCH_DEBOUNCE_MS = 75;
 const WORKSPACE_STATUS_WATCH_MAX_WAIT_MS = 500;
@@ -57,6 +61,7 @@ class WorkspaceStatusWatcher {
   private readonly changeKinds = new Set<WorkspaceStatusWatchChangeKind>();
   private disposed = false;
   private gitWorkspace = false;
+  private ignoredPathFilter: IgnoredPathFilter | null = null;
   private metadataRetryAttempt = 0;
   private metadataStartRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private gitWorkspacePromotion: Promise<void> | null = null;
@@ -135,10 +140,12 @@ class WorkspaceStatusWatcher {
     if (this.disposed || this.subscriptions.has(rootPath)) {
       return;
     }
-    const { failures, ignore } = await resolveWorkspaceRootIgnores({
-      cwd: this.args.cwd,
-      gitRoot: this.gitWorkspace,
-    });
+    const { failures, ignore, ignoredPathFilter } =
+      await resolveWorkspaceRootIgnores({
+        cwd: this.args.cwd,
+        gitRoot: this.gitWorkspace,
+        rootPath,
+      });
     if (this.disposed) {
       return;
     }
@@ -148,6 +155,7 @@ class WorkspaceStatusWatcher {
         rootPath,
       });
     }
+    this.ignoredPathFilter = ignoredPathFilter;
     this.startWatchSubscription({
       kind: "workspace-root",
       options: { ignore },
@@ -165,7 +173,7 @@ class WorkspaceStatusWatcher {
       retryDelayMs: this.args.retryDelayMs,
       maxRetryDelayMs: this.args.maxRetryDelayMs,
       onEvents: (events) => {
-        this.handleWorkspaceEvents(spec, events);
+        void this.handleWorkspaceEvents(spec, events);
       },
       onReady: spec.kind === "workspace-root" ? this.args.onReady : undefined,
       onDroppedEvents: () => {
@@ -179,18 +187,30 @@ class WorkspaceStatusWatcher {
     subscription.start();
   }
 
-  private handleWorkspaceEvents(
+  private async handleWorkspaceEvents(
     spec: WatchSubscriptionSpec,
     events: ParcelWatcherEventBatch,
-  ): void {
+  ): Promise<void> {
     if (events.length === 0) {
       return;
+    }
+    if (changesIgnoreRules({ events, spec })) {
+      this.ignoredPathFilter?.forgetLateClassifications();
     }
     const changeEvent = collectWorkspaceStatusChanges({ events, spec });
     if (!changeEvent) {
       return;
     }
-    for (const changedPath of changeEvent.changedPaths) {
+    const changedPaths =
+      spec.kind === "workspace-root" && this.ignoredPathFilter
+        ? await this.ignoredPathFilter.dropIgnoredPaths(
+            changeEvent.changedPaths,
+          )
+        : changeEvent.changedPaths;
+    if (this.disposed || changedPaths.length === 0) {
+      return;
+    }
+    for (const changedPath of changedPaths) {
       this.changedPaths.add(changedPath);
     }
     for (const changeKind of changeEvent.changeKinds) {
@@ -199,7 +219,7 @@ class WorkspaceStatusWatcher {
     const repositoryCreated =
       spec.kind === "workspace-root" &&
       spec.options?.ignore?.includes(".git") !== true &&
-      changeEvent.changedPaths.some((changedPath) =>
+      changedPaths.some((changedPath) =>
         isPathInsideDotGit(spec.rootPath, changedPath),
       );
     if (repositoryCreated) {

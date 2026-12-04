@@ -173,6 +173,9 @@ Each bundled plugin documents its commands and behavior in its own skill.
 - Concurrency limit (builtin): caps running threads overall and per host.
   `bb concurrency-limit status|global|host`; see the `concurrency-limit`
   skill.
+- Provider usage (builtin): shows provider usage limits for each machine and
+  Account Pooler pool in a sidebar footer panel; see the `provider-usage`
+  skill.
 - Provider retry (builtin): queues an automatic retry after provider
   overloads, server or connection errors, and subscription-window limits.
   `bb provider-retry status|explain|retry|cancel`; see the `provider-retry`

@@ -44,6 +44,7 @@ describe.concurrent("cross-provider and multi-thread scenarios", () => {
 
         await Promise.all([
           ctx.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             clientRequestId: "creq_2222222245",
             threadId: threadA,
@@ -53,6 +54,7 @@ describe.concurrent("cross-provider and multi-thread scenarios", () => {
             options,
           }),
           ctx.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             clientRequestId: "creq_2222222246",
             threadId: threadB,
@@ -126,6 +128,7 @@ describe.concurrent("multi-provider resume scenarios", () => {
 
       await Promise.all([
         ctx1.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_2222222249",
           threadId: codexThreadId1,
@@ -137,6 +140,7 @@ describe.concurrent("multi-provider resume scenarios", () => {
           options: codexOptions,
         }),
         ctx1.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222224a",
           threadId: claudeThreadId1,
@@ -183,6 +187,7 @@ describe.concurrent("multi-provider resume scenarios", () => {
 
         await Promise.all([
           ctx2.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             clientRequestId: "creq_222222224b",
             threadId: codexThreadId2,
@@ -194,6 +199,7 @@ describe.concurrent("multi-provider resume scenarios", () => {
             options: codexOptions,
           }),
           ctx2.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             clientRequestId: "creq_222222224c",
             threadId: claudeThreadId2,

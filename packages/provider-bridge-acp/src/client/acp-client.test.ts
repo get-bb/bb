@@ -122,6 +122,22 @@ describe("message handling", () => {
     ]);
   });
 
+  it("keeps Unicode line separators inside agent JSON strings", async () => {
+    const peer = scriptedPeer();
+    const update = {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "first\u2028second\u2029third" },
+    };
+    peer.feed({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: { sessionId: "s1", update },
+    });
+    await expect.poll(() => peer.updates.length).toBe(1);
+    expect(peer.updates).toEqual([{ sessionId: "s1", update }]);
+    expect(peer.discarded).toEqual([]);
+  });
+
   it("drops stdout noise and stray responses without answering the agent", async () => {
     const peer = scriptedPeer();
     peer.feed("warning: this agent logs to stdout");
@@ -162,7 +178,7 @@ describe("message handling", () => {
     const wakes: unknown[] = [];
     const peer = scriptedPeer({
       requests: {
-        "cursor/task": (params) => ({ accepted: params }),
+        "_vendor/task": (params) => ({ accepted: params }),
       },
       notifications: {
         "_x.ai/sessions/changed": (params) => wakes.push(params),
@@ -176,7 +192,7 @@ describe("message handling", () => {
     peer.feed({
       jsonrpc: "2.0",
       id: 9,
-      method: "cursor/task",
+      method: "_vendor/task",
       params: { agentId: "a1" },
     });
     await peer.nextWritten(1);
@@ -381,6 +397,7 @@ describe("agent capabilities", () => {
         delete: false,
         fork: false,
         additionalDirectories: false,
+        systemPrompt: false,
       },
       logout: false,
       authMethods: [

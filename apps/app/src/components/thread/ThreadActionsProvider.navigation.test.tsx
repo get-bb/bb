@@ -45,7 +45,14 @@ vi.mock("@/hooks/mutations/thread-state-mutations", () => {
 });
 
 vi.mock("@/lib/sdk", () => ({
-  sdk: { threads: { archiveAll: vi.fn(), childSummary: vi.fn() } },
+  sdk: {
+    threads: {
+      archiveAll: vi.fn(),
+      childSummary: vi.fn(),
+      get: vi.fn(() => new Promise(() => {})),
+      timeline: vi.fn(() => new Promise(() => {})),
+    },
+  },
 }));
 
 afterEach(() => {

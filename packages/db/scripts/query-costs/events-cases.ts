@@ -35,6 +35,7 @@ import {
   getHighWaterMarks,
   getLastStoredProviderThreadId,
   getLastStoredTurnRequestEvent,
+  getLatestStoredInputAcceptedProviderThreadId,
   getLatestCompletedThreadContextClearSequence,
   getLatestModelFallbackRowSinceTurnRequest,
   getLatestStoredConversationOutlineSequence,
@@ -1133,6 +1134,11 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
         threadId: fixture.threadId,
         turnId: lastTurn(fixture).turnId,
       }),
+  },
+  {
+    name: `${EVENTS}#getLatestStoredInputAcceptedProviderThreadId`,
+    run: (db, fixture) =>
+      getLatestStoredInputAcceptedProviderThreadId(db, fixture.threadId),
   },
   {
     name: `${EVENTS}#findLatestUnresolvedClientTurnRequestIdAfterSequence`,

@@ -2,6 +2,7 @@ import { useConversationOutline } from "@/lib/conversation-outline";
 import { lazyComponent } from "./lazy-component";
 import { useTimelineViewport } from "@/lib/timeline-viewport";
 import { applicationLinkApprovals } from "./application-url";
+import { appendQuoteToComposerDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import { matchesAppShortcutKey } from "@bb/domain";
 import { sliceUtf16Head } from "@bb/text-utils";
 import { searchPickerOptions } from "@bb/fuzzy-match";
@@ -24,6 +25,7 @@ import {
   usePluginCheckoutState,
 } from "@/components/plugin/usePluginBranchPickerState";
 import { PluginNewThreadComposer } from "@/components/plugin/PluginNewThreadComposer";
+import { PluginFollowUpComposer } from "@/components/plugin/PluginFollowUpComposer";
 import { useComposerRendererApi } from "@/components/promptbox/ComposerBox";
 import {
   ComposerRoot,
@@ -73,7 +75,6 @@ import {
   useActiveComposer,
   useComposerView,
   useEnvironmentProviders,
-  useProviders,
   useRealtime,
   useRealtimeConnectionState,
   useRpc,
@@ -87,6 +88,7 @@ import {
   experimental_useFixedTabTarget,
   experimental_usePanelTabs,
 } from "./plugin-sdk-hooks";
+import { useProviders } from "./provider-directory-state";
 import { useAppNavigationHost } from "./app-navigation-host";
 import { useThreadRequests } from "./thread-requests";
 import {
@@ -108,11 +110,17 @@ import { useExperiment } from "./plugin-experiments";
 import {
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
+  experimental_MESSAGE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
+  experimental_threadDisplayTitle,
 } from "@get-bb/plugin-sdk";
 import { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/thread-status";
+import {
+  parseMcpElicitation,
+  validateMcpFormContent,
+} from "@get-bb/plugin-sdk/internal/mcp-elicitation";
 import {
   ThreadActionsContextMenu,
   ThreadActionsMenu,
@@ -225,6 +233,7 @@ export const pluginSdkAppImplementation = {
   experimental_FileLink: ExperimentalFileLink,
   UrlLink: PluginUrlLink,
   experimental_NewThreadComposer: PluginNewThreadComposer,
+  experimental_FollowUpComposer: PluginFollowUpComposer,
   experimental_VoiceInputTextarea: VoiceInputTextarea,
   experimental_ProviderModelPicker: PluginProviderModelPicker,
   experimental_PermissionModePicker: PluginPermissionModePicker,
@@ -257,12 +266,12 @@ export const pluginSdkAppImplementation = {
   experimental_ThreadActionsContextMenu: ThreadActionsContextMenu,
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
+  experimental_MESSAGE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
   experimental_useSidebarThreadSplit: useSidebarThreadSplit,
   experimental_useExperiment: useExperiment,
-  experimental_useThreadContextKind: useThreadContextKind,
   experimental_useThreadExtensionState: usePluginThreadExtensionState,
   experimental_useSidebarNavigation: useSidebarNavigation,
   experimental_useSidebarNavigationSplit: useSidebarNavigationSplit,
@@ -276,15 +285,20 @@ export const pluginSdkAppImplementation = {
   ThreadTitle: PluginThreadTitle,
   experimental_ThreadStatusGlyph: ThreadStatusGlyph,
   experimental_resolveThreadStatus,
+  experimental_parseMcpElicitation: parseMcpElicitation,
+  experimental_validateMcpFormContent: validateMcpFormContent,
+  experimental_threadDisplayTitle,
   useEnvironmentProviders,
   useSdk,
   experimental_useProviders: useProviders,
   experimental_useCodeTheme: useCodeTheme,
   experimental_copyToClipboard: copyToClipboard,
+  experimental_appendQuoteToDraft: appendQuoteToComposerDraft,
   experimental_showErrorToast: showMutationErrorToast,
   experimental_saveFile: saveFile,
 } satisfies PluginSdkApp;
 
 export const retiredPluginSdkAppMembers = {
   experimental_useSidebarThreadPullRequest: useSidebarThreadPullRequest,
+  experimental_useThreadContextKind: useThreadContextKind,
 };

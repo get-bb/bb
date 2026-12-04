@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recordStatementExecutions } from "../../helpers/statement-executions.js";
 import { THREAD_CONTEXT_CLEAR_OPERATION } from "@bb/domain";
 import {
   advanceThreadPruning,
@@ -38,27 +39,7 @@ function expectCachedEqualsCold(
 }
 
 function captureStatementSql(db: TestThread["db"], run: () => void): string[] {
-  const captured: string[] = [];
-  const raw = db.$client;
-  const originalPrepare = raw.prepare.bind(raw);
-  Object.defineProperty(raw, "prepare", {
-    configurable: true,
-    writable: true,
-    value: (source: string) => {
-      captured.push(source);
-      return originalPrepare(source);
-    },
-  });
-  try {
-    run();
-  } finally {
-    Object.defineProperty(raw, "prepare", {
-      configurable: true,
-      writable: true,
-      value: originalPrepare,
-    });
-  }
-  return captured;
+  return recordStatementExecutions(db.$client, run).map(({ sql }) => sql);
 }
 
 function turnStarted(turnId: string): RowSpec {
@@ -163,7 +144,10 @@ describe("timeline grouping context cache", () => {
       const statements = captureStatementSql(testThread.db, () => {
         expect(expectCachedEqualsCold(testThread, maxSeq)).toBe(warm);
       });
-      expect(statements).toEqual([expect.stringContaining("LIMIT 1")]);
+      expect(statements).toEqual([
+        "PRAGMA data_version",
+        expect.stringContaining("LIMIT 1"),
+      ]);
     });
   });
 

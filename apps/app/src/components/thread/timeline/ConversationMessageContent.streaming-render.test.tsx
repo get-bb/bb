@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import {
   cleanup,
   fireEvent,
@@ -19,6 +20,9 @@ import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadT
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import type { ThreadTimelineLocalFileLinkHandler } from "./types";
 import { ConversationMessageContent } from "./ConversationMessageContent";
+import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { buildMessageActions } from "@/lib/plugin-message-actions";
+import { CORE_MESSAGE_ACTION_SLOTS } from "@/lib/message-action-surface";
 import { ThreadTimelineNavigationProvider } from "./ThreadTimelineNavigationContext";
 
 const mentionedThread = makeThreadListEntry({
@@ -45,6 +49,29 @@ const registry = buildMessageDirectiveRegistry(
   },
 );
 
+function coreActions(text: string, streaming: boolean) {
+  return buildMessageActions({
+    slots: CORE_MESSAGE_ACTION_SLOTS,
+    data: new Map(),
+    target: {
+      message: {
+        id: "msg_stream",
+        threadId: "thr_stream",
+        role: "assistant",
+        text,
+        sourceSeqEnd: 1,
+        experimental_messageSeq: 1,
+        experimental_settled: !streaming,
+        experimental_attachments: [],
+        experimental_imageUrls: [],
+      },
+      requestEdit: null,
+    },
+    composerHost: null,
+    actionContext: () => experimental_makeActionContext(),
+  });
+}
+
 function assistant(
   text: string,
   streaming = true,
@@ -60,6 +87,7 @@ function assistant(
       turnId="turn_stream"
       streaming={streaming}
       showActions={showActions}
+      actions={showActions ? coreActions(text, streaming) : undefined}
       mobileActionDisplay="inline"
       text={text}
       timestamp={0}
@@ -111,7 +139,9 @@ describe("assistant streaming Markdown rendering", () => {
   ])(
     "keeps repaired inline code inside outer emphasis: %s",
     (source, outer) => {
-      const view = render(assistant(source));
+      const view = render(assistant(source), {
+        wrapper: TestQueryClientProvider,
+      });
       for (const selector of outer) {
         expect(
           view.container.querySelector(`${selector} code`)?.textContent,
@@ -122,7 +152,9 @@ describe("assistant streaming Markdown rendering", () => {
   );
 
   it("shows incomplete links as text and mounts links only after their destination completes", () => {
-    const view = render(assistant("Read [the docs](https://example"));
+    const view = render(assistant("Read [the docs](https://example"), {
+      wrapper: TestQueryClientProvider,
+    });
     expect(screen.queryByRole("link")).toBeNull();
     expect(view.container.textContent).toContain("Read the docs");
     expect(view.container.textContent).not.toContain("https://example");
@@ -134,7 +166,9 @@ describe("assistant streaming Markdown rendering", () => {
   });
 
   it("does not load an incomplete image and loads the completed local image", () => {
-    const view = render(assistant("Image ![preview](/workspace/preview"));
+    const view = render(assistant("Image ![preview](/workspace/preview"), {
+      wrapper: TestQueryClientProvider,
+    });
     expect(screen.queryByRole("img")).toBeNull();
     expect(view.container.textContent).not.toContain("![preview]");
 
@@ -151,7 +185,9 @@ describe("assistant streaming Markdown rendering", () => {
   ])(
     "does not fabricate a directive mount from partial syntax: %s",
     (source) => {
-      const view = render(assistant(source));
+      const view = render(assistant(source), {
+        wrapper: TestQueryClientProvider,
+      });
       expect(screen.queryByTestId("directive")).toBeNull();
       expect(view.container.textContent).toContain(source);
     },
@@ -159,7 +195,9 @@ describe("assistant streaming Markdown rendering", () => {
 
   it("preserves complete directive source and attributes while the following prose streams", () => {
     const source = '::inline-vis{file="[draft]_a__b.html"}';
-    const view = render(assistant(source));
+    const view = render(assistant(source), {
+      wrapper: TestQueryClientProvider,
+    });
     expect(screen.getByTestId("directive").getAttribute("data-source")).toBe(
       source,
     );
@@ -185,6 +223,7 @@ describe("assistant streaming Markdown rendering", () => {
         true,
         onOpenLocalFileLink,
       ),
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "My file" }));
     expect(onOpenLocalFileLink).toHaveBeenCalledWith({
@@ -199,14 +238,16 @@ describe("assistant streaming Markdown rendering", () => {
 
   it("settled code block DOM survives boundary advances", () => {
     const source = "Intro.\n\n```ts\nconst a = 1;\n```\n\nA.\n\nB";
-    const view = render(assistant(source));
+    const view = render(assistant(source), {
+      wrapper: TestQueryClientProvider,
+    });
     const markdownPreviewParagraphs = () =>
       Array.from(
         view.container.querySelectorAll("[data-markdown-preview]"),
         (preview) =>
           Array.from(preview.querySelectorAll("p"), (p) => p.textContent),
       );
-    expect(markdownPreviewParagraphs()).toEqual([["Intro."], ["A.", "B"]]);
+    expect(markdownPreviewParagraphs()).toEqual([["Intro.", "A.", "B"]]);
     const line = view.container.querySelector("pre code span.sh__line");
     const code = line?.closest("code");
     if (!line || !code) {
@@ -224,8 +265,7 @@ describe("assistant streaming Markdown rendering", () => {
     const mutations = observer.takeRecords();
     observer.disconnect();
     expect(markdownPreviewParagraphs()).toEqual([
-      ["Intro.", "A.", "B"],
-      ["C.", "D"],
+      ["Intro.", "A.", "B", "C.", "D"],
     ]);
     expect(mutations).toHaveLength(0);
     expect(line.isConnected).toBe(true);
@@ -235,7 +275,9 @@ describe("assistant streaming Markdown rendering", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const source = "**Original source";
-    const view = render(assistant(source, true, undefined, true));
+    const view = render(assistant(source, true, undefined, true), {
+      wrapper: TestQueryClientProvider,
+    });
     expect(view.container.querySelector("strong")?.textContent).toBe(
       "Original source",
     );

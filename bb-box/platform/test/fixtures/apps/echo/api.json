@@ -1,0 +1,28 @@
+{
+  "name": "test.bb.echo",
+  "permissions": {
+    "read": {
+      "title": "Use the echo",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {},
+  "topics": {},
+  "raw": [
+    {
+      "prefix": "/echo",
+      "visibility": "private",
+      "permission": "read"
+    },
+    {
+      "prefix": "/odd",
+      "visibility": "private",
+      "permission": "read"
+    },
+    {
+      "prefix": "/none",
+      "visibility": "private",
+      "permission": "read"
+    }
+  ]
+}

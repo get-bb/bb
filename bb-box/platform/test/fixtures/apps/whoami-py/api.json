@@ -1,0 +1,176 @@
+{
+  "name": "test.bb.whoamipy",
+  "permissions": {
+    "read": {
+      "title": "See who you are",
+      "grantedTo": "member"
+    },
+    "admin": {
+      "title": "See the audit",
+      "grantedTo": "owner"
+    }
+  },
+  "operations": {
+    "whoami": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          }
+        },
+        "required": ["name", "role"]
+      },
+      "errors": []
+    },
+    "broken": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {}
+      },
+      "errors": []
+    },
+    "bounce": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "integer"
+          }
+        },
+        "required": ["to"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {}
+      },
+      "errors": []
+    },
+    "tree": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "$ref": "#/$defs/node"
+      },
+      "output": {
+        "type": "object",
+        "properties": {}
+      },
+      "errors": []
+    }
+  },
+  "topics": {
+    "seen": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "seen"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "name"]
+          }
+        ]
+      }
+    },
+    "secret": {
+      "visibility": "private",
+      "permission": "read",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "secret"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "audit": {
+      "visibility": "public",
+      "permission": "admin",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "audit"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "room": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "properties": {
+        "child": {
+          "$ref": "#/$defs/node"
+        }
+      }
+    }
+  }
+}

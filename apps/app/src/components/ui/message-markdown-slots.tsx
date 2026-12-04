@@ -1,18 +1,25 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PluginMessageDirectiveMessage } from "@get-bb/plugin-sdk";
 import { useAtomValue } from "jotai";
 import {
   codeFencePicksAtom,
   messageDirectivePicksAtom,
 } from "@/lib/plugin-choice-picks";
-import { useExclusiveBootState } from "@/lib/plugin-replacement-preference";
-import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
+import {
+  createRememberedAutomaticMap,
+  useExclusiveBootState,
+} from "@/lib/plugin-replacement-preference";
+import {
+  usePluginFrontendLoadingDeadlineReached,
+  usePluginFrontendsSettled,
+} from "@/lib/plugin-frontend-boot-state";
 import {
   usePluginSlotKind,
   type PluginMessageDirectiveSlot,
 } from "@/lib/plugin-slots";
 import {
   buildCodeFenceRendererRegistry,
+  codeFenceRendererWinners,
   CodeFenceRendererHost,
   CodeFenceRendererRegistryProvider,
   useCodeFenceRendererRegistry,
@@ -33,6 +40,10 @@ interface MessageDirectiveRegistryInputs {
   slots: readonly PluginMessageDirectiveSlot[];
   unclaimed: UnclaimedMessageDirectivePolicy;
 }
+
+const rememberedCodeFenceRenderers = createRememberedAutomaticMap(
+  "bb.code-fence-resolved",
+);
 
 let latestMessageDirectiveRegistry: {
   inputs: MessageDirectiveRegistryInputs;
@@ -80,14 +91,34 @@ export function MessageSlotRegistriesProvider({
     slots: messageDirectiveSlots,
     unclaimed: settled ? "literal" : "hold",
   });
+  const loadingDeadlineReached = usePluginFrontendLoadingDeadlineReached();
+  const [rememberedCodeFenceWinners] = useState(() =>
+    rememberedCodeFenceRenderers.read(),
+  );
   const codeFenceRendererRegistry = useMemo(
     () =>
-      buildCodeFenceRendererRegistry(codeFenceRendererSlots, codeFencePicks, {
-        bbPluginIds,
-        settledOnce,
-      }),
-    [bbPluginIds, codeFencePicks, codeFenceRendererSlots, settledOnce],
+      buildCodeFenceRendererRegistry(
+        codeFenceRendererSlots,
+        codeFencePicks,
+        { bbPluginIds, settledOnce: settledOnce || loadingDeadlineReached },
+        rememberedCodeFenceWinners,
+      ),
+    [
+      bbPluginIds,
+      codeFencePicks,
+      codeFenceRendererSlots,
+      loadingDeadlineReached,
+      rememberedCodeFenceWinners,
+      settledOnce,
+    ],
   );
+  useEffect(() => {
+    if (settledOnce) {
+      rememberedCodeFenceRenderers.write(
+        codeFenceRendererWinners(codeFenceRendererRegistry),
+      );
+    }
+  }, [codeFenceRendererRegistry, settledOnce]);
   return (
     <CodeFenceRendererRegistryProvider registry={codeFenceRendererRegistry}>
       <MessageDirectiveRegistryProvider registry={messageDirectiveRegistry}>

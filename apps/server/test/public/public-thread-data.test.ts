@@ -42,7 +42,11 @@ import {
 } from "@bb/server-contract";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  recordStatementExecutionsAsync,
+  startStatementRecording,
+} from "../helpers/statement-executions.js";
 import type { TelemetryService } from "../../src/services/system/telemetry.js";
 import {
   reportNextEnvironmentAttachSuccess,
@@ -825,16 +829,15 @@ describe("public thread data routes", () => {
         scope: threadScope(),
         data: { text: "Visible response" },
       });
-      const prepareSpy = vi.spyOn(harness.db.$client, "prepare");
+      const recording = startStatementRecording(harness.db.$client);
+      onTestFinished(() => recording.stop());
       const countFullOutlineQueries = () =>
-        prepareSpy.mock.calls.filter(([source]) => {
-          return (
-            typeof source === "string" &&
-            source.includes('"created_at"') &&
-            source.includes('"data"') &&
-            source.includes("union all")
-          );
-        }).length;
+        recording.executions.filter(
+          ({ sql }) =>
+            sql.includes('"created_at"') &&
+            sql.includes('"data"') &&
+            sql.includes("union all"),
+        ).length;
 
       const firstResponse = await harness.app.request(
         `/api/v1/threads/${thread.id}/conversation-outline`,
@@ -956,22 +959,22 @@ describe("public thread data routes", () => {
         expect(outline.items.at(-1)?.preview).toBe(`Message ${sequence}`);
       }
 
-      const prepareSpy = vi.spyOn(harness.db.$client, "prepare");
-      try {
-        const response = await harness.app.request(stableUrl);
-        expect(response.status).toBe(200);
-        expect(
-          threadConversationOutlineResponseSchema.parse(
-            await readJson(response),
-          ),
-        ).toEqual({ items: [], maxSeq: 0 });
-        const storedOutlineReads = prepareSpy.mock.calls.filter(([source]) =>
-          source.startsWith('select "items_json", "projection_key"'),
-        );
-        expect(storedOutlineReads).toHaveLength(0);
-      } finally {
-        prepareSpy.mockRestore();
-      }
+      const executions = await recordStatementExecutionsAsync(
+        harness.db.$client,
+        async () => {
+          const response = await harness.app.request(stableUrl);
+          expect(response.status).toBe(200);
+          expect(
+            threadConversationOutlineResponseSchema.parse(
+              await readJson(response),
+            ),
+          ).toEqual({ items: [], maxSeq: 0 });
+        },
+      );
+      const storedOutlineReads = executions.filter(({ sql }) =>
+        sql.startsWith('select "items_json", "projection_key"'),
+      );
+      expect(storedOutlineReads).toHaveLength(0);
     });
   });
 
@@ -2758,8 +2761,8 @@ describe("public thread data routes", () => {
 
   it("creates and deletes thread queued messages", async () => {
     await withTestHarness(async (harness) => {
-      const capture = vi.fn<TelemetryService["capture"]>();
-      harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+      const capture = vi.fn<TelemetryService["count"]>();
+      harness.deps.telemetry = { ...harness.deps.telemetry, count: capture };
       const { environment, thread } = seedThreadFixture(harness);
       seedEvent(harness.deps, {
         threadId: thread.id,
@@ -2813,13 +2816,11 @@ describe("public thread data routes", () => {
         id: queuedMessage.id,
       });
       expect(capture).toHaveBeenCalledWith({
-        name: "user_message_sent",
-        properties: {
-          initiator: "user",
-          is_child_thread: false,
-          message_source: "queued_message",
-          provider: "codex",
-        },
+        name: "message_sent",
+        initiator: "user",
+        provider: "codex",
+        isChildThread: false,
+        messageSource: "queued_message",
       });
       const queuedMessageBeforeUpdate = getQueuedThreadMessage(
         harness.db,
@@ -2871,8 +2872,8 @@ describe("public thread data routes", () => {
 
   it("queues public send requests with sender context while the target thread is active", async () => {
     await withTestHarness(async (harness) => {
-      const capture = vi.fn<TelemetryService["capture"]>();
-      harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+      const capture = vi.fn<TelemetryService["count"]>();
+      harness.deps.telemetry = { ...harness.deps.telemetry, count: capture };
       const { project, thread } = seedThreadFixture(harness, {
         thread: {
           status: "active",

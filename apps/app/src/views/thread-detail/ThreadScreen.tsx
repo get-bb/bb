@@ -10,10 +10,10 @@ import {
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
 import { nanoid } from "nanoid";
-import { defaultAppSettings, type Environment } from "@bb/domain";
+import type { Environment } from "@bb/domain";
 import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
+import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import {
-  appendQuoteAndAttachmentsToDraft,
   arePromptDraftStatesEqual,
   isPromptDraftEmpty,
   promptInputToDraft,
@@ -28,10 +28,8 @@ import {
   isRunningThreadRuntimeDisplayStatus,
   ThreadTimelineSurface,
   type ThreadTimelineAddToChatHandler,
-  type ThreadTimelineConsumerMessageAction,
   type ThreadTimelineEditMessageHandler,
   type ThreadTimelineEditMessageTarget,
-  type ThreadTimelineForkMessageHandler,
   type ThreadTimelineInlineMessageEditor,
   type ThreadTimelineUnreadDividerPlacement,
   type TimelineTitleActionResolver,
@@ -41,10 +39,8 @@ import type { HostConnectionNotice } from "@/components/thread/timeline/ThreadTi
 import { ThreadTimelinePanelLoadingSkeleton } from "@/components/thread/timeline/ThreadChatLoading";
 import { PluginThreadRail } from "@/components/plugin/PluginThreadRail";
 import { collectConversationRows } from "@/lib/conversation-outline";
-import {
-  TimelineViewportProvider,
-  TimelineViewportScrollSource,
-} from "@/lib/timeline-viewport";
+import { TimelineViewportProvider } from "@/lib/timeline-viewport";
+import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import {
   ThreadContextCard,
   useThreadContextCardTranscriptCenteredMinWidth,
@@ -70,7 +66,7 @@ import { getThreadDisplayTitle } from "@/lib/thread-title";
 import { getThreadLocationPath } from "@/lib/route-paths";
 import { showMutationErrorToast } from "@/lib/mutation-errors";
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useSteerActiveThreadOnEnter } from "@/hooks/useSteerActiveThreadOnEnter";
 import {
   useChildThreads,
   useThreadPendingInteractions,
@@ -89,6 +85,7 @@ import {
   type ThreadDetailSentMessageEdit,
 } from "./ThreadDetailPromptArea";
 import type { SendMessageMutationLike } from "./threadDetailMutationTypes";
+import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
 
 const THREAD_DETAIL_COMPOSER_ID = "thread-detail-follow-up-composer";
 const EMPTY_CHILD_THREAD_ITEMS: readonly ChildThreadPendingAttentionSource[] =
@@ -105,11 +102,10 @@ export type ThreadScreenPresentation =
   | { kind: "transcript"; layout: "contained" | "document" };
 
 export interface ThreadScreenTimelineHost {
-  consumerMessageActions: readonly ThreadTimelineConsumerMessageAction[];
+  instanceMessageActions: readonly PluginMessageActionSlot[];
   environmentHostName: string | null;
   leadingContent: ReactNode;
   messageActionSurface: ExperimentalMessageActionSurface;
-  onForkMessage: ThreadTimelineForkMessageHandler | null;
   onTitleAction: TimelineTitleActionResolver | null;
   unreadDividerAutoScroll: boolean;
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null;
@@ -528,7 +524,6 @@ export function ThreadScreen({
     enabled: timelineEnabled,
     threadId: thread.id,
   });
-  const systemConfigQuery = useSystemConfig();
   const transcriptCenteredMinWidth =
     useThreadContextCardTranscriptCenteredMinWidth();
   const pendingInteractionsQuery = useThreadPendingInteractions(thread.id);
@@ -582,9 +577,7 @@ export function ThreadScreen({
       timelineRows,
     });
 
-  const steerActiveThreadOnEnter =
-    systemConfigQuery.data?.generalSettings.steerActiveThreadOnEnter ??
-    defaultAppSettings.steerActiveThreadOnEnter;
+  const steerActiveThreadOnEnter = useSteerActiveThreadOnEnter();
   const isPanelPresentation = presentation.kind !== "page";
   const selectionAddToChat = composer ? handleAddToChat : undefined;
   const surface = (
@@ -592,7 +585,6 @@ export function ThreadScreen({
       <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
         <ThreadTimelineSurface
           activeThinking={timeline.activeThinking}
-          canSpawnChild={thread.canSpawnChild}
           contextBoundarySeq={timeline.contextBoundarySeq}
           hasOlderTimelineRows={timeline.hasOlderTimelineRows}
           hostConnectionNotice={buildHostConnectionNotice(
@@ -612,12 +604,9 @@ export function ThreadScreen({
             isPanelPresentation ? "mx-2 mt-4 text-destructive" : undefined
           }
           leadingContent={timelineHost.leadingContent}
-          consumerMessageActions={timelineHost.consumerMessageActions}
-          onForkMessage={timelineHost.onForkMessage ?? undefined}
+          instanceMessageActions={timelineHost.instanceMessageActions}
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
-          onMessageAddToChat={selectionAddToChat}
-          onSelectionAddToChat={selectionAddToChat}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
           onTitleAction={timelineHost.onTitleAction ?? undefined}
           projectId={projectId}

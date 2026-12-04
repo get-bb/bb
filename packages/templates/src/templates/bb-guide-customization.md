@@ -159,7 +159,9 @@ the same button.
 
 `bb settings usage --refresh` fetches fresh provider usage; ordinary reads may
 reuse results for 10 seconds. The SDK equivalent is
-`bb.sdk.system.usageLimits({ refresh: true })`.
+`bb.sdk.system.usageLimits({ refresh: true })`. It reports only the provider
+accounts signed in on one machine. For Account Pooler accounts and the
+Provider usage panel, see the `provider-usage` skill.
 
 Command line: Settings → General → Command line puts the `bb` command on PATH
 on the computer that runs the bb server, so the user, a script, or an agent
@@ -224,13 +226,24 @@ gate a feature are documented with it: `serverMove` in `bb guide machines`,
 thread's prompt cache has expired and its context holds at least 100k tokens;
 see `bb guide thread-messaging` for `--compact-first`.
 `serverRoutes` lets machines learn every available server access route and
-connect over the first one that answers; see Server access in
-`bb guide machines`. It defaults on for early adopters.
+connect over the first one that answers, and adds Settings → Devices, where
+`bb access require-sign-in on` makes every device other than the server machine
+sign in with a pairing code; see Server access and Sign in other devices in
+`bb guide machines`. It defaults on for early adopters. Turning it off, or on
+again, also turns Require sign-in off.
 `pluginUpdates` lists plugin updates on Settings → Updates with Update and
 Update all, and counts them in the sidebar updates badge; see `bb guide plugins`.
+`inlineVisEmbedAssets` embeds the images, media, scripts and stylesheets an
+HTML file shown with `::inline-vis` references into the page, so they load
+over bb connect. It defaults on for early adopters.
+`replyToThreads` shows the Bulk reply plugin's Reply to N threads in the
+sidebar selection menu, one composer that sends a follow-up to every selected
+thread; `bb bulk-reply send` does the same from the CLI. It defaults on for
+early adopters.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
-`compactExpiredCache`, `pluginUpdates`, and `serverRoutes`; an experiment you set yourself keeps your value.
+`compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
+and `replyToThreads`; an experiment you set yourself keeps your value.
 
 Launcher settings
 
@@ -281,6 +294,8 @@ badges shown while holding the modifier key; shortcuts work either way.
 in the current window, like the sidebar arrows. `thread.previous` /
 `thread.next` follow sidebar order instead: `Mod+Shift+[` / `Mod+Shift+]`
 on desktop and `Control+Shift+[` / `Control+Shift+]` on the web.
+Each press advances from the last thread the shortcut opened, even while that
+thread is still loading.
 
 `thread.rename`, `thread.archive`, `thread.markRead`, and `thread.pin` start
 unbound and act on the focused pane's open thread; Mark read and Pin toggle

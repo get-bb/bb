@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Machines</title>
+    <style>
+      /* Machines' own, where only Machines' page has the thing: the code form, and the pairing
+         page's facts, buttons and waiting. */
+      .mx-code {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .mx-code > :first-child {
+        flex: 0 1 14rem;
+        min-width: 0;
+      }
+      .mx-code input {
+        width: 100%;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .mx-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .mx-facts {
+        padding: 0.75rem 1rem;
+      }
+      .mx-mono {
+        margin: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        overflow-wrap: anywhere;
+      }
+      .mx-waiting {
+        display: flex;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+      }
+      @media (max-width: 767px) {
+        .mx-code > :first-child {
+          flex: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/frontend.tsx"></script>
+  </body>
+</html>

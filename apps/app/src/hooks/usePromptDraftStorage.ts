@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { PromptTextMention } from "@bb/domain";
 import type { PromptDraftAttachment, PromptDraftState } from "@bb/client-core";
 import {
@@ -19,6 +19,7 @@ export type PromptDraftScope =
   | { kind: "automation-edit"; automationId: string }
   | { kind: "new-thread" }
   | { kind: "plugin-new-thread"; key: string }
+  | { kind: "plugin-follow-up"; key: string }
   | { kind: "thread"; projectId: string; threadId: string };
 
 interface PromptDraftCacheEntry {
@@ -237,6 +238,10 @@ function getPromptDraftStorageKey(scope: PromptDraftScope): string {
   if (scope.kind === "plugin-new-thread") {
     const normalizedKey = normalizeStorageSegment(scope.key);
     return `${PROMPT_DRAFT_STORAGE_PREFIX}-plugin-draft-${normalizedKey}-${PROMPT_DRAFT_STORAGE_VERSION}`;
+  }
+  if (scope.kind === "plugin-follow-up") {
+    const normalizedKey = normalizeStorageSegment(scope.key);
+    return `${PROMPT_DRAFT_STORAGE_PREFIX}-plugin-follow-up-${normalizedKey}-${PROMPT_DRAFT_STORAGE_VERSION}`;
   }
   const normalizedProjectId = normalizeStorageSegment(scope.projectId);
   const normalizedThreadId = normalizeStorageSegment(scope.threadId);
@@ -482,7 +487,7 @@ function createPromptDraftPresenceStore(
 export function usePromptDraftInputThreadIds(
   threads: readonly PromptDraftThreadRef[],
 ): ReadonlySet<string> {
-  const subscriptions = useMemo<PromptDraftThreadSubscription[]>(() => {
+  const nextSubscriptions = useMemo<PromptDraftThreadSubscription[]>(() => {
     const seenStorageKeys = new Set<string>();
     const next: PromptDraftThreadSubscription[] = [];
     for (const thread of threads) {
@@ -498,6 +503,17 @@ export function usePromptDraftInputThreadIds(
     }
     return next;
   }, [threads]);
+  const [subscriptions, setSubscriptions] = useState(nextSubscriptions);
+  if (
+    subscriptions.length !== nextSubscriptions.length ||
+    subscriptions.some(
+      (subscription, index) =>
+        subscription.storageKey !== nextSubscriptions[index]?.storageKey ||
+        subscription.threadId !== nextSubscriptions[index]?.threadId,
+    )
+  ) {
+    setSubscriptions(nextSubscriptions);
+  }
 
   const presenceStore = useMemo(
     () => createPromptDraftPresenceStore(subscriptions),

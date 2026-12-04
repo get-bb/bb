@@ -18,7 +18,7 @@ export const AUTOMATIC_REPLACEMENT_PROVIDER = "__automatic__";
 
 export const BUILT_IN_REPLACEMENT_PROVIDER = "__builtin__";
 
-interface ReplacementProviderIdentity {
+export interface ReplacementProviderIdentity {
   pluginId: string;
   id: string;
 }
@@ -160,6 +160,35 @@ export function createRememberedAutomatic(prefix: string): RememberedAutomatic {
   return {
     read: () => cache.read(key),
     write: (value) => cache.write(key, value),
+  };
+}
+
+export interface RememberedAutomaticMap {
+  read(): Readonly<Record<string, ReplacementProviderIdentity>>;
+  write(winners: Readonly<Record<string, ReplacementProviderIdentity>>): void;
+}
+
+export function createRememberedAutomaticMap(
+  prefix: string,
+): RememberedAutomaticMap {
+  const cache = createLastKnownCache({
+    prefix,
+    version: "2",
+    schema: z.record(
+      z.string(),
+      z.object({ pluginId: z.string().min(1), id: z.string().min(1) }),
+    ),
+  });
+  const key = cache.key();
+  let written: string | null = null;
+  return {
+    read: () => cache.read(key) ?? {},
+    write: (winners) => {
+      const serialized = JSON.stringify(winners);
+      if (serialized === written) return;
+      written = serialized;
+      cache.write(key, winners);
+    },
   };
 }
 

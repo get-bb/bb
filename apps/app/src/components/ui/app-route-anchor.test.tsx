@@ -1,17 +1,36 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
+import {
+  threadDetailBootstrapQueryKey,
+  threadTimelineQueryKey,
+} from "@/hooks/queries/query-keys";
+import {
+  createQueryClientTestHarness,
+  TestQueryClientProvider,
+} from "@/test/queryClientTestHarness";
 import {
   PluginDetailRouteNavigationProvider,
   RouteAnchor,
   RouteNavigationProvider,
   RouteNavigationCallbackContext,
+  useImmediateRouteNavigate,
   useIsRouteNavigationPending,
   useRouteAnchorDelegate,
+  useRouteNavigate,
 } from "./app-route-anchor";
 
 const openPaneContentInSplit = vi.hoisted(() => vi.fn());
@@ -99,6 +118,7 @@ describe("RouteAnchor transition navigation", () => {
             <CurrentPath />
           </RouteNavigationProvider>
         </MemoryRouter>,
+        { wrapper: TestQueryClientProvider },
       );
       fireEvent.click(screen.getByRole("link", { name: "Declined" }));
       expect(onNavigate).not.toHaveBeenCalled();
@@ -122,6 +142,7 @@ describe("RouteAnchor transition navigation", () => {
           <RouteAnchor href="/threads/thr-new">open thr-new</RouteAnchor>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(samples).toEqual([
       { isPending: false, pathname: "/threads/thr-old" },
@@ -165,6 +186,7 @@ describe("RouteAnchor transition navigation", () => {
             <RouteAnchor href={href}>open thr-next</RouteAnchor>
           </RouteNavigationProvider>
         </MemoryRouter>,
+        { wrapper: TestQueryClientProvider },
       );
 
       const notPrevented = fireEvent.click(
@@ -196,6 +218,7 @@ describe("RouteAnchor transition navigation", () => {
           </RouteAnchor>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const notPrevented = fireEvent.click(
@@ -220,6 +243,7 @@ describe("useRouteAnchorDelegate plugin-detail links", () => {
           <PluginDetailLinkDelegate />
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const notPrevented = fireEvent.click(
@@ -252,6 +276,7 @@ describe("useRouteAnchorDelegate plugin-detail links", () => {
           </PluginDetailRouteNavigationProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const notPrevented = fireEvent.click(
@@ -276,6 +301,7 @@ describe("useRouteAnchorDelegate portaled overlays", () => {
           <PortaledThreadLinkDelegate overlayPluginId="thread-list" />
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const notPrevented = fireEvent.click(
@@ -296,6 +322,7 @@ describe("useRouteAnchorDelegate portaled overlays", () => {
           <PortaledThreadLinkDelegate overlayPluginId="other-plugin" />
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const notPrevented = fireEvent.click(
@@ -306,5 +333,115 @@ describe("useRouteAnchorDelegate portaled overlays", () => {
     expect(screen.getByTestId("current-path").textContent).toBe(
       "/threads/thr-current",
     );
+  });
+});
+
+describe("RouteNavigationProvider thread reads", () => {
+  type Navigate = ReturnType<typeof useRouteNavigate>;
+  interface EntryPoints {
+    navigate: Navigate;
+    navigateImmediately: Navigate;
+  }
+
+  function renderEntryPoints(compact: boolean): {
+    queryClient: QueryClient;
+    entryPoints: () => EntryPoints;
+  } {
+    const { queryClient } = createQueryClientTestHarness();
+    let current: EntryPoints | null = null;
+    function Probe() {
+      const onRouteAnchorClick = useRouteAnchorDelegate();
+      const navigate = useRouteNavigate();
+      const navigateImmediately = useImmediateRouteNavigate();
+      useLayoutEffect(() => {
+        current = { navigate, navigateImmediately };
+      });
+      return (
+        <div onClick={onRouteAnchorClick}>
+          <RouteAnchor href="/projects/proj_a/threads/thr_target">
+            Route link
+          </RouteAnchor>
+          <a href="/projects/proj_a/threads/thr_target?messageSeq=4">
+            Delegated link
+          </a>
+        </div>
+      );
+    }
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CompactViewportOverrideProvider isCompactViewport={compact}>
+          <MemoryRouter initialEntries={["/settings"]}>
+            <RouteNavigationProvider>
+              <Probe />
+            </RouteNavigationProvider>
+          </MemoryRouter>
+        </CompactViewportOverrideProvider>
+      </QueryClientProvider>,
+    );
+    return {
+      queryClient,
+      entryPoints: () => {
+        if (current === null) throw new Error("probe did not render");
+        return current;
+      },
+    };
+  }
+
+  const opens: [string, (entryPoints: () => EntryPoints) => void][] = [
+    [
+      "a route link",
+      () => fireEvent.click(screen.getByRole("link", { name: "Route link" })),
+    ],
+    [
+      "a delegated link",
+      () =>
+        fireEvent.click(screen.getByRole("link", { name: "Delegated link" })),
+    ],
+    [
+      "route navigation",
+      (entryPoints) =>
+        act(() =>
+          entryPoints().navigate("/projects/proj_a/threads/thr_target"),
+        ),
+    ],
+    [
+      "immediate route navigation",
+      (entryPoints) =>
+        act(() =>
+          entryPoints().navigateImmediately(
+            "/projects/proj_a/threads/thr_target#msg=4",
+          ),
+        ),
+    ],
+  ];
+
+  it.each(opens)(
+    "%s starts the thread's detail and timeline reads with the navigation",
+    (_name, open) => {
+      const { queryClient, entryPoints } = renderEntryPoints(false);
+      open(entryPoints);
+      for (const key of [
+        threadDetailBootstrapQueryKey("thr_target"),
+        threadTimelineQueryKey("thr_target"),
+      ]) {
+        expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching");
+      }
+      queryClient.clear();
+    },
+  );
+
+  it.each(opens)(
+    "%s leaves the reads to the thread view on a compact viewport, where the sidebar drawer is still closing",
+    (_name, open) => {
+      const { queryClient, entryPoints } = renderEntryPoints(true);
+      open(entryPoints);
+      expect(queryClient.getQueryCache().getAll()).toEqual([]);
+    },
+  );
+
+  it("starts no reads for a route that is not a thread", () => {
+    const { queryClient, entryPoints } = renderEntryPoints(false);
+    act(() => entryPoints().navigateImmediately("/projects/proj_a"));
+    expect(queryClient.getQueryCache().getAll()).toEqual([]);
   });
 });

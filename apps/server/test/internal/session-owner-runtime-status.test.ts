@@ -1,12 +1,8 @@
 import { changedMessageSchema, type ThreadChangedMessage } from "@bb/domain";
-import {
-  archiveThread,
-  getSessionById,
-  getThread,
-  markThreadDeleted,
-} from "@bb/db";
+import { archiveThread, getThread, markThreadDeleted } from "@bb/db";
 import { HOST_RECONNECT_GRACE_MS } from "../../src/constants.js";
 import { describe, expect, it, vi } from "vitest";
+import { recordStatementExecutions } from "../helpers/statement-executions.js";
 import {
   handleDaemonSocketClosed,
   handleHostRemoved,
@@ -87,17 +83,11 @@ function seedHostThreads(
   );
 }
 
-function countPreparedStatements(
+function countExecutedStatements(
   harness: TestAppHarness,
   work: () => void,
 ): number {
-  const prepare = vi.spyOn(harness.db.$client, "prepare");
-  try {
-    work();
-    return prepare.mock.calls.length;
-  } finally {
-    prepare.mockRestore();
-  }
+  return recordStatementExecutions(harness.db.$client, work).length;
 }
 
 function statusChangedMessagesFor(
@@ -300,8 +290,12 @@ describe("host thread runtime status notifications", () => {
 
   it("publishes the disconnect fan-out only to active threads, in a statement count that does not grow with the host's thread count", async () => {
     await withTestHarness(async (harness) => {
+      const warm = seedHostThreadsFixture(harness, 1);
       const small = seedHostThreadsFixture(harness, 2);
       const large = seedHostThreadsFixture(harness, 3);
+      for (const fixture of [warm, small]) {
+        seedHostThreads(harness, { count: 1, fixture, status: "active" });
+      }
       const largeActiveThreadIds = [
         large.activeThreadId,
         ...seedHostThreads(harness, {
@@ -344,18 +338,19 @@ describe("host thread runtime status notifications", () => {
       ]) {
         archiveThread(harness.db, harness.hub, threadId);
       }
+      handleDaemonSocketClosed(harness.deps, { sessionId: warm.sessionId });
+      harness.hub.cancelPendingDaemonDisconnect(warm.sessionId);
       const socket = createMockHubSocket();
       harness.hub.subscribe(socket, { kind: "thread-list" });
-      getSessionById(harness.db, { sessionId: large.sessionId });
 
-      const largeStatements = countPreparedStatements(harness, () =>
+      const largeStatements = countExecutedStatements(harness, () =>
         handleDaemonSocketClosed(harness.deps, { sessionId: large.sessionId }),
       );
       harness.hub.cancelPendingDaemonDisconnect(large.sessionId);
       const largeMessages = [...socket.messages];
       socket.messages.length = 0;
 
-      const smallStatements = countPreparedStatements(harness, () =>
+      const smallStatements = countExecutedStatements(harness, () =>
         handleDaemonSocketClosed(harness.deps, { sessionId: small.sessionId }),
       );
       harness.hub.cancelPendingDaemonDisconnect(small.sessionId);

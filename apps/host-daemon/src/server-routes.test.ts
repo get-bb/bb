@@ -117,6 +117,28 @@ describe("ServerRouteResolver", () => {
     ]);
   });
 
+  it("keeps the enrollment headers when a learned route has the enrollment URL", () => {
+    const anchorUrl = "https://bb.example.com";
+    const resolver = new ServerRouteResolver({
+      anchorUrl,
+      anchorHeaders: { "X-Api-Key": "gateway_key" },
+      persisted: null,
+      logger: createLogger(),
+      fetchFn: createNetwork({}).fetchFn,
+    });
+    resolver.learn({
+      serverId: SERVER_ID,
+      routes: [
+        { providerId: "direct", kind: "custom", url: anchorUrl, headers: {} },
+      ],
+    });
+    expect(resolver.active()).toEqual({
+      url: anchorUrl,
+      headers: { "X-Api-Key": "gateway_key" },
+      route: { providerId: "direct", kind: "custom" },
+    });
+  });
+
   it("picks the best-ranked route that answers within its head start", async () => {
     const network = createNetwork({
       [LAN]: { answer: true, delayMs: 400 },

@@ -1,0 +1,66 @@
+<!doctype html>
+<title>Loose</title>
+<p>
+  A fixture frontend: each button tries one thing the frame may or may not do,
+  and writes what happened on the page (<code>data-*</code> of the body).
+</p>
+<button id="alert">Alert</button>
+<button id="copy">Copy</button>
+<button id="fullscreen">Full screen</button>
+<button id="lock">Pointer lock</button>
+<button id="open">Open the shell in a new tab</button>
+<a id="tab" href="/a/loose/from-a-link" target="_blank">A link in a new tab</a>
+<a id="top" href="/a/loose/taken" target="_top"
+  >A link that takes the whole tab</a
+>
+<button id="reach">Reach the shell</button>
+<script>
+  const note = (name, value) => (document.body.dataset[name] = value);
+  const outcome = (name, promise) =>
+    Promise.resolve(promise).then(
+      () => note(name, "ok"),
+      (error) => note(name, `refused ${error?.name ?? error}`),
+    );
+  document.getElementById("alert").onclick = () => {
+    const at = Date.now();
+    alert("hello from a frame");
+    note("alert", Date.now() - at >= 0 ? "returned" : "");
+  };
+  document.getElementById("copy").onclick = () =>
+    outcome("copy", navigator.clipboard.writeText("copied from a frame"));
+  document.getElementById("fullscreen").onclick = () =>
+    outcome("fullscreen", document.documentElement.requestFullscreen());
+  document.getElementById("lock").onclick = () =>
+    outcome("lock", document.body.requestPointerLock());
+  document.getElementById("open").onclick = () => {
+    const opened = window.open("/a/loose/opened", "_blank");
+    note("opened", opened === null ? "null" : "window");
+    // It is the person's own tab: the frame cannot read or script it.
+    setTimeout(() => {
+      try {
+        note("openedDocument", String(opened.document.title));
+      } catch (error) {
+        note("openedDocument", `refused ${error.name}`);
+      }
+    }, 500);
+  };
+  document.getElementById("reach").onclick = async () => {
+    try {
+      note("parentDocument", String(parent.document.title));
+    } catch (error) {
+      note("parentDocument", `refused ${error.name}`);
+    }
+    try {
+      top.location.href = "/a/loose/moved";
+      note("topNavigation", "allowed");
+    } catch (error) {
+      note("topNavigation", `refused ${error.name}`);
+    }
+    try {
+      const response = await fetch("/shell/me", { credentials: "include" });
+      note("shellMe", String(response.status));
+    } catch (error) {
+      note("shellMe", `refused ${error.name}`);
+    }
+  };
+</script>

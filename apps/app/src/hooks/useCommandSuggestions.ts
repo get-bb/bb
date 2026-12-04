@@ -69,6 +69,7 @@ export function promptActionCommandSuggestions({
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ];
     }),

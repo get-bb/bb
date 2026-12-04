@@ -122,6 +122,7 @@ export interface EnsureProviderArgs {
 }
 
 export interface StartThreadArgs {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   skillRoots?: readonly AgentRuntimeSkillRoot[];
@@ -147,6 +148,7 @@ export interface StartThreadResult {
 }
 
 interface PrepareThreadRewindArgs {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   skillRoots?: readonly AgentRuntimeSkillRoot[];
@@ -173,6 +175,7 @@ interface DiscardThreadRewindArgs {
 }
 
 export interface ResumeThreadArgs {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   skillRoots?: readonly AgentRuntimeSkillRoot[];
@@ -180,6 +183,7 @@ export interface ResumeThreadArgs {
   threadId: string;
   projectId?: string;
   providerThreadId: string;
+  providerThreadPrompted: boolean;
   providerId: string;
   contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   options: AgentRuntimeExecutionOptions;
@@ -193,6 +197,7 @@ export interface ResumeThreadResult {
 }
 
 export interface RunTurnArgs {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   threadId: string;
   input: PromptInput[];
@@ -205,6 +210,7 @@ export interface RunTurnArgs {
 export type RunTurnResult = { status: "started" } | { status: "unconfirmed" };
 
 export interface SteerTurnArgs {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   threadId: string;
   expectedTurnId: string;
@@ -357,7 +363,9 @@ export interface AgentRuntime {
 
   clearThreadGoal(args: ClearThreadGoalArgs): Promise<{ cleared: boolean }>;
 
-  stopBackgroundTask(args: StopBackgroundTaskArgs): Promise<{ stopped: boolean }>;
+  stopBackgroundTask(
+    args: StopBackgroundTaskArgs,
+  ): Promise<{ stopped: boolean }>;
 
   renameThread(args: RenameThreadArgs): Promise<void>;
 

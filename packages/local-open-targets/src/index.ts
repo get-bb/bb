@@ -3,6 +3,7 @@ import {
   hostToolchain,
   execPortableFile,
   pathExists,
+  resolveUserShell,
   sanitizeInheritedChildProcessEnv,
 } from "@bb/process-utils";
 import fs from "node:fs/promises";
@@ -1363,7 +1364,7 @@ async function maybeResolveMacLocalTerminalOpenInvocation(
       lineNumber: args.lineNumber,
       path: args.existingPath.path,
       pathType: args.existingPath.type,
-      shellPath: runtime.env?.SHELL?.trim() || "/bin/zsh",
+      shellPath: await resolveUserShell(runtime.env ?? process.env),
     }),
   };
 }
@@ -1575,7 +1576,7 @@ async function resolveMacRemoteSshOpenInvocation(
     file: commandExecutable.file,
     args: [
       ...commandExecutable.argsPrefix,
-      ...remoteSshOpenCommand.toArgs({
+      ...(await remoteSshOpenCommand.toArgs({
         columnNumber: remoteSshOpenCommand.capabilities.openFileAtColumn
           ? args.columnNumber
           : null,
@@ -1584,7 +1585,7 @@ async function resolveMacRemoteSshOpenInvocation(
           : null,
         path: args.path,
         sshAuthority: args.sshAuthority,
-      }),
+      })),
     ],
     env: commandExecutable.env,
   };

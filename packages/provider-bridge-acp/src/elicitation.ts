@@ -15,6 +15,19 @@ export type AcpElicitationResponse =
   | { action: "decline" }
   | { action: "cancel" };
 
+export function readAcpElicitationResponse(
+  value: unknown,
+): AcpElicitationResponse {
+  if (!isJsonObject(value)) {
+    return { action: "cancel" };
+  }
+  const content = value["content"];
+  if (value["action"] === "accept" && isJsonObject(content)) {
+    return { action: "accept", content };
+  }
+  return { action: value["action"] === "decline" ? "decline" : "cancel" };
+}
+
 export interface AcpElicitationUnmappable {
   unmappable: string;
 }

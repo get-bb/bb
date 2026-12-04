@@ -11,7 +11,7 @@ import {
 import { PluginContext } from "@/components/plugin/plugin-context";
 import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import { useRootComposeProjectId } from "@/lib/root-compose-selection";
-import { initialPromptSeedFromComposer } from "@/lib/plugin-composer-handle";
+import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 import type { InitialPromptSeed } from "@/components/promptbox/mentions/initial-prompt-draft";
 
 function pluginInitialPromptSeed(

@@ -1,0 +1,166 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`threadQueueOf > says a queued message the chat already holds as the projection did 1`] = `
+{
+  "activeRunId": "run:u1",
+  "handoff": false,
+  "heard": [
+    "q1",
+    "q2",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [
+        {
+          "id": "img0-5-thr_1q1",
+          "mimeType": "image/png",
+          "name": "image-1.png",
+          "sizeBytes": 70,
+          "type": "image",
+        },
+      ],
+      "messageId": "q1",
+      "runId": "run:q1",
+      "text": "with a picture",
+    },
+    {
+      "attachments": [],
+      "messageId": "q2",
+      "runId": "run:q2",
+      "text": "",
+    },
+  ],
+}
+`;
+
+exports[`threadQueueOf > says a run with no message of a person's (a … as the projection did 1`] = `
+{
+  "activeRunId": "run:w1",
+  "handoff": false,
+  "heard": [
+    "q1",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [],
+      "messageId": "q1",
+      "runId": "run:q1",
+      "text": "queued q1",
+    },
+  ],
+}
+`;
+
+exports[`threadQueueOf > says an empty thread as the projection did 1`] = `
+{
+  "activeRunId": null,
+  "handoff": true,
+  "heard": [],
+  "queued": [],
+}
+`;
+
+exports[`threadQueueOf > says at rest with a held queue as the projection did 1`] = `
+{
+  "activeRunId": null,
+  "handoff": false,
+  "heard": [
+    "q1",
+    "q2",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [],
+      "messageId": "q1",
+      "runId": "run:q1",
+      "text": "queued q1",
+    },
+    {
+      "attachments": [],
+      "messageId": "q2",
+      "runId": "run:q2",
+      "text": "queued q2",
+    },
+  ],
+}
+`;
+
+exports[`threadQueueOf > says at rest, nothing queued as the projection did 1`] = `
+{
+  "activeRunId": null,
+  "handoff": false,
+  "heard": [
+    "u1",
+  ],
+  "queued": [],
+}
+`;
+
+exports[`threadQueueOf > says at work, a steer waiting and one queued as the projection did 1`] = `
+{
+  "activeRunId": "run:u1",
+  "handoff": false,
+  "heard": [
+    "q1",
+    "s1",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [],
+      "messageId": "q1",
+      "runId": "run:q1",
+      "text": "queued q1",
+    },
+  ],
+}
+`;
+
+exports[`threadQueueOf > says at work, two queued out of order as the projection did 1`] = `
+{
+  "activeRunId": "run:u1",
+  "handoff": false,
+  "heard": [
+    "q1",
+    "q2",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [],
+      "messageId": "q1",
+      "runId": "run:q1",
+      "text": "queued q1",
+    },
+    {
+      "attachments": [],
+      "messageId": "q2",
+      "runId": "run:q2",
+      "text": "queued q2",
+    },
+  ],
+}
+`;
+
+exports[`threadQueueOf > says one left the queue undelivered as the projection did 1`] = `
+{
+  "activeRunId": null,
+  "handoff": false,
+  "heard": [
+    "q1",
+    "q2",
+    "u1",
+  ],
+  "queued": [
+    {
+      "attachments": [],
+      "messageId": "q2",
+      "runId": "run:q2",
+      "text": "queued q2",
+    },
+  ],
+}
+`;

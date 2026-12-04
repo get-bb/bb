@@ -68,7 +68,6 @@ export async function probeAcpAgent(
   try {
     const result = await Promise.race([
       requestAcpInitialize(connected, {
-        parameterizedModelPicker: false,
         fsAccess: true,
       }),
       timeout,

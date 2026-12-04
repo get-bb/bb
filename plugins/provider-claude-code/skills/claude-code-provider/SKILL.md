@@ -66,6 +66,14 @@ with `bb plugin config provider-claude-code set <key> <value>`.
   turn starts. Commands for settings bb manages (such as
   `/model`, `/config`, `/fast`), terminal-only commands (such as `/doctor`),
   and bb's own skills are left out.
+- MCP servers' elicitation requests show as a `provider-claude-code/mcp-elicitation`
+  card naming the server: a form, a URL to open, or (for schemas bb cannot
+  show) Decline only. Answers are checked against the form before reaching
+  the server. From the CLI, find it with `bb thread interactions list <thread>`
+  and answer with `bb thread interactions respond <interactionId> <thread>
+--value '<json>'`: `{"action":"accept","content":{...}}` for a form,
+  `{"action":"accept"}` for a URL after opening it, or `{"action":"decline"}`.
+  Stopping the turn answers `cancel`.
 - Structured plan, message editing, and compaction are supported through the
   corresponding `bb thread` commands. Unlisted model IDs are accepted by the
   provider; verify actual availability on the target host.

@@ -15,7 +15,10 @@ import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk";
 import { FilePreviewLoading } from "./FilePreviewChrome";
 import { ThreadInfo, ThreadInfoSkeleton } from "./info/ThreadInfo";
 import { SecondaryPanelContentSkeleton } from "./SecondaryPanelContentSkeleton";
-import { PANEL_COLLAPSE_TRANSITION_CLASS } from "./panelTransitionTokens";
+import {
+  getPanelCollapseTransitionClass,
+  usePanelCollapseTransitionsReadyContext,
+} from "./panelTransitionTokens";
 import {
   CONVERSATION_COLLAPSED_PANEL_SIZE_PERCENT,
   useSecondaryPanelMinimum,
@@ -37,6 +40,7 @@ function ThreadSecondaryPanelInlinePlaceholder({
   resizablePanelId,
   children,
 }: ThreadSecondaryPanelInlinePlaceholderProps) {
+  const transitionsReady = usePanelCollapseTransitionsReadyContext();
   const minimumSize = useSecondaryPanelMinimum();
   const persistedWidthPercent = useAtomValue(
     useContext(SecondaryPanelWidthPercentAtomContext),
@@ -58,8 +62,8 @@ function ThreadSecondaryPanelInlinePlaceholder({
       order={2}
       style={{ overflow: "clip" }}
       className={cn(
-        "min-w-0",
-        `relative transition-[flex-grow,flex-basis] ${PANEL_COLLAPSE_TRANSITION_CLASS}`,
+        "relative min-w-0 transition-[flex-grow,flex-basis]",
+        getPanelCollapseTransitionClass(transitionsReady),
         isOpen && !isConversationCollapsed && "border-l border-border-seam",
       )}
       data-testid="thread-secondary-panel-placeholder"

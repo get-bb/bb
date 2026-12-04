@@ -51,15 +51,16 @@ function moveThreadStatus(
   to: ThreadStatus,
 ) {
   const empty = { heldCompletion: null, requests: [], stop: null };
-  const result = db.transaction((tx) =>
-    writeThreadLifecycleStateInTransaction(tx, {
-      expectedStatus: from,
+  const result = db.transaction((tx) => {
+    const thread = getThread(tx, threadId);
+    if (thread?.status !== from) throw new Error(`thread is not ${from}`);
+    return writeThreadLifecycleStateInTransaction(tx, {
       failureKind: null,
       next: { ...empty, status: to },
       previous: empty,
-      threadId,
-    }),
-  );
+      thread,
+    });
+  });
   if (result.kind !== "written") throw new Error("status move conflicted");
   return result.thread;
 }

@@ -46,6 +46,7 @@ import {
   reserveEnvironment,
   updatePreparingEnvironment,
   threads,
+  updateHost,
   updateThread,
 } from "@bb/db";
 import type { JsonValue } from "@bb/domain";
@@ -1558,6 +1559,16 @@ describe("core environment orchestration", () => {
             .set({ archivedAt: Date.now() })
             .where(eq(threads.id, fixture.thread.id))
             .run();
+          const removal = await harness.app.request(
+            `/api/v1/environments/${environmentId}`,
+            { method: "DELETE" },
+          );
+          expect(removal.status).toBe(200);
+          expect(await removal.json()).toEqual({
+            ok: true,
+            progress: "in-progress",
+          });
+          expect(removes).toBe(1);
           const sdk = createBbSdk({
             transport: createHttpTransport({
               baseUrl: "http://localhost",
@@ -1711,6 +1722,75 @@ describe("core environment orchestration", () => {
       expect(getEnvironment(harness.db, environmentId)?.status).toBe(
         "destroyed",
       );
+    }));
+
+  it("records removal without the provider once its machine is removed", async () =>
+    withTestHarness(async (harness) => {
+      const remove = vi.fn(async () => {
+        throw new Error("Host is not connected");
+      });
+      const fixture = setup(harness, {
+        create: async () => ({
+          status: "created",
+          path: "/tmp/worktree-after-machine",
+          ownsPath: true,
+          resource: { ownedBranch: "bb/branch" },
+        }),
+        remove,
+        policy: { retireGraceMs: 0 },
+      });
+      fixture.ask();
+      await fixture.settled();
+      const environmentId = fixture.attach();
+      updateHost(harness.db, harness.hub, fixture.host.id, {
+        destroyedAt: Date.now(),
+      });
+      await sweepProviderEnvironment(harness.deps, environmentId);
+      expect(remove).not.toHaveBeenCalled();
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        teardownStatus: "removed",
+        teardownMessage: null,
+        retireAt: null,
+        resource: null,
+        status: "destroyed",
+      });
+    }));
+
+  it("forgets an environment whose cleanup gave up once its machine is removed", async () =>
+    withTestHarness(async (harness) => {
+      const remove = vi.fn(async () => {
+        throw new Error("Host is not connected");
+      });
+      const fixture = setup(harness, {
+        create: async () => ({
+          status: "created",
+          path: "/tmp/stuck-worktree",
+          ownsPath: true,
+          resource: { ownedBranch: "bb/branch" },
+        }),
+        remove,
+        policy: { retireGraceMs: 0 },
+      });
+      fixture.ask();
+      await fixture.settled();
+      const environmentId = fixture.attach();
+      await sweepProviderEnvironment(harness.deps, environmentId);
+      expect(fixture.row().teardownStatus).toBe("failed");
+      harness.db
+        .update(environments)
+        .set({ teardownAttempt: 5, retireAt: null })
+        .where(eq(environments.id, environmentId))
+        .run();
+      updateHost(harness.db, harness.hub, fixture.host.id, {
+        destroyedAt: Date.now(),
+      });
+      await sweepProviderLifecycles(harness.deps);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        teardownStatus: "removed",
+        teardownMessage: null,
+        status: "destroyed",
+      });
     }));
 
   it("cancels retirement when a live thread returns", async () =>
@@ -2850,12 +2930,22 @@ it.each([
             .where(eq(environmentHookOperations.id, hookId))
             .get()?.finishedAt,
         ).toBeNull();
-      const response = await harness.app.request(
-        `/api/v1/environments/${row.id}/cleanup`,
-        { method: "POST" },
-      );
-      expect(response.status).toBe(409);
-      expect(await response.text()).toContain("--recover");
+      const failed = fixture.row();
+      const environmentUrl = `/api/v1/environments/${row.id}`;
+      for (const [method, url] of [
+        ["POST", `${environmentUrl}/cleanup`],
+        ["DELETE", environmentUrl],
+      ] as const) {
+        const response = await harness.app.request(url, { method });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({
+          code: "environment_needs_recovery",
+          message: expect.stringContaining(
+            `bb environment cleanup ${row.id} --recover`,
+          ),
+        });
+      }
+      expect(fixture.row()).toEqual(failed);
     });
   },
 );

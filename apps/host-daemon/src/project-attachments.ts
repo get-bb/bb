@@ -8,6 +8,7 @@ export interface FetchProjectAttachmentArgs {
 
 export interface FetchedProjectAttachment {
   content: AsyncIterable<Uint8Array>;
+  sizeBytes: number | null;
 }
 
 export type FetchProjectAttachment = (
