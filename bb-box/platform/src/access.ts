@@ -13,7 +13,9 @@
  *
  * A token that acts as a person (tokens.ts) holds things open as a session does, under
  * `token:<jti>`: removing its member closes them as above, and the token's end (revoked, its app
- * removed, its hour up) closes them by that name, or at the next sweep.
+ * removed, its hour up) closes them by that name, or at the next sweep. A person's own token
+ * (personal-tokens.ts) is the same under `token:<id>` (its id begins `pt_`): ended in Settings,
+ * or its time up.
  */
 import { Context, Effect, Layer } from "effect";
 import { Auth } from "./auth.ts";
@@ -44,8 +46,8 @@ export interface AccessShape {
   /** True while the member's access is being taken away. */
   readonly revoking: (memberId: string) => boolean;
   /**
-   * Whether the token `jti` for this member still holds (tokens.ts): not ended, not past its
-   * time, its member still a member.
+   * Whether the token `jti` for this member still holds (tokens.ts; a person's own token,
+   * `pt_...`, personal-tokens.ts): not ended, not past its time, its member still a member.
    */
   readonly tokenHolds: (jti: string, memberId: string) => boolean;
   /**
@@ -94,9 +96,14 @@ export class Access extends Context.Service<Access, AccessShape>()(
 
       const tokenHolds = (jti: string, memberId: string) =>
         db.get(
-          `select 1 from agent_tokens t join "user" u on u.id = t.member
-           where t.jti = ? and t.member = ? and t.ended_at is null and t.expires_at > ?
-             and u.role in ('owner', 'member')`,
+          // A person's own token's id begins `pt_` (personal-tokens.ts); a backend's is its jti.
+          jti.startsWith("pt_")
+            ? `select 1 from personal_tokens t join "user" u on u.id = t.member
+               where t.id = ? and t.member = ? and t.ended_at is null and t.expires_at > ?
+                 and u.role in ('owner', 'member')`
+            : `select 1 from agent_tokens t join "user" u on u.id = t.member
+               where t.jti = ? and t.member = ? and t.ended_at is null and t.expires_at > ?
+                 and u.role in ('owner', 'member')`,
           jti,
           memberId,
           Date.now(),

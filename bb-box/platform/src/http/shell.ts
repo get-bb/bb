@@ -11,6 +11,16 @@
  *                                               fetch it; version: the live version's number)
  *   POST   /shell/token  { app }               { token, expiresAt, workspaces } for that app's frame
  *
+ * A person's own tokens (personal-tokens.ts), every member's; also refused from another origin
+ * when only reading:
+ *
+ *   GET    /shell/tokens                       { tokens }: those that hold, newest first; the
+ *                                               owner's list has every member's, a member's
+ *                                               their own (never the token itself)
+ *   POST   /shell/tokens  { name, days }       { token, id, name, member, madeAt, lastUsedAt,
+ *                                               expiresAt }: the only answer with the token
+ *   DELETE /shell/tokens/<id>                  ends it: the owner's any, a member's their own
+ *
  * Installing apps (docs/installing-apps.md), owner only, thin over installs.ts:
  *
  *   GET    /shell/apps/installed               { apps }: every app, its versions and dependents
@@ -49,7 +59,8 @@ import {
 import { Keys } from "../keys.ts";
 import { FrontDoor } from "../live/front.ts";
 import { type Member, Members } from "../members.ts";
-import { Settings } from "../settings.ts";
+import { PersonalTokens } from "../personal-tokens.ts";
+import { originFor, Settings } from "../settings.ts";
 import {
   answer,
   header,
@@ -70,6 +81,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const keys = yield* Keys;
     const settings = yield* Settings;
     const front = yield* FrontDoor;
+    const personal = yield* PersonalTokens;
     const shell = shellRoute(settings);
 
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
@@ -396,6 +408,43 @@ export const ShellRoutes = HttpRouter.use((router) =>
       }
       return result;
     };
+
+    /**
+     * A person's own tokens are refused from another origin even to be read: a page elsewhere
+     * could not read the answer, but nor should it be able to ask.
+     */
+    const ownOrigin = (request: HttpServerRequest.HttpServerRequest) => {
+      const origin = header(request, "origin");
+      return origin === undefined ||
+        origin === originFor(settings, header(request, "host"))
+        ? Effect.void
+        : forbidden("Requests from other origins are refused.");
+    };
+
+    yield* route("GET", "/shell/tokens", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        return { tokens: personal.list(member) };
+      }),
+    );
+
+    yield* route("POST", "/shell/tokens", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        const body = yield* readJson(request);
+        const input = isObject(body) ? body : {};
+        return yield* personal.make(member, input["name"], input["days"]);
+      }),
+    );
+
+    yield* route("DELETE", "/shell/tokens/:id", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        const { id } = yield* HttpRouter.params;
+        yield* personal.end(member, id ?? "");
+        return {};
+      }),
+    );
 
     // Anything else under /shell is a JSON 404, never the shell's page.
     yield* router.add(

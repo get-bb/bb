@@ -299,8 +299,8 @@ The survey behind this is kept outside the repository
 3. **A token that acts as a person.** A backend asks the platform for one
    for a member it serves. It lasts an hour, ends when the member is removed,
    is told to apps as a call made by an agent, and never works on the
-   shell's own routes. Later a person makes one in Settings for tools outside
-   the box.
+   shell's own routes. A person also makes one in Settings for tools outside
+   the box (piece 12).
 4. **Reach.** A token reaches the public operations of the APIs its app
    `uses`. An app may ask to use every public API in the workspace
    (`"uses": ["*"]`), which is never counted as a dependency and is shown to
@@ -374,6 +374,13 @@ The survey behind this is kept outside the repository
     has none, as the starter has none. This is the way the skill teaches an
     agent to deploy; the raw route that takes a `.tgz` stays, under the Apps
     page's upload and for a computer without git.
+
+12. **A person's own token, made in Settings.** Moved here from step 4: so
+    that the owner can `git push` from their own laptop, point an MCP client
+    at the box and call the API from a script, a member makes a token for
+    themselves in Settings, Tokens. It acts as them, with their permissions,
+    on the API, `/mcp` and `/git`, through the same checks as a thread's
+    token, reaching every public API; it is listed, shown once and ended.
 
 **Built: pieces 1 to 5** (the platform's half; protocol pages 1 and 2 have
 the contract):
@@ -518,6 +525,47 @@ Decided as it was built:
 - A git request is checked when it begins; revoking the token does not cut a
   clone in flight. A push is checked again just before it installs.
 
+**Built: piece 12** (`platform/src/personal-tokens.ts`, the routes in
+`platform/src/http/shell.ts`, the caller in `platform/src/callers.ts`, the
+section in `platform/shell/src/Tokens.tsx`; protocol page 2, "A person's own
+token", has the contract). `GET`, `POST` and `DELETE /shell/tokens`, with the
+cookie and the shell's origin only (reading included): a token never makes a
+token. A token has a name and a life of 7, 30, 90 (the default) or 365 days.
+It ends at its time, when ended in Settings (what it holds open closes at
+once) and when its member is removed. The owner sees and ends every member's;
+a member, their own. A backend serving a call made with it gets `via:
+"personal"` and `app: "box"`; app-kit's `Caller` carries it. Tokens in
+Settings lists them (name, whose, made, last used, ends), makes one and shows
+it once with the three ways to use it on this box's address (`curl` on the
+APIs, `git push`, the MCP address and header), and ends one after a question.
+
+Decided as it was built:
+
+- **A random secret kept as a hash,** not a signed token and a row as a
+  thread's: `bbx_` and 40 letters and digits, of which `platform.sqlite`
+  keeps only the SHA-256. A copy of the database gives no token, a token
+  never expires by a key changing, and a leaked one is found by its prefix
+  (a secret scanner) and then its row by its hash. A thread's token stays a
+  JWT: it lives an hour, and a backend could check it offline.
+- **Its reach is every public API,** the app it is told as is the
+  platform's own (`box`): no app asked for it. It goes through `callers.ts`
+  as a `PersonalCaller` beside the `AgentCaller`, with the same `mayUse`,
+  `stillAllowed` and tracking under `token:<id>`, so HTTP, raw routes, the
+  event connection, `/mcp` and `/git` needed nothing of their own.
+- **The list is the tokens that hold now.** An ended or expired token
+  leaves it; its row stays 30 days so that a use of it is told it ended,
+  then goes. `lastUsedAt` is written at most once an hour per token.
+- **The list does not wait** for changes: it is read when Settings opens,
+  after each change made there, and when the tab is shown again.
+
+**Accepted knowingly:**
+
+- A token reaches everything its person may do, on every API, for up to a
+  year. Choosing a narrower reach (some APIs, reading only) is the next thing
+  a person's token wants, and is not built.
+- Removing a member ends their tokens; the owner cannot be removed, so the
+  owner's tokens end only at their time or in Settings.
+
 ### Step 3: source in, and a command
 
 - **Builds:** what a push to the box's repository needs next, since a
@@ -538,8 +586,9 @@ Decided as it was built:
   the owner may clone.
 - **Previews:** a branch other than `main` runs beside the live version with
   its own data.
-- **Personal tokens** made in Settings, and sign-in for outside MCP clients,
-  which mint the same token as step 2's.
+- **Sign-in for outside MCP clients,** which mints the same token as step 2's.
+  (Personal tokens made in Settings moved to step 2, piece 12, and are
+  built.) Next for a person's token: a reach the person chooses.
 - **One-time upload links,** for an agent with a shell and no token in it.
 - **Topics for agents:** following a topic from a tool.
 

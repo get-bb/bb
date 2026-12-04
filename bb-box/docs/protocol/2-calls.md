@@ -185,19 +185,19 @@ Content-Type: application/json
 
 The **caller token** is a JWT that lives 60 seconds and is made for this one call.
 
-| Claim           | Value                                                                                                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `iss`           | The platform's address                                                                                                                                                          |
-| `aud`           | The id of the app being called                                                                                                                                                  |
-| `sub`           | The member's id; absent when a backend calls with no member                                                                                                                     |
-| `name`, `email` | The member's, for display; absent with no member                                                                                                                                |
-| `role`          | `owner` or `member`; absent with no member                                                                                                                                      |
-| `ws`            | The workspace's id                                                                                                                                                              |
-| `app`           | The id of the app that made the call: the frame's app, or the calling backend's                                                                                                 |
-| `via`           | `browser` for a frame's call; `app` for a backend's; `agent` for one made with a token that acts as a person (below), `app` then the app that asked for the token. Later `cli`. |
-| `op`            | `<api-name>/<operation>`                                                                                                                                                        |
-| `jti`           | Unique per call                                                                                                                                                                 |
-| `exp`           | 60 seconds from issue                                                                                                                                                           |
+| Claim           | Value                                                                                                                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`           | The platform's address                                                                                                                                                                                                                                                 |
+| `aud`           | The id of the app being called                                                                                                                                                                                                                                         |
+| `sub`           | The member's id; absent when a backend calls with no member                                                                                                                                                                                                            |
+| `name`, `email` | The member's, for display; absent with no member                                                                                                                                                                                                                       |
+| `role`          | `owner` or `member`; absent with no member                                                                                                                                                                                                                             |
+| `ws`            | The workspace's id                                                                                                                                                                                                                                                     |
+| `app`           | The id of the app that made the call: the frame's app, or the calling backend's                                                                                                                                                                                        |
+| `via`           | `browser` for a frame's call; `app` for a backend's; `agent` for one made with a backend's token that acts as a person (below), `app` then the app that asked for the token; `personal` for one made with a person's own token (below), `app` then `box`. Later `cli`. |
+| `op`            | `<api-name>/<operation>`                                                                                                                                                                                                                                               |
+| `jti`           | Unique per call                                                                                                                                                                                                                                                        |
+| `exp`           | 60 seconds from issue                                                                                                                                                                                                                                                  |
 
 **A backend must refuse a call (`401`) unless** the token verifies against the platform's keys,
 is not expired, has `aud` equal to its own `BB_APP`, and has `op` equal to the operation it was
@@ -347,9 +347,18 @@ app's topics is page 3, "Following a topic from a backend".
 
 ## A token that acts as a person
 
-A backend asks the platform for a token for a member it serves, and hands it to an agent (Do
-Code, to the commands a thread runs). With it the agent calls as that member, through the app
-that asked, from anywhere: on the platform's public address as well as on loopback.
+With a token that acts as a person, whoever holds it calls as that member from anywhere: on the
+platform's public address as well as on loopback. There are two kinds, taken in the same places
+and checked by the same functions:
+
+- **A backend's,** asked for by a backend for a member it serves and handed to an agent (Do
+  Code, to the commands a thread runs). It reaches what the app that asked may use, and lives an
+  hour.
+- **A person's own,** made by a signed-in member for themselves in Settings, Tokens, for a tool
+  outside the box (git on a laptop, an MCP client, a script). It reaches every public API in the
+  workspace, and lives from 7 days to a year ("A person's own token", below).
+
+### A backend's token
 
 ```
 POST <BB_PLATFORM_URL>/bb/token
@@ -382,22 +391,63 @@ app that asked is removed (and stays ended if the app is installed again), and w
 is removed (each use checks). The platform keeps a row for each in `platform.sqlite` until its
 hour is up, so that ending one holds across a restart.
 
+### A person's own token
+
+Made with the shell's own routes, with the session cookie and the shell's origin only (a
+request with an `Origin` that is not the shell's is `403`, reading included), never with a
+token of either kind (`401`): a token cannot make a token.
+
+| Route                             | Who                      | Answer                                                                                                                                                                |
+| --------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /shell/tokens`               | every member             | `{ tokens }`, those that hold now, newest first: the owner's list has every member's, a member's only their own                                                       |
+| `POST /shell/tokens {name, days}` | every member             | `{ token, id, name, member, madeAt, lastUsedAt, expiresAt }`, for the member who asks: the only answer with the token                                                 |
+| `DELETE /shell/tokens/<id>`       | the owner, or its member | `{}`: it ends at once, and what it holds open closes; `404 NotFound` "There is no such token." for one that is not there for this member (another member's, or ended) |
+
+A token in a list is `{ id, name, member: { id, name }, madeAt, lastUsedAt, expiresAt }` (times
+in milliseconds since 1970; `lastUsedAt` null until it is used). `name` says what it is for: 1 to
+100 characters, not blank, no control character (`400 InvalidInput`, "name must be 1 to 100
+characters, with no control character: what the token is for."). `days` is 7, 30, 90 or 365, 90
+when left out (`400 InvalidInput`, "days must be one of 7, 30, 90 or 365: how long the token
+lasts."): every token has an end.
+
+The token is `bbx_` and 40 letters and digits, random. The platform keeps only its SHA-256, so a
+copy of `platform.sqlite` gives no token; a leaked one is found by its prefix, and its row by its
+hash. It is shown once, in the answer that made it. `lastUsedAt` is written at most once an hour
+for a token, never on every call.
+
+It ends at its time, when its member or the owner ends it, and when its member is removed (at
+once, as for a backend's token, closing what it holds open). An ended one is `401
+Unauthenticated`, "This token has ended: it was ended in Settings, its time is up, or the person
+it was for is no longer in the workspace."; a `bbx_` token the platform never made, "This is not
+a token of this bb box: make one in Settings, Tokens." Ending holds across a restart. A row is
+kept 30 days after its token ended, then deleted.
+
+**What it reaches:** every public operation, topic and raw route in the workspace, as an app
+with `"uses": ["*"]` reaches them (page 1), `app.bb.box` included, so that the owner's installs
+and pushes; with the member's permissions, as below. The app it calls through is the platform's
+own, `box`: a backend serving a call made with it gets `via: "personal"` and `app: "box"`, and
+`GET .../apis` says `"caller": { "via": "personal", "app": "box", "member": ... }`. A narrower
+reach chosen by the person (some APIs, read only) is the next thing it wants, and not there yet.
+
+### Both kinds
+
 **Where it is taken:** as `Authorization: Bearer <token>` on the API (`/api/w/<workspace>/...`:
 an operation, a catalog, the APIs a caller may use, the members, the event connection and its
 subscriptions) and on raw routes (`/api/w/<workspace>/raw/...`, HTTP only: a WebSocket's
-`bb.token.` subprotocol takes it too), and on the box's MCP server (`/mcp`, below, "Over MCP").
-Never on the shell's own routes, which take only the
-shell's cookie, nor on the routes for backends (`/bb/...`), which take only a backend's own token
+`bb.token.` subprotocol takes it too), on the box's MCP server (`/mcp`, below, "Over MCP"), and
+on apps' git repositories (`/git/<app id>.git`, below, "An app's git repository"). Never on the
+shell's own routes, which take only the shell's cookie (so a token never makes a token), nor on the routes for backends (`/bb/...`), which take only a backend's own token
 on loopback: both answer it `401`.
 
 **What it reaches** is checked as a frame's call is (Hop 1), with the app that asked as the
-calling app, and these differences:
+calling app (for a person's own, `box` reaching every API), and these differences:
 
-1. Check 1: the token verifies, is not past its hour, has not ended, and its member is a member.
-   Otherwise `401 Unauthenticated`, "This token has ended: it was revoked, its hour is up, or
-   the app or the member it was for is gone."
+1. Check 1: the token verifies (a person's own: its hash is a row), is not past its time, has
+   not ended, and its member is a member. Otherwise `401 Unauthenticated`: for a backend's,
+   "This token has ended: it was revoked, its hour is up, or the app or the member it was for is
+   gone."; for a person's own, the sentence above.
 2. Check 4: only **public** operations, topics and raw routes, of the APIs the app that asked
-   may use (its `uses`, its own API, or every API with `"uses": ["*"]`, page 1). A private one
+   (a person's own: every API) may use (its `uses`, its own API, or every API with `"uses": ["*"]`, page 1). A private one
    is `403 Forbidden`, "... is private to <app>: a token reaches only what is public.", even the
    app's own.
 3. Check 5: the member's permissions, exactly as from a page. A bundle granted to the owner,
@@ -409,8 +459,9 @@ connections, and, as for a start of a backend, at most 2,000 calls in flight at 
 (`429 TooManyCalls`).
 
 The backend that serves a call made with it gets the usual caller token (Hop 2) with
-`via: "agent"`, `app` the app that asked for the token, and `sub`, `name`, `email` and `role` the
-member's: app-kit's `serve` hands it to the handler as a `Caller` with `via` `"agent"`.
+`via: "agent"`, `app` the app that asked for the token (a person's own: `via: "personal"`,
+`app: "box"`), and `sub`, `name`, `email` and `role` the member's: app-kit's `serve` hands it to
+the handler as a `Caller` with that `via`.
 
 ## What a caller may use
 
@@ -481,7 +532,8 @@ every catalog. A backend's call is as itself, or for the member `BB-Member` name
 ```
 
 - `apis` are those the calling app may use: its `uses`, its own, or every API with `"uses": ["*"]`
-  (page 1), sorted by name. `member` is `null` for a backend calling as itself.
+  (page 1), sorted by name. For a person's own token, `caller` is `{ "via": "personal", "app":
+"box", "member": ... }` and every API is listed. `member` is `null` for a backend calling as itself.
 - An operation, topic or raw route is listed when it is public, or when it is private and the
   caller is the serving app's own frame or backend. A token that acts as a person never sees a
   private one, not even its own app's (it could never call it).
@@ -532,7 +584,8 @@ and a call is the router's own (checks 3 to 7, then Hop 2).
 - **Check 1, on every request:** a token that acts as a person, and only that. No token, an
   ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401 Unauthenticated` with the
   platform's body (a sentence that says which) and `WWW-Authenticate: Bearer`. Sign-in for
-  clients outside the box is later (it will say where to sign in, in that header). The workspace,
+  clients outside the box is later (it will say where to sign in, in that header); meanwhile a
+  person makes a token of their own in Settings, Tokens, and gives it to the client. The workspace,
   the member and the app whose reach it is are the token's. The guard on `Host` applies as
   everywhere; any `Origin` is taken, as on `/api` (a page on another name is refused by the
   `Host` guard, and a browser never sends the token on its own). Calls in flight count per token
@@ -642,8 +695,8 @@ of size; a request's body is cut off only when nothing of it arrives for 30 seco
 **Who may.** A token that acts as a person (above), as `Authorization: Bearer <token>` (`git -c
 http.extraHeader="Authorization: Bearer <token>"`), or as the password of HTTP basic
 authentication with any user name. It is checked as a call to `app.bb.box`'s raw route `/git`
-is, with the same functions: the token's app must reach `app.bb.box`, and the member must hold
-`install`. Only the owner pushes and clones. Never a cookie or a frame's token. Refusals are
+is, with the same functions: the token's app must reach `app.bb.box` (a person's own always
+does), and the member must hold `install`. Only the owner pushes and clones. Never a cookie or a frame's token. Refusals are
 plain text, one sentence, which git prints as `remote:` lines:
 
 | Status | When                                                                                                                                                                              |

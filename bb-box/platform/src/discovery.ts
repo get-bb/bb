@@ -8,12 +8,12 @@
  */
 import type { App, Catalog } from "./apps.ts";
 import { usableServers } from "./apps.ts";
-import type { Caller, CallersShape } from "./callers.ts";
+import { byToken, type Caller, type CallersShape } from "./callers.ts";
 import { Refused } from "./errors.ts";
 
 /** Whether `caller` may see `server`'s private items: only the serving app's frame and backend. */
 const seesPrivate = (caller: Caller, server: App) =>
-  caller.via !== "agent" && caller.appId === server.id;
+  !byToken(caller) && caller.appId === server.id;
 
 const listed = (caller: Caller, server: App, item: { visibility: string }) =>
   item.visibility === "public" || seesPrivate(caller, server);

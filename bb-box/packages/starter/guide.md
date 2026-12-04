@@ -161,8 +161,10 @@ token that acts as that person, with at least half an hour left on it. git there
 `$BB_BOX_URL/git/` by itself. On a computer someone else shared with them there is no token:
 install from a computer of their own.
 
-Anywhere else, give git the token with the one flag (or type it as the password when git asks,
-with any user name):
+Anywhere else (your own laptop, a script), make a token of your own in Settings, Tokens
+(`{{BOX_URL}}/settings`): it acts as you, it is shown once, and you end it there. Put it in
+`BB_BOX_TOKEN` and give git the token with the one flag (or type it as the password when git
+asks, with any user name):
 
 ```sh
 git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push "{{BOX_URL}}/git/notes.git" HEAD:main
@@ -256,7 +258,7 @@ curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "{{BOX_URL}}/api/w/{{WORKSPACE
 A token reaches the public operations, topics and raw routes of the APIs the app that gave it
 uses, never a private one. An app that uses every API (`"uses": ["*"]`, as Do Code does) gives
 tokens that reach every app's public API, one installed a moment ago included: call it as soon
-as the install has answered.
+as the install has answered. A token made in Settings reaches every app's public API too.
 
 ## Over MCP
 

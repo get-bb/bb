@@ -53,7 +53,13 @@ import { Backends } from "../backends.ts";
 import { boxAppId } from "../box/api.ts";
 import type { BoxShape } from "../box/box.ts";
 import type { GitDoorShape } from "../git.ts";
-import { bearer, callerOf, Callers, type MemberCaller } from "../callers.ts";
+import {
+  bearer,
+  callerOf,
+  Callers,
+  type MemberCaller,
+  reachOf,
+} from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -688,7 +694,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
 
       /** The APIs an app's frames may call: those it uses (every API, with `*`), and its own. */
       const usedApis = (appId: string) => {
-        const app = apps.byId(appId);
+        // A person's own token comes through `box`, and reaches every API (callers.ts).
+        const app = reachOf(appId, apps.byId);
         if (app === undefined) return new Set<string>();
         return new Set(
           usableServers(app, apps.all).map((server) => server.api!.name),
@@ -807,7 +814,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           return forget;
         forget();
         return unauthenticated(
-          caller.via === "agent"
+          caller.via !== "browser"
             ? "This token has ended."
             : "The sign-in this token came from has ended.",
         );

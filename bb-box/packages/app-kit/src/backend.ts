@@ -37,8 +37,10 @@ import { type BackendState, BbError, events, failure } from "./live.ts";
 
 /**
  * Who made a call, for a member: a person in a frame (`via` `browser`), a backend calling for a
- * member it named (`via` `app`, `app` the calling app), or an agent with a token that acts as the
- * member (`via` `agent`, `app` the app that asked for the token: Do Code, for a thread).
+ * member it named (`via` `app`, `app` the calling app), an agent with a token that acts as the
+ * member (`via` `agent`, `app` the app that asked for the token: Do Code, for a thread), or a
+ * tool outside the box with a token the member made for themselves in Settings (`via`
+ * `personal`, `app` `box`: no app asked for it).
  */
 export interface Caller {
   /** The member's id. */
@@ -47,9 +49,9 @@ export interface Caller {
   readonly email: string;
   readonly role: "owner" | "member";
   readonly workspace: string;
-  /** The app whose frontend or backend made the call. */
+  /** The app whose frontend or backend made the call; `box` for a person's own token. */
   readonly app: string;
-  readonly via: "browser" | "app" | "agent";
+  readonly via: "browser" | "app" | "agent" | "personal";
 }
 
 /**
@@ -206,7 +208,9 @@ const callerOf = (claims: Record<string, unknown>): Caller | AppCaller =>
         workspace: String(claims["ws"]),
         app: String(claims["app"]),
         via:
-          claims["via"] === "app" || claims["via"] === "agent"
+          claims["via"] === "app" ||
+          claims["via"] === "agent" ||
+          claims["via"] === "personal"
             ? claims["via"]
             : "browser",
       };

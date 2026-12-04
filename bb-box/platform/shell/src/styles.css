@@ -223,6 +223,25 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Tokens in Settings: a row's line wraps on a narrow screen rather than being cut short. */
+.tokens-line {
+  white-space: normal;
+}
+/* A token just made: the token and the sentence under it, then the ways to use it. */
+.tokens-shown,
+.tokens-way {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.tokens-ways {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
 /* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
    reach of a thumb, as at the foot of Do Code's phone sidebar. */
 .shell[data-phone] {

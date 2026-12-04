@@ -135,6 +135,21 @@ export const schema = `
     ended_at integer
   );
   create index if not exists agent_tokens_label on agent_tokens (app, label);
+  -- A person's own tokens (personal-tokens.ts), made in Settings: never the token, only its
+  -- SHA-256 (hash), so that a copy of this file gives no token. Times in ms since 1970;
+  -- last_used_at is written at most once an hour; ended_at once it was ended in Settings. A row
+  -- is deleted 30 days after its token ended or its time was up, or once its member is gone.
+  create table if not exists personal_tokens (
+    id text primary key,
+    hash text not null unique,
+    member text not null,
+    name text not null,
+    made_at integer not null,
+    expires_at integer not null,
+    last_used_at integer,
+    ended_at integer
+  );
+  create index if not exists personal_tokens_member on personal_tokens (member);
 `;
 
 export const open = (file: string) => {

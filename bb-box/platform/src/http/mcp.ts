@@ -22,7 +22,7 @@ import {
 import { Apps, maxInputCap } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { Calls } from "../calls.ts";
-import { type AgentCaller, bearer, Callers } from "../callers.ts";
+import { bearer, Callers, reachOf, type TokenCaller } from "../callers.ts";
 import { Refused, unauthenticated, unknownOperation } from "../errors.ts";
 import {
   answered,
@@ -97,7 +97,7 @@ export const McpRoutes = HttpRouter.use((router) =>
     /** Check 1, for a token that acts as a person and nothing else. */
     const callerFor = (
       request: HttpServerRequest.HttpServerRequest,
-    ): AgentCaller | Refused => {
+    ): TokenCaller | Refused => {
       const token = bearer(header(request, "authorization"));
       if (token !== undefined && backends.appForToken(token) !== undefined) {
         return unauthenticated(
@@ -106,9 +106,9 @@ export const McpRoutes = HttpRouter.use((router) =>
       }
       const caller = callers.fromToken(token);
       if (caller instanceof Refused) return caller;
-      if (caller.via !== "agent") {
+      if (caller.via === "browser") {
         return unauthenticated(
-          "A frame's token is not taken here: send a token that acts as a person, which an app's backend asks for (POST /bb/token).",
+          "A frame's token is not taken here: send a token that acts as a person, which an app's backend asks for (POST /bb/token), or one made in Settings, Tokens.",
         );
       }
       return caller;
@@ -116,7 +116,7 @@ export const McpRoutes = HttpRouter.use((router) =>
 
     /** A tool's answer, for a caller checked at the start of this request. */
     const callTools = (
-      caller: AgentCaller,
+      caller: TokenCaller,
       origin: string,
       name: string,
       args: Record<string, unknown>,
@@ -132,7 +132,7 @@ export const McpRoutes = HttpRouter.use((router) =>
           details: error.details,
         });
       if (name === listTool) {
-        const app = apps.byId(caller.appId);
+        const app = reachOf(caller.appId, apps.byId);
         if (app === undefined) {
           return Effect.succeed(
             refused(

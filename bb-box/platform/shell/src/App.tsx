@@ -41,6 +41,7 @@ import {
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
 import { AppsSection } from "./Apps.tsx";
 import { whileShown } from "./held.ts";
+import { TokensSection } from "./Tokens.tsx";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
 /**
@@ -462,7 +463,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
 
 /**
  * bb box's own settings: one page of sections, each a component of its own with its heading.
- * Members for everyone; Apps for the owner only.
+ * Members and Tokens for everyone; Apps for the owner only.
  */
 function SettingsPage({
   me,
@@ -486,6 +487,7 @@ function SettingsPage({
           onSignedOut={onSignedOut}
         />
       )}
+      <TokensSection me={me} onSignedOut={onSignedOut} />
     </Page>
   );
 }

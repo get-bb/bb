@@ -343,7 +343,7 @@ export class GitDoor extends Context.Service<GitDoor, GitDoorShape>()(
         if (caller instanceof Refused) {
           return refuse(caller.status, caller.message, challenge);
         }
-        if (caller.via !== "agent") {
+        if (caller.via === "browser") {
           return refuse(
             403,
             "A frame's token does not reach git: use a token that acts as a person.",
