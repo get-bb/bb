@@ -1733,12 +1733,33 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       "an agent's visual in the timeline and a panel beside the thread: both see them; Ada's close closes it for Bea, who has none",
       async () => {
         await beforeLeaving(ada);
-        await ada.page.goto(pictureAddress);
-        await composer(ada).waitFor({ timeout: 30_000 });
-        await sendUntilSent(
-          ada,
-          `/tool visual ${JSON.stringify({ title: "Signups by week", html: "<!doctype html><p>hello visual</p>" })}`,
-        );
+        // A freshly opened thread draws its composer before its messages arrive. Hold the
+        // read until the first Enter is taken; pressing again would hide a lost send.
+        const state = "**/app.bb.docode/threads.state";
+        const reads: Promise<void>[] = [];
+        let release = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        await ada.page.route(state, (route) => {
+          const read = released.then(() => route.continue());
+          reads.push(read);
+          return read;
+        });
+        try {
+          await ada.page.goto(pictureAddress);
+          await composer(ada).waitFor({ timeout: 30_000 });
+          await expect.poll(() => reads.length).toBeGreaterThan(0);
+          await send(
+            ada,
+            `/tool visual ${JSON.stringify({ title: "Signups by week", html: "<!doctype html><p>hello visual</p>" })}`,
+          );
+          await expect
+            .poll(async () => (await composer(ada).innerText()).trim(), { timeout: 2_000 })
+            .toBe("");
+        } finally {
+          release();
+          await Promise.all(reads);
+          await ada.page.unroute(state);
+        }
         await idle(ada);
         for (const one of [ada, bea]) {
           await app(one)
@@ -1765,7 +1786,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           .locator("iframe[src*='/open/do-code/pages/visual/']")
           .scrollIntoViewIfNeeded();
         await shot(ada, "/tmp/bbx-s3-4-visual.png");
-        await sendUntilSent(
+        await send(
           ada,
           `/tool panel ${JSON.stringify({ action: "open", id: "notes", title: "Notes", html: "<!doctype html><p>pinned here</p>" })}`,
         );
