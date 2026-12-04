@@ -2149,7 +2149,7 @@ export function joinSuite(engine: Engine) {
         await row.getByRole("button", { name: "Share ada-laptop" }).click();
         const dialog = app(ada).locator("[data-share-dialog='ada-laptop']");
         await dialog.waitFor({ timeout: 30_000 });
-        expect(await dialog.textContent()).toContain("as the user its daemon runs as");
+        expect(await dialog.textContent()).toContain("as the user its program was started by");
         await dialog.getByRole("switch", { name: "Bea" }).click();
         await expect
           .poll(() => row.textContent(), { timeout: 30_000 })

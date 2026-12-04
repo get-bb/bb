@@ -204,7 +204,9 @@ export function ListRow({
 /** What a group says while it has nothing in it yet ("No computers yet."), in place of rows. */
 export function EmptyRow({ children }: { readonly children: ReactNode }) {
   return (
-    <Text as="p" type="body" color="secondary" className="bbx-empty">
+    // A block, as a row is: Text is inline unless told, and an inline line takes none of the
+    // row's room round it.
+    <Text as="p" type="body" color="secondary" display="block" className="bbx-empty">
       {children}
     </Text>
   );

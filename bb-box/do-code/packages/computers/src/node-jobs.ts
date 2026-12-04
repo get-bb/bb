@@ -15,6 +15,12 @@ export type NodeJobsOptions = {
   readonly resolve: (target: string) => string;
   /** A job prints at most this much before it is stopped. */
   readonly logCapBytes?: number;
+  /**
+   * The file this daemon writes the folder of each job it starts to, one a line: `stopAll` stops
+   * those and no others. The daemon's own, in its own folder: another daemon run from the same
+   * home keeps its jobs in the same `.do-code/jobs`, and they are not this one's to stop.
+   */
+  readonly record: string;
 };
 
 /** A folder left behind is removed this long after its job ended. */
@@ -33,6 +39,8 @@ const KILL_AFTER_MS = 5_000;
 const MEASURE_EVERY_MS = 2_000;
 /** How many of a scope's folders a sweep looks at together. */
 const SWEEP_AT_ONCE = 32;
+/** After this many jobs started, the record keeps only the folders of those still running. */
+const RECORD_COMPACT_EVERY = 500;
 
 /**
  * Runs the command and writes how it ended, as `<exit code> <stopped at its limit>`. It writes
@@ -94,9 +102,9 @@ function stopGroup(
  */
 export type NodeJobs = ((scope: string) => SandboxJobs) & {
   /**
-   * Stop every job of every scope that is running, the ones a daemon before this one started
-   * included: `why` ends each one's log, and its end is written down. Answers once they are
-   * gone, within a few seconds.
+   * Stop every job this daemon started that is running, of every scope, the ones it started
+   * before it restarted included (its record): `why` ends each one's log, and its end is written
+   * down. Answers once they are gone, within a few seconds.
    */
   stopAll(why: string): Promise<void>;
 };
@@ -133,6 +141,49 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
   const sizeOf = async (dir: string) =>
     (await fs.stat(path.join(dir, "output.log")).catch(() => undefined))?.size;
 
+  /**
+   * The record of the folders this daemon started jobs in (`options.record`). Every change to it
+   * waits for the one before, so that a folder appended is never lost to a rewrite.
+   */
+  let recordQueue: Promise<unknown> = Promise.resolve();
+  const onRecord = <T>(change: () => Promise<T>): Promise<T> => {
+    const done = recordQueue.then(change);
+    recordQueue = done.catch(() => {});
+    return done;
+  };
+  const recorded = async () => [
+    ...new Set(
+      (await fs.readFile(options.record, "utf8").catch(() => ""))
+        .split("\n")
+        .filter((line) => line !== ""),
+    ),
+  ];
+  /** The recorded folders whose job runs now, with its process id. */
+  const runningOf = async (dirs: readonly string[]) =>
+    (
+      await Promise.all(
+        dirs.map(async (dir) => {
+          if ((await readExit(dir)) !== undefined) return undefined;
+          const pid = await number(path.join(dir, "pid"));
+          return pid > 0 && alive(pid) ? { dir, pid } : undefined;
+        }),
+      )
+    ).filter((one) => one !== undefined);
+  const keepOnRecord = (dirs: readonly string[]) =>
+    fs.writeFile(options.record, dirs.map((dir) => `${dir}\n`).join(""), { mode: 0o600 });
+  let startedSinceCompact = 0;
+  const noteStarted = (dir: string) =>
+    onRecord(async () => {
+      await fs.mkdir(path.dirname(options.record), { recursive: true });
+      await fs.appendFile(options.record, `${dir}\n`, { mode: 0o600 });
+      if (++startedSinceCompact < RECORD_COMPACT_EVERY) return;
+      startedSinceCompact = 0;
+      const dirs = await recorded();
+      const still = new Set((await runningOf(dirs)).map(({ dir: one }) => one));
+      // One being started now has no process id yet: it stays.
+      await keepOnRecord(dirs.filter((one) => still.has(one) || starting.has(one)));
+    });
+
   const state = async (dir: string): Promise<JobState> => {
     const exited = await readExit(dir);
     if (exited !== undefined) return exited;
@@ -157,6 +208,7 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
     job: { command: string; cwd?: string; env?: Readonly<Record<string, string>>; lifeMs: number },
   ) => {
     await fs.mkdir(dir, { recursive: true });
+    await noteStarted(dir);
     await fs.writeFile(path.join(dir, "command"), `${job.command}\n`);
     const cwd = job.cwd === undefined ? options.home : options.resolve(job.cwd);
     // Node says a missing directory is a missing shell ("spawn sh ENOENT"): it is said here.
@@ -278,32 +330,24 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
   };
 
   const root = path.join(options.home, ".do-code", "jobs");
+  // Only what this daemon started, by its record: never every folder under `.do-code/jobs`,
+  // which another daemon of the same home shares, and which can hold tens of thousands.
   const stopAll = async (why: string) => {
+    // Outside the record's queue: a job being started waits there to be recorded.
     await Promise.all(starting.values());
-    const scopes = await fs.readdir(root).catch(() => [] as string[]);
-    const dirs = (
+    return onRecord(async () => {
+      const running = await runningOf(await recorded());
       await Promise.all(
-        scopes.map((scope) =>
-          fs.readdir(path.join(root, scope)).then(
-            (names) => names.map((name) => path.join(root, scope, name)),
-            () => [] as string[],
-          ),
-        ),
-      )
-    ).flat();
-    const running: { dir: string; pid: number }[] = [];
-    for (const dir of dirs) {
-      if ((await readExit(dir)) !== undefined) continue;
-      const pid = await number(path.join(dir, "pid"));
-      if (pid > 0 && alive(pid)) running.push({ dir, pid });
-    }
-    for (const { dir, pid } of running) {
-      await fs.appendFile(path.join(dir, "output.log"), `\n[${why}]\n`).catch(() => {});
-      stopGroup(pid, STOP_ALL_KILL_AFTER_MS);
-    }
-    const until = Date.now() + STOP_ALL_KILL_AFTER_MS + 1_000;
-    while (running.some(({ pid }) => alive(pid)) && Date.now() < until) await sleep(50);
-    for (const { dir } of running) await writeExit(dir, 143, false).catch(() => {});
+        running.map(async ({ dir, pid }) => {
+          await fs.appendFile(path.join(dir, "output.log"), `\n[${why}]\n`).catch(() => {});
+          stopGroup(pid, STOP_ALL_KILL_AFTER_MS);
+        }),
+      );
+      const until = Date.now() + STOP_ALL_KILL_AFTER_MS + 1_000;
+      while (running.some(({ pid }) => alive(pid)) && Date.now() < until) await sleep(50);
+      await Promise.all(running.map(({ dir }) => writeExit(dir, 143, false).catch(() => {})));
+      await keepOnRecord(running.filter(({ pid }) => alive(pid)).map(({ dir }) => dir));
+    });
   };
 
   const forScope = (scope: string): SandboxJobs => {

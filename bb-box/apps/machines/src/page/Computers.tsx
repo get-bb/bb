@@ -30,7 +30,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import type { MachinesApi } from "../api.ts";
 import {
-  addedOn,
+  cameInWords,
   capabilitiesInWords,
   NAME_HINT,
   nameOf,
@@ -177,7 +177,7 @@ export function Computers({
                 }
                 lines={[
                   whereInWords(machine),
-                  `Paired on ${addedOn(machine.createdAt)}`,
+                  cameInWords(machine),
                   machine.readOnly
                     ? "Threads can read files here but not change them or run commands."
                     : capabilitiesInWords(machine),
@@ -428,23 +428,25 @@ function Connect({
       <Row
         title="Pairing code"
         description="If the link cannot be opened on this device, type the code the computer printed."
-        end={
-          <form className="mx-code" onSubmit={open}>
-            <TextInput
-              size="sm"
-              label="Pairing code"
-              isLabelHidden
-              placeholder="ABCD-EFGH"
-              autoCapitalize="characters"
-              autoComplete="off"
-              hasSpellCheck={false}
-              value={code}
-              onChange={setCode}
-            />
-            <Button size="sm" type="submit" label="Continue" isDisabled={typed.length === 0} />
-          </form>
-        }
       />
+      {/* Under its row, as the command is: beside it, a narrow window left the row's words a
+          column one letter wide. */}
+      <UnderRow>
+        <form className="mx-code" onSubmit={open}>
+          <TextInput
+            size="sm"
+            label="Pairing code"
+            isLabelHidden
+            placeholder="ABCD-EFGH"
+            autoCapitalize="characters"
+            autoComplete="off"
+            hasSpellCheck={false}
+            value={code}
+            onChange={setCode}
+          />
+          <Button size="sm" type="submit" label="Continue" isDisabled={typed.length === 0} />
+        </form>
+      </UnderRow>
     </Group>
   );
 }

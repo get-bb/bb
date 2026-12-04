@@ -12,8 +12,12 @@
         align-items: center;
         gap: 0.5rem;
       }
+      .mx-code > :first-child {
+        flex: 0 1 14rem;
+        min-width: 0;
+      }
       .mx-code input {
-        width: 9rem;
+        width: 100%;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
       .mx-actions {
@@ -37,11 +41,8 @@
         justify-content: center;
       }
       @media (max-width: 767px) {
-        .mx-code {
-          width: 100%;
-        }
-        .mx-code input {
-          width: 100%;
+        .mx-code > :first-child {
+          flex: 1;
         }
       }
     </style>

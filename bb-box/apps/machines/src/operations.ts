@@ -18,6 +18,7 @@
 import { AppError, type AppCaller, type Caller, type Handlers, members } from "@bb-box/app-kit";
 import { RemoteError } from "@do-code/computers/link";
 import { Context, Effect, Layer } from "effect";
+import { pairingCode } from "./code.ts";
 import { LIMITS, type MachinesApi } from "./api.ts";
 import { Links, slug } from "./links.ts";
 import { ServerComputer } from "./server-computer.ts";
@@ -130,9 +131,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         store
           .all<{ member: string }>("select member from share where machine = ? order by member", id)
           .map((one) => one.member);
-      /** What sharing it means, said plainly: the user commands run as is its daemon's. */
+      /** What sharing it means, said plainly: commands run as the user its program (daemon) was started by. */
       const sharing = (row: MachineRow) =>
-        `Sharing ${row.name} lets whoever it is shared with run commands there, through the apps they use, as the user its daemon runs as${row.home === null ? "" : ` (home ${row.home})`}: they can read and change whatever that user can.${row.server === 1 ? " On the server's own computer that is the user who started bb box, which can read everything bb box keeps." : ""}`;
+        `Sharing ${row.name} lets whoever it is shared with run commands there, through the apps they use, as the user its program was started by${row.home === null ? "" : ` (home ${row.home})`}: they can read and change whatever that user can.${row.server === 1 ? " On the server's own computer that is the user who started bb box, which can read everything bb box keeps." : ""}`;
       const daemonOf = (row: MachineRow) => {
         const said = hello(row);
         const served = links.servedVersion();
@@ -295,7 +296,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         }
         const row = store.get<PairingRow>(
           "select * from pairing where code = ? and expires_at >= ? and machine is null",
-          code.trim().toUpperCase(),
+          pairingCode(code),
           Date.now(),
         );
         if (row === undefined) {
@@ -311,7 +312,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         if ((hello(row) as { terminals?: boolean }).terminals !== true && links.online(row.id)) {
           throw new AppError(
             "Unsupported",
-            `${row.name} has no terminals: its daemon cannot open one.`,
+            `${row.name} has no terminals: the program on it cannot open one.`,
           );
         }
         // A member's: an app as itself has none (`usable`).
@@ -550,7 +551,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (!mayChange(row, who)) {
             throw new AppError(
               "Denied",
-              `Only whoever ${row.name} belongs to may update its daemon.`,
+              `Only whoever ${row.name} belongs to may update the program on it.`,
             );
           }
           return { told: links.tellToUpdate(row.id) };

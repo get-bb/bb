@@ -169,3 +169,8 @@ Code's catalog, is `apps/do-code/test/computers.test.ts`; a thread's terminal, w
 files, a command's end said on the topic, and a daemon followed again after Machines restarts,
 is `apps/do-code/test/panels.test.ts`. Its `pnpm build`
 builds the daemon it serves and runs.
+
+`test/page.test.ts` is Machines' page in Chromium, as a person sees it: its layout in a narrow
+window and its words. `node test/screenshots.ts <folder>` (after `pnpm build`, with
+`BB_BOX_TEST_PORT`) takes pictures of it for a person to look at: Ada's list, Bea's empty one,
+the Share dialog and the pairing page, wide, 390 px and on a phone, light and dark.

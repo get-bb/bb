@@ -23,7 +23,9 @@
  * the platform may have closed its connection): each job's log ends "[Stopped when the server
  * stopped.]" and its end is written down, which the app that watched it is told at the next
  * start. It waits for that at most `STOP_ALL_MS`, then kills the daemon, whose worker ends with
- * it. A Machines that ended without stopping (killed) ends the daemon it left at its next start,
+ * it. The daemon stops the jobs it started (its record, `jobs-started` in its folder), not every
+ * folder under the user's `~/.do-code/jobs`, where another daemon of the same user keeps its own:
+ * so it is done in a moment, and leaves theirs running. A Machines that ended without stopping (killed) ends the daemon it left at its next start,
  * by its process id (`SIGTERM`): its commands and terminals end, its jobs carry on.
  */
 import { followJoins, members } from "@bb-box/app-kit";

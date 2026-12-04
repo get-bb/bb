@@ -158,7 +158,7 @@ describe("a member's own computer", () => {
     expect(shared.sharedWith).toEqual([adaId]);
     expect((await named(bea, "bea-laptop"))?.sharedWith).toEqual([{ id: adaId, name: "Ada" }]);
     expect(shared.sharing).toBe(
-      `Sharing bea-laptop lets whoever it is shared with run commands there, through the apps they use, as the user its daemon runs as (home ${laptop.home}): they can read and change whatever that user can.`,
+      `Sharing bea-laptop lets whoever it is shared with run commands there, through the apps they use, as the user its program was started by (home ${laptop.home}): they can read and change whatever that user can.`,
     );
     // Ada sees it, is not told whom else it is shared with, and may not change it.
     expect(await named(ada, "bea-laptop")).toMatchObject({ sharedWith: [], shared: false });
