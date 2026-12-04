@@ -9,10 +9,15 @@ export const ComposerPlanFollowUpBanner = memo(function ComposerPlanFollowUpBann
   return (
     <ComposerBanner.Row>
       <ComposerBanner.Icon />
-      <ComposerBanner.Content>
-        <span className="shrink-0 font-medium text-muted-foreground">Plan ready</span>
+      {/* Two things: what this is, and which plan. Said apart, not one run of words. */}
+      <ComposerBanner.Content className="gap-2">
+        <span className="shrink-0 text-muted-foreground" data-plan-ready>
+          {planTitle ? "Plan ready:" : "Plan ready"}
+        </span>
         {planTitle ? (
-          <span className="min-w-0 flex-1 truncate text-foreground/85">{planTitle}</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground" data-plan-title>
+            {planTitle}
+          </span>
         ) : null}
       </ComposerBanner.Content>
     </ComposerBanner.Row>
