@@ -7,7 +7,9 @@ and calls it with a caller token; Do Code decides the rest as it always has.
   ten seconds to drain when it is stopped, and three open routes:
   `/pages` and `/uploads`, both read across origins, `/uploads` taking a message's file of up to
   25 MB (see "Links"), and `/connectors`, where a service sends a person back after they sign in
-  to it for a connector (see "Connectors").
+  to it for a connector (see "Connectors"). It uses every public API in the workspace (`"*"`,
+  beside the two it names, which stay dependencies), so that a thread's token reaches an app
+  deployed a moment ago (see "The bb box from a thread").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
@@ -104,6 +106,36 @@ the page, now as the person signed in to bb box, finishes the sign-in with
 with the state it is waiting for, and only once. A service that answers with an error is sent on
 with its name (`connector_error`); anything else is `400`.
 
+## The bb box from a thread
+
+`src/box.ts`, one more plugin beside the carried ones. Every command a thread's agent runs on a
+computer is given, through the credentials plugin's `credentials.source` (which the machines
+plugin puts in each command's environment, and whose values it masks in what comes back):
+
+| Variable                                                         | What                                                                                                          | Where                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `BB_BOX_URL`                                                     | The box's public address (`BB_PUBLIC_URL`)                                                                    | Every computer                  |
+| `BB_BOX_WORKSPACE`                                               | The workspace's id                                                                                            | Every computer                  |
+| `BB_BOX_TOKEN`                                                   | A token that acts as the thread's person (`POST /bb/token`, label `thread <id>`)                              | A computer of that person's own |
+| `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>` | `http.<BB_BOX_URL>/git/.extraHeader` = `Authorization: Bearer <token>`, added after the command's own entries | Where the token is              |
+
+The thread's person is its creator, the one it acts as (a sub-thread and a schedule's run are
+their parent's creator's). A computer is theirs when Machines says they own it; the server's
+computer is the owner's. On one someone else shared with them, other people's programs could
+read a command's environment, so the token and git's entries are not given there.
+
+A token is asked for at a thread's first command on such a computer and given again while more
+than half its hour is left; then a new one is asked for, and the old one stays masked until it
+ends. They are kept in memory: after a restart a thread asks anew. When a thread is deleted or
+archived, every token with its label is revoked (`POST /bb/token/revoke`); a thread brought back
+asks anew. The model sees `‹BB_BOX_TOKEN›` wherever one would be printed, in a command's output
+and in any tool's result. A command that prints it in another shape (base64) gets past the mask.
+
+The plugin also ships the skill `bb-box` (`skills.source`), offered in every thread on a computer
+that runs real programs: the three variables, what may be called (`apis`), how to call an
+operation, and the guide the box serves, which says how to write and deploy an app and is to be
+read first. It says what to tell the person when there is no token, and never asks for one.
+
 ## Tests
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
@@ -125,5 +157,7 @@ stopped, the search of what was said, stored credentials and GitHub, connectors 
 token, one that signs in through the open route, a member refused, a restart, a removal, against
 a stand-in MCP server), schedules and one that
 comes due while the backend is down, the answers to the agent's questions and requests for
-secrets, and what keep-going has spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
+secrets, and what keep-going has spent. A thread deploys the starter, renamed, with nothing but
+the variables its commands are given, a member's thread is refused, and its token ends with it
+(`deploy.test.ts`); git sends the token to the box's repositories only (`box-env.test.ts`). Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
 three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.
