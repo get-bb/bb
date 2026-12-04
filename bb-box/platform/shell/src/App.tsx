@@ -39,6 +39,7 @@ import {
   type SignUp,
 } from "./api.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import { AppsSection } from "./Apps.tsx";
 import { whileShown } from "./held.ts";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
@@ -420,7 +421,12 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       <main className="sheet">
         {atFirst ? null : shown === undefined ? (
           <Sheet>
-            <SettingsPage me={me} onSignedOut={onSignedOut} />
+            <SettingsPage
+              me={me}
+              apps={apps}
+              appsVersion={appsVersion}
+              onSignedOut={onSignedOut}
+            />
           </Sheet>
         ) : app === undefined ? (
           apps.length > 0 && (
@@ -456,18 +462,30 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
 
 /**
  * bb box's own settings: one page of sections, each a component of its own with its heading.
- * Members is the only one today; another is one more line here.
+ * Members for everyone; Apps for the owner only.
  */
 function SettingsPage({
   me,
+  apps,
+  appsVersion,
   onSignedOut,
 }: {
   me: Me;
+  apps: AppInfo[];
+  appsVersion: string | undefined;
   onSignedOut: () => void;
 }) {
   return (
     <Page title="Settings" description={me.workspace.name}>
       <MembersSection me={me} onSignedOut={onSignedOut} />
+      {me.me.role === "owner" && (
+        <AppsSection
+          me={me}
+          rail={apps}
+          appsVersion={appsVersion}
+          onSignedOut={onSignedOut}
+        />
+      )}
     </Page>
   );
 }

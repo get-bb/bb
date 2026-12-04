@@ -198,7 +198,7 @@ go forward to).
   data; a restart finds the same set; a removed app that comes with bb box
   stays removed.
 
-No page in Settings yet, and no build. Installing is written as the
+No page in Settings in step 1 (step 2 added it, piece 10), and no build. Installing is written as the
 platform's own service with thin routes over it, so that step 2 can offer the
 same operations as an API.
 
@@ -214,6 +214,7 @@ archive; `platform/src/http/shell.ts` has the routes:
 | `POST /shell/apps/<id>/live` `{ "version" }`  | Makes a version that is there live                                                                   |
 | `POST /shell/apps/<id>/again`                 | Makes the version that came with bb box live again                                                   |
 | `DELETE /shell/apps/<id>` `{ "with": [ids] }` | Removes it and exactly the dependents named; `409 Conflict` with `removes` (the list) if not         |
+| `DELETE /shell/apps/<id>/data`                | Deletes a removed app's own data folder, for good; `409 Conflict` while it is installed (step 2)     |
 
 All but the first are the owner's, with the shell's cookie and origin. Each
 answers `{ app, version, message }`, or a refusal of one sentence:
@@ -255,8 +256,9 @@ Decided as it was built:
   files are the package's and change with it), so uploading the same files as
   it makes a new version.
 - **A removed app the owner installed leaves the list** (nothing of it is
-  left to make live), but its record stays, so installing it again numbers
-  its version after the last.
+  left to make live) once its data is deleted (step 2: until then it is
+  listed, for Delete data), but its record stays, so installing it again
+  numbers its version after the last.
 - **The archive** holds the app's folder at its top, or inside one folder
   (`package/`, as `npm pack` makes it).
 
@@ -320,7 +322,26 @@ The survey behind this is kept outside the repository
 9. **Every Do Code thread connected to it,** with the thread's token.
 10. **Apps in Settings:** the list, versions, go back, remove with the
     warning, install again, delete data. The owner sees and undoes what an
-    agent did.
+    agent did. **Built** (`platform/shell/src/Apps.tsx`): a section of
+    Settings only the owner sees. Installed apps, each with its icon, its
+    live version and where that came from (with bb box, or installed by whom
+    and when), a mark on one that may use every public API when the list
+    says so, and Versions and Remove. Versions, newest first, each with where
+    it came from, Live, Refused (the platform's sentence, and what was
+    printed behind a disclosure) or Files deleted, and Make live on one that
+    is ready. **Upload on the page** (a `.tgz`, sent as it is read from the
+    disk), with the answer as the platform gives it; it was step 3's. Remove
+    asks first and names every app removed with it; if that list changed
+    before the click, the route's `409` is shown as the question again with
+    the new list. Removed apps are listed apart: Install for one that came
+    with bb box, Delete data for one whose data is kept (a dialog that says
+    it cannot be undone). The section is read again whenever the shell's
+    list of apps changes, and after each change made in it; while a change
+    of an app made here is under way its row says so and its buttons wait.
+    On a phone a row's actions are its menu. The platform gained one route
+    and the list one field: `DELETE /shell/apps/<id>/data` (table above),
+    and `dataKept` on each app of `GET /shell/apps/installed`, which now also
+    lists a removed app the owner installed while its data is kept.
 
 **Accepted knowingly:**
 
@@ -341,7 +362,7 @@ The survey behind this is kept outside the repository
   `apps`, `remove`). It reaches the running platform through a door in the
   data folder, so it needs no token: whoever can read that folder can already
   read the signing key.
-- **Upload** on the Apps page.
+- (Upload on the Apps page moved to step 2, piece 10, and is built.)
 
 ### Step 4: box's way, and callers outside the box
 

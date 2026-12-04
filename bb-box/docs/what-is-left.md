@@ -24,8 +24,10 @@ settle first.
    platform runs. Do Code and Machines come installed, as ordinary apps; the
    owner installs a `.tgz`, replaces an app, goes back to an older version and
    removes an app with its dependents, through the shell's routes, and open
-   pages follow. Not built: a page for it in Settings, the platform's own API
-   for it and an agent in Do Code that deploys (step 2), builds on the server
+   pages follow. Apps in Settings is built (step 2, piece 10): the owner sees
+   the apps and their versions, uploads, goes back, removes, installs again
+   and deletes a removed app's data. Not built: the platform's own API for it
+   and an agent in Do Code that deploys (the rest of step 2), builds on the server
    and a command (step 3), previews and git hosting (step 4). This is what
    makes it a platform and not one product. The plan, and what of it is built,
    is in [installing-apps.md](installing-apps.md).
