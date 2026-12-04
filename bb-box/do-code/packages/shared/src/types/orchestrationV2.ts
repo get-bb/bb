@@ -1189,15 +1189,15 @@ const OrchestrationV2ProviderRetry = Schema.Struct({
 });
 type OrchestrationV2ProviderRetry = typeof OrchestrationV2ProviderRetry.Type;
 
-// do-code: where the sender of a new thread's first message would have the thread work: a
-// repository and a machine picked in the composer from what their agents used lately. A hint.
-// The server tells it to the model with the message and binds nothing to it; on a message it
-// is what was told, for showing under it.
+// do-code: where the sender of a new thread's first message would have the thread work, as
+// `threads.send`'s `where`: one of their computers by id (`machineId`, with its name as shown,
+// `machine`), in a folder on it (`path`), and a repository, a hint for the model. No computer:
+// the agent decides. On a message it is what was sent, for showing under it.
 export const DoCodeWhereHint = Schema.Struct({
   repository: Schema.optional(Schema.String),
   remote: Schema.optional(Schema.String),
+  machineId: Schema.optional(Schema.String),
   machine: Schema.optional(Schema.String),
-  newSandbox: Schema.optional(Schema.Boolean),
   path: Schema.optional(Schema.String),
 });
 export type DoCodeWhereHint = typeof DoCodeWhereHint.Type;

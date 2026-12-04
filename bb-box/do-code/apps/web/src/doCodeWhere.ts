@@ -1,22 +1,24 @@
-// do-code: the "where" hint. On a new thread a person may say where they would have it work:
-// a project (a repository) and a computer, picked from what their agents used lately. It
-// binds nothing. It goes to the server with the thread's first message, the model is told it
-// in a sentence, and the thread's row still fills in only once the agent really works
-// somewhere. What is offered is read from the threads this browser already has; nothing is
-// asked of the server for it. The choice is kept by the browser for the next new thread.
+// do-code: where a new thread would work. On a new thread a person may pick one of their
+// computers (`machines.list`), and a project (a repository) from what their agents worked on
+// lately, or leave it to the agent ("Agent decides"). It goes to the server with the thread's
+// first message (`threads.send`'s `where`): a computer by its id puts the thread on it, in the
+// folder where that project was last worked on there; a repository is a hint for the model.
+// There are no sandboxes in bb box: a thread is put on a computer the person may use, or the
+// agent picks one. The choice is kept by the browser for the next new thread.
 import { frameStorage } from "@do-code/client/frameStorage";
 import type { DoCodeWhereHint } from "@do-code/shared/types";
 
 import { parseDoCodePlace } from "./doCodePlace";
-import { isSandboxName } from "./doCodeSidebarLines";
 
 /**
- * The hint as it goes over the wire. `repository` is the name a thread's row shows it under
- * and `remote` its `owner/name`; `machine` is a computer by name, or `newSandbox` a new
- * sandbox of the thread's own in its place; `path` is where a thread last worked on the
- * repository on that computer.
+ * The choice as it goes over the wire. `repository` is the name a thread's row shows it under
+ * and `remote` its `owner/name`; `machineId` a computer from `machines.list`, by its id, and
+ * `machine` its name as shown; `path` where a thread last worked on the repository on it.
  */
 export type WhereHint = DoCodeWhereHint;
+
+/** One of the person's computers, as `machines.list` lists it. */
+export type WhereComputer = { readonly id: string; readonly name: string };
 
 /** What a thread says of where it worked: the fields of its row. */
 export type WhereThread = {
@@ -29,8 +31,7 @@ export type WhereThread = {
 export type WherePair = {
   readonly repository: string;
   readonly remote?: string;
-  /** The computer's name; null for a sandbox, which is a thread's own and is not picked again. */
-  readonly machine: string | null;
+  readonly computer: WhereComputer;
   readonly path: string | null;
   readonly usedAt: number;
 };
@@ -40,45 +41,48 @@ export type WhereProject = {
   /** Where it was last worked on. */
   readonly last: WherePair;
 };
-export type WhereComputer = { readonly machine: string; readonly usedAt: number };
 export type WhereRecents = {
   readonly pairs: ReadonlyArray<WherePair>;
   readonly projects: ReadonlyArray<WhereProject>;
+  /** The person's computers: those their threads used, the one used last first, then the rest. */
   readonly computers: ReadonlyArray<WhereComputer>;
 };
 
 const MAX_PAIRS = 4;
 const MAX_PROJECTS = 8;
-const MAX_COMPUTERS = 6;
 
-/** The projects and computers a person's threads worked on, the ones used last first. */
-export function whereRecents(threads: ReadonlyArray<WhereThread>): WhereRecents {
+/**
+ * The projects the person's threads worked on, on the computers they may use now, and those
+ * computers: the ones used last first. A thread's place names its computer by name; a place on
+ * one that is not listed (a sandbox of before, a computer removed or no longer shared) is left
+ * out.
+ */
+export function whereRecents(
+  threads: ReadonlyArray<WhereThread>,
+  computers: ReadonlyArray<WhereComputer>,
+): WhereRecents {
+  const byName = new Map(computers.map((computer) => [computer.name, computer]));
   const pairs = new Map<string, WherePair>();
-  const computers = new Map<string, WhereComputer>();
+  const usedAt = new Map<string, number>();
   for (const thread of threads) {
     const place = parseDoCodePlace(thread.worktreePath);
     if (place === null) continue;
-    const usedAt = Date.parse(thread.updatedAt) || 0;
-    const sandbox = isSandboxName(place.machine);
-    if (!sandbox) {
-      const known = computers.get(place.machine);
-      if (known === undefined || usedAt > known.usedAt) {
-        computers.set(place.machine, { machine: place.machine, usedAt });
-      }
-    }
+    const computer = byName.get(place.machine);
+    if (computer === undefined) continue;
+    const at = Date.parse(thread.updatedAt) || 0;
+    if (at > (usedAt.get(computer.id) ?? -1)) usedAt.set(computer.id, at);
     const repository = thread.doCodeRepository?.trim();
     if (!repository) continue;
-    const machine = sandbox ? null : place.machine;
-    const key = `${repository}\n${machine ?? ""}`;
+    const key = `${repository}\n${computer.id}`;
     const known = pairs.get(key);
-    if (known !== undefined && known.usedAt >= usedAt) continue;
+    if (known !== undefined && known.usedAt >= at) continue;
     const remote = thread.doCodeRepositoryRemote ?? known?.remote;
     pairs.set(key, {
       repository,
       ...(remote === undefined ? {} : { remote }),
-      machine,
+      computer,
       path: place.path,
-      usedAt,
+      usedAt: at,
     });
   }
   const newestFirst = [...pairs.values()].toSorted((a, b) => b.usedAt - a.usedAt);
@@ -98,20 +102,25 @@ export function whereRecents(threads: ReadonlyArray<WhereThread>): WhereRecents 
   return {
     pairs: newestFirst.slice(0, MAX_PAIRS),
     projects: [...projects.values()].slice(0, MAX_PROJECTS),
-    computers: [...computers.values()]
-      .toSorted((a, b) => b.usedAt - a.usedAt)
-      .slice(0, MAX_COMPUTERS),
+    computers: computers
+      .map((computer, order) => ({ computer, order, at: usedAt.get(computer.id) ?? -1 }))
+      .toSorted((a, b) => b.at - a.at || a.order - b.order)
+      .map((one) => one.computer),
   };
 }
 
-/** The hint a recent pair is: the project, and where it was. */
+const onComputer = (computer: WhereComputer) => ({
+  machineId: computer.id,
+  machine: computer.name,
+});
+
+/** The choice a recent pair is: the project, on that computer, in its folder there. */
 export function whereOfPair(pair: WherePair): WhereHint {
   return {
     repository: pair.repository,
     ...(pair.remote === undefined ? {} : { remote: pair.remote }),
-    ...(pair.machine === null
-      ? { newSandbox: true }
-      : { machine: pair.machine, ...(pair.path === null ? {} : { path: pair.path }) }),
+    ...onComputer(pair.computer),
+    ...(pair.path === null ? {} : { path: pair.path }),
   };
 }
 
@@ -119,12 +128,12 @@ export function whereOfPair(pair: WherePair): WhereHint {
 export const whereOfProject = (project: WhereProject): WhereHint => whereOfPair(project.last);
 
 /**
- * A computer picked by itself keeps the project that is chosen, and says where that project
- * is on it, if a thread worked on it there.
+ * A computer picked by itself keeps the project that is chosen, and its folder there if a
+ * thread worked on it there.
  */
 export function whereOnComputer(
   current: WhereHint | null,
-  machine: string | null,
+  computer: WhereComputer,
   recents: WhereRecents,
 ): WhereHint {
   const repository = current?.repository;
@@ -132,28 +141,46 @@ export function whereOnComputer(
     repository === undefined
       ? {}
       : { repository, ...(current?.remote === undefined ? {} : { remote: current.remote }) };
-  if (machine === null) return { ...project, newSandbox: true };
   const there = recents.pairs.find(
-    (pair) => pair.repository === repository && pair.machine === machine,
+    (pair) => pair.repository === repository && pair.computer.id === computer.id,
   );
   return {
     ...project,
-    machine,
+    ...onComputer(computer),
     ...(there === undefined || there.path === null ? {} : { path: there.path }),
   };
 }
 
-/** The hint in a few words: "storefront-web on studio". */
+/**
+ * A kept choice against the computers the person may use now: its computer by the name it has
+ * now; one no longer listed (removed, no longer shared) is dropped, with its folder, and the
+ * agent decides where. A choice kept before ids were (a name alone) is taken by its name, or
+ * dropped. Unchanged while the list is not known.
+ */
+export function whereAmong(
+  where: WhereHint | null,
+  computers: ReadonlyArray<WhereComputer> | undefined,
+): WhereHint | null {
+  if (where === null || computers === undefined) return where;
+  if (where.machineId === undefined && where.machine === undefined) return where;
+  const computer =
+    where.machineId === undefined
+      ? computers.find((one) => one.name === where.machine)
+      : computers.find((one) => one.id === where.machineId);
+  const { machineId: _id, machine: _name, path, ...project } = where;
+  if (computer === undefined) return project.repository === undefined ? null : project;
+  return { ...project, ...onComputer(computer), ...(path === undefined ? {} : { path }) };
+}
+
+/** The choice in a few words: "storefront-web on studio". */
 export function whereLabel(where: WhereHint): string {
-  const on = where.newSandbox === true ? "a new sandbox" : where.machine;
+  const on = where.machine;
   if (where.repository === undefined) return on ?? "";
   return on === undefined ? where.repository : `${where.repository} on ${on}`;
 }
 
 const sameWhere = (a: WhereHint | null, b: WhereHint | null) =>
-  a?.repository === b?.repository &&
-  a?.machine === b?.machine &&
-  (a?.newSandbox === true) === (b?.newSandbox === true);
+  a?.repository === b?.repository && (a?.machineId ?? a?.machine) === (b?.machineId ?? b?.machine);
 export { sameWhere };
 
 // ---- The choice, kept by the browser -----------------------------------------------------
@@ -178,16 +205,17 @@ export function whereFromStored(raw: string | null): WhereHint | null {
   const given = parsed as Record<string, unknown>;
   const repository = text(given.repository);
   const remote = text(given.remote);
-  const newSandbox = given.newSandbox === true;
-  const machine = newSandbox ? undefined : text(given.machine);
+  // A sandbox kept by an older build is not one now: the agent decides where.
+  const machineId = text(given.machineId);
+  const machine = text(given.machine);
   const path = text(given.path);
-  if (repository === undefined && machine === undefined && !newSandbox) return null;
+  if (repository === undefined && machine === undefined && machineId === undefined) return null;
   return {
     ...(repository === undefined ? {} : { repository }),
     ...(repository === undefined || remote === undefined ? {} : { remote }),
+    ...(machineId === undefined ? {} : { machineId }),
     ...(machine === undefined ? {} : { machine }),
-    ...(newSandbox ? { newSandbox } : {}),
-    ...(repository === undefined || machine === undefined || path === undefined ? {} : { path }),
+    ...(machine === undefined || path === undefined ? {} : { path }),
   };
 }
 

@@ -1,10 +1,10 @@
 // do-code: where a new thread would work, on the new-thread composer: one control in the chin
-// under the message box that says a project and a computer, or "Agent decides". What it
-// offers is what the person's threads worked on lately. The choice is a hint: it goes with
-// the first message, the model is told it, and nothing is started or set by it
-// (doCodeWhere.ts).
-import { CheckIcon, CloudIcon, LaptopIcon, MapPinIcon, SparklesIcon } from "~/lib/icons";
-import { useMemo, useState, useSyncExternalStore } from "react";
+// under the message box that says a project and a computer, or "Agent decides". It offers the
+// person's computers (`machines.list`, read again when Machines says one changed) and the
+// projects their threads worked on lately. A computer picked puts the thread on it with its
+// first message; a project is a hint for the model (doCodeWhere.ts).
+import { CheckIcon, LaptopIcon, MapPinIcon, SparklesIcon } from "~/lib/icons";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 
@@ -20,6 +20,7 @@ import { ChoiceMenu } from "~/components/common/ChoiceMenu";
 import {
   readWhereHint,
   sameWhere,
+  whereAmong,
   subscribeWhereHint,
   whereLabel,
   whereOfPair,
@@ -27,11 +28,33 @@ import {
   whereOnComputer,
   whereRecents,
   writeWhereHint,
+  type WhereComputer,
   type WhereHint,
 } from "../../doCodeWhere";
+import { thisPage } from "../../page";
+import { useComputersSeen } from "../../state/computers";
 import { useThreadShells } from "../../state/entities";
+import { useApiQuery } from "./api";
+import type { Machine } from "./MachinesModel";
 import { usePeopleOwnThreads } from "./people/hooks";
 import { RepositoryTile } from "./RepositoryTile";
+
+/**
+ * The person's computers, as `machines.list` lists them for her: read when the composer opens and
+ * again when Machines says one of them changed. Undefined until it answers.
+ */
+function useWhereComputers(): ReadonlyArray<WhereComputer> | undefined {
+  const seen = useComputersSeen();
+  const listed = useApiQuery(
+    `where-computers:${seen}`,
+    async () =>
+      (
+        (await thisPage().call("machines.list", {})) as { machines: ReadonlyArray<Machine> }
+      ).machines.map((machine) => ({ id: machine.id, name: machine.name })),
+    { keepAcrossKeys: true },
+  );
+  return listed.data;
+}
 
 /** The choice as it stands, followed: it is the browser's, so another tab's change is seen. */
 export function useWhereHint(): WhereHint | null {
@@ -79,10 +102,17 @@ export function WhereHintChin() {
  */
 function WhereHintControl() {
   const size = useMediaQuery("max-sm") ? "xs" : "sm";
-  const where = useWhereHint();
+  const kept = useWhereHint();
+  const computers = useWhereComputers();
+  // A computer no longer theirs to use is not offered, nor kept: the agent decides then. One
+  // renamed is said by its name now.
+  const where = useMemo(() => whereAmong(kept, computers), [kept, computers]);
+  useEffect(() => {
+    if (!sameKept(kept, where)) writeWhereHint(where);
+  }, [kept, where]);
   // A teammate's thread that this person only reads is not one of their agents.
   const threads = usePeopleOwnThreads(useThreadShells());
-  const recents = useMemo(() => whereRecents(threads), [threads]);
+  const recents = useMemo(() => whereRecents(threads, computers ?? []), [threads, computers]);
   const now = Date.now();
   const choose = (next: WhereHint | null) => writeWhereHint(next);
   const label = where === null ? "Agent decides" : whereLabel(where);
@@ -119,18 +149,10 @@ function WhereHintControl() {
                   {where.repository}
                 </span>
               ) : null}
-              {where.repository !== undefined &&
-              (where.newSandbox === true || where.machine !== undefined) ? (
+              {where.repository !== undefined && where.machine !== undefined ? (
                 <span className="opacity-70">on</span>
               ) : null}
-              {where.newSandbox === true ? (
-                <>
-                  <ComposerControlIcon icon={CloudIcon} size={size} />
-                  <span data-composer-control-label className="min-w-0 max-w-60 truncate">
-                    a new sandbox
-                  </span>
-                </>
-              ) : where.machine !== undefined ? (
+              {where.machine !== undefined ? (
                 <>
                   <ComposerControlIcon icon={LaptopIcon} size={size} />
                   <span data-composer-control-label className="min-w-0 max-w-60 truncate">
@@ -153,7 +175,7 @@ function WhereHintControl() {
                 actions: recents.pairs.map((pair) => {
                   const hint = whereOfPair(pair);
                   return {
-                    id: `${pair.repository}\n${pair.machine ?? ""}`,
+                    id: `${pair.repository}\n${pair.computer.id}`,
                     attributes: { "data-where-pair": whereLabel(hint) },
                     onClick: () => choose(hint),
                     label: (
@@ -161,12 +183,8 @@ function WhereHintControl() {
                         <RepositoryTile name={pair.repository} className="size-4 shrink-0" />
                         <span className="min-w-0 truncate">{pair.repository}</span>
                         <span className="text-muted-foreground">on</span>
-                        {pair.machine === null ? (
-                          <CloudIcon className="size-4 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="min-w-0 truncate">{pair.machine ?? "a new sandbox"}</span>
+                        <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 truncate">{pair.computer.name}</span>
                       </span>
                     ),
                     endContent: (
@@ -208,29 +226,23 @@ function WhereHintControl() {
               },
             ]
           : []),
-        {
-          kind: "actions",
-          id: "computer",
-          title: "Computer",
-          actions: [
-            ...recents.computers.map((computer) => ({
-              id: computer.machine,
-              attributes: { "data-where-computer": computer.machine },
-              onClick: () => choose(whereOnComputer(where, computer.machine, recents)),
-              icon: LaptopIcon,
-              label: computer.machine,
-              ...(where?.machine === computer.machine ? { endContent: <Chosen /> } : {}),
-            })),
-            {
-              id: "new-sandbox",
-              attributes: { "data-where-computer": "new-sandbox" },
-              onClick: () => choose(whereOnComputer(where, null, recents)),
-              icon: CloudIcon,
-              label: "A new sandbox",
-              ...(where?.newSandbox === true ? { endContent: <Chosen /> } : {}),
-            },
-          ],
-        },
+        ...(recents.computers.length > 0
+          ? [
+              {
+                kind: "actions" as const,
+                id: "computer",
+                title: "Computer",
+                actions: recents.computers.map((computer) => ({
+                  id: computer.id,
+                  attributes: { "data-where-computer": computer.name },
+                  onClick: () => choose(whereOnComputer(where, computer, recents)),
+                  icon: LaptopIcon,
+                  label: computer.name,
+                  ...(where?.machineId === computer.id ? { endContent: <Chosen /> } : {}),
+                })),
+              },
+            ]
+          : []),
         {
           kind: "actions",
           id: "none",
@@ -241,7 +253,7 @@ function WhereHintControl() {
               onClick: () => choose(null),
               icon: SparklesIcon,
               label: "Agent decides",
-              description: "No hint",
+              description: "It picks the computer",
               ...(where === null ? { endContent: <Chosen /> } : {}),
             },
           ],
@@ -250,3 +262,7 @@ function WhereHintControl() {
     />
   );
 }
+
+/** Whether a kept choice is the same as it would be kept again: nothing to write. */
+const sameKept = (a: WhereHint | null, b: WhereHint | null) =>
+  JSON.stringify(a) === JSON.stringify(b);
