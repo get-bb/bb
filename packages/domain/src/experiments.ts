@@ -7,6 +7,7 @@ export const experimentKeys = [
   "pluginUpdates",
   "serverRoutes",
   "inlineVisEmbedAssets",
+  "replyToThreads",
 ] as const;
 export const experimentKeySchema = z.enum(experimentKeys);
 export type ExperimentKey = z.infer<typeof experimentKeySchema>;
@@ -27,6 +28,7 @@ export const defaultExperiments: Experiments = {
   pluginUpdates: false,
   serverRoutes: false,
   inlineVisEmbedAssets: false,
+  replyToThreads: false,
 };
 
 export const earlyAdopterExperiments: Experiments = {
@@ -36,4 +38,5 @@ export const earlyAdopterExperiments: Experiments = {
   pluginUpdates: true,
   serverRoutes: true,
   inlineVisEmbedAssets: true,
+  replyToThreads: true,
 };

@@ -57,8 +57,10 @@ Original }`. `experimental_fullFileContents` is either
   `experimental_useComposerRenderer()` returns `input` (`surface`,
   `submission`, `mentionTriggers`, `commandTriggers`, `resolveMentionLink`,
   `attachments`, `history`, `voice`, sizing and
-  collapse state, and bb's `executionControls`, `handoff` and
-  `compactBeforeSend` controls to place as you like),
+  collapse state, bb's `executionControls` and `compactBeforeSend`
+  controls to place as you like, and `destination`, which you must render
+  whenever it is set: it says where Enter sends, such as a handoff or a
+  Reply to several threads, and carries its own controls),
   `inputLocked`, `focusComposerShortcut`, `decorationSources` (bb's and
   other plugins' highlight rules, in paint order), and host services
   (`threadLinks.parse`/`cached`/`resolve`, `clipboard.readMessage`/

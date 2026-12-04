@@ -9009,3 +9009,111 @@ it("serializes multi-account usage refreshes per provider on hub startup", async
   await vi.waitFor(() => expect(usageCalls).toBe(3));
   expect(maxInFlight).toBe(1);
 });
+
+it("refreshes usage and drops a stale 5h window while a streaming request is in flight", async () => {
+  const now = Date.now();
+  const futureReset = Math.floor(now / 1_000) + 3_600;
+  const sevenDayReset = Math.floor(now / 1_000) + 86_400;
+  let usageCalls = 0;
+  let releaseStream!: () => void;
+  const streamDone = new Promise<void>((resolve) => {
+    releaseStream = resolve;
+  });
+  let signalStreamOpen!: () => void;
+  const streamOpen = new Promise<void>((resolve) => {
+    signalStreamOpen = resolve;
+  });
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      claudeLogin: async () =>
+        claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/usage") {
+          usageCalls += 1;
+          return Response.json({
+            five_hour: null,
+            seven_day: {
+              utilization: 30,
+              resets_at: String(sevenDayReset),
+            },
+          });
+        }
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'event: message_start\ndata: {"type":"message_start"}\n\n',
+              ),
+            );
+            signalStreamOpen();
+            void streamDone.then(() => {
+              controller.close();
+            });
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream",
+            "anthropic-ratelimit-unified-5h-utilization": "0.5",
+            "anthropic-ratelimit-unified-5h-reset": String(futureReset),
+            "anthropic-ratelimit-unified-5h-status": "allowed",
+            "anthropic-ratelimit-unified-7d-utilization": "0.3",
+            "anthropic-ratelimit-unified-7d-reset": String(sevenDayReset),
+            "anthropic-ratelimit-unified-7d-status": "allowed",
+          },
+        });
+      },
+    },
+  });
+
+  const response = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    {
+      headers: authHeaders(fixture.key),
+      body: JSON.stringify({
+        model: "claude-sonnet-4-5",
+        stream: true,
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    },
+  );
+  expect(response.status).toBe(200);
+  const reader = response.body?.getReader();
+  if (reader === undefined) throw new Error("Expected a streaming body.");
+  try {
+    await streamOpen;
+    await reader.read();
+
+    const beforeRefresh = statusSchema.parse(
+      await fixture.host.harness.behavior.callRpc("status.get", null),
+    );
+    expect(beforeRefresh.inFlight).toBe(1);
+    expect(
+      beforeRefresh.accounts[0]?.limitWindows.map((window) => window.slot),
+    ).toEqual(["primary", "secondary"]);
+
+    const usageCallsBefore = usageCalls;
+    await fixture.host.harness.behavior.callRpc("account.refreshUsage", {
+      accountId: fixture.account.id,
+    });
+    expect(usageCalls).toBe(usageCallsBefore + 1);
+
+    const afterRefresh = statusSchema.parse(
+      await fixture.host.harness.behavior.callRpc("status.get", null),
+    );
+    expect(afterRefresh.inFlight).toBe(1);
+    expect(
+      afterRefresh.accounts[0]?.limitWindows.map((window) => window.slot),
+    ).toEqual(["secondary"]);
+  } finally {
+    releaseStream();
+  }
+  while (!(await reader.read()).done) {}
+});

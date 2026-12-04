@@ -429,6 +429,41 @@ describe("MarkdownPreview incremental blocks", () => {
     }
   });
 
+  it("keeps an open details element and settled paragraphs from the first render through the next token", () => {
+    const { wrapper } = createQueryClientTestHarness();
+    const body =
+      "Intro paragraph.\n\n<details>\n<summary>More</summary>\n\nHidden **bold**.\n\n</details>\n\nStreaming";
+    const view = render(
+      <PreviewTree
+        allowHtml
+        content={body}
+        leg="incremental"
+        wrapper={wrapper}
+      />,
+    );
+    const details = view.container.querySelector("details");
+    const paragraphs = [...view.container.querySelectorAll("p")];
+    expect(details).not.toBeNull();
+    details!.open = true;
+    view.rerender(
+      <PreviewTree
+        allowHtml
+        content={`${body} tail`}
+        leg="incremental"
+        wrapper={wrapper}
+      />,
+    );
+    expect(view.container.querySelector("details")).toBe(details);
+    expect(details!.open).toBe(true);
+    const nextParagraphs = [...view.container.querySelectorAll("p")];
+    paragraphs.slice(0, -1).forEach((paragraph, index) => {
+      expect(nextParagraphs[index]).toBe(paragraph);
+    });
+    expect([...view.container.querySelectorAll("p")].at(-1)?.textContent).toBe(
+      "Streaming tail",
+    );
+  });
+
   it("only appends DOM for new blocks and never mutates settled blocks while content grows", () => {
     const blocks = [
       "# Plan\n\n",

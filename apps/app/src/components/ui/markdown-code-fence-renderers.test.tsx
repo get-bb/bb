@@ -307,12 +307,7 @@ describe("code fence renderers in assistant messages", () => {
     }
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
-    expect(
-      view.container
-        .querySelectorAll("[data-markdown-preview]")[0]
-        ?.contains(screen.getByTestId("stateful-fence")),
-    ).toBe(true);
+    ).toHaveLength(1);
 
     view.rerender(
       assistantMessage(
@@ -328,7 +323,7 @@ describe("code fence renderers in assistant messages", () => {
     expect(mounts).toBe(1);
   });
 
-  it("numbers fences across the settled and streaming regions of one reply", () => {
+  it("numbers fences across the settled prefix and the live tail of one reply", () => {
     const registry = buildCodeFenceRendererRegistry(
       [slot(UiFence)],
       {},
@@ -345,7 +340,7 @@ describe("code fence renderers in assistant messages", () => {
     );
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(renderedFences()).toEqual([
       { code: "{ settled }", status: "closed", index: "0" },
       { code: "{ tail", status: "streaming", index: "1" },
@@ -720,9 +715,28 @@ describe("a fence whose plugin renderer is still loading", () => {
     ["plugins settled without the renderer", true, 600, SETTLED_BOOT],
   ])("shows BB's code block when %s", (_label, finished, width, boot) => {
     drawOnce(!finished);
+    if (boot === SETTLED_BOOT) {
+      markPluginFrontendBootStarted();
+      markPluginFrontendsSettled();
+    }
     const { container } = reopen(width, boot);
     expect(container.querySelector("[data-code-fence-reserved]")).toBeNull();
     expect(container.textContent).toContain("{ pending }");
+  });
+
+  it("keeps the box the renderer last drew while it waits for its plugin past the loading deadline, with the code and status inside", () => {
+    drawOnce(false);
+    markPluginFrontendBootStarted();
+    const { container } = reopen(600, SETTLED_BOOT);
+    const reserved = container.querySelector<HTMLElement>(
+      "[data-code-fence-reserved]",
+    );
+    expect(reserved?.style.height).toBe("320px");
+    expect(reserved?.style.marginTop).toBe("12px");
+    expect(reserved?.textContent).toContain("{ pending }");
+    expect(
+      reserved?.querySelector('[role="status"]')?.textContent ?? null,
+    ).toBe("Waiting for demo to load.");
   });
 
   it.each([

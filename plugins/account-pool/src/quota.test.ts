@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { AccountQuota, LimitWindow } from "./contracts.js";
-import { longestWindowPace, longestWindowResetAt } from "./quota.js";
+import {
+  EMPTY_FAMILY_WEEKLY,
+  type AccountQuota,
+  type LimitWindow,
+} from "./contracts.js";
+import {
+  isQuotaExhausted,
+  longestWindowPace,
+  longestWindowResetAt,
+  quotaFromHeaders,
+} from "./quota.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -87,5 +96,111 @@ describe("longestWindowPace", () => {
       ),
     ).toBe(1);
     expect(longestWindowPace(quota([weekly(0.9, -1)]), NOW)).toBe(1);
+  });
+});
+
+const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111";
+const HEADER_NOW = Date.parse("2026-11-06T02:05:00Z");
+const FUTURE_RESET = Date.parse("2026-11-06T04:00:00Z");
+const SEVEN_DAY_RESET = Date.parse("2026-11-10T00:00:00Z");
+
+function headerQuota(limitWindows: LimitWindow[]): AccountQuota {
+  return {
+    accountId: ACCOUNT_ID,
+    usageRestriction: null,
+    extraUsage: null,
+    representativeClaim: null,
+    familyWeekly: EMPTY_FAMILY_WEEKLY,
+    limitWindows,
+    observedAt: 1,
+    heldUntil: null,
+    error: null,
+  };
+}
+
+function headerWindow(
+  slot: LimitWindow["slot"],
+  utilization: number,
+  resetAt: number,
+  status: string,
+): LimitWindow {
+  return {
+    slot,
+    windowMinutes: slot === "primary" ? 300 : 10_080,
+    utilization,
+    resetAt,
+    status,
+    observedAt: 1,
+    source: "header",
+  };
+}
+
+describe("quotaFromHeaders", () => {
+  it("drops a stale 5h window when unified rate-limit headers omit 5h", () => {
+    const previous = headerQuota([
+      headerWindow("primary", 1, FUTURE_RESET, "rejected"),
+      headerWindow("secondary", 0.2, SEVEN_DAY_RESET, "allowed"),
+    ]);
+    const next = quotaFromHeaders(
+      ACCOUNT_ID,
+      new Headers({
+        "anthropic-ratelimit-unified-7d-utilization": "0.4",
+        "anthropic-ratelimit-unified-7d-reset": String(SEVEN_DAY_RESET / 1_000),
+        "anthropic-ratelimit-unified-7d-status": "allowed",
+      }),
+      previous,
+      "sonnet",
+      HEADER_NOW,
+    );
+    expect(next.limitWindows).toEqual([
+      {
+        slot: "secondary",
+        windowMinutes: 10_080,
+        utilization: 0.4,
+        resetAt: SEVEN_DAY_RESET,
+        status: "allowed",
+        observedAt: HEADER_NOW,
+        source: "header",
+      },
+    ]);
+    expect(next.observedAt).toBe(HEADER_NOW);
+    expect(isQuotaExhausted(previous, null, HEADER_NOW)).toBe(true);
+    expect(isQuotaExhausted(next, null, HEADER_NOW)).toBe(false);
+  });
+
+  it("keeps windows when unified headers report no window at all", () => {
+    const previous = headerQuota([
+      headerWindow("primary", 0.5, FUTURE_RESET, "allowed"),
+      headerWindow("secondary", 1, SEVEN_DAY_RESET, "rejected"),
+    ]);
+    const next = quotaFromHeaders(
+      ACCOUNT_ID,
+      new Headers({
+        "anthropic-ratelimit-unified-status": "rejected",
+        "anthropic-ratelimit-unified-representative-claim": "seven_day",
+      }),
+      previous,
+      "sonnet",
+      HEADER_NOW,
+    );
+    expect(next.limitWindows).toEqual(previous.limitWindows);
+    expect(next.observedAt).toBe(HEADER_NOW);
+    expect(isQuotaExhausted(next, null, HEADER_NOW)).toBe(true);
+  });
+
+  it("preserves existing windows when a response has no unified rate-limit headers", () => {
+    const previous = headerQuota([
+      headerWindow("primary", 0.5, FUTURE_RESET, "allowed"),
+      headerWindow("secondary", 0.3, SEVEN_DAY_RESET, "allowed"),
+    ]);
+    const next = quotaFromHeaders(
+      ACCOUNT_ID,
+      new Headers({ "content-type": "application/json" }),
+      previous,
+      "sonnet",
+      HEADER_NOW,
+    );
+    expect(next.limitWindows).toEqual(previous.limitWindows);
+    expect(next.observedAt).toBe(1);
   });
 });

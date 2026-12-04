@@ -27,6 +27,11 @@ export interface PostHogBackendOptions {
   fetch: typeof fetch;
 }
 
+export const CLICKHOUSE_ONLY_EVENTS: ReadonlySet<string> = new Set([
+  "thread_created",
+  "user_message_sent",
+]);
+
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 
 function countryName(code: string): string | null {
@@ -71,14 +76,17 @@ export function createPostHogBackend(
   const url = `${options.host.replace(/\/+$/, "")}/batch/?ip=0`;
   return {
     async send(batch, location) {
-      if (batch.events.length === 0) return "stored";
+      const events = batch.events.filter(
+        (event) => !CLICKHOUSE_ONLY_EVENTS.has(event.name),
+      );
+      if (events.length === 0) return "stored";
       const locationProperties = postHogLocationProperties(location);
       const response = await options.fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           api_key: options.projectKey,
-          batch: batch.events.map((event) => ({
+          batch: events.map((event) => ({
             event: event.name,
             distinct_id: batch.installId,
             uuid: event.id,

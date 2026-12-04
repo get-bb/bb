@@ -71,8 +71,7 @@ export function normalizeAcpLaunchSpec(spec: AcpLaunchSpec): AcpLaunchSpec {
   } = spec;
   const permissionCliHasMode =
     permissionCli?.full !== undefined ||
-    permissionCli?.workspaceWrite !== undefined ||
-    permissionCli?.readonly !== undefined;
+    permissionCli?.workspaceWrite !== undefined;
   return {
     displayName,
     command,

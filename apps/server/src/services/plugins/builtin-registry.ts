@@ -206,6 +206,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "bulk-reply",
+    pluginId: "bulk-reply",
+    defaultEnabled: true,
+  },
+  {
     name: "agent-annotations",
     pluginId: "agent-annotations",
     defaultEnabled: false,

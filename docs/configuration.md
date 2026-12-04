@@ -361,16 +361,23 @@ telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
 Worker checks each batch, adds approximate location (country, region, city)
 from Cloudflare without passing on the IP address, and forwards it to PostHog
 with `$process_person_profile: false`, so PostHog keeps no person profile for
-an install. Batches carry a random install id, app version, install kind,
+an install. It also writes every event to bb's own ClickHouse database
+(`apps/telemetry/db`). Batches carry a random install id, app version, install kind,
 platform, OS release, architecture, and Node version. The id lives in
 `telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
 read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
 (not `bb.db`) and is sent on the next start; opting out deletes it.
-Threads and messages are counted, not sent one by one: the counts go out as
-`usage_counts` events, one per period, provider, and initiator, with
+Threads and messages are recorded twice. They are counted, and the counts go
+out as `usage_counts` events, one per period, provider, and initiator, with
 `threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
 `period_start` (UTC). A period is sent once it is over, or at shutdown for the
-period so far.
+period so far. Each one is also sent with the next batch as its own
+`thread_created` or `user_message_sent` event, with `provider`, `initiator`,
+`is_child_thread`, and for a message `message_source` (`thread_create`,
+`thread_send`, or `queued_message`): no thread id, title, or content. The
+Worker keeps these two events out of PostHog, which gets only the counts, and
+writes them to ClickHouse. When more than 1,000 events are waiting to be sent,
+the oldest of these two is dropped first; the counts still include it.
 The server sends events such as `app_started`, `telemetry_disabled`, and
 `plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
@@ -782,9 +789,37 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (ACP `session/set_config_option` reasoning), `nativeSkillRoots`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
-(permission-mode launch flags), `supportsManualCompaction` (bb hides
+(permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
 `omp`, or `fx`).
+
+`permissionCli` sets the launch flags for each permission mode: `full` for the
+`full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
+for the thread's mode after the first `insertAfterArgs` entries of `args`. The
+default is `0`, which puts the flags before all `args`. When `command` is a
+shell that runs a script, the flags must come after the script. Set
+`insertAfterArgs` to the length of `args`, so that the flags arrive in `"$@"`:
+
+```json
+{
+  "id": "my-agent",
+  "displayName": "My agent",
+  "command": "/bin/sh",
+  "args": ["-c", "exec my-agent acp \"$@\"", "my-agent"],
+  "permissionCli": {
+    "full": ["--dangerously-skip-permissions"],
+    "insertAfterArgs": 3
+  }
+}
+```
+
+If `insertAfterArgs` is `0` here, the shell reads the flag as its own option,
+rejects it, and exits before the agent starts.
+
+`insertAfterArgs` moves only the `permissionCli` flags. bb puts the
+`modelCli` and `reasoningCli` flags before all `args`, so do not set them on a
+shell wrapper. A value larger than the length of `args` puts the flags after
+all `args`.
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
@@ -1194,7 +1229,8 @@ plugin's rules. The app adds the attribute to every element labeled
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
-each database. Every 100 ms it reads the WAL index header and runs
+each database. Every 100 ms it asks that connection for the WAL's size with
+`wal_checkpoint(NOOP)`, which copies nothing, and runs
 `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
 lacks, the same point SQLite's default autocheckpoint would; it checkpoints
 right away again while the WAL holds 4,096 frames or more and is still
@@ -1219,8 +1255,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
-`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
+`inlineVisEmbedAssets`, and `replyToThreads`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1272,6 +1308,12 @@ either way.
   never sends the bb connect session cookie, so without embedding those files
   fail to load remotely. While it is off, they load from the file routes as
   before.
+- `replyToThreads` (on for early adopters) shows the Bulk reply plugin's
+  Reply to N threads in the sidebar selection menu. It opens one composer
+  whose message is sent to every selected thread as a follow-up, queued
+  behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
+  with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
+  `bb bulk-reply send` command works either way.
 
 ## Thread Timeline Window
 
@@ -1466,7 +1508,10 @@ all-or-selected host list, set on its autosaving plugin page or with
 
 The builtin Push notifications plugin's `mobileEnabled`, `webEnabled`, and
 `desktopEnabled` booleans default to `true`. `expoPushUrl` (default
-`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send.
+`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send;
+delivery receipts are read from `getReceipts` next to it, 15 to 20 minutes after
+a send and also after a server restart, and devices they report as unregistered
+are removed.
 `defaultLevel` (default `all`) and `childLevel` (default `input-only`) set
 top-level and child thread levels. `activeDeviceFirst` (default `false`) sends
 thread notifications first to the kind of device (phone, browser, or desktop

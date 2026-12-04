@@ -125,6 +125,7 @@ function createTurnSubmitCommand(
       projectId: "project-router",
       providerId: args.providerId ?? "fake",
       providerThreadId: args.providerThreadId ?? "provider-thread-router",
+      providerThreadPrompted: true,
       instructions: "Be a helpful coding agent.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],

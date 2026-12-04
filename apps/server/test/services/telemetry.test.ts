@@ -132,36 +132,51 @@ describe("telemetry service", () => {
 
   it("sends thread and message counts once their day is over", async () => {
     const telemetry = await createTelemetryService(baseArgs());
-    telemetry.count({ name: "thread_created", provider: "codex" });
     telemetry.count({
-      name: "message_sent",
+      name: "thread_created",
       provider: "codex",
-      initiator: "user",
+      isChildThread: false,
     });
     telemetry.count({
       name: "message_sent",
       provider: "codex",
       initiator: "user",
+      isChildThread: false,
+      messageSource: "thread_create",
+    });
+    telemetry.count({
+      name: "message_sent",
+      provider: "codex",
+      initiator: "user",
+      isChildThread: false,
+      messageSource: "thread_send",
     });
     telemetry.count({
       name: "thread_created",
       provider: "claude-code",
       initiator: "automation",
+      isChildThread: true,
     });
 
     await telemetry.flush();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      sent().flatMap((batch) => batch.events.map((event) => event.name)),
+    ).not.toContain("usage_counts");
 
     clock = new Date("2026-12-01T00:00:05.000Z");
     telemetry.count({
       name: "message_sent",
       provider: "codex",
       initiator: "user",
+      isChildThread: false,
+      messageSource: "thread_send",
     });
     await telemetry.flush();
 
-    const events = sent().flatMap((batch) => batch.events);
-    expect(events).toEqual([
+    const counts = sent()
+      .flatMap((batch) => batch.events)
+      .filter((event) => event.name === "usage_counts");
+    expect(counts).toEqual([
       {
         id: expect.any(String),
         name: "usage_counts",
@@ -216,14 +231,121 @@ describe("telemetry service", () => {
     ]);
   });
 
+  it("also sends each thread and message as its own event within the minute", async () => {
+    const telemetry = await createTelemetryService(baseArgs());
+    runWithTelemetryRequest(
+      { appSurface: "desktop", accessRoute: "loopback" },
+      () => {
+        telemetry.count({
+          name: "thread_created",
+          provider: "codex",
+          initiator: "user",
+          isChildThread: true,
+        });
+        telemetry.count({
+          name: "message_sent",
+          provider: "codex",
+          initiator: "user",
+          isChildThread: true,
+          messageSource: "queued_message",
+        });
+      },
+    );
+    telemetry.count({
+      name: "thread_created",
+      provider: "pi",
+      isChildThread: false,
+    });
+    await telemetry.flush();
+
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]?.events).toEqual([
+      {
+        id: expect.any(String),
+        name: "thread_created",
+        timestamp: clock.toISOString(),
+        properties: {
+          provider: "codex",
+          initiator: "user",
+          is_child_thread: true,
+          app_surface: "desktop",
+          access_route: "loopback",
+        },
+      },
+      {
+        id: expect.any(String),
+        name: "user_message_sent",
+        timestamp: clock.toISOString(),
+        properties: {
+          provider: "codex",
+          initiator: "user",
+          is_child_thread: true,
+          message_source: "queued_message",
+          app_surface: "desktop",
+          access_route: "loopback",
+        },
+      },
+      {
+        id: expect.any(String),
+        name: "thread_created",
+        timestamp: clock.toISOString(),
+        properties: {
+          provider: "pi",
+          is_child_thread: false,
+          app_surface: "web",
+        },
+      },
+    ]);
+  });
+
+  it("gives up per-thread and per-message events first when the queue is full", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    const telemetry = await createTelemetryService(baseArgs());
+    telemetry.capture({ name: "app_started" });
+    for (let index = 0; index < 1_200; index += 1) {
+      telemetry.count({
+        name: "message_sent",
+        provider: "codex",
+        isChildThread: false,
+        messageSource: "thread_send",
+      });
+    }
+    telemetry.capture({ name: "telemetry_disabled" });
+    await telemetry.flush();
+
+    const persisted = JSON.parse(
+      await readFile(join(dataDir, "telemetry-outbox.json"), "utf8"),
+    ) as {
+      counts: { messages_sent: number }[];
+      queue: { name: string }[];
+      inflight: { name: string }[];
+    };
+    const kept = [...persisted.inflight, ...persisted.queue].map(
+      (event) => event.name,
+    );
+    expect(kept).toHaveLength(1_000);
+    expect(kept[0]).toBe("app_started");
+    expect(kept.at(-1)).toBe("telemetry_disabled");
+    expect(kept.filter((name) => name === "user_message_sent")).toHaveLength(
+      998,
+    );
+    expect(persisted.counts).toEqual([
+      expect.objectContaining({ messages_sent: 1_200 }),
+    ]);
+  });
+
   it("keeps unsent telemetry on disk and resends the same ids after a restart", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     const first = await createTelemetryService(baseArgs());
     first.capture({ name: "app_started" });
-    first.count({ name: "thread_created", provider: "codex" });
+    first.count({
+      name: "thread_created",
+      provider: "codex",
+      isChildThread: false,
+    });
     await first.stop();
     const failedIds = sent()[0]?.events.map((event) => event.id);
-    expect(failedIds).toHaveLength(2);
+    expect(failedIds).toHaveLength(3);
     await expect(readdir(dataDir)).resolves.toContain("telemetry-outbox.json");
 
     fetchMock.mockReset();
@@ -340,7 +462,11 @@ describe("telemetry service", () => {
     });
     telemetry.setEnabled(true);
     telemetry.capture({ name: "app_started" });
-    telemetry.count({ name: "thread_created", provider: "codex" });
+    telemetry.count({
+      name: "thread_created",
+      provider: "codex",
+      isChildThread: false,
+    });
     await telemetry.stop();
 
     expect(fetchMock).not.toHaveBeenCalled();
@@ -357,7 +483,11 @@ describe("telemetry service", () => {
       };
       const telemetry = await createTelemetryService(args);
       telemetry.capture({ name: "app_started" });
-      telemetry.count({ name: "thread_created", provider: "codex" });
+      telemetry.count({
+        name: "thread_created",
+        provider: "codex",
+        isChildThread: false,
+      });
       await telemetry.stop();
       expect(fetchMock).not.toHaveBeenCalled();
 
@@ -368,7 +498,11 @@ describe("telemetry service", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       // Opting out sends what was recorded while on, then keeps nothing.
-      telemetry.count({ name: "thread_created", provider: "codex" });
+      telemetry.count({
+        name: "thread_created",
+        provider: "codex",
+        isChildThread: false,
+      });
       telemetry.capture({ name: "telemetry_disabled" });
       setAppSettings(db, { ...getAppSettings(db), telemetryEnabled: false });
       telemetry.setEnabled(false);
@@ -376,6 +510,7 @@ describe("telemetry service", () => {
       telemetry.capture({ name: "app_started" });
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
       expect(sent()[1]?.events.map((event) => event.name)).toEqual([
+        "thread_created",
         "telemetry_disabled",
         "usage_counts",
       ]);

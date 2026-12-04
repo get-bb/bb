@@ -230,9 +230,12 @@ const hostDaemonExistingThreadRuntimeContextSchema =
     providerThreadId: z.string().min(1),
   });
 
-const turnResumeContextSchema =
-  hostDaemonExistingThreadRuntimeContextSchema.omit({
+const turnResumeContextSchema = hostDaemonExistingThreadRuntimeContextSchema
+  .omit({
     options: true,
+  })
+  .extend({
+    providerThreadPrompted: z.boolean(),
   });
 
 const hostDaemonEnvironmentTargetSchema = z
@@ -2231,10 +2234,18 @@ export const hostDaemonCommandSchema =
   hostDaemonCommandSchemaForTransport("settled");
 export const hostDaemonOnlineRpcCommandSchema =
   hostDaemonCommandSchemaForTransport("onlineRpc");
-export const hostDaemonRpcCommandSchema = z.union([
-  hostDaemonOnlineRpcCommandSchema,
-  hostDaemonCommandSchema,
-]);
+
+const [firstRpcCommandSchema, ...remainingRpcCommandSchemas] = Object.values(
+  hostDaemonCommandRegistry,
+).map(({ schema }) => schema);
+if (!firstRpcCommandSchema)
+  throw new Error("Host RPC command registry is empty");
+
+export const hostDaemonRpcCommandSchema: z.ZodType<HostDaemonRpcCommand> =
+  z.discriminatedUnion("type", [
+    firstRpcCommandSchema,
+    ...remainingRpcCommandSchemas,
+  ]);
 export const hostDaemonRpcCommandTypeSchema = z.union([
   hostDaemonOnlineRpcCommandTypeSchema,
   hostDaemonSettledCommandTypeSchema,

@@ -381,6 +381,61 @@ describe("FilePreview", () => {
     ).toBe(true);
   });
 
+  it("reapplies the target line marker after a tail-only edit remounts a capped preview", async () => {
+    const prefixLines = Array.from(
+      { length: SOURCE_CODE_MAX_LINES },
+      (_, index) => `line ${index + 1}`,
+    );
+    const firstContents = [...prefixLines, "tail version 1"].join("\n");
+    const secondContents = [...prefixLines, "tail version 2"].join("\n");
+
+    const view = render(
+      <FilePreview
+        headerMode="none"
+        path="src/generated.ts"
+        state={{
+          kind: "ready",
+          file: { name: "generated.ts", contents: firstContents },
+          lineRange: { startLineNumber: 2, endLineNumber: 2 },
+          textPreviewKind: null,
+        }}
+      />,
+    );
+
+    const firstMount = await screen.findByTestId("pierre-file");
+    const firstInstanceId = firstMount.dataset.instanceId;
+    await waitFor(() => {
+      expect(
+        firstMount.shadowRoot
+          ?.querySelector('[data-line="2"]')
+          ?.hasAttribute("data-bb-source-code-target-line"),
+      ).toBe(true);
+    });
+
+    view.rerender(
+      <FilePreview
+        headerMode="none"
+        path="src/generated.ts"
+        state={{
+          kind: "ready",
+          file: { name: "generated.ts", contents: secondContents },
+          lineRange: { startLineNumber: 2, endLineNumber: 2 },
+          textPreviewKind: null,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      const remounted = screen.getByTestId("pierre-file");
+      expect(remounted.dataset.instanceId).not.toBe(firstInstanceId);
+      expect(
+        remounted.shadowRoot
+          ?.querySelector('[data-line="2"]')
+          ?.hasAttribute("data-bb-source-code-target-line"),
+      ).toBe(true);
+    });
+  });
+
   it("keeps a single code view mount when the highlighted file cache resolves", async () => {
     const cacheKey =
       "file-preview:/api/v1/projects/proj/files/content:thread-read-state.ts";

@@ -1,0 +1,6 @@
+{$TELEMETRY_DB_HOSTNAME} {
+	request_body {
+		max_size 16MB
+	}
+	reverse_proxy clickhouse:8123
+}

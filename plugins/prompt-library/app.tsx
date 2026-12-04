@@ -89,6 +89,7 @@ function scopeTargets(
     case "queued-message":
       return { projectId: contextProjectId, threadId: scope.threadId };
     case "new-thread":
+    case "threads":
       return { projectId: scope.projectId, threadId: null };
   }
 }

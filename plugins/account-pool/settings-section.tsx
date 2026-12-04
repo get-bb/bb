@@ -838,7 +838,9 @@ function DialogFrame({
           <span className="sr-only">Close</span>
         </DialogClose>
       </DialogHeader>
-      <div className="min-h-0 space-y-5 overflow-y-auto">{children}</div>
+      <div className="-m-1 min-h-0 space-y-5 overflow-y-auto p-1">
+        {children}
+      </div>
       {footer === null ? null : (
         <DialogFooter className="flex-row items-center gap-2 sm:space-x-0">
           {footer}

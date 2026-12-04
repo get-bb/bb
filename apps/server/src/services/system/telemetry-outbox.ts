@@ -8,6 +8,10 @@ export const TELEMETRY_OUTBOX_FILE_NAME = "telemetry-outbox.json";
 
 const MAX_QUEUED_EVENTS = 1000;
 const MAX_BATCH_EVENTS = 500;
+const COUNTED_EVENT_NAMES: ReadonlySet<string> = new Set([
+  "thread_created",
+  "user_message_sent",
+]);
 
 export type TelemetryPropertyValue = string | number | boolean | null;
 
@@ -112,7 +116,10 @@ export class TelemetryOutbox {
   enqueue(event: TelemetryWireEvent): void {
     this.queue.push(event);
     if (this.queue.length > MAX_QUEUED_EVENTS) {
-      this.queue.splice(0, this.queue.length - MAX_QUEUED_EVENTS);
+      const counted = this.queue.findIndex((queued) =>
+        COUNTED_EVENT_NAMES.has(queued.name),
+      );
+      this.queue.splice(counted === -1 ? 0 : counted, 1);
     }
     this.dirty = true;
   }

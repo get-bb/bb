@@ -42,6 +42,7 @@ const unavailableSystemConfig: SystemConfigResponse = {
     pluginUpdates: false,
     serverRoutes: false,
     inlineVisEmbedAssets: false,
+    replyToThreads: false,
   },
   requireSignIn: false,
   appearance: defaultAppTheme,

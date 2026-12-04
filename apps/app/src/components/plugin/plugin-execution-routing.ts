@@ -24,5 +24,11 @@ export function resolvePluginExecutionRouting(
       },
     };
   }
+  if (routing?.kind === "project") {
+    return {
+      key: `project:${routing.projectId}`,
+      routing: { query: { projectId: routing.projectId }, newMachine: false },
+    };
+  }
   return { key: "primary", routing: { query: {}, newMachine: false } };
 }

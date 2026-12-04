@@ -3,6 +3,7 @@ import AiContentGenerator01Icon from "@hugeicons/core-free-icons/AiContentGenera
 import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 import Archive03Icon from "@hugeicons/core-free-icons/Archive03Icon";
 import ArrowReloadHorizontalIcon from "@hugeicons/core-free-icons/ArrowReloadHorizontalIcon";
+import ArrowTurnBackwardIcon from "@hugeicons/core-free-icons/ArrowTurnBackwardIcon";
 import AudioWave01Icon from "@hugeicons/core-free-icons/AudioWave01Icon";
 import BellDotIcon from "@hugeicons/core-free-icons/BellDotIcon";
 import Book02Icon from "@hugeicons/core-free-icons/Book02Icon";
@@ -57,6 +58,7 @@ const PLUGIN_ICONS: Readonly<Record<string, IconSvgElement | undefined>> = {
   AppWindow: BrowserIcon,
   Archive: Archive03Icon,
   ArrowReloadHorizontal: ArrowReloadHorizontalIcon,
+  ArrowTurnBackward: ArrowTurnBackwardIcon,
   AudioLines: AudioWave01Icon,
   BellDot: BellDotIcon,
   Brain: BrainIcon,

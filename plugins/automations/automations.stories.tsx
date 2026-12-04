@@ -319,6 +319,7 @@ function PromptVariant({
       <AgentAutomationDefinition
         execution={execution}
         editing={editing}
+        projectId={value.projectId}
         personalProject={value.projectId === "proj_personal"}
         projectContextLabel={
           projectLabel ??

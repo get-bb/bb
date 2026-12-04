@@ -116,6 +116,7 @@ describe("web normalization integration", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,
         clientRequestId: "creq_23456789ab",
@@ -136,6 +137,7 @@ describe("web normalization integration", () => {
         !webSearchEvents.some((event) => matchesExpectedWebQuery(event.item))
       ) {
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ac",
@@ -190,6 +192,7 @@ describe("web normalization integration", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,
         clientRequestId: "creq_23456789ab",
@@ -254,6 +257,7 @@ describe("web normalization integration", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,
         clientRequestId: "creq_23456789ab",

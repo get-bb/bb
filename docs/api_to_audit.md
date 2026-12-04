@@ -181,8 +181,9 @@ highlight rule into `decorationSources`.
 
 `experimental_useComposerRenderer()` carries `input` (the surface, submission,
 typeahead, attachments, history, voice, sizing and collapse state, and bb's
-execution controls, handoff banner and compact-before-send chip, named so the
-composer chooses where they go) and host services (`threadLinks`,
+execution controls and compact-before-send chip, named so the composer
+chooses where they go, plus `destination`, which the composer must render)
+and host services (`threadLinks`,
 `clipboard`, `attachmentSrc`, app key dispatch, toasts). The composer's
 scope and draft key come from `useComposer().scope` and `.key`, which inside
 the box are bound to the box's host.
@@ -195,7 +196,20 @@ next queued message, stay with the host. `input.resolveMentionLink` says what cl
 pill does, opening attachment mentions and tiles in bb's viewer; core's
 timeline, the thread view's attachment opener and the composer share that
 opener. `input.maxHeight` caps the box where the host has limited room (the
-compact New thread home), so the host no longer measures the composer's DOM. `experimental_ComposerRoot` takes the composer's
+compact New thread home), so the host no longer measures the composer's DOM.
+`input.destination` (SDK 0.6.227) says where the message goes when that is
+not the box's own thread or the New thread screen: the handoff banner
+(`FollowUpPromptBox`) and the recipients row a plugin passes to
+`experimental_FollowUpComposer` (Bulk reply's). Unlike the controls above it
+is required output: a box that drops it leaves the user typing without
+knowing where Enter sends. It replaces `input.handoff`; `ComposerBox` still
+passes the same node as `handoff` for composers built against older SDKs,
+but the name is gone from the types and docs. Contract tests:
+`composer-contract.test.tsx` renders the follow-up composer against bb's
+composer and the minimal composer and checks the destination and its
+controls, and that `handoff` mirrors it. Stabilization: decide whether hosts
+should fall back to rendering `destination` outside a box that reports it
+cannot place it. `experimental_ComposerRoot` takes the composer's
 root element and its editor and does the wiring core used to ask each
 composer for: it publishes the editor to `useComposer()`, routes bb's and
 other plugins' composer commands, and registers pane focus and thread drops.
@@ -316,8 +330,8 @@ composer's `PluginComposerApi`, rebindable under
 `plugin:<plugin-id>/<command-id>` and sharing the `app.commands` id namespace.
 
 `scopes` takes the composer kinds of `ComposerCustomization.scopes`
-(`"thread"`, `"queued-message"`, `"new-thread"`; the sent-message editor
-reports `"thread"`), and `isAvailable(context)` gets the context `run` would
+(`"thread"`, `"queued-message"`, `"new-thread"`, `"threads"`; the
+sent-message editor reports `"thread"`), and `isAvailable(context)` gets the context `run` would
 get. Both feed the availability predicate of `useComposerCommand`
 (`apps/app/src/components/promptbox/composer-commands.tsx`), the hook bb's own
 `composer.focus` command registers through: out of scope, unavailable or
@@ -2190,8 +2204,9 @@ a user-installed CLI.
 - Probes: `resolveExecutablePath` returns an absolute path or null, and on
   Windows prefers a PATHEXT match such as an npm `.cmd` launcher.
   `readCliVersion` runs `--version` with stdin closed and returns the first
-  valid SemVer token or null. `commandOutput` returns trimmed stdout+stderr
-  or null. `versionFrom` is a pure parser that returns a SemVer token, or null,
+  valid SemVer token or null. `commandOutput` returns trimmed stdout, or
+  null when the command fails; stderr is ignored so warnings cannot corrupt
+  JSON output such as `npm view --json`. `versionFrom` is a pure parser that returns a SemVer token, or null,
   from a string. The others are `npmLatestVersion` and
   `probeNpmGlobalPackage`. Every probe except `versionFrom` takes an optional
   env to search and run with; without one it uses the bridge's own
@@ -3115,6 +3130,45 @@ Docs: `testing.md`.
    falls back when no closing tag matches. Decide whether a full parser is
    owed before the scan is a promise.
 
+## `experimental_sandboxTempDir` (`@get-bb/plugin-sdk/testing/vitest-global-setup`)
+
+The subpath's default export is a Vitest `globalSetup` that calls
+`experimental_sandboxTempDir()`. It points `TMPDIR`, `TEMP` and `TMP` at a
+fresh `bb-vt-*` directory under `os.tmpdir()`, and `GIT_CONFIG_GLOBAL` at an
+empty `gitconfig` file inside it so a developer's Git settings, such as
+signing, cannot break Git commands that tests run. Its teardown restores the
+four variables, awaits each `beforeRemove(sandboxPath)` callback, and deletes
+the directory. Teardown runs in Vitest's main process. Vitest stops workers with
+SIGTERM, so worker `exit` handlers never run; deleting the sandbox from the
+main process still removes what workers leave in `os.tmpdir()`, including the
+`createFakePluginHost` storage directories of hosts that were never disposed. Nested setups in one process share one
+sandbox through a `Symbol.for` key on `globalThis`, and the last teardown
+removes it.
+
+Core uses the same path. The root `vitest.global-tmpdir.ts`, which
+`defineWorkspaceTestConfig` installs for workspace suites, calls
+`experimental_sandboxTempDir({ beforeRemove: killProcessesReferencingPath })`.
+Every first-party plugin whose suite does not use `defineWorkspaceTestConfig`
+names the subpath in `test.globalSetup`.
+
+Docs: `testing.md`.
+
+**Audit before stabilizing.**
+
+1. **Runner coupling.** The default export follows Vitest's `globalSetup`
+   contract. Decide whether other runners need an entry, or whether the named
+   function is enough for them.
+2. **Environment scope.** The sandbox owns `GIT_CONFIG_GLOBAL` as well as
+   the temp dir variables. Decide whether more global tool configuration
+   belongs in it, and whether the name should say more than temp dir.
+3. **Removal failures.** Teardown throws when the sandbox cannot be deleted
+   after retries, which fails the run. On Windows a lingering child process
+   can hold a file open. Decide whether the SDK should sweep such processes
+   itself, as core's `beforeRemove` does, instead of leaving it to callers.
+4. **Path length.** The sandbox adds `bb-vt-XXXXXX` to every temp path, which
+   counts toward Windows' 260-character limit. Confirm that the prefix stays
+   short enough for git-heavy suites.
+
 ## `experimental_trackChildProcesses`, `experimental_createProcessLifeline` and `experimental_createDescendantPipe` (`@get-bb/plugin-sdk/testing`)
 
 Test fixtures for observing processes by handle instead of by PID. A PID check
@@ -3466,8 +3520,13 @@ Docs: `frontend-renderer-slots.md`, `frontend-components.md`.
 
 bb's execution picker as a controlled
 `{ providerId, model, reasoningLevel, serviceTier? }` component. It has
-optional host/environment `routing`, `allowProviderChange`, `align` and
-`disabled`, and the composer's catalog and normalization policy.
+optional host/environment `routing`, `allowProviderChange`, `align`,
+`disabled` and `mixed`, and the composer's catalog and normalization policy.
+`mixed` (SDK 0.6.227) shows "Mixed" with no model checked and hides
+reasoning and speed until the user picks a model, for a picker that stands
+for several threads with different settings; the picker reports nothing
+until that pick. Bulk reply is the caller; core's `ModelReasoningPicker`
+takes the same flag.
 
 Docs: `frontend-components.md`.
 
@@ -3478,8 +3537,12 @@ Docs: `frontend-components.md`.
    verified default rather than wait for an explicit model click.
 2. **Routing.** Omitted `routing` follows the server's primary-machine routing;
    `{ kind: "host", hostId }` and `{ kind: "environment", environmentId }`
-   cover machine- and workspace-dependent catalogs. Confirm those two routes
-   are sufficient before stabilizing the discriminated union.
+   cover machine- and workspace-dependent catalogs, and
+   `{ kind: "project", projectId }` follows the machine new threads in that
+   project default to (Automations' "Project default" environment, whose
+   threads run on a non-server machine when the server machine has no checkout
+   of the project). Confirm these three routes are sufficient before
+   stabilizing the discriminated union.
 3. **Capability policy.** Confirm an unsupported provider should omit
    `serviceTier` while supported providers retain the controlled tier, and that
    reasoning should continue using the composer's closest-supported policy.
@@ -3492,6 +3555,9 @@ Docs: `frontend-components.md`.
 5. **Scope.** Validate settings and compact-form usage in external plugins,
    especially whether they need an explicit loading/error callback. Tasks and
    Automations currently rely on the picker-owned loading/error UI.
+6. **Mixed.** One flag stands for "these threads' model, reasoning or speed
+   differ". Confirm a caller never needs to keep a shared model while only
+   reasoning differs, which this cannot express.
 
 ## `experimental_PermissionModePicker` (`@get-bb/plugin-sdk/app`)
 
@@ -3625,6 +3691,46 @@ Docs: `frontend-components.md`.
    the personal-project id with a `personal` workspace. Confirm unconditional
    project switching is right for embedded plugin workflows, rather than
    adding an explicit project-locking policy.
+
+## `experimental_FollowUpComposer` (`@get-bb/plugin-sdk/app`)
+
+SDK 0.6.227. The host-owned composer box for a message to threads that
+already exist: bb's `ComposerBox` with mentions, slash commands, attachments
+(when `projectId` is set), voice, prompt history, other plugins' composer
+customizations, a plugin-supplied `destination` row and `executionControls`,
+and an optional steer action (`steerable`); with it, Enter queues or steers
+per the user's `steerActiveThreadOnEnter` setting, as `FollowUpPromptBox`
+does for a running thread. It calls
+`onSubmit({ input, mode, sendAt?, pluginSubmission? })`, each field in the
+shape `bb.sdk.threads.send` takes, and the plugin sends it to whichever
+threads it chooses. The draft persists under `draftKey`, scoped to the
+plugin; the box clears it on submit and puts it back when `onSubmit`
+rejects. Other plugins see the composer scope
+`{ kind: "threads", threadIds, projectId, environmentId }`; Drafts and Send
+later opt in to it, so their send-menu rows reach the plugin's `onSubmit`.
+
+**Core callers.** `PluginFollowUpComposer` renders `FollowUpComposerBox`,
+which wraps the same `ComposerBox`, `ComposerExtensionHost` and
+`ComposerBannersSlot` the thread and New thread composers use. Core has no
+multi-thread compose surface of its own; Bulk reply (`plugins/bulk-reply`) is
+the caller. `composer-contract.test.tsx` runs the box through the whole
+composer contract table next to bb's own surfaces.
+
+Docs: `frontend-components.md`.
+
+**Audit before stabilizing.**
+
+1. **Request shape.** Confirm `FollowUpRequest` should stay a subset of
+   `threads.send`'s request rather than the full request, and that per-thread
+   execution settings belong to the caller (`experimental_ProviderModelPicker`
+   in `executionControls`) rather than the box.
+2. **Scope.** The `"threads"` scope carries ids and the shared project and
+   environment. Decide whether plugins need more (shared provider, a label)
+   and whether existing scope-filtered contributions should opt in by
+   default.
+3. **Failure contract.** A rejected `onSubmit` restores the draft; the box
+   shows no error of its own. Confirm callers should report failures
+   themselves.
 
 ## `app.slots.experimental_appOverlay` (`@get-bb/plugin-sdk/app`)
 

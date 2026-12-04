@@ -97,7 +97,7 @@ vi.mock("@/components/promptbox/ComposerBox", async () => {
     ComposerBox: function ComposerBox({
       surface,
       executionControls,
-      handoff,
+      destination,
       compact,
       onSubmit,
       onEscape,
@@ -111,7 +111,7 @@ vi.mock("@/components/promptbox/ComposerBox", async () => {
     }: {
       surface: "thread" | "new-thread";
       executionControls?: ReactNode;
-      handoff?: ReactNode;
+      destination?: ReactNode;
       compact?: {
         when: "always" | "narrow";
         placeholder: string;
@@ -154,7 +154,7 @@ vi.mock("@/components/promptbox/ComposerBox", async () => {
               suppressPluginComposerCustomizations ? "true" : "false"
             }
           >
-            {handoff}
+            {destination}
             {executionControls}
             <input
               aria-label="Follow-up prompt"

@@ -3,6 +3,7 @@ import {
   type TelemetryBackend,
   createPostHogBackend,
 } from "../src/backends.js";
+import type { EventMirror } from "../src/clickhouse.js";
 import {
   BATCH_PATH,
   type HandlerDeps,
@@ -41,6 +42,8 @@ function deps(overrides: Partial<HandlerDeps> = {}) {
     send,
     deps: {
       backend: { send },
+      mirror: null,
+      defer: () => {},
       rateLimiter: null,
       now: () => NOW,
       log: vi.fn(),
@@ -171,7 +174,101 @@ describe("telemetry handler", () => {
   });
 });
 
+describe("ClickHouse mirror", () => {
+  const body = { v: 1, install_id: INSTALL_ID, events: [event()] };
+
+  it("gets a batch once the backend has stored it, without holding the reply", async () => {
+    const write = vi.fn<EventMirror["write"]>().mockResolvedValue();
+    const deferred: Promise<void>[] = [];
+    const { deps: handlerDeps } = deps({
+      mirror: { write },
+      defer: (work) => deferred.push(work),
+    });
+
+    const response = await handleTelemetryRequest(
+      request(body, { cf: { country: "DE" } }),
+      handlerDeps,
+    );
+
+    expect(response.status).toBe(204);
+    expect(deferred).toHaveLength(1);
+    expect(write.mock.calls[0]?.[0].events).toEqual(body.events);
+    expect(write.mock.calls[0]?.[1].countryCode).toBe("DE");
+  });
+
+  it("gets nothing the server will send again", async () => {
+    const write = vi.fn<EventMirror["write"]>().mockResolvedValue();
+    const defer = vi.fn();
+    const down = deps({ mirror: { write }, defer });
+    down.send.mockResolvedValue("retry");
+    expect(
+      (await handleTelemetryRequest(request(body), down.deps)).status,
+    ).toBe(503);
+
+    const limited = deps({
+      mirror: { write },
+      defer,
+      rateLimiter: { limit: async () => ({ success: false }) },
+    });
+    expect(
+      (await handleTelemetryRequest(request(body), limited.deps)).status,
+    ).toBe(429);
+
+    expect(write).not.toHaveBeenCalled();
+    expect(defer).not.toHaveBeenCalled();
+  });
+});
+
 describe("PostHog backend", () => {
+  it("never receives the per-event thread and message events", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    const backend = createPostHogBackend({
+      host: "https://us.i.posthog.com",
+      projectKey: "phc_test",
+      fetch: fetchMock,
+    });
+    const location = {
+      countryCode: null,
+      region: null,
+      regionCode: null,
+      city: null,
+      continent: null,
+      timezone: null,
+    };
+    const counts = event();
+
+    await backend.send(
+      {
+        installId: INSTALL_ID,
+        common: {},
+        events: [
+          event({ name: "thread_created" }),
+          counts,
+          event({ name: "user_message_sent" }),
+        ],
+      },
+      location,
+    );
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      batch: { uuid: string }[];
+    };
+    expect(sent.batch.map((item) => item.uuid)).toEqual([counts.id]);
+
+    await expect(
+      backend.send(
+        {
+          installId: INSTALL_ID,
+          common: {},
+          events: [event({ name: "thread_created" })],
+        },
+        location,
+      ),
+    ).resolves.toBe("stored");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("sends anonymous events with Cloudflare location and no IP", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

@@ -121,13 +121,13 @@ export function splitStreamingMarkdown(
 export function resolveStreamingMarkdown(
   text: string,
   streaming: boolean,
-): { split: StreamingMarkdownSplit | null; liveMarkdown: string } {
+): string {
   if (!streaming) {
-    return { split: null, liveMarkdown: text };
+    return text;
   }
   const split = splitStreamingMarkdown(text);
-  return {
-    split,
-    liveMarkdown: repairStreamingMarkdownTail(split?.tail ?? text),
-  };
+  if (split === null) {
+    return repairStreamingMarkdownTail(text);
+  }
+  return split.settled + repairStreamingMarkdownTail(split.tail);
 }

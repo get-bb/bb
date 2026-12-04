@@ -64,6 +64,7 @@ import {
   uiPreferencesQueryKey,
 } from "./query-keys";
 import { requireEnabledQueryArg, type QueryOptions } from "./query-helpers";
+import type { ExecutionOptionsRouting } from "@/hooks/thread-creation-options/selection-state";
 import {
   SERVER_SESSION_QUERY_POLICY,
   SESSION_STATIC_QUERY_POLICY,
@@ -487,14 +488,14 @@ function systemExecutionOptionsQueryOptions({
 
 export function prefetchSystemExecutionOptions(
   queryClient: QueryClient,
-  args: { routing: SystemProvidersQuery; providerId: string },
+  args: { routing: ExecutionOptionsRouting; providerId: string },
 ): void {
   void queryClient.prefetchQuery(
     systemExecutionOptionsQueryOptions({
       environmentId: args.routing.environmentId ?? null,
       hostId: args.routing.hostId ?? null,
       providerId: args.providerId,
-      projectId: null,
+      projectId: args.routing.projectId ?? null,
       writeLastKnown: false,
     }),
   );
