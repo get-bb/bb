@@ -18,6 +18,7 @@ import {
   waitForTimeline,
   type StoredRow,
 } from "../helpers/server-placed.js";
+import { setToolMode } from "../helpers/server-agent.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -37,6 +38,7 @@ function createThread(harness: TestAppHarness, prompt: string) {
 async function installServerAgent(harness: TestAppHarness): Promise<void> {
   const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
   expect(entry.statusDetail ?? entry.status).toBe("running");
+  await setToolMode(harness, "direct");
   const registration = harness.deps.providerRegistry.get(PROVIDER_ID);
   expect(registration?.placement).toBe("server");
   expect(registration?.serverBridge).not.toBeNull();

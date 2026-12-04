@@ -67,6 +67,7 @@ export interface MachineToolsArgs {
   stops: StopLedger;
   log(message: string, detail?: unknown): void;
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
+  callerEnded?(callId: string): boolean;
 }
 
 export interface MachineTools {
@@ -703,7 +704,10 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         }
       } catch (error) {
         if (signal?.aborted === true) {
-          if (stops.requested(api.conversationId)) {
+          if (
+            stops.requested(api.conversationId) ||
+            args.callerEnded?.(api.callId) === true
+          ) {
             await killCommand(memo);
           }
           throw error;

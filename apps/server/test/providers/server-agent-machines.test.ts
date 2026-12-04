@@ -20,6 +20,7 @@ import {
   waitForStatus,
   type StoredRow,
 } from "../helpers/server-placed.js";
+import { setToolMode } from "../helpers/server-agent.js";
 import {
   createTestAppHarness,
   startTestServer,
@@ -205,6 +206,7 @@ describe("the server agent's tools on machines", () => {
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
+    await setToolMode(harness, "direct");
   }, 60_000);
 
   afterEach(async () => {
@@ -642,6 +644,7 @@ describe("a command on a machine across a server restart", () => {
     stopListening = await listen(harness);
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
+    await setToolMode(harness, "direct");
     machine = connectMachine(harness, "bee", { dataDir: daemonData });
   }, 60_000);
 

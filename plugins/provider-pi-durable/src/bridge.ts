@@ -1,4 +1,5 @@
 import type {
+  AgentChange,
   Conversation,
   ConversationId,
   ConversationView,
@@ -19,6 +20,7 @@ import {
 } from "./echo-model.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 import type { StopLedger } from "./machine-tools.js";
+import type { NestedCalls } from "./nested-calls.js";
 import {
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
@@ -58,6 +60,8 @@ export interface PiBridgeArgs {
   presenters: ReadonlyMap<string, ToolPresenter>;
   stops?: StopLedger;
   stopLeftover?(memos: Readonly<Record<string, unknown>> | undefined): void;
+  nested?: NestedCalls;
+  agentChange?(): Promise<AgentChange>;
 }
 
 export function providerThreadIdFor(conversationId: ConversationId): string {
@@ -274,6 +278,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       return false;
     }
     const agent = await conversation.agent(PI_CONTEXT);
+    await args.nested?.preload(harness, conversation.id);
     track(threadId, {
       conversationId: conversation.id,
       submissionId: record.id,
@@ -283,6 +288,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           agent.model === undefined ? null : contextWindowFor(agent.model),
         presenterFor,
         startEntryId: record.entry,
+        nested: args.nested?.of(conversation.id),
       }),
       startEntryId: record.entry,
     });
@@ -350,7 +356,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
       const model = modelRefFor(params.options.model);
       args.stops?.clear(conversation.id);
-      await conversation.configure({ model }, PI_CONTEXT);
+      args.nested?.clear(conversation.id);
+      await conversation.configure(
+        { model, ...(await args.agentChange?.()) },
+        PI_CONTEXT,
+      );
       const submission = await conversation.submit(
         {
           type: "input",
@@ -374,6 +384,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           contextWindow: contextWindowFor(model),
           presenterFor,
           startEntryId: record.entry,
+          nested: args.nested?.of(conversation.id),
         }),
         startEntryId: record.entry,
       });

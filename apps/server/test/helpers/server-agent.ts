@@ -1,0 +1,239 @@
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
+import { registerHostRpcResponder } from "./host-rpc.js";
+import { seedHostSession } from "./seed.js";
+import { storedRows, type StoredRow } from "./server-placed.js";
+import type { TestAppHarness } from "./test-app.js";
+
+export const SERVER_AGENT_PLUGIN_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../plugins/provider-pi-durable",
+);
+export const SERVER_AGENT_PLUGIN_ID = "provider-pi-durable";
+export const SERVER_AGENT_PROVIDER_ID = "server-agent";
+
+export type ToolMode = "code-only" | "both" | "direct";
+
+export async function setToolMode(
+  harness: TestAppHarness,
+  mode: ToolMode,
+): Promise<void> {
+  const response = await harness.app.request(
+    `/api/v1/plugins/${SERVER_AGENT_PLUGIN_ID}/settings`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ values: { toolMode: mode } }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `the tool mode was not set: ${response.status} ${await response.text()}`,
+    );
+  }
+}
+
+export async function installServerAgent(
+  harness: TestAppHarness,
+  mode?: ToolMode,
+): Promise<void> {
+  const entry = await harness.pluginService.installPath(
+    SERVER_AGENT_PLUGIN_ROOT,
+  );
+  if ((entry.statusDetail ?? entry.status) !== "running") {
+    throw new Error(
+      `the server agent plugin is ${entry.statusDetail ?? entry.status}`,
+    );
+  }
+  if (mode !== undefined) {
+    await setToolMode(harness, mode);
+  }
+}
+
+export function toolLine(name: string, input: Record<string, unknown>): string {
+  return `/tool ${name} ${JSON.stringify(input)}`;
+}
+
+export function scriptLine(code: string): string {
+  return toolLine("codemode", { code });
+}
+
+export interface TestSeam {
+  crashOnClose?: boolean;
+  unreachableAfterMs?: number;
+  startWithinMs?: number;
+}
+
+export function setSeam(seam: TestSeam): void {
+  (globalThis as Record<string, unknown>).__bbPiDurableTestSeam = seam;
+}
+
+type HostHandler = (
+  input: unknown,
+  context: unknown,
+) => unknown | Promise<unknown>;
+
+let hostHandlers: Record<string, HostHandler> = {};
+
+export async function loadHostHandlers(): Promise<void> {
+  const entry = (await import(join(SERVER_AGENT_PLUGIN_ROOT, "host.ts"))) as {
+    default: { handlers: Record<string, HostHandler> };
+  };
+  hostHandlers = entry.default.handlers;
+}
+
+export interface Machine {
+  hostId: string;
+  methods: string[];
+  inputs: { method: string; input: unknown }[];
+  stop(): void;
+}
+
+export function connectMachine(
+  harness: TestAppHarness,
+  name: string,
+  options: { id?: string; dataDir?: string } = {},
+): Machine {
+  const { host, session } = seedHostSession(harness.deps, {
+    name,
+    id: options.id,
+  });
+  const running = new Map<string, AbortController>();
+  const lifecycle = new AbortController();
+  const handlers = hostHandlers;
+  const dataDir = options.dataDir ?? join(tmpdir(), `bb-machine-${host.id}`);
+  const machine: Machine = {
+    hostId: host.id,
+    methods: [],
+    inputs: [],
+    stop() {
+      lifecycle.abort();
+      for (const call of running.values()) {
+        call.abort();
+      }
+      responder.unregister();
+    },
+  };
+  const responder = registerHostRpcResponder(harness, {
+    hostId: host.id,
+    sessionId: session.id,
+    handle: async (request) => {
+      const command = request.command;
+      if (command.type === "plugin.host.cancel") {
+        running.get(command.callId)?.abort();
+        return { ok: true, result: { cancelled: true } };
+      }
+      if (command.type === "plugin.host.dispose") {
+        for (const call of running.values()) {
+          call.abort();
+        }
+        return { ok: true, result: { disposed: true } } as never;
+      }
+      if (command.type !== "plugin.host.call") {
+        throw new Error(`Unexpected RPC ${command.type}`);
+      }
+      const handler = handlers[command.method];
+      if (handler === undefined) {
+        throw new Error(`The host entry has no method ${command.method}`);
+      }
+      machine.methods.push(command.method);
+      machine.inputs.push({ method: command.method, input: command.input });
+      const abort = new AbortController();
+      running.set(command.callId, abort);
+      try {
+        const output = await handler(command.input, {
+          signal: abort.signal,
+          lifecycle: { signal: lifecycle.signal },
+          experimental_paths: { dataDir, tempDir: tmpdir() },
+          experimental_emitSignal: async () => {
+            throw new Error("not available in this test");
+          },
+          experimental_watch: async () => {
+            throw new Error("not available in this test");
+          },
+          experimental_retainWorker: () => ({ dispose: async () => {} }),
+        });
+        return { ok: true, result: { output: output as never } };
+      } catch (error) {
+        return {
+          ok: false,
+          errorCode: "plugin_host_handler_failed",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        };
+      } finally {
+        running.delete(command.callId);
+      }
+    },
+  });
+  return machine;
+}
+
+const listeners = new WeakMap<TestAppHarness, ReturnType<typeof serve>>();
+
+export async function listen(
+  harness: TestAppHarness,
+): Promise<() => Promise<void>> {
+  const port = await new Promise<number>((listening) => {
+    const server = serve(
+      { hostname: "127.0.0.1", port: 0, fetch: harness.app.fetch },
+      (info) => listening(info.port),
+    );
+    listeners.set(harness, server);
+  });
+  harness.config.serverPort = port;
+  harness.pluginService.bindSdk({ baseUrl: `http://127.0.0.1:${port}` });
+  return () =>
+    new Promise<void>((closed) => {
+      listeners.get(harness)?.close(() => closed());
+    });
+}
+
+export interface ItemRow {
+  id: string;
+  type: string;
+  status?: string;
+  parentToolCallId?: string;
+  [field: string]: unknown;
+}
+
+function itemsOf(rows: StoredRow[], eventType: string): ItemRow[] {
+  return rows
+    .filter((row) => row.type === eventType)
+    .map((row) => row.data.item as ItemRow);
+}
+
+export function startedItems(
+  harness: TestAppHarness,
+  threadId: string,
+): ItemRow[] {
+  return itemsOf(storedRows(harness, threadId), "item/started");
+}
+
+export function completedItems(
+  harness: TestAppHarness,
+  threadId: string,
+): ItemRow[] {
+  return itemsOf(storedRows(harness, threadId), "item/completed");
+}
+
+export function toolItems(items: ItemRow[]): ItemRow[] {
+  return items.filter(
+    (item) => item.type !== "agentMessage" && item.type !== "reasoning",
+  );
+}
+
+export function scriptRow(items: ItemRow[]): ItemRow | undefined {
+  return items.find(
+    (item) => item.type === "toolCall" && item.tool === "codemode",
+  );
+}
+
+export function lastAnswer(harness: TestAppHarness, threadId: string): string {
+  return String(
+    completedItems(harness, threadId)
+      .filter((item) => item.type === "agentMessage")
+      .at(-1)?.text,
+  );
+}
