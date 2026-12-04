@@ -492,7 +492,7 @@ describe("Machines", () => {
       expect(await pairStart("203.0.113.5", "one-more")).toEqual(tooMany);
     });
 
-    test("a computer is paired by its member's own call from a page, never by an app's backend for her", async () => {
+    test("a computer is paired by its member's own call from a page, never by an app's backend for her, whatever the case, dash or spaces of its code", async () => {
       const { platform, bea, workspace } = await start();
       const viaBea = new Via(platform, bea, workspace);
       await ready(viaBea);
@@ -504,13 +504,22 @@ describe("Machines", () => {
           message: "A computer is paired by its member, on a page: not by an app's backend.",
         },
       });
-      // Still waiting for her press, and paired by it.
-      expect(await viaBea.pageOk("pairing.get", { code: laptop.code })).toMatchObject({
-        name: "asked-laptop",
-      });
-      expect(await viaBea.pageOk("pairing.confirm", { code: laptop.code })).toMatchObject({
-        name: "asked-laptop",
-      });
+      // Still waiting for her press, and paired by it, however she typed the code: in any case,
+      // without its dash, with spaces.
+      const bare = laptop.code.replace("-", "");
+      for (const typed of [
+        bare.toLowerCase(),
+        `${bare.slice(0, 4)} ${bare.slice(4)}`,
+        laptop.code,
+      ]) {
+        expect(await viaBea.pageOk("pairing.get", { code: typed })).toMatchObject({
+          code: laptop.code,
+          name: "asked-laptop",
+        });
+      }
+      expect(
+        await viaBea.pageOk("pairing.confirm", { code: ` ${laptop.code.toLowerCase()} ` }),
+      ).toMatchObject({ name: "asked-laptop" });
     });
 
     test("the server's computer failing to start leaves it offline and Machines up", async () => {

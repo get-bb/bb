@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client";
 import type { MachinesApi } from "./api.ts";
 import { Computers } from "./page/Computers.tsx";
 import { Pair } from "./page/Pair.tsx";
+import { pairingCode } from "./code.ts";
 import { pairingCodeOf } from "./page/words.ts";
 
 const bb = await connect();
@@ -44,7 +45,7 @@ function Machines() {
             machines={machines}
             me={session.me}
             members={members}
-            pair={(code) => go(`/pair?code=${encodeURIComponent(code.toUpperCase())}`)}
+            pair={(code) => go(`/pair?code=${encodeURIComponent(pairingCode(code))}`)}
           />
         ) : (
           <Pair key={page.code} machines={machines} code={page.code} done={() => go("/")} />

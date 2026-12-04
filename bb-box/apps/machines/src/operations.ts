@@ -18,6 +18,7 @@
 import { AppError, type AppCaller, type Caller, type Handlers, members } from "@bb-box/app-kit";
 import { RemoteError } from "@do-code/computers/link";
 import { Context, Effect, Layer } from "effect";
+import { pairingCode } from "./code.ts";
 import { LIMITS, type MachinesApi } from "./api.ts";
 import { Links, slug } from "./links.ts";
 import { ServerComputer } from "./server-computer.ts";
@@ -295,7 +296,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         }
         const row = store.get<PairingRow>(
           "select * from pairing where code = ? and expires_at >= ? and machine is null",
-          code.trim().toUpperCase(),
+          pairingCode(code),
           Date.now(),
         );
         if (row === undefined) {

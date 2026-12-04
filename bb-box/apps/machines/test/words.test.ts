@@ -25,8 +25,12 @@ describe("Machines' page", () => {
     );
   });
 
-  test("reads the code of a pairing link, in capitals, and none where it has none", () => {
+  test("reads the code of a pairing link as the code it is, and none where it has none", () => {
     expect(pairingCodeOf("/pair?code=abcd-1234")).toBe("ABCD-1234");
+    // However it was typed: the dash and the case do not matter, spaces neither.
+    expect(pairingCodeOf("/pair?code=lddy692d")).toBe("LDDY-692D");
+    expect(pairingCodeOf("/pair?code=LDDY%20692D")).toBe("LDDY-692D");
+    expect(pairingCodeOf("/pair?code=lddy-692d")).toBe("LDDY-692D");
     expect(pairingCodeOf("/pair?code=K7QX-2M9P#top")).toBe("K7QX-2M9P");
     expect(pairingCodeOf("/pair?code=%20")).toBeNull();
     expect(pairingCodeOf("/pair")).toBeNull();

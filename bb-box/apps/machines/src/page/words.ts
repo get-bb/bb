@@ -4,6 +4,7 @@
  */
 import type { OutputOf } from "@bb-box/app-kit";
 import type { MachinesApi } from "../api.ts";
+import { pairingCode } from "../code.ts";
 
 export type Machine = OutputOf<MachinesApi, "get">;
 export type Pairing = OutputOf<MachinesApi, "pairing.get">;
@@ -69,5 +70,5 @@ export function sharedInWords(machine: Machine, members: ReadonlyArray<Member>):
 export function pairingCodeOf(address: string): string | null {
   const query = address.split("?")[1]?.split("#")[0] ?? "";
   const code = new URLSearchParams(query).get("code")?.trim() ?? "";
-  return code.length === 0 ? null : code.toUpperCase();
+  return code.length === 0 ? null : pairingCode(code);
 }
