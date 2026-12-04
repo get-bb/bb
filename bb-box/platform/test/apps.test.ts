@@ -96,8 +96,29 @@ describe("loading", () => {
         "app.json": { id: "x", name: "X", frontend: { dir: "dist" } },
       }),
     ).toBe(
-      'apps/x/app.json: "frontend.dir" (dist) has no index.html. Build the frontend first.',
+      'apps/x/app.json: "frontend.dir" (dist) has no index.html. Build the frontend first, or have the box build it ("build").',
     );
+    // Build commands: a list of non-empty lines, at most 20. A folder loaded in place is never
+    // built, so its frontend must be there already (builds.test.ts builds one on install).
+    const buildRefusal =
+      'apps/x/app.json: "build" must be a list of command lines, at most 20, each run in turn in the app\'s folder: ["npm ci", "npm run build"].';
+    for (const build of [
+      "npm ci",
+      [""],
+      ["npm ci\nnpm run build"],
+      [3],
+      Array.from({ length: 21 }, () => "true"),
+    ])
+      expect(
+        refusedFor({
+          "app.json": {
+            id: "x",
+            name: "X",
+            backend: { start: "node s.js" },
+            build,
+          },
+        }),
+      ).toBe(buildRefusal);
     expect(
       refusedFor({
         "app.json": { id: "x", name: "X", frontend: { dir: "../.." } },
@@ -347,7 +368,7 @@ describe("loading", () => {
     expect(refused).toEqual([
       "apps/broken: the folder cannot be read (a broken link?).",
       "apps/catalog/api.json: it leads outside the app's folder.",
-      'apps/outside/app.json: "frontend.dir" (public) has no index.html. Build the frontend first.',
+      'apps/outside/app.json: "frontend.dir" (public) has no index.html. Build the frontend first, or have the box build it ("build").',
     ]);
   });
 

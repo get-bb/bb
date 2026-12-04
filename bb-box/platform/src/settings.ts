@@ -11,6 +11,7 @@
  *   open routes then count requests by that address, not the proxy's
  * - open routes' limit per remote address: `BB_BOX_OPEN_PER_ADDRESS`, how many requests and
  *   WebSockets one address may hold open at once, from 1 to 256 (default 50)
+ * - how long an app's build may take, in all: `BB_BOX_BUILD_SECONDS`, default 600 (ten minutes)
  * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300), and
  *   `BB_BOX_AGENT_TOKEN_SECONDS`, how long a token that acts as a person lives (default 3600), and
  *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked
@@ -67,6 +68,11 @@ export interface SettingsShape {
    * any start, shorter only in tests.
    */
   readonly goLiveMs: number;
+  /**
+   * How long the whole build of a version may take (docs/installing-apps.md, "Builds"), every
+   * command of it together: ten minutes unless `BB_BOX_BUILD_SECONDS` says otherwise.
+   */
+  readonly buildMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -140,6 +146,15 @@ export const readSettings = (
       `BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`,
     );
   }
+  const buildText = env["BB_BOX_BUILD_SECONDS"];
+  if (
+    buildText &&
+    !(Number.isInteger(Number(buildText)) && Number(buildText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_BUILD_SECONDS must be a whole number of seconds: how long an app's build may take.`,
+    );
+  }
   const trust = env["BB_BOX_TRUST_PROXY"] ?? "";
   if (!["", "0", "1"].includes(trust)) {
     throw new Error(
@@ -187,6 +202,7 @@ export const readSettings = (
     bodyMs: 30_000,
     publishIdleMs: 30_000,
     goLiveMs: 30_000,
+    buildMs: Number(buildText || 600) * 1000,
   };
 };
 

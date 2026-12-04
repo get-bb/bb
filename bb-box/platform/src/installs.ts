@@ -10,7 +10,9 @@
  * others of an app the owner installed are kept.
  *
  * One operation at a time: an install waits for the one before it to be over, going live
- * included.
+ * included. A version whose manifest has `build` is built first (builds.ts), outside that turn:
+ * builds of different apps run together, and one app's installs take their turn, build and
+ * going live included.
  */
 import { Context, Effect, Layer, Semaphore } from "effect";
 import { createHash, randomBytes } from "node:crypto";
@@ -33,8 +35,11 @@ import {
   everyApi,
   loadApp,
   loadApps,
+  type ManifestHead,
+  readManifest,
 } from "./apps.ts";
 import { Backends } from "./backends.ts";
+import { type Built, startBuild } from "./builds.ts";
 import { boxAppId } from "./box/api.ts";
 import { Db } from "./db.ts";
 import { forbidden, invalidInput, notFound, Refused } from "./errors.ts";
@@ -61,10 +66,18 @@ export interface VersionView {
   readonly commit?: string;
   readonly installedBy: string | null;
   readonly installedAt: number;
-  /** `ready` (its files are there), `refused` (it did not go live) or `gone`. */
-  readonly state: "ready" | "refused" | "gone";
-  /** Why it was refused, with what its backend printed. */
+  /**
+   * `ready` (its files are there), `building` (its build is under way), `refused` (it was not
+   * built, or did not go live) or `gone`.
+   */
+  readonly state: "ready" | "building" | "refused" | "gone";
+  /**
+   * Why it was refused, with what its backend printed; for one whose build failed, why alone
+   * (`build` has what it printed).
+   */
   readonly output?: string;
+  /** What its build printed, the last 64 KB of it: for a version that was built. */
+  readonly build?: string;
 }
 
 /** One app, as the list shows it. */
@@ -104,6 +117,12 @@ export interface Pushed {
   readonly repository: string;
 }
 
+/**
+ * Told, as it happens, what an install does that takes long: each line its build prints, and a
+ * few of the platform's own ("Building Jot version 3."). A push passes them on as `remote:` lines.
+ */
+export type Heard = (line: string) => void;
+
 /** What an operation that worked did, in a sentence. */
 export interface Done {
   readonly app: string;
@@ -125,6 +144,7 @@ export interface InstallsShape {
     archive: AsyncIterable<Uint8Array>,
     by: Asker,
     pushed?: Pushed,
+    heard?: Heard,
   ) => Effect.Effect<Done, Refused>;
   /** Makes a version that is there live: going back, or forward again. */
   readonly makeLive: (
@@ -163,10 +183,9 @@ export interface InstallsShape {
 const appIdPattern = /^[a-z0-9-]+$/;
 
 /**
- * Why a version cannot run as it was sent: it has a backend, its `package.json` names
- * dependencies, and there is no `node_modules` beside it. Nothing is installed or built on the
- * box yet (step 3), so what is sent is what runs; this is said before anything is started,
- * rather than as the backend's failure to load what it imports.
+ * Why a version cannot run as it is: it has a backend, its `package.json` names dependencies,
+ * and there is no `node_modules` beside it, as it was sent or as its build left it. Said before
+ * anything is started, rather than as the backend's failure to load what it imports.
  */
 export const dependenciesMissing = (folder: AppFolder, dir: string) => {
   if (folder.backend === undefined) return undefined;
@@ -195,7 +214,9 @@ export const dependenciesMissing = (folder: AppFolder, dir: string) => {
     names.length > 3
       ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
       : names.join(", ");
-  return `package.json: it names dependencies (${shown}), and there is no node_modules beside it. Nothing is installed or built on the box yet, so what is sent is what runs: send node_modules with it, bundle the backend into files of its own, or move what only the page's build needs to devDependencies.`;
+  return folder.build.length === 0
+    ? `package.json: it names dependencies (${shown}), and there is no node_modules beside it. Have the box install them: add "build": ["npm install"] to app.json (["npm ci"] with a package-lock.json). Or send node_modules with it.`
+    : `package.json: it names dependencies (${shown}), and its build left no node_modules beside it. Install them in the build: "npm install" (or "npm ci" with a package-lock.json) among its commands.`;
 };
 
 /** How many versions of an app the owner installed are kept besides the live one. */
@@ -214,8 +235,9 @@ interface VersionRow {
   readonly installed_by: string | null;
   readonly installed_at: number;
   readonly digest: string | null;
-  readonly state: "ready" | "refused" | "gone";
+  readonly state: "ready" | "building" | "refused" | "gone";
   readonly output: string;
+  readonly build_output: string;
 }
 
 /** A file's sha256, read a piece at a time: an app's file may be larger than memory would like. */
@@ -272,6 +294,24 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       const apps = yield* Apps;
       const backends = yield* Backends;
       const lock = yield* Semaphore.make(1);
+      /** Each app's turn: one install of an app at a time, its build and going live included. */
+      const turns = new Map<string, Semaphore.Semaphore>();
+      /** How many installs of each app hold or wait for its turn. */
+      const inTurn = new Map<string, number>();
+      /** The builds under way: stopped when the platform stops. */
+      const builds = new Set<{ stop: (why: string) => Promise<void> }>();
+      /** Set once the platform has begun to stop: no build starts after it. */
+      let stopping = false;
+      const stopBuilds = () => {
+        stopping = true;
+        return Promise.all(
+          [...builds].map((build) => build.stop("bb box was stopping.")),
+        );
+      };
+      // As the front door begins to close (its drain would wait for a build's answer), and at
+      // the latest as this layer ends.
+      backends.stopping.addEventListener("abort", () => void stopBuilds());
+      yield* Effect.addFinalizer(() => Effect.promise(stopBuilds));
       const versionsDir = join(settings.dataDir, "versions");
       const versionDir = (id: string, n: number) =>
         join(versionsDir, id, String(n));
@@ -485,10 +525,30 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
               "update versions set state = 'gone' where app = ? and source != 'bb-box' and state = 'ready'",
               id,
             );
-            // The app's own data (`<data>/apps/<id>`) is kept: installing it again finds it.
-            rmSync(join(versionsDir, id), { recursive: true, force: true });
+            // The app's own data (`<data>/apps/<id>`) is kept: installing it again finds it. A
+            // version being built is left to its build, which goes on.
+            removeVersionsBut(id, "building");
           }
         });
+
+      /**
+       * Deletes the folders of an app's versions, but those in `state` (a build under way goes on
+       * in its own), and the app's folder of versions with them when none is left.
+       */
+      const removeVersionsBut = (id: string, state: VersionRow["state"]) => {
+        const at = join(versionsDir, id);
+        if (!existsSync(at)) return;
+        const kept = readdirSync(at).filter(
+          (n) => /^\d+$/.test(n) && versionRow(id, Number(n))?.state === state,
+        );
+        if (kept.length === 0) {
+          rmSync(at, { recursive: true, force: true });
+          return;
+        }
+        for (const n of readdirSync(at))
+          if (!kept.includes(n))
+            rmSync(join(at, n), { recursive: true, force: true });
+      };
 
       /** Keeps the live version and the four newest others the owner installed; deletes the rest. */
       const prune = (id: string) => {
@@ -524,6 +584,15 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             .some((column) => column.name === "git_commit")
         )
           db.exec("alter table versions add column git_commit text");
+        // ...nor for what a build printed.
+        if (
+          !db
+            .all<{ name: string }>("pragma table_info(versions)")
+            .some((column) => column.name === "build_output")
+        )
+          db.exec(
+            "alter table versions add column build_output text not null default ''",
+          );
         privateDir(versionsDir);
         const { apps: found, refused } = loadApps(settings.appsDir);
         for (const sentence of refused)
@@ -646,7 +715,13 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             }
           }
         }
-        // What an install cut short left: a folder being unpacked, or a version not recorded.
+        // A build the platform stopped in (or died in) is over: the version is refused.
+        db.run(
+          "update versions set state = 'refused', output = ? where state = 'building'",
+          "bb box stopped while it was being built.",
+        );
+        // What an install cut short left: a folder being unpacked or built, or a version not
+        // recorded.
         for (const id of readdirSync(versionsDir)) {
           const at = join(versionsDir, id);
           if (id.startsWith(".")) {
@@ -672,6 +747,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
         archive: AsyncIterable<Uint8Array>,
         by: Asker,
         pushed?: Pushed,
+        heard: Heard = () => undefined,
       ) =>
         Effect.gen(function* () {
           yield* ownerOnly(by);
@@ -701,37 +777,263 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
                   });
             },
           }).pipe(Effect.map(({ folder }) => folder));
-          const loaded = loadApp(unpacked, unpacked);
-          if (typeof loaded !== "object") {
+          // The manifest, before the build: what the build may make is looked at after it.
+          const head = readManifest(unpacked, unpacked);
+          if (typeof head !== "object") {
             discard();
             return yield* invalidInput(
-              loaded ??
+              head ??
                 (pushed === undefined
                   ? "The archive has no app.json at its top."
                   : `Commit ${pushed.commit.slice(0, 7)} has no app.json at the top of the repository.`),
             );
           }
-          if (pushed !== undefined && loaded.id !== pushed.repository) {
+          if (pushed !== undefined && head.id !== pushed.repository) {
             discard();
             return yield* invalidInput(
-              `app.json: its id is "${loaded.id}", and this is the repository of "${pushed.repository}". Push it to the repository named for its id, or change the id.`,
+              `app.json: its id is "${head.id}", and this is the repository of "${pushed.repository}". Push it to the repository named for its id, or change the id.`,
             );
           }
-          const missing = dependenciesMissing(loaded, unpacked);
-          if (missing !== undefined) {
-            discard();
-            return yield* invalidInput(missing);
-          }
+          // A digest of what was sent, before any build: the same files are the same version.
           const digest = folderDigest(unpacked);
-          // Once begun, an operation runs to its end even if whoever asked has gone: never half
-          // a change. Waiting for the lock, it can be called off.
-          return yield* lock
-            .withPermit(
+          // Waiting for its turn, or building, it can be called off (whoever asked has gone);
+          // once it goes live, never: never half a change.
+          return yield* appTurn(
+            head,
+            heard,
+            head.build.length === 0
+              ? Effect.gen(function* () {
+                  const loaded = loadApp(unpacked, unpacked);
+                  if (typeof loaded !== "object") {
+                    discard();
+                    return yield* invalidInput(
+                      loaded ?? "The archive has no app.json at its top.",
+                    );
+                  }
+                  const missing = dependenciesMissing(loaded, unpacked);
+                  if (missing !== undefined) {
+                    discard();
+                    return yield* invalidInput(missing);
+                  }
+                  return yield* lock.withPermit(
+                    Effect.uninterruptible(
+                      installUnpacked(
+                        loaded,
+                        unpacked,
+                        digest,
+                        discard,
+                        by,
+                        pushed,
+                      ),
+                    ),
+                  );
+                })
+              : installBuilt(
+                  head,
+                  unpacked,
+                  digest,
+                  discard,
+                  by,
+                  pushed,
+                  heard,
+                ),
+          ).pipe(Effect.onInterrupt(() => Effect.sync(discard)));
+        });
+
+      /**
+       * Runs `effect` in the app's turn: one install of an app at a time, from its build to its
+       * going live. One that has to wait is told so.
+       */
+      const appTurn = <A, E>(
+        head: ManifestHead,
+        heard: Heard,
+        effect: Effect.Effect<A, E>,
+      ) =>
+        Effect.suspend(() => {
+          let turn = turns.get(head.id);
+          if (turn === undefined) {
+            turn = Semaphore.makeUnsafe(1);
+            turns.set(head.id, turn);
+          }
+          const before = inTurn.get(head.id) ?? 0;
+          if (before > 0)
+            heard(
+              `Another install of ${head.name} is under way: this one waits its turn.`,
+            );
+          inTurn.set(head.id, before + 1);
+          return turn.withPermit(effect).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                const left = (inTurn.get(head.id) ?? 1) - 1;
+                if (left === 0) inTurn.delete(head.id);
+                else inTurn.set(head.id, left);
+              }),
+            ),
+          );
+        });
+
+      /** Records version `n` as refused, with why, and deletes its files. */
+      const refuseVersion = (id: string, n: number, sentence: string) => {
+        db.run(
+          "update versions set state = 'refused', output = ? where app = ? and n = ?",
+          sentence,
+          id,
+          n,
+        );
+        rmSync(versionDir(id, n), { recursive: true, force: true });
+      };
+
+      /** "Version 3 is still live.", or that the app is not installed. */
+      const stillLive = (id: string, name: string) => {
+        const now = apps.byId(id);
+        return now === undefined
+          ? `${name} is not installed.`
+          : `Version ${now.version} is still live.`;
+      };
+
+      /**
+       * An install whose manifest has `build`, in its app's turn: a new version made in its own
+       * folder, built there (builds.ts), then checked and made live under the lock. The version
+       * is recorded as it begins (`building`), so its number is taken; whatever stops it on the
+       * way (its build failing or being stopped, a check, its backend not starting) records it
+       * refused with why, and deletes its files.
+       */
+      const installBuilt = (
+        head: ManifestHead,
+        unpacked: string,
+        digest: string,
+        discard: () => void,
+        by: Asker,
+        pushed: Pushed | undefined,
+        heard: Heard,
+      ) =>
+        Effect.gen(function* () {
+          const current = apps.byId(head.id);
+          if (
+            current !== undefined &&
+            versionRow(current.id, current.version)?.digest === digest
+          ) {
+            discard();
+            return {
+              app: current.id,
+              version: current.version,
+              message: `${current.name} version ${current.version} is already live with these files.`,
+            };
+          }
+          if (stopping) {
+            discard();
+            return yield* new Refused({
+              status: 503,
+              name: "Unavailable",
+              message: "The platform is stopping.",
+            });
+          }
+          // Built where it will run, never moved after: what a build writes may name its folder.
+          const n = nextNumber(head.id);
+          const dir = versionDir(head.id, n);
+          privateDir(join(versionsDir, head.id));
+          renameSync(unpacked, dir);
+          discard();
+          ensureApp(head.id, by.id);
+          db.run(
+            "insert into versions (app, n, source, git_commit, installed_by, installed_at, digest, state) values (?, ?, ?, ?, ?, ?, ?, 'building')",
+            head.id,
+            n,
+            pushed?.source ?? "upload",
+            pushed?.commit ?? null,
+            by.id,
+            Date.now(),
+            digest,
+          );
+          const tell = (line: string) => {
+            process.stdout.write(`[${head.id} build] ${line}\n`);
+            heard(line);
+          };
+          tell(`Building ${head.name} version ${n}.`);
+          let builtYet = false;
+          return yield* Effect.gen(function* () {
+            const built = yield* Effect.callback<Built>((resume) => {
+              const build = startBuild({
+                dir,
+                commands: head.build,
+                dataDir: settings.dataDir,
+                ms: settings.buildMs,
+                heard: tell,
+              });
+              builds.add(build);
+              void build.done.then((result) => {
+                builds.delete(build);
+                resume(Effect.succeed(result));
+              });
+              // Called off (whoever asked has gone): every process of it ends before this does.
+              return Effect.promise(() => build.stop("Called off."));
+            });
+            builtYet = true;
+            db.run(
+              "update versions set build_output = ? where app = ? and n = ?",
+              built.output,
+              head.id,
+              n,
+            );
+            if (built.failed !== undefined) {
+              const sentence = `${head.name} version ${n} was not built: ${built.failed} ${stillLive(head.id, head.name)}`;
+              // Recorded without what it printed: the version keeps all of that (`build`).
+              refuseVersion(head.id, n, sentence);
+              return yield* new Refused({
+                status: 422,
+                name: "BuildFailed",
+                message:
+                  sentence +
+                  (built.tail.trim() === ""
+                    ? " It printed nothing."
+                    : ` It printed:\n${built.tail}`),
+              });
+            }
+            tell(`${head.name} version ${n} is built.`);
+            // What the build made, checked as any version's files are.
+            const loaded = loadApp(dir, dir);
+            const problem =
+              typeof loaded === "object"
+                ? dependenciesMissing(loaded, dir)
+                : (loaded ?? "app.json is gone after the build.");
+            if (problem !== undefined || typeof loaded !== "object") {
+              refuseVersion(head.id, n, problem!);
+              return yield* invalidInput(problem!);
+            }
+            // Going live, in the workspace's turn: never called off once begun.
+            return yield* lock.withPermit(
               Effect.uninterruptible(
-                installUnpacked(loaded, unpacked, digest, discard, by, pushed),
+                Effect.gen(function* () {
+                  // Against the workspace as it is now, after the build.
+                  const problem = workspaceProblem(loaded, (file) =>
+                    relative(dir, file),
+                  );
+                  if (problem !== undefined) {
+                    refuseVersion(head.id, n, problem);
+                    return yield* invalidInput(problem);
+                  }
+                  db.run(
+                    "update versions set state = 'ready' where app = ? and n = ?",
+                    head.id,
+                    n,
+                  );
+                  return yield* goLiveNew(loaded, n, by);
+                }),
               ),
-            )
-            .pipe(Effect.onInterrupt(() => Effect.sync(discard)));
+            );
+          }).pipe(
+            // Whoever asked went away while it was built or waited to go live: nothing of it
+            // is left but its record.
+            Effect.onInterrupt(() =>
+              Effect.sync(() =>
+                refuseVersion(
+                  head.id,
+                  n,
+                  `${head.name} version ${n} ${builtYet ? "did not go live" : "was not built"}: whoever sent it went away first.`,
+                ),
+              ),
+            ),
+          );
         });
 
       /** The rest of an install, under the lock: the checks, the version, going live. */
@@ -781,7 +1083,15 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             digest,
           );
           // Read again where it now lives: every path in it is the folder's.
-          const folder = loadApp(dir, dir) as AppFolder;
+          return yield* goLiveNew(loadApp(dir, dir) as AppFolder, n, by);
+        });
+
+      /**
+       * A new version, ready in its folder, made live: refused (recorded so, its files deleted)
+       * if its backend does not answer; the versions beyond those kept are then deleted.
+       */
+      const goLiveNew = (folder: AppFolder, n: number, by: Asker) =>
+        Effect.gen(function* () {
           const notLive = yield* goLive(folder, n, by.id);
           if (notLive !== undefined) {
             const sentence = notLiveSentence(
@@ -790,20 +1100,14 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
               notLive.reason,
               notLive.output,
             );
-            db.run(
-              "update versions set state = 'refused', output = ? where app = ? and n = ?",
-              sentence,
-              loaded.id,
-              n,
-            );
-            rmSync(dir, { recursive: true, force: true });
+            refuseVersion(folder.id, n, sentence);
             return yield* new Refused({
               status: 422,
               name: "NotLive",
               message: sentence,
             });
           }
-          prune(loaded.id);
+          prune(folder.id);
           return {
             app: folder.id,
             version: n,
@@ -820,7 +1124,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           }
           if (row.state !== "ready") {
             return yield* invalidInput(
-              `Version ${n} of ${id} is ${row.state === "gone" ? "gone: its files are deleted" : "refused: it did not go live"}.`,
+              `Version ${n} of ${id} is ${row.state === "gone" ? "gone: its files are deleted" : row.state === "building" ? "being built: it goes live once it is built" : "refused: it was not built, or did not go live"}.`,
             );
           }
           const current = apps.byId(id);
@@ -1012,6 +1316,9 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
                   installedAt: version.installed_at,
                   state: version.state,
                   ...(version.output === "" ? {} : { output: version.output }),
+                  ...(version.build_output === ""
+                    ? {}
+                    : { build: version.build_output }),
                 })),
                 dataKept,
                 repository,
@@ -1022,7 +1329,8 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       return Installs.of({
         list,
         dependents: dependentsOf,
-        install,
+        install: (archive, by, pushed, heard) =>
+          install(archive, by, pushed, heard),
         makeLive: (id, n, by) =>
           lock.withPermit(Effect.uninterruptible(makeLive(id, n, by))),
         remove: (id, along, by) =>

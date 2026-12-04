@@ -256,6 +256,11 @@ const boxRefusals: Record<
       status: 422,
       when: "Its backend did not answer its health check.",
     },
+    {
+      name: "BuildFailed",
+      status: 422,
+      when: "Installed from its repository, its build failed or ran out of time: the sentence has the end of what it printed.",
+    },
   ],
 };
 

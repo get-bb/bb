@@ -37,13 +37,20 @@ const version = s.object({
   ),
   installedBy: s.oneOf(s.string(), s.null()),
   installedAt: s.integer({ description: "When, in milliseconds since 1970." }),
-  state: s.enum(["ready", "refused", "gone"], {
+  state: s.enum(["ready", "building", "refused", "gone"], {
     description:
-      '"ready": its files are here and it can be made live. "refused": it did not go live. "gone": its files are deleted.',
+      '"ready": its files are here and it can be made live. "building": its build is under way, and it goes live once built. "refused": it was not built, or did not go live. "gone": its files are deleted.',
   }),
   output: s.optional(
     s.string({
-      description: "For a refused version: why, with what its backend printed.",
+      description:
+        "For a refused version: why, with what its backend printed; for one whose build failed, why alone (build has what it printed).",
+    }),
+  ),
+  build: s.optional(
+    s.string({
+      description:
+        "For a version that was built (app.json's build): what its build printed, the last 64 KB of it.",
     }),
   ),
 });
@@ -139,11 +146,11 @@ export const boxApi = defineApi({
     }),
     "apps.installAgain": mutation({
       description:
-        "Makes the version that came with bb box live again, after the app was removed or replaced. For an app that did not come with bb box and has a repository here, installs the tip of its main, as a push of it would.",
+        "Makes the version that came with bb box live again, after the app was removed or replaced. For an app that did not come with bb box and has a repository here, installs the tip of its main, as a push of it would: built anew if its app.json has a build (refused with BuildFailed, and the end of what the build printed, if the build fails).",
       permission: "install",
       input: s.object({ app: s.string({ description: "The app's id." }) }),
       output: done,
-      errors: ["NotLive"],
+      errors: ["NotLive", "BuildFailed"],
     }),
     guide: query({
       description:
@@ -156,7 +163,7 @@ export const boxApi = defineApi({
   raw: {
     "/install": {
       description:
-        'POST an app\'s folder packed as a .tgz (app.json at the top of the archive, or inside one folder) as the body, Content-Type application/gzip. It is installed as a new version and made live: a new app, or a new version of the app its app.json names. There is no limit of size; the body is read as it arrives and cut off only if nothing arrives for 30 seconds. Answers 200 { "app", "version", "message" }, or a refusal with a sentence: 400 InvalidInput (the archive, the manifest, the catalog, or a check against the workspace), 422 NotLive (its backend did not answer; the version before is live again; what it printed follows "It printed:"), 408 TimedOut, 403 Forbidden.',
+        'POST an app\'s folder packed as a .tgz (app.json at the top of the archive, or inside one folder) as the body, Content-Type application/gzip. It is installed as a new version and made live: a new app, or a new version of the app its app.json names. If app.json has a build, it is built here first (npm install, a bundler), which can take minutes: the answer comes once it is live. There is no limit of size; the body is read as it arrives and cut off only if nothing arrives for 30 seconds. Answers 200 { "app", "version", "message" }, or a refusal with a sentence: 400 InvalidInput (the archive, the manifest, the catalog, or a check against the workspace), 422 BuildFailed (its build failed or ran out of time; the end of what it printed follows "It printed:"), 422 NotLive (its backend did not answer; the version before is live again; what it printed follows "It printed:"), 408 TimedOut, 403 Forbidden.',
       permission: "install",
     },
     "/starter.tgz": {
@@ -166,7 +173,7 @@ export const boxApi = defineApi({
     },
     "/git": {
       description:
-        "Git's smart HTTP protocol: each app's repository, for git clone and git push. The short address is <box>/git/<app id>.git; this route serves the same at .../raw/box/git/<app id>.git. The token goes as Authorization: Bearer <token> (git -c http.extraHeader=...), or as the password with any user name. A push to main installs the pushed commit's files as an upload of them would, and is accepted only if that version goes live: the box's sentence, and what the app printed when it did not start, come back as the push's remote: lines. A first push makes the repository; app.json's id must be the repository's name. Other branches and tags are kept, and nothing is installed from them. A clone gives the source back.",
+        "Git's smart HTTP protocol: each app's repository, for git clone and git push. The short address is <box>/git/<app id>.git; this route serves the same at .../raw/box/git/<app id>.git. The token goes as Authorization: Bearer <token> (git -c http.extraHeader=...), or as the password with any user name. A push to main installs the pushed commit's files as an upload of them would, built here first if app.json has a build, and is accepted only if that version goes live: the build's lines as it runs, the box's sentence, and what the app printed when it did not start, come back as the push's remote: lines. A first push makes the repository; app.json's id must be the repository's name. Other branches and tags are kept, and nothing is installed from them. A clone gives the source back.",
       permission: "install",
     },
     "/guide.md": {

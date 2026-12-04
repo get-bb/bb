@@ -652,7 +652,10 @@ app's (`GET /api/w/<workspace>/catalog/app.bb.box`, every item described), an ap
 calling another"); only, where a call would go to a backend (step 7 and Hop 2), the platform
 answers it. A refusal there is the platform's (`from: "platform"`), with the statuses of the
 installer: `InvalidInput` 400, `Forbidden` 403, `NotFound` 404, `TimedOut` 408, `Conflict` 409
-(with `removes`, the list a removal must name), `NotLive` 422 (with what the backend printed).
+(with `removes`, the list a removal must name), `NotLive` 422 (with what the backend printed),
+`BuildFailed` 422 (a build, page 1's `build`, that failed, ran out of time or was stopped: the
+sentence, then the last 40 lines it printed after "It printed:"), `Unavailable` 503 (the platform
+is stopping).
 
 | Permission | Who                   | What it covers                                                                |
 | ---------- | --------------------- | ----------------------------------------------------------------------------- |
@@ -664,13 +667,14 @@ installer: `InvalidInput` 400, `Forbidden` 403, `NotFound` 404, `TimedOut` 408, 
 | `apps.list`         | `{}`                                | `{ apps }`: each app's id, name, live version (null once removed), versions newest first, `dependents`, `comesWithBbBox`, `usesEveryApi` |
 | `apps.makeLive`     | `{ "app": "notes", "version": 1 }`  | `{ app, version, message }`                                                                                                              |
 | `apps.remove`       | `{ "app": "notes", "with": [ids] }` | `{ app, version: null, removed, message }`; `with` must be exactly its dependents                                                        |
-| `apps.installAgain` | `{ "app": "do-code" }`              | `{ app, version, message }`: the version that came with bb box, live again                                                               |
+| `apps.installAgain` | `{ "app": "do-code" }`              | `{ app, version, message }`: the version that came with bb box, live again; or the tip of `main` of its repository, built anew           |
 | `guide`             | `{}`                                | `{ guide }`: the guide to writing an app, in Markdown, with this box's address and workspace                                             |
 
 Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
 
 - `POST /install` with an app's folder packed as a `.tgz` as the body: installed as a new
-  version and made live, answered `{ app, version, message }`. The body is read as it arrives,
+  version (built first, if its `app.json` has `build`) and made live, answered `{ app, version,
+message }` once it is live, which a build can make minutes. The body is read as it arrives,
   straight into the unpacking, with **no limit of size**; the only deadline is that something of
   it arrives every 30 seconds (`408 TimedOut`, "Nothing more of the archive arrived for 30
   seconds. Nothing was installed.", and nothing of it is kept).
@@ -717,10 +721,17 @@ platform says comes back in the push's output, on `remote:` lines:
   `commit` the commit's hash. With the same files as the live version: `Jot version 1 is
 already live with these files.`, accepted, and nothing else changes.
 - Any refusal of an install, the same sentence (`NotLive`'s with what the backend printed after
-  "It printed:"): the push is rejected and `main` does not move. Also refused: `app.json`'s
-  `id` that is not the repository's name (both are named), a backend whose `package.json` names
-  `dependencies` with no `node_modules`, deleting `main`, and a push whose `main` moved since
-  the pusher fetched (`main moved since you fetched it: ...`).
+  "It printed:", `BuildFailed`'s with the end of what the build printed): the push is rejected
+  and `main` does not move. Also refused: `app.json`'s `id` that is not the repository's name
+  (both are named), a backend whose `package.json` names `dependencies` with no `node_modules`
+  and no `build`, deleting `main`, and a push whose `main` moved since the pusher fetched (`main
+moved since you fetched it: ...`).
+- A version that is built (page 1, `build`) says so first (`Building Jot version 3.`), then each
+  command (`$ npm ci`) and every line it prints, as it prints it, then `Jot version 3 is built.`,
+  before the sentence above. While a build prints nothing, git sends a keepalive every 5 seconds
+  (`receive.keepAlive`), so that a proxy in front does not take the push for dead. A pusher who
+  goes away (Ctrl-C, a dropped connection) calls the build off: it is stopped with every process
+  it started, and the version is recorded refused.
 - Other branches and tags are kept, and nothing is installed from them: `Only main is installed:
 try, v2 are kept, and nothing is installed from them.` A forced push to `main` is a push like
   another.

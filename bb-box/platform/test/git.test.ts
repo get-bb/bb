@@ -204,7 +204,7 @@ describe("pushing to an app's repository", () => {
     ]);
     expect(missing.code).not.toBe(0);
     expect(missing.output).toContain(
-      "remote: package.json: it names dependencies (zod), and there is no node_modules beside it.",
+      'remote: package.json: it names dependencies (zod), and there is no node_modules beside it. Have the box install them: add "build": ["npm install"] to app.json (["npm ci"] with a package-lock.json). Or send node_modules with it.',
     );
     // Nothing was started: no version was numbered.
     expect(await listed(platform, owner, workspace, "jot")).toBeUndefined();

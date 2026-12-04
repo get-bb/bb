@@ -26,7 +26,9 @@
  *   GET    /shell/apps/installed               { apps }: every app, its versions and dependents
  *   POST   /shell/apps          <a .tgz>       installs it: a new app, or a new version, live
  *                                               (read as it arrives, no limit of size; cut off
- *                                               only once nothing has arrived for 30 seconds)
+ *                                               only once nothing has arrived for 30 seconds).
+ *                                               With `Accept: application/x-ndjson`, a line as
+ *                                               each thing happens (below)
  *   POST   /shell/apps/<id>/live  { version }  makes a version that is there live
  *   POST   /shell/apps/<id>/again              makes the version that came with bb box live again
  *   DELETE /shell/apps/<id>  { with: [ids] }   removes it and the apps named, which must be
@@ -36,9 +38,16 @@
  *                                               (409 while it is installed)
  *
  * Each answers { app, version, message } when it worked, and a refusal of one sentence when not.
+ *
+ * An upload asked for as lines (the Apps page asks, to show a build as it runs) is answered
+ * `200` with `application/x-ndjson` once the archive has arrived: `{ "say": "<a line>" }` for
+ * each line a build prints and each of the platform's own ("Building Jot version 3."), then one
+ * last line, `{ "done": { app, version, message } }` or `{ "status": <the refusal's>, "error":
+ * { name, message, from } }`. A refusal before the archive is read (not signed in, not the
+ * owner) is the usual answer.
  */
 import { NodeHttpServerRequest } from "@effect/platform-node";
-import { Effect } from "effect";
+import { Effect, Exit, Queue, Stream } from "effect";
 import {
   HttpRouter,
   type HttpServerRequest,
@@ -52,7 +61,7 @@ import {
   forbidden,
   invalidInput,
   notFound,
-  type Refused,
+  Refused,
   removed,
   unauthenticated,
 } from "../errors.ts";
@@ -129,7 +138,9 @@ export const ShellRoutes = HttpRouter.use((router) =>
               }
               const body = yield* handle(member, request, sessionId);
               return withCookies(
-                HttpServerResponse.jsonUnsafe(body),
+                HttpServerResponse.isHttpServerResponse(body)
+                  ? body
+                  : HttpServerResponse.jsonUnsafe(body),
                 setCookies,
               );
             }),
@@ -276,15 +287,67 @@ export const ShellRoutes = HttpRouter.use((router) =>
     yield* route(
       "POST",
       "/shell/apps",
-      (member, request) =>
+      (member, request) => {
         // The body is read as it arrives, straight into the unpacking: no limit of size, and
         // memory for none of it (docs/installing-apps.md).
-        installs.install(
-          NodeHttpServerRequest.toIncomingMessage(
-            request,
-          ) as AsyncIterable<Uint8Array>,
-          member,
-        ),
+        const archive = NodeHttpServerRequest.toIncomingMessage(
+          request,
+        ) as AsyncIterable<Uint8Array>;
+        if (!(header(request, "accept") ?? "").includes("application/x-ndjson"))
+          return installs.install(archive, member);
+        // As lines: what is said as it happens, then how it ended. The first line goes once the
+        // archive has arrived, so nothing is answered while it is still being sent. Whoever
+        // asked going away calls the install off, as for any install.
+        const lines = Stream.callback<Uint8Array>((queue) =>
+          Effect.gen(function* () {
+            const send = (value: unknown) =>
+              Queue.offerUnsafe(
+                queue,
+                new TextEncoder().encode(`${JSON.stringify(value)}\n`),
+              );
+            const exit = yield* Effect.exit(
+              installs.install(archive, member, undefined, (line) =>
+                send({ say: line }),
+              ),
+            );
+            if (Exit.isSuccess(exit)) send({ done: exit.value });
+            else {
+              const failed = exit.cause.reasons.find(
+                (reason) => reason._tag === "Fail",
+              );
+              const error =
+                failed !== undefined && failed.error instanceof Refused
+                  ? failed.error
+                  : new Refused({
+                      status: 500,
+                      name: "Failed",
+                      message: "bb box could not install this.",
+                    });
+              if (failed === undefined)
+                console.error(
+                  "An upload failed inside the platform:",
+                  exit.cause,
+                );
+              send({
+                status: error.status,
+                error: {
+                  ...error.details,
+                  name: error.name,
+                  message: error.message,
+                  from: "platform",
+                },
+              });
+            }
+            yield* Queue.end(queue);
+          }),
+        );
+        return Effect.succeed(
+          HttpServerResponse.stream(lines, {
+            contentType: "application/x-ndjson",
+            headers: { "cache-control": "no-cache" },
+          }),
+        );
+      },
       true,
     );
 

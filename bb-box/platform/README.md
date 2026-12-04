@@ -34,6 +34,7 @@ exit code 1. The same code, built, is in the npm package
 | More host names  | `BB_BOX_HOSTS`, comma-separated                                                                                                                                                                          | none                                             |
 | A proxy in front | `BB_BOX_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts             |
 | Apps             | `BB_BOX_APPS`, a folder of app folders                                                                                                                                                                   | `bb-box/apps/`; in the package, its bundled apps |
+| A build's time   | `BB_BOX_BUILD_SECONDS`: how long the build of an app's version may take in all (protocol page 1, "Building on the box")                                                                                  | `600`                                            |
 
 - The public address is the `iss` of every token, and its scheme decides whether the session
   cookie is `Secure`. Backends always reach the platform at `http://127.0.0.1:<port>`.
@@ -121,7 +122,9 @@ exit code 1. The same code, built, is in the npm package
   `src/http/mcp.ts` its transport at `/mcp`.
 - `src/box/` the platform's own API, `app.bb.box`: its catalog (`api.ts`), its operations, the
   install route, the starter and the guide (`box.ts`); `src/installs.ts` installing and
-  removing apps.
+  removing apps; `src/builds.ts` building a version whose `app.json` has `build` (page 1,
+  "Building on the box"), in its own folder, under the supervisor, in an environment made for
+  it (`buildEnvironment` in `src/environment.ts`), stopped at `BB_BOX_BUILD_SECONDS` (600).
 - `src/git.ts` push to publish: each app's git repository over git's smart HTTP protocol (the
   machine's own `git http-backend`, 2.11 or later; without it the door says so and nothing else
   changes), and the pre-receive hook that installs a push to `main` before it is accepted;
