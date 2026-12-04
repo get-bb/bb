@@ -85,6 +85,12 @@ function workspacePath(rootPath: string, relativePath: string): string {
   return path;
 }
 
+function hostFileTarget(filePath: string, hostId: string | null | undefined) {
+  const rootPath = getHostPathDirname(filePath);
+  if (rootPath === null) throw new Error("Host file paths must be absolute");
+  return { path: filePath, rootPath, ...(hostId ? { hostId } : {}) };
+}
+
 function isBundleStale(moduleDir: string, bundleDir: string): boolean {
   const builtAtMs = statSync(path.join(bundleDir, "editor.js")).mtimeMs;
   const entryDir = path.join(moduleDir, "monaco-bundle");
@@ -193,6 +199,9 @@ export default async function plugin(bb: BbPluginApi) {
       };
     }
     if (source.environmentId === null) {
+      if (source.kind === "host" && source.experimental_hostId) {
+        return hostFileTarget(filePath, source.experimental_hostId);
+      }
       throw new Error("This file has no environment to resolve it against");
     }
     const environment = await bb.sdk.environments.get({
@@ -200,14 +209,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
 
     if (source.kind === "host") {
-      const rootPath = getHostPathDirname(filePath);
-      if (rootPath === null)
-        throw new Error("Host file paths must be absolute");
-      return {
-        path: filePath,
-        rootPath,
-        ...(environment.hostId ? { hostId: environment.hostId } : {}),
-      };
+      return hostFileTarget(filePath, environment.hostId);
     }
 
     if (!environment.path) {
