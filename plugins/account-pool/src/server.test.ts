@@ -1949,6 +1949,12 @@ describe("Account Pool plugin", () => {
         reason: "Account Pooler hub token for this machine",
       },
       {
+        name: "ANTHROPIC_CUSTOM_HEADERS",
+        value: `x-bb-account-pool-token: ${fixture.key}`,
+        reason:
+          "A remote machine's bb proxy replaces Authorization with its host key, so the hub reads this machine's token from its own header",
+      },
+      {
         name: "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
         value: "1",
         reason:
@@ -1985,6 +1991,20 @@ describe("Account Pool plugin", () => {
         reason: "Account Pooler hub token for this machine",
       },
     ]);
+    const remoteHostRequest = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      {
+        headers: {
+          authorization: "Bearer remote-machine-host-key",
+          "x-bb-account-pool-token": fixture.key,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ model: "claude-opus-4", messages: [] }),
+      },
+    );
+    expect(remoteHostRequest.status).toBe(200);
+    await remoteHostRequest.text();
     await expect(
       fixture.host.harness.behavior.resolveProviderEnvHealth("claude-code", {
         hostId: "host-one",
@@ -8614,6 +8634,7 @@ describe("Account Pool nested proxy", () => {
     claude: [
       "ANTHROPIC_BASE_URL",
       "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_CUSTOM_HEADERS",
       "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
       "BB_CLAUDE_MODELS_URL",
     ],
@@ -8689,6 +8710,7 @@ describe("Account Pool nested proxy", () => {
     expect(envNames(entries)).toEqual([
       "ANTHROPIC_BASE_URL",
       "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_CUSTOM_HEADERS",
       "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
       "ENABLE_TOOL_SEARCH",
       "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",

@@ -60,7 +60,9 @@ Code or Codex sessions receive the pool route and a distinct secret token for
 their machine. Claude Code also receives `ENABLE_TOOL_SEARCH=true`, so tool
 search stays on through the pool, and
 `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL=1`, so Opus keeps its 1M context
-window instead of the 200k fallback for custom base URLs.
+window instead of the 200k fallback for custom base URLs. Its token is also sent
+as `x-bb-account-pool-token` through `ANTHROPIC_CUSTOM_HEADERS`, because a
+remote machine's bb proxy replaces `Authorization` with the machine's host key.
 Routed Claude Code also receives `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1`, so it
 neither reads nor refreshes this machine's Claude login. Features that need
 that login (Claude in Chrome, claude.ai connectors, Remote Control) stay off in
