@@ -1,9 +1,9 @@
 <!--
 The guide an agent reads before it writes an app for a bb box (packages/starter/README.md).
-When the platform serves it, it fills in {{BOX_URL}} (the box's address, no trailing slash)
-and {{WORKSPACE}} (the workspace's id). Each TODO in double braces stands for something being
-built now: each must be replaced with what was built before the guide is served
-(test/guide.test.ts lists them). This comment is taken out too.
+When the platform serves it (platform/src/box/box.ts), it fills in {{BOX_URL}} (the box's
+address, no trailing slash) and {{WORKSPACE}} (the workspace's id), and takes this comment out.
+A TODO in double braces, alone on its line, stands for something being built elsewhere: the
+platform leaves such a line out of the guide it serves, and test/guide.test.ts lists them.
 -->
 
 # Writing an app for {{BOX_URL}}
@@ -45,7 +45,8 @@ public/         the page: static files with an index.html
 ## Start from the starter
 
 ```sh
-curl -sS -o starter.tgz "{{TODO: the address of starter.tgz}}"
+curl -sS -o starter.tgz -H "Authorization: Bearer $BB_BOX_TOKEN" \
+  "{{BOX_URL}}/api/w/{{WORKSPACE}}/raw/box/starter.tgz"
 mkdir my-app && tar -xzf starter.tgz -C my-app
 ```
 
@@ -72,8 +73,12 @@ for the shell's look. Do not edit them.
 - `topics` (live events) and `raw` (plain HTTP routes) are there too; the starter has none.
 
 Schemas are a fixed subset of JSON Schema: `type`, `properties`, `required`, `items`, `enum`,
-`const`, `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...`
-with `$defs` at the top of the catalog. Anything else, `description` included, refuses the app.
+`const`, `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, `$ref` to `#/$defs/...` with
+`$defs` at the top of the catalog, and `description`. Anything else refuses the app.
+
+Say what things are with `description`, a string, on the API, each permission, operation, topic
+and raw route, and in schemas: people and agents read them to find what they can call, and
+nothing checks a value against them.
 An input may carry fields its schema does not name; they are passed on. A call's input is at
 most 256 KB unless the operation says `maxInputBytes` (at most 2 MB).
 
@@ -146,22 +151,45 @@ Pack the folder's contents, with `app.json` at the top of the archive, and send 
 tar -czf my-app.tgz -C my-app .
 curl -sS -X POST --data-binary @my-app.tgz \
   -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: application/gzip" \
-  "{{TODO: the address that takes the packed app}}"
+  "{{BOX_URL}}/api/w/{{WORKSPACE}}/raw/box/install"
 ```
 
 {{TODO: the variables a command in Do Code is given (BB_BOX_URL, BB_BOX_WORKSPACE, BB_BOX_TOKEN), and which threads have them}}
 
-{{TODO: the answers an install gives, what each means and what to do about it}}
+The answer is JSON:
 
-An archive holds only files and folders, at most {{TODO: the largest archive the box takes}}.
-Links, absolute paths and `..` are refused.
+- `200` `{ "app": "notes", "version": 2, "message": "Notes version 2 is live." }`: installed and
+  live. Open it and call it (below). With the same files as the live version, the message says
+  it is already live, and nothing changed.
+- `400` `InvalidInput`: the archive, `app.json`, `api.json`, or a check against the workspace
+  refused it, in one sentence naming the file (an API another app serves, an API in `uses` that
+  no installed app serves, a public operation another app uses that this version drops). Fix
+  that and send it again. Nothing changed.
+- `422` `NotLive`: the backend did not answer its health check in time, or exited. The version
+  before is live again (if there was one), and what the backend printed follows "It printed:".
+  Run it yourself as in "Check that it starts", fix it, and send it again.
+- `408` `TimedOut`: nothing more of the archive arrived for 30 seconds. Nothing was installed;
+  send it again.
+- `403` `Forbidden`: only the workspace's owner installs apps. Ask the owner.
 
-Each install of an app is a new version, numbered from 1. The box starts the new backend and
-switches to it only once it answers its health check; if it does not, the old version keeps
-serving. The owner can go back to an older version. Removing an app keeps its data, so
-installing it again finds it; removing an app also removes the apps that use its API.
+Each refusal is `{ "error": { "name": ..., "message": ... } }`, the message a sentence to show.
 
-{{TODO: check the paragraph above against the installer as built, and say how the owner goes back}}
+There is no limit of size: the box unpacks the archive as it arrives, and cuts it off only once
+nothing more has arrived for 30 seconds. It holds only files and folders: links, absolute paths
+and `..` are refused.
+
+Each install of an app is a new version, numbered from 1, and never reused. The box stops the
+old backend, starts the new one in its place with the same data folder, and keeps it only once
+it answers its health check; if it does not in 30 seconds, it is stopped and the old version is
+started again. A call made in between is refused `502 BackendUnavailable`; try it again. The page is
+loaded again for whoever has it open. The live version and the four newest others are kept.
+
+The owner goes back to a version that is kept in Settings, on the Apps page, or with the box's
+own API, `app.bb.box`: `apps.list` gives every app and its versions, and `apps.makeLive` with
+`{ "app": "notes", "version": 1 }` makes one live again (an older version that cannot read what a
+newer one wrote refuses to start, and the newer one stays live). Removing an app (`apps.remove`)
+also removes the apps that use its API, which the call must name; it keeps every app's data, so
+installing it again finds it.
 
 ## Trying it
 
@@ -174,7 +202,17 @@ curl -sS -X POST -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: appl
   -d '{}' "{{BOX_URL}}/api/w/{{WORKSPACE}}/app.local.notes/list"
 ```
 
-{{TODO: whether a command's token may call a newly installed app's API}}
+What the token reaches, with each operation's description, whether this person may call it and
+the path to call it at (the input and output schemas are at each API's `catalog`):
+
+```sh
+curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "{{BOX_URL}}/api/w/{{WORKSPACE}}/apis"
+```
+
+A token reaches the public operations, topics and raw routes of the APIs the app that gave it
+uses, never a private one. An app that uses every API (`"uses": ["*"]`, as Do Code does) gives
+tokens that reach every app's public API, one installed a moment ago included: call it as soon
+as the install has answered.
 
 ## Not available yet
 

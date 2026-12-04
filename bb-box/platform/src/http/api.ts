@@ -1,8 +1,11 @@
 /**
  * Calls (docs/protocol/2-calls.md):
  *
- *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2
- *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog
+ *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2 (or,
+ *                                                    for `app.bb.box`, the platform's own,
+ *                                                    box/box.ts)
+ *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog, as the caller may read it
+ *   GET  /api/w/<workspace>/apis                     the APIs the caller may use (discovery.ts)
  *   GET  /api/w/<workspace>/members                  the members, for a frame
  *   GET  /.well-known/jwks.json                      the platform's public keys
  *
@@ -17,7 +20,10 @@ import {
 } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
+import { boxAppId } from "../box/api.ts";
+import { Box } from "../box/box.ts";
 import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
+import { apisFor, catalogFor } from "../discovery.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -103,6 +109,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const hub = yield* Hub;
     const settings = yield* Settings;
     const members = yield* Members;
+    const box = yield* Box;
 
     /** Calls in flight from each start of a backend, by its token. */
     const callsInFlight = new Map<string, number>();
@@ -130,11 +137,15 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const ended = (caller: Caller) =>
       caller.via === "browser"
         ? unauthenticated("The sign-in this token came from has ended.")
-        : caller.running()
-          ? unknownMember(
-              `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+        : caller.via === "agent"
+          ? unauthenticated(
+              "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
             )
-          : unauthenticated("This start of the calling backend has ended.");
+          : caller.running()
+            ? unknownMember(
+                `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+              )
+            : unauthenticated("This start of the calling backend has ended.");
 
     const call = (
       request: HttpServerRequest.HttpServerRequest,
@@ -173,6 +184,16 @@ export const ApiRoutes = HttpRouter.use((router) =>
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.
         if (!callers.stillAllowed(caller)) return yield* ended(caller);
+        // The platform's own API: answered here, in process (box/box.ts).
+        if (server.id === boxAppId) {
+          return HttpServerResponse.jsonUnsafe(
+            yield* box.call(
+              operation,
+              input as Record<string, unknown>,
+              caller,
+            ),
+          );
+        }
         // 7: the backend is running.
         const port = backends.port(server.id);
         if (port === undefined) {
@@ -184,22 +205,27 @@ export const ApiRoutes = HttpRouter.use((router) =>
         const sent = forward(port, server, op.errors, operation, bytes, {
           token: callers.callerToken(server, caller, `${apiName}/${operation}`),
         });
-        if (caller.via !== "app") return yield* sent;
+        if (caller.via === "browser") return yield* sent;
         // A start of a backend may have so many calls in flight and no more: what bounds a loop
-        // of calls between backends (A calls B calls A), far above anything real.
-        const inFlight = callsInFlight.get(caller.appToken) ?? 0;
+        // of calls between backends (A calls B calls A), far above anything real. A token's
+        // calls are counted per token, with the same bound.
+        const counted =
+          caller.via === "app" ? caller.appToken : caller.sessionId;
+        const inFlight = callsInFlight.get(counted) ?? 0;
         if (inFlight >= maxCallsInFlight) {
           return yield* tooManyCalls(
-            `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`,
+            caller.via === "app"
+              ? `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`
+              : `This token already has ${maxCallsInFlight} calls in flight.`,
           );
         }
-        callsInFlight.set(caller.appToken, inFlight + 1);
+        callsInFlight.set(counted, inFlight + 1);
         return yield* Effect.ensuring(
           sent,
           Effect.sync(() => {
-            const left = (callsInFlight.get(caller.appToken) ?? 1) - 1;
-            if (left === 0) callsInFlight.delete(caller.appToken);
-            else callsInFlight.set(caller.appToken, left);
+            const left = (callsInFlight.get(counted) ?? 1) - 1;
+            if (left === 0) callsInFlight.delete(counted);
+            else callsInFlight.set(counted, left);
           }),
         );
       });
@@ -356,12 +382,32 @@ export const ApiRoutes = HttpRouter.use((router) =>
       name: string,
     ) =>
       Effect.gen(function* () {
-        yield* check(callerFor(request));
+        const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
         const server = apps.serving(name);
         if (server?.api === undefined)
           return yield* unknownOperation(`No app here serves ${name}.`);
-        return HttpServerResponse.jsonUnsafe(server.api.json);
+        return HttpServerResponse.jsonUnsafe(
+          catalogFor(caller, server, server.api),
+        );
+      });
+
+    /** What the caller may use (docs/protocol/2-calls.md, "What a caller may use"). */
+    const apiList = (
+      request: HttpServerRequest.HttpServerRequest,
+      workspace: string,
+    ) =>
+      Effect.gen(function* () {
+        const caller = yield* check(callerFor(request));
+        yield* check(callers.workspace(workspace));
+        const app = caller.via === "app" ? caller.app : apps.byId(caller.appId);
+        if (app === undefined)
+          return yield* forbidden(
+            "The app holding this token is not installed.",
+          );
+        return HttpServerResponse.jsonUnsafe(
+          apisFor(callers, caller, app, apps.all, workspace),
+        );
       });
 
     /**
@@ -407,10 +453,10 @@ export const ApiRoutes = HttpRouter.use((router) =>
         if (
           connection === undefined ||
           connection.appId !== caller.appId ||
-          (caller.via === "browser"
-            ? connection.memberId !== caller.member.id ||
-              connection.sessionId !== caller.sessionId
-            : connection.appToken !== caller.appToken)
+          (caller.via === "app"
+            ? connection.appToken !== caller.appToken
+            : connection.memberId !== caller.member.id ||
+              connection.sessionId !== caller.sessionId)
         ) {
           return yield* unknownConnection();
         }
@@ -560,6 +606,22 @@ export const ApiRoutes = HttpRouter.use((router) =>
           request.method === "GET"
             ? memberList(request, segments[2]!)
             : Effect.fail(unknownOperation("Ask for the members with GET."));
+        return Effect.map(answer(handled, cors), (response) =>
+          HttpServerResponse.setHeaders(response, cors),
+        );
+      }
+      if (
+        segments.length === 4 &&
+        segments[0] === "api" &&
+        segments[1] === "w" &&
+        segments[3] === "apis"
+      ) {
+        const handled =
+          request.method === "GET"
+            ? apiList(request, segments[2]!)
+            : Effect.fail(
+                unknownOperation("Ask for the APIs you may use with GET."),
+              );
         return Effect.map(answer(handled, cors), (response) =>
           HttpServerResponse.setHeaders(response, cors),
         );

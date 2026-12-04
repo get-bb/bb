@@ -48,9 +48,9 @@ The platform does these checks in order and stops at the first that fails:
 2. `<workspace>` is one this server can reach for this member. In this slice that is only its
    own. Otherwise `UnknownWorkspace`.
 3. An installed app serves `<api-name>` and has `<operation>`. Otherwise `UnknownOperation`.
-4. The calling app (`app`) may use it: the API is in its `uses`, or it serves the API itself; and
-   if the operation is `private`, the calling app is the one that serves it. Otherwise
-   `Forbidden`.
+4. The calling app (`app`) may use it: the API is in its `uses`, its `uses` has `"*"` (every
+   public API, page 1), or it serves the API itself; and if the operation is `private`, the
+   calling app is the one that serves it. Otherwise `Forbidden`.
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON in UTF-8, without a byte order mark, and fits the operation's `input`
    schema (the backend is sent the very bytes that were checked). Otherwise
@@ -185,19 +185,19 @@ Content-Type: application/json
 
 The **caller token** is a JWT that lives 60 seconds and is made for this one call.
 
-| Claim           | Value                                                                           |
-| --------------- | ------------------------------------------------------------------------------- |
-| `iss`           | The platform's address                                                          |
-| `aud`           | The id of the app being called                                                  |
-| `sub`           | The member's id; absent when a backend calls with no member                     |
-| `name`, `email` | The member's, for display; absent with no member                                |
-| `role`          | `owner` or `member`; absent with no member                                      |
-| `ws`            | The workspace's id                                                              |
-| `app`           | The id of the app that made the call: the frame's app, or the calling backend's |
-| `via`           | `browser` for a frame's call; `app` for a backend's. Later `agent`, `cli`.      |
-| `op`            | `<api-name>/<operation>`                                                        |
-| `jti`           | Unique per call                                                                 |
-| `exp`           | 60 seconds from issue                                                           |
+| Claim           | Value                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`           | The platform's address                                                                                                                                                          |
+| `aud`           | The id of the app being called                                                                                                                                                  |
+| `sub`           | The member's id; absent when a backend calls with no member                                                                                                                     |
+| `name`, `email` | The member's, for display; absent with no member                                                                                                                                |
+| `role`          | `owner` or `member`; absent with no member                                                                                                                                      |
+| `ws`            | The workspace's id                                                                                                                                                              |
+| `app`           | The id of the app that made the call: the frame's app, or the calling backend's                                                                                                 |
+| `via`           | `browser` for a frame's call; `app` for a backend's; `agent` for one made with a token that acts as a person (below), `app` then the app that asked for the token. Later `cli`. |
+| `op`            | `<api-name>/<operation>`                                                                                                                                                        |
+| `jti`           | Unique per call                                                                                                                                                                 |
+| `exp`           | 60 seconds from issue                                                                                                                                                           |
 
 **A backend must refuse a call (`401`) unless** the token verifies against the platform's keys,
 is not expired, has `aud` equal to its own `BB_APP`, and has `op` equal to the operation it was
@@ -234,6 +234,8 @@ These calls are answered only on that loopback address (`Host` exactly `127.0.0.
 | `GET /bb/members`                                       | The workspace's members now                  |
 | `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor           |
 | `GET /bb/members/joined?after=<cursor>&wait=<seconds>`  | The members who joined since a cursor        |
+| `POST /bb/token`                                        | A token that acts as a member (below)        |
+| `POST /bb/token/revoke`                                 | End the tokens this app gave with a label    |
 
 `GET /bb/members` answers
 `{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
@@ -339,13 +341,199 @@ the operation's `maxInputBytes`, all of it within 30 seconds). One call costs wh
 costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
 token (the first test of `platform/test/backend-calls.test.ts` prints it).
 
-`GET /api/w/<workspace>/catalog/<api-name>` takes a backend's token too. Following another app's
-topics is page 3, "Following a topic from a backend".
+`GET /api/w/<workspace>/catalog/<api-name>` and `GET /api/w/<workspace>/apis` (below, "What a
+caller may use") take a backend's token too, with `BB-Member` or without. Following another
+app's topics is page 3, "Following a topic from a backend".
+
+## A token that acts as a person
+
+A backend asks the platform for a token for a member it serves, and hands it to an agent (Do
+Code, to the commands a thread runs). With it the agent calls as that member, through the app
+that asked, from anywhere: on the platform's public address as well as on loopback.
+
+```
+POST <BB_PLATFORM_URL>/bb/token
+Authorization: Bearer <BB_APP_TOKEN>
+Content-Type: application/json
+
+{ "member": "mem_...", "label": "thread th_123" }
+```
+
+answers `200 { "token": "<a JWT>", "expiresAt": <seconds since 1970> }`. It is asked for as the
+other calls of "A backend calling the platform" are (loopback only, the backend's own token:
+`403`, `401` otherwise). `member` must be a member of the workspace, not being removed
+(`404 UnknownMember`); `label` says what the token is for, a string of 1 to 200 characters
+with no control character (`400 InvalidInput`): Do Code gives the thread.
+
+```
+POST <BB_PLATFORM_URL>/bb/token/revoke
+Authorization: Bearer <BB_APP_TOKEN>
+
+{ "label": "thread th_123" }
+```
+
+ends every token this app was given with that label, answering `{ "revoked": <how many still
+held> }`; what they hold open (a raw response, an event connection) closes at once.
+
+The token is signed with the platform's key, as the others are: `iss`, `aud: "bb-platform"`,
+`sub` the member, `app` the app that asked, `ws`, `via: "agent"`, `label`, `jti`, `iat`, and
+`exp`, **one hour** after it was made. It ends sooner when the app revokes its label, when the
+app that asked is removed (and stays ended if the app is installed again), and when its member
+is removed (each use checks). The platform keeps a row for each in `platform.sqlite` until its
+hour is up, so that ending one holds across a restart.
+
+**Where it is taken:** as `Authorization: Bearer <token>` on the API (`/api/w/<workspace>/...`:
+an operation, a catalog, the APIs a caller may use, the members, the event connection and its
+subscriptions) and on raw routes (`/api/w/<workspace>/raw/...`, HTTP only: a WebSocket's
+`bb.token.` subprotocol takes it too). Never on the shell's own routes, which take only the
+shell's cookie, nor on the routes for backends (`/bb/...`), which take only a backend's own token
+on loopback: both answer it `401`.
+
+**What it reaches** is checked as a frame's call is (Hop 1), with the app that asked as the
+calling app, and these differences:
+
+1. Check 1: the token verifies, is not past its hour, has not ended, and its member is a member.
+   Otherwise `401 Unauthenticated`, "This token has ended: it was revoked, its hour is up, or
+   the app or the member it was for is gone."
+2. Check 4: only **public** operations, topics and raw routes, of the APIs the app that asked
+   may use (its `uses`, its own API, or every API with `"uses": ["*"]`, page 1). A private one
+   is `403 Forbidden`, "... is private to <app>: a token reaches only what is public.", even the
+   app's own.
+3. Check 5: the member's permissions, exactly as from a page. A bundle granted to the owner,
+   for a member who is not the owner: `403 Forbidden`, "Only the owner has "<title>", and <name>
+   is not the owner."
+
+**Limits** count per token, as a frame's count per sign-in: its raw connections and event
+connections, and, as for a start of a backend, at most 2,000 calls in flight at once
+(`429 TooManyCalls`).
+
+The backend that serves a call made with it gets the usual caller token (Hop 2) with
+`via: "agent"`, `app` the app that asked for the token, and `sub`, `name`, `email` and `role` the
+member's: app-kit's `serve` hands it to the handler as a `Caller` with `via` `"agent"`.
+
+## What a caller may use
+
+```
+GET /api/w/<workspace>/apis
+Authorization: Bearer <a frame's token, a token that acts as a person, or BB_APP_TOKEN>
+```
+
+answers, for that caller, the APIs it may call and what is in each, with the words their
+catalogs give, so that an agent (or a page, or a backend) finds what it can do without reading
+every catalog. A backend's call is as itself, or for the member `BB-Member` names (above,
+"One backend calling another"). Any other method is `404 UnknownOperation`.
+
+```json
+{
+  "workspace": "ws_...",
+  "caller": {
+    "via": "agent",
+    "app": "do-code",
+    "member": { "id": "mem_...", "name": "Bea", "role": "member" }
+  },
+  "apis": [
+    {
+      "name": "app.bb.box",
+      "app": "box",
+      "appName": "bb box",
+      "description": "...",
+      "catalog": "/api/w/ws_.../catalog/app.bb.box",
+      "operations": [
+        {
+          "name": "apps.makeLive",
+          "kind": "mutation",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "Install and remove apps",
+          "holds": false,
+          "refusal": "Only the owner has \"Install and remove apps\", and Bea is not the owner.",
+          "path": "/api/w/ws_.../app.bb.box/apps.makeLive"
+        }
+      ],
+      "topics": [
+        {
+          "name": "...",
+          "description": "...",
+          "visibility": "public",
+          "keyed": false,
+          "permission": "...",
+          "permissionTitle": "...",
+          "holds": true
+        }
+      ],
+      "raw": [
+        {
+          "prefix": "/install",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "...",
+          "holds": false,
+          "refusal": "...",
+          "path": "/api/w/ws_.../raw/box/install"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `apis` are those the calling app may use: its `uses`, its own, or every API with `"uses": ["*"]`
+  (page 1), sorted by name. `member` is `null` for a backend calling as itself.
+- An operation, topic or raw route is listed when it is public, or when it is private and the
+  caller is the serving app's own frame or backend. A token that acts as a person never sees a
+  private one, not even its own app's (it could never call it).
+- `holds` is the answer checks 4 and 5 of Hop 1 would give this caller now; when it is `false`,
+  `refusal` is the sentence the call would be refused with. Check 4 of a raw route and of a
+  subscription is the same (page 3).
+- `description`s appear where the catalog has them (page 1). The input, output and event schemas
+  are in the catalog, at `catalog`; paths are on the address the caller used.
+
+**The catalog route gives a caller what it may use too.** `GET /api/w/<workspace>/catalog/<api>`
+answers the file as written to the serving app's own frame and backend; to any other caller,
+without its private operations, topics and raw routes (the rest as written: `name`,
+`description`, `permissions`, `$defs`). Any caller with a token may read any API's catalog, as
+before; only what it could never call is left out.
 
 ## Retries
 
 A mutation that must land once takes a `requestId` in its input and the backend remembers it.
 The platform does not retry on its own.
+
+## The platform's own API: `app.bb.box`
+
+The platform serves one API itself, in its own process, under the app id `box` (which no app
+may take, page 1): installing apps (docs/installing-apps.md). It is in the catalog like any
+app's (`GET /api/w/<workspace>/catalog/app.bb.box`, every item described), an app lists it in
+`uses` to call it, and a call to it is checked by the same steps as any (Hop 1, and "One backend
+calling another"); only, where a call would go to a backend (step 7 and Hop 2), the platform
+answers it. A refusal there is the platform's (`from: "platform"`), with the statuses of the
+installer: `InvalidInput` 400, `Forbidden` 403, `NotFound` 404, `TimedOut` 408, `Conflict` 409
+(with `removes`, the list a removal must name), `NotLive` 422 (with what the backend printed).
+
+| Permission | Who                   | What it covers                                                                |
+| ---------- | --------------------- | ----------------------------------------------------------------------------- |
+| `read`     | every member          | `apps.list`, `guide`, the raw routes `/starter.tgz` and `/guide.md`           |
+| `install`  | the workspace's owner | `apps.makeLive`, `apps.remove`, `apps.installAgain`, the raw route `/install` |
+
+| Operation           | Input                               | Answer                                                                                                                                   |
+| ------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps.list`         | `{}`                                | `{ apps }`: each app's id, name, live version (null once removed), versions newest first, `dependents`, `comesWithBbBox`, `usesEveryApi` |
+| `apps.makeLive`     | `{ "app": "notes", "version": 1 }`  | `{ app, version, message }`                                                                                                              |
+| `apps.remove`       | `{ "app": "notes", "with": [ids] }` | `{ app, version: null, removed, message }`; `with` must be exactly its dependents                                                        |
+| `apps.installAgain` | `{ "app": "do-code" }`              | `{ app, version, message }`: the version that came with bb box, live again                                                               |
+| `guide`             | `{}`                                | `{ guide }`: the guide to writing an app, in Markdown, with this box's address and workspace                                             |
+
+Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
+
+- `POST /install` with an app's folder packed as a `.tgz` as the body: installed as a new
+  version and made live, answered `{ app, version, message }`. The body is read as it arrives,
+  straight into the unpacking, with **no limit of size**; the only deadline is that something of
+  it arrives every 30 seconds (`408 TimedOut`, "Nothing more of the archive arrived for 30
+  seconds. Nothing was installed.", and nothing of it is kept).
+- `GET /starter.tgz`: the starter (`application/gzip`), what an app is begun from.
+- `GET /guide.md`: the guide (`text/markdown`), as the operation `guide` gives it.
 
 ## The platform's own routes
 

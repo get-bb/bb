@@ -1,7 +1,8 @@
 /**
  * The schema language of docs/protocol/1-manifest.md: a fixed subset of JSON Schema 2020-12.
  * `checkSchema` refuses anything outside it when an app is loaded; `validate` checks an input
- * against it for the router. Unknown properties in a value are always allowed.
+ * against it for the router. Unknown properties in a value are always allowed. `description`
+ * is words for a reader, kept and served, never checked against a value.
  *
  * Limits, so a schema or an input cannot make the platform work without end: a schema nests at
  * most 32 deep, a `$ref` cannot lead back to itself without passing a property or an item, and
@@ -30,6 +31,8 @@ const keywords = new Set([
   "minLength",
   "maxLength",
   "$ref",
+  // Words for whoever reads the schema (a person, an agent): never checked against a value.
+  "description",
 ]);
 const types = new Set([
   "object",
@@ -123,6 +126,8 @@ const checkKeyword = (
       return Number.isSafeInteger(value) && (value as number) >= 0
         ? undefined
         : `${at} must be a whole number.`;
+    case "description":
+      return typeof value === "string" ? undefined : `${at} must be a string.`;
     case "$ref": {
       const name = refName(value);
       if (name === undefined) {

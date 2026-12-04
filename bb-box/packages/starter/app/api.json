@@ -1,18 +1,32 @@
 {
   "name": "app.local.notes",
+  "description": "Short notes anyone in the workspace can read and add.",
   "permissions": {
-    "use": { "title": "Read and add notes", "grantedTo": "member" }
+    "use": {
+      "title": "Read and add notes",
+      "grantedTo": "member",
+      "description": "Everyone in the workspace reads and adds notes."
+    }
   },
   "operations": {
     "list": {
       "kind": "query",
+      "description": "Every note, oldest first.",
       "visibility": "public",
       "permission": "use",
-      "input": { "type": "object", "properties": {} },
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
       "output": {
         "type": "object",
         "properties": {
-          "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } }
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/note"
+            }
+          }
         },
         "required": ["notes"]
       },
@@ -20,18 +34,28 @@
     },
     "add": {
       "kind": "mutation",
+      "description": "Adds a note, signed with the caller's name.",
       "visibility": "public",
       "permission": "use",
       "input": {
         "type": "object",
         "properties": {
-          "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The note's words."
+          }
         },
         "required": ["text"]
       },
       "output": {
         "type": "object",
-        "properties": { "note": { "$ref": "#/$defs/note" } },
+        "properties": {
+          "note": {
+            "$ref": "#/$defs/note"
+          }
+        },
         "required": ["note"]
       },
       "errors": ["Blank"]
@@ -42,10 +66,18 @@
     "note": {
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "text": { "type": "string" },
-        "by": { "type": "string" },
-        "at": { "type": "integer" }
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer"
+        }
       },
       "required": ["id", "text", "by", "at"]
     }

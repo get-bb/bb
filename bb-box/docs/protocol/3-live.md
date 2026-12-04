@@ -142,7 +142,7 @@ data: {"topic":"app.bb.docode/thread/th_123","position":"e3:42","event":{"type":
 ## A backend's state
 
 A frame is told on its event connection where each backend it may call stands (one that
-serves an API its app uses, or its own):
+serves an API its app uses, every one with `"uses": ["*"]`, or its own):
 
 ```
 data: {"type":"backend","api":"app.bb.docode","state":"running","start":"3f9a2c1e.4"}
@@ -307,9 +307,10 @@ ANY /bb/raw/<prefix>/<rest>                              platform to backend, wi
 The checks are those of page 2 with two differences: the route is found by app id and longest
 matching prefix (a prefix matches the path itself or the path followed by `/`), and there is no
 input check. `private` means only that app's own frontend;
-`public` means any app that lists the app's API in `uses`. In the caller token, `op` is
-`raw:<prefix>`. One sign-in may hold at most 100 raw connections (responses still streaming and
-WebSockets) open at once; the next is refused with `429 TooManyConnections`.
+`public` means any app that lists the app's API in `uses` (or has `"*"` there). In the caller
+token, `op` is `raw:<prefix>`. One sign-in (or one token that acts as a person, page 2) may hold
+at most 100 raw connections (responses still streaming and WebSockets) open at once; the next is
+refused with `429 TooManyConnections`.
 
 Method, path after the prefix, query string, request headers (except `Authorization`, `Cookie`,
 `Host`, `Expect` and every `Tailscale-...` header) and body go through unchanged, and so do the status, headers and body of

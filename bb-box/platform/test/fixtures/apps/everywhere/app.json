@@ -1,0 +1,8 @@
+{
+  "id": "everywhere",
+  "name": "Everywhere",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "public" },
+  "api": "api.json",
+  "uses": ["*"]
+}

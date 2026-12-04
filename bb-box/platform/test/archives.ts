@@ -51,6 +51,31 @@ const block = (entry: TarEntry, size: number) => {
   return header;
 };
 
+/**
+ * An app's `.tgz` of about `megabytes` on the wire, made as it is sent: a small app with a file
+ * of that many megabytes of zeros, each megabyte a gzip member of its own stored unpacked (gzip
+ * members one after another unpack as one stream), so that nothing of it is held at once.
+ */
+export async function* largeAppArchive(id: string, megabytes: number) {
+  const small = tar([
+    {
+      name: "app.json",
+      data: JSON.stringify({ id, name: id, frontend: { dir: "public" } }),
+    },
+    { name: "public/index.html", data: "<h1>Large</h1>\n" },
+  ]);
+  const size = megabytes * 1024 * 1024;
+  yield gzipSync(
+    Buffer.concat([
+      small.subarray(0, small.length - 1024),
+      block({ name: "big.bin" }, size),
+    ]),
+  );
+  const megabyte = gzipSync(Buffer.alloc(1024 * 1024), { level: 0 });
+  for (let i = 0; i < megabytes; i++) yield megabyte;
+  yield gzipSync(Buffer.alloc(1024));
+}
+
 /** A tar archive of these entries, not packed. */
 export const tar = (entries: ReadonlyArray<TarEntry>) => {
   const parts: Buffer[] = [];

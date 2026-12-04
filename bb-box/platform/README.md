@@ -75,21 +75,25 @@ exit code 1. The same code, built, is in the npm package
 
 ## Addresses
 
-| Address                                                         | What                                                                                     |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>`    | The shell                                                                                |
-| `/apps/<app-id>/<path>`                                         | An app's frontend files, sandboxed (page 4)                                              |
-| `/icons/<app-id>`                                               | An app's icon, served as its files are (page 1)                                          |
-| `/shell/...`                                                    | The shell's own calls, with the session cookie, from the shell's origin only             |
-| `/api/w/<workspace>/<api>/<operation>`                          | The router (page 2), with a frame token                                                  |
-| `/api/w/<workspace>/catalog/<api>`                              | An API's catalog                                                                         |
-| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3)                            |
-| `/api/w/<workspace>/raw/<app-id>/<prefix>/...`                  | A raw route: HTTP or a WebSocket, passed through (page 3)                                |
-| `/open/<app-id>/<prefix>/...`                                   | An open route: anyone, passed to the backend with no caller, sandboxed (page 3)          |
-| `/bb/publish`                                                   | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN`                 |
-| `/bb/revoke`                                                    | A backend ends members' subscriptions to a key, the same way                             |
-| `/bb/members`, `/bb/members/removed`                            | A backend lists the members, and learns of removals from a cursor, the same way (page 2) |
-| `/.well-known/jwks.json`                                        | The public key backends verify caller tokens with                                        |
+| Address                                                                 | What                                                                                            |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>`            | The shell                                                                                       |
+| `/apps/<app-id>/<path>`                                                 | An app's frontend files, sandboxed (page 4)                                                     |
+| `/icons/<app-id>`                                                       | An app's icon, served as its files are (page 1)                                                 |
+| `/shell/...`                                                            | The shell's own calls, with the session cookie, from the shell's origin only                    |
+| `/api/w/<workspace>/<api>/<operation>`                                  | The router (page 2), with a frame token, a token that acts as a person or a backend's           |
+| `/api/w/<workspace>/app.bb.box/<operation>`                             | The platform's own API, answered in process (page 2, `src/box/`)                                |
+| `/api/w/<workspace>/catalog/<api>`                                      | An API's catalog, without what is private to another app                                        |
+| `/api/w/<workspace>/apis`                                               | The APIs the caller may use, described, with whether it holds each item (page 2)                |
+| `/api/w/<workspace>/raw/box/install`, `.../starter.tgz`, `.../guide.md` | Install a packed app, the starter, the guide (page 2, `app.bb.box`)                             |
+| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe`         | A frame's one event connection and its subscriptions (page 3)                                   |
+| `/api/w/<workspace>/raw/<app-id>/<prefix>/...`                          | A raw route: HTTP or a WebSocket, passed through (page 3)                                       |
+| `/open/<app-id>/<prefix>/...`                                           | An open route: anyone, passed to the backend with no caller, sandboxed (page 3)                 |
+| `/bb/publish`                                                           | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN`                        |
+| `/bb/revoke`                                                            | A backend ends members' subscriptions to a key, the same way                                    |
+| `/bb/members`, `/bb/members/removed`                                    | A backend lists the members, and learns of removals from a cursor, the same way (page 2)        |
+| `/bb/token`, `/bb/token/revoke`                                         | A backend asks for a token that acts as a member, and ends those it gave by label, the same way |
+| `/.well-known/jwks.json`                                                | The public key backends verify caller tokens with                                               |
 
 ## Code
 
@@ -103,7 +107,12 @@ exit code 1. The same code, built, is in the npm package
 - `src/apps.ts`, `src/schema.ts` loading and checking apps (page 1); `src/backends.ts`,
   `src/supervise.ts` running backends so that none outlives the platform, even after `kill -9`
   or a closed terminal.
-- `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share.
+- `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share;
+  `src/discovery.ts` what a caller may use (`/apis`, and the catalog as a caller reads it);
+  `src/tokens.ts` the tokens that act as a person (`agent_tokens` in `platform.sqlite`).
+- `src/box/` the platform's own API, `app.bb.box`: its catalog (`api.ts`), its operations, the
+  install route, the starter and the guide (`box.ts`); `src/installs.ts` installing and
+  removing apps.
 - `src/live/hub.ts` publish and subscribe, positions and the window of recent events;
   `src/live/front.ts` the routes that hold a connection open or pass bytes through (publish, the
   event connection, raw HTTP and WebSockets), served on Node's own events.

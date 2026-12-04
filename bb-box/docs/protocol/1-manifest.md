@@ -27,7 +27,7 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 | `backend.stopSeconds` | Optional. How long the backend is given to finish when it is stopped, between `SIGTERM` and `SIGKILL`: a whole number of seconds from 1 to 60, 3 if not given. The signal goes to the backend's whole process group, which the platform kills itself should the backend's supervisor stop answering or die. From the start of the platform's stop until every backend has ended, each request, a backend's own included (calls, publishing, the members), is answered `503 Unavailable`, "The platform is stopping." (app-kit's `PlatformStopping`, not worth a line in the log), and only then does the platform close: what a backend finishes in that time, it finishes on its own. While the platform waits it says for whom, and a second Ctrl-C (or `SIGTERM`) stops every backend at once. |
 | `frontend.dir`        | Optional. A folder of static files with an `index.html`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `api`                 | Optional, needs a backend. The path of the catalog of the one API this backend serves.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `uses`                | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `uses`                | The names of the APIs this app's frontend and backend may call, and the tokens it asks for (page 2). An app that serves an API may always call it; it is listed here for clarity. Each is a dependency: the app is installed only once every API it names is served, and is removed with the app that serves one. `"*"` among them is **every public API in the workspace**, now and later, the platform's own `app.bb.box` included: the public operations, topics and raw routes of each, as the person the call is for, never a private one but its own. It is never a dependency (an app with it installs whatever is there, and goes with no other's removal), and the list of apps says which apps have it (`usesEveryApi`), so that the owner sees them.                                   |
 | `icon`                | Optional. The path of an SVG file inside the app's folder: the app's entry in the shell's rail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 An app needs a backend, a frontend, or both.
@@ -107,6 +107,8 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`name`** is the API's own name, written owner first (`app.bb.hello`): at least three parts,
   lowercase letters and digits, separated by dots. Frontends depend on an
   API by this name, not on the app that serves it. In a workspace, one app serves a given API.
+  `app.bb.box` is the platform's own (page 2, "The platform's own API"): an app that names it is
+  refused.
 - **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
   without being given it: `member` (everyone in the workspace) or `owner`. `"apps": true`
   (optional, `false` unless said) gives it also to a backend that calls, or follows a topic, as
@@ -134,6 +136,11 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing
   `/` (`/echo`).
+- **`description`**, optional, a string, on the API itself, on a permission bundle, an operation,
+  a topic and a raw route (and in a schema, below): what it is for, in words, for whoever reads
+  the catalog. An agent finding what it can call reads them (page 2, "What a caller may use"),
+  so say what the thing does and what its input means, not how it is built. Kept as written and
+  served with the catalog; nothing is checked against it.
 
 A name from a catalog is only ever looked up among the catalog's own entries: `constructor` or
 `toString` is not a permission bundle or a `$defs` entry because some language's objects have
@@ -144,7 +151,8 @@ one.
 A fixed subset of JSON Schema 2020-12: `type` (`object`, `array`, `string`, `number`, `integer`,
 `boolean`, `null`, or a list of those), `properties`, `required`, `items`, `enum`, `const`,
 `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...` with `$defs`
-at the catalog's top level. Anything else in a schema is refused when the app is loaded.
+at the catalog's top level; and `description`, a string of words for the reader, never checked
+against a value. Anything else in a schema is refused when the app is loaded.
 
 Unknown properties are always allowed and ignored: the platform does not reject an input for
 carrying a field the schema does not name, and a reader skips fields and event types it does not

@@ -118,6 +118,19 @@ export const schema = `
     output text not null default '',
     primary key (app, n)
   );
+  -- Tokens that act as a person (tokens.ts): which app asked, for which member, with which label
+  -- (Do Code: the thread), until when (ms since 1970); ended_at once revoked or its app removed.
+  -- A row past its time is deleted at the next token's making.
+  create table if not exists agent_tokens (
+    jti text primary key,
+    app text not null,
+    member text not null,
+    label text not null,
+    issued_at integer not null,
+    expires_at integer not null,
+    ended_at integer
+  );
+  create index if not exists agent_tokens_label on agent_tokens (app, label);
 `;
 
 export const open = (file: string) => {

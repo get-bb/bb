@@ -3,7 +3,7 @@
  * an empty folder outside the repository, runs under the installed package from `BB_BOX_APPS`.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import {
@@ -61,4 +61,70 @@ test("the shipped starter.tgz, unpacked, runs under the installed package", asyn
     (await frameCall(platform.url, token, `${at}/add`, { text: " " })).body
       .error,
   ).toMatchObject({ name: "Blank", from: "app" });
+});
+
+test("the installed package serves the guide and the starter through app.bb.box, and installs an upload", async () => {
+  // The starter, as an app that uses the platform's own API, so that its frame may reach it.
+  const apps = tempDir("starter-box-apps");
+  const dir = join(apps, "notes");
+  mkdirSync(dir);
+  execFileSync("tar", ["-xzf", join(shipped, "starter.tgz"), "-C", dir]);
+  const manifest = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  writeFileSync(
+    join(dir, "app.json"),
+    JSON.stringify({ ...manifest, uses: ["app.bb.box"] }),
+  );
+  const { platform, ada, workspace } = await withTwo({ apps });
+  await platform.waitFor(/\[notes\] ready/);
+  const headers = { authorization: `Bearer ${await ada.frameToken("notes")}` };
+  const raw = `${platform.url}/api/w/${workspace}/raw/box`;
+  const guide = await fetch(`${raw}/guide.md`, { headers });
+  expect(guide.status).toBe(200);
+  const text = await guide.text();
+  expect(text).toContain(`${raw}/starter.tgz`);
+  expect(text).not.toContain("{{");
+  const starter = await fetch(`${raw}/starter.tgz`, { headers });
+  expect(starter.status).toBe(200);
+  const bytes = Buffer.from(await starter.arrayBuffer());
+  expect(bytes.equals(readFileSync(join(shipped, "starter.tgz")))).toBe(true);
+  // The same starter, renamed, sent back: a new app, live.
+  const work = tempDir("starter-box-work");
+  writeFileSync(join(work, "starter.tgz"), bytes);
+  const jot = join(work, "jot");
+  mkdirSync(jot);
+  execFileSync("tar", ["-xzf", join(work, "starter.tgz"), "-C", jot]);
+  const edit = (file: string, change: (text: string) => string) =>
+    writeFileSync(
+      join(jot, file),
+      change(readFileSync(join(jot, file), "utf8")),
+    );
+  edit("app.json", (text) =>
+    JSON.stringify({ ...JSON.parse(text), id: "jot", name: "Jot" }),
+  );
+  edit("api.json", (text) =>
+    JSON.stringify({ ...JSON.parse(text), name: "app.local.jot" }),
+  );
+  edit("public/app.js", (text) =>
+    text.replace(`bb.api("app.local.notes")`, `bb.api("app.local.jot")`),
+  );
+  execFileSync("tar", ["-czf", join(work, "jot.tgz"), "-C", jot, "."]);
+  const installed = await fetch(`${raw}/install`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/gzip" },
+    body: readFileSync(join(work, "jot.tgz")),
+  });
+  expect(await installed.json()).toEqual({
+    app: "jot",
+    version: 1,
+    message: "Jot version 1 is live.",
+  });
+  const listed = await frameCall(
+    platform.url,
+    await ada.frameToken("notes"),
+    `/api/w/${workspace}/app.bb.box/apps.list`,
+    {},
+  );
+  expect(listed.body.apps.map((app: { id: string }) => app.id)).toContain(
+    "jot",
+  );
 });

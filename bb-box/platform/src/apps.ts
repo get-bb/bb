@@ -4,8 +4,9 @@
  * with a sentence naming the file and the problem.
  *
  * `Apps` is the live set: which version of each app is live, as the router, the shell and the
- * backends see it. It starts empty; installs.ts fills it at start (the apps that come with bb box
- * and those the owner installed) and changes it as apps are installed, replaced and removed.
+ * backends see it. It starts with the platform's own API alone (`box`, served in process by
+ * box/box.ts); installs.ts fills it at start (the apps that come with bb box and those the owner
+ * installed) and changes it as apps are installed, replaced and removed.
  */
 import { Context, Layer } from "effect";
 import { randomBytes } from "node:crypto";
@@ -16,12 +17,16 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { boxApiName, boxAppId, boxCatalog } from "./box/api.ts";
 import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 
 export interface Operation {
   readonly kind: "query" | "mutation";
+  /** What it does, for whoever reads the catalog: a person, an agent. */
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly input: JsonSchema;
@@ -32,6 +37,7 @@ export interface Operation {
 }
 
 export interface Topic {
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly keyed: boolean;
@@ -45,16 +51,20 @@ export interface Topic {
 
 export interface RawRoute {
   readonly prefix: string;
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
 }
 
 export interface Catalog {
   readonly name: string;
+  /** What the API is for, for whoever reads the catalog. */
+  readonly description?: string;
   readonly permissions: Record<
     string,
     {
       readonly title: string;
+      readonly description?: string;
       readonly grantedTo: "member" | "owner";
       /** Held by a backend calling with no member too (docs/protocol/2-calls.md). */
       readonly apps?: boolean;
@@ -143,8 +153,8 @@ export interface AppsShape {
 
 export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
   static readonly layer = Layer.sync(Apps, () => {
-    const live = new Map<string, App>();
-    let sorted: ReadonlyArray<App> = [];
+    const live = new Map<string, App>([[platformApp.id, platformApp]]);
+    let sorted: ReadonlyArray<App> = [platformApp];
     const epoch = randomBytes(4).toString("hex");
     let changes = 0;
     const listeners = new Set<(change: AppsChange) => void>();
@@ -190,6 +200,29 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
 }
 
 class Bad extends Error {}
+
+/**
+ * In `uses`, every public API in the workspace, now and later (docs/protocol/1-manifest.md):
+ * never counted as a dependency, so it neither keeps an app from installing nor goes with
+ * another's removal.
+ */
+export const everyApi = "*";
+
+/**
+ * Whether `app`'s frame, backend and tokens may use the API `name` at all: it serves it, lists
+ * it in `uses`, or uses every API. Which of its items they may use is callers.ts's (`mayUse`):
+ * a private one only the app that serves it, and never with a token.
+ */
+export const mayUseApi = (app: AppFolder, name: string) =>
+  app.api?.name === name ||
+  app.uses.includes(name) ||
+  app.uses.includes(everyApi);
+
+/** The apps serving an API `app` may use (`mayUseApi`), among `all`. */
+export const usableServers = (app: AppFolder, all: ReadonlyArray<App>) =>
+  all.filter(
+    (server) => server.api !== undefined && mayUseApi(app, server.api.name),
+  );
 
 /** The largest input an operation may declare (`maxInputBytes`). */
 export const maxInputCap = 2 * 1024 * 1024;
@@ -463,9 +496,13 @@ const checkManifest = (
   const uses = m["uses"] ?? [];
   if (
     !Array.isArray(uses) ||
-    !uses.every((u) => typeof u === "string" && apiName.test(u))
+    !uses.every(
+      (u) => typeof u === "string" && (u === everyApi || apiName.test(u)),
+    )
   ) {
-    throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
+    throw bad(
+      `"uses" must be a list of API names like "app.bb.hello", or "*" for every public API in the workspace.`,
+    );
   }
   return {
     id: m["id"],
@@ -482,12 +519,17 @@ const checkManifest = (
 const checkCatalog = (
   c: Record<string, unknown>,
   bad: (p: string) => Bad,
+  platform = false,
 ): Catalog => {
   if (typeof c["name"] !== "string" || !apiName.test(c["name"])) {
     throw bad(
       `"name" must be at least three parts of lowercase letters and digits, separated by dots.`,
     );
   }
+  if (c["name"] === boxApiName && !platform) {
+    throw bad(`"name": ${boxApiName} is bb box's own API.`);
+  }
+  checkDescription(c, "the API", bad);
   const defs = c["$defs"] ?? {};
   if (!isObject(defs)) throw bad(`"$defs" must be an object of schemas.`);
   for (const [key, schema] of Object.entries(defs)) {
@@ -514,6 +556,7 @@ const checkCatalog = (
         `permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }, with "apps": true or false if it says.`,
       );
     }
+    checkDescription(p, `permissions.${key}`, bad);
   }
   const operations = c["operations"] ?? {};
   if (!isObject(operations)) throw bad(`"operations" must be an object.`);
@@ -527,6 +570,7 @@ const checkCatalog = (
     if (op["kind"] !== "query" && op["kind"] !== "mutation")
       throw bad(`${at}.kind must be "query" or "mutation".`);
     checkAccess(op, at, permissions, bad);
+    checkDescription(op, at, bad);
     for (const part of ["input", "output"] as const) {
       const problem = checkSchema(op[part], `${at}.${part}`, defs);
       if (problem !== undefined) throw bad(problem);
@@ -562,6 +606,7 @@ const checkCatalog = (
       );
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
+    checkDescription(topic, at, bad);
     if (typeof topic["keyed"] !== "boolean")
       throw bad(`${at}.keyed must be true or false.`);
     // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
@@ -610,9 +655,13 @@ const checkCatalog = (
       throw bad(`${at}.prefix "${route["prefix"]}" is declared twice.`);
     prefixes.add(route["prefix"]);
     checkAccess(route, at, permissions, bad);
+    checkDescription(route, at, bad);
   }
   return {
     name: c["name"],
+    ...(c["description"] === undefined
+      ? {}
+      : { description: c["description"] as string }),
     permissions: permissions as Catalog["permissions"],
     operations: operations as unknown as Catalog["operations"],
     topics: topics as unknown as Catalog["topics"],
@@ -620,6 +669,22 @@ const checkCatalog = (
     $defs: defs,
     json: c,
   };
+};
+
+/** An optional `description`: words for whoever reads the catalog, a person or an agent. */
+const checkDescription = (
+  item: Record<string, unknown>,
+  at: string,
+  bad: (p: string) => Bad,
+) => {
+  if (
+    item["description"] !== undefined &&
+    typeof item["description"] !== "string"
+  ) {
+    throw bad(
+      `${at === "the API" ? '"description"' : `${at}.description`} must be a string.`,
+    );
+  }
 };
 
 const checkAccess = (
@@ -638,3 +703,37 @@ const checkAccess = (
     throw bad(`${at}.permission must name one of the catalog's permissions.`);
   }
 };
+
+/**
+ * The platform's own API as an app of the live set (docs/installing-apps.md, step 2): the id
+ * `box`, which no app may take, with no folder of files, no backend and no page. The router and
+ * the raw routes serve it in process (box/box.ts); it is never installed, replaced or removed.
+ */
+export const platformApp: App = (() => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  let api: Catalog;
+  try {
+    api = checkCatalog(
+      boxCatalog as unknown as Record<string, unknown>,
+      (problem) => new Bad(problem),
+      true,
+    );
+  } catch (error) {
+    throw new Error(
+      `The platform's own catalog is wrong: ${(error as Error).message}`,
+    );
+  }
+  return {
+    id: boxAppId,
+    name: "bb box",
+    dir: here,
+    realDir: here,
+    backend: undefined,
+    frontend: undefined,
+    icon: undefined,
+    api,
+    apiFile: undefined,
+    uses: [],
+    version: 1,
+  };
+})();
