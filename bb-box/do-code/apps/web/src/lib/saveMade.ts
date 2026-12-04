@@ -1,4 +1,4 @@
-// do-code: saving a file the page made itself (a proposed plan as Markdown, a theme as JSON).
+// do-code: saving a file the page made itself (a theme as JSON).
 // Outside bb box's frame (a component's own test), by a `blob:` address of its bytes, as T3
 // Code did. In the frame that save never reaches the disk in Firefox or WebKit: they load a
 // `blob:` address as a frame, which the shell refuses (`frame-src 'self'`). There the bytes go up

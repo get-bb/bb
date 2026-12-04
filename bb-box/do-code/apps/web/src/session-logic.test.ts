@@ -582,12 +582,11 @@ describe("V2 session presentation", () => {
     ).toBe(true);
   });
 
-  it("uses projected plan status and file contents in timeline entries", () => {
+  it("uses projected file contents in timeline entries", () => {
     const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
     const threadId = ThreadId.make("thread-timeline-artifacts");
     const runId = RunId.make("run-timeline-artifacts");
     const nodeId = NodeId.make("node-timeline-artifacts");
-    const planId = PlanId.make("plan-timeline-artifacts");
     const base = {
       threadId,
       runId,
@@ -602,60 +601,33 @@ describe("V2 session presentation", () => {
       completedAt: now,
       updatedAt: now,
     };
-    const planItem = {
-      ...base,
-      id: TurnItemId.make("item-proposed-plan"),
-      ordinal: 0,
-      type: "proposed_plan" as const,
-      planId,
-      markdown: "Finished plan",
-      streaming: false,
-    } satisfies OrchestrationV2TurnItem;
     const fileItem = {
       ...base,
       id: TurnItemId.make("item-file-change"),
-      ordinal: 1,
+      ordinal: 0,
       type: "file_change" as const,
       fileName: "src/example.ts",
       newStr: "export const answer = 42;\n",
     } satisfies OrchestrationV2TurnItem;
-    const visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = [
-      planItem,
-      fileItem,
-    ].map((item, position) => ({
-      position,
-      visibility: "local",
-      sourceThreadId: threadId,
-      sourceItemId: item.id,
-      item,
-    }));
+    const visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = [fileItem].map(
+      (item, position) => ({
+        position,
+        visibility: "local",
+        sourceThreadId: threadId,
+        sourceItemId: item.id,
+        item,
+      }),
+    );
 
     const entries = deriveTimelineEntriesFromVisibleTurnItems({
       visibleTurnItems,
       optimisticMessages: [],
-      plans: [
-        {
-          id: planId,
-          kind: "proposed",
-          markdown: "",
-          status: "completed",
-          messageId: "a1",
-          toolCallId: "call-plan",
-          createdAt: 0,
-          updatedAt: 0,
-        },
-      ],
     });
 
-    expect(entries[0]?.kind).toBe("proposed-plan");
-    if (entries[0]?.kind === "proposed-plan") {
-      expect(entries[0].proposedPlan.status).toBe("completed");
-      expect(entries[0].proposedPlan.planMarkdown).toBe("Finished plan");
-    }
-    expect(entries[1]?.kind).toBe("work");
-    if (entries[1]?.kind === "work") {
-      expect(entries[1].entry.detail).toBeUndefined();
-      expect(entries[1].entry.changedFiles).toEqual([fileItem.fileName]);
+    expect(entries[0]?.kind).toBe("work");
+    if (entries[0]?.kind === "work") {
+      expect(entries[0].entry.detail).toBeUndefined();
+      expect(entries[0].entry.changedFiles).toEqual([fileItem.fileName]);
     }
   });
 });

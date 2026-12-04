@@ -17,7 +17,6 @@ const DEFAULT_TIMESTAMP = "2026-01-01T00:00:00.000Z";
 
 export type ThreadFixtureOverrides = Partial<Thread> & {
   readonly messages?: ReadonlyArray<ChatMessage>;
-  readonly proposedPlans?: ReadonlyArray<unknown>;
 };
 
 export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
@@ -30,7 +29,6 @@ export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
       title: "Thread",
       providerInstanceId,
       modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
-      interactionMode: "default",
       branch: null,
       worktreePath: null,
       activeProviderThreadId: null,
@@ -72,7 +70,6 @@ export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Threa
   const draft = draftThreadShellOf({
     id,
     model,
-    interactionMode: overrides.interactionMode ?? "default",
     branch: overrides.branch ?? null,
     worktreePath: overrides.worktreePath ?? null,
     createdAt: DEFAULT_TIMESTAMP,
@@ -94,7 +91,6 @@ export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Threa
         }
       : null,
     latestUserMessageAt: overrides.latestUserMessageAt ?? null,
-    hasActionableProposedPlan: overrides.hasActionableProposedPlan ?? false,
     itemCount: overrides.itemCount ?? 0,
     visibleItemCount: overrides.visibleItemCount ?? 0,
     archivedAt: overrides.archivedAt ?? null,

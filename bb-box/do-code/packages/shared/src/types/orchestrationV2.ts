@@ -38,7 +38,6 @@ import { ThreadLinkedPullRequest, ThreadPullRequestLink } from "./threadPullRequ
 import {
   ProviderApprovalDecision,
   ProviderApprovalOption,
-  ProviderInteractionMode,
   ProviderRequestKind,
   ProviderUserInputAnswers,
   UserInputAttachments,
@@ -251,7 +250,6 @@ type OrchestrationV2ApprovalCapabilities = typeof OrchestrationV2ApprovalCapabil
 const OrchestrationV2PlanningCapabilities = Schema.Struct({
   emitsPlanUpdated: Schema.Boolean,
   emitsTodoList: Schema.Boolean,
-  emitsProposedPlan: Schema.Boolean,
   supportsStructuredQuestions: Schema.Boolean,
   planDeltasHaveItemIds: Schema.Boolean,
 });
@@ -352,7 +350,6 @@ export const OrchestrationV2AppThread = Schema.Struct({
   title: TrimmedNonEmptyString,
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
-  interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(TrimmedNonEmptyString),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
@@ -527,12 +524,6 @@ const OrchestrationV2Run = Schema.Struct({
   workStartedAt: Schema.optional(Schema.DateTimeUtc),
   restartCancelledBackgroundWork: Schema.optional(
     Schema.Array(OrchestrationV2RestartCancelledBackgroundWork),
-  ),
-  sourcePlanRef: Schema.optional(
-    Schema.Struct({
-      threadId: ThreadId,
-      planId: PlanId,
-    }),
   ),
   delegatedCompletion: Schema.optional(OrchestrationV2DelegatedCompletionCohort),
   workspacePreparation: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -1094,19 +1085,12 @@ const OrchestrationV2PlanArtifactBaseFields = {
   detailInTurnItem: Schema.optional(Schema.Literal(true)),
 } as const;
 
-export const OrchestrationV2PlanArtifact = Schema.Union([
-  Schema.Struct({
-    ...OrchestrationV2PlanArtifactBaseFields,
-    kind: Schema.Literal("proposed_plan"),
-    markdown: Schema.String,
-  }),
-  Schema.Struct({
-    ...OrchestrationV2PlanArtifactBaseFields,
-    kind: Schema.Literal("todo_list"),
-    steps: Schema.Array(OrchestrationV2PlanStep),
-    explanation: Schema.optional(Schema.String),
-  }),
-]);
+export const OrchestrationV2PlanArtifact = Schema.Struct({
+  ...OrchestrationV2PlanArtifactBaseFields,
+  kind: Schema.Literal("todo_list"),
+  steps: Schema.Array(OrchestrationV2PlanStep),
+  explanation: Schema.optional(Schema.String),
+});
 export type OrchestrationV2PlanArtifact = typeof OrchestrationV2PlanArtifact.Type;
 
 const OrchestrationV2CheckpointFileSummary = Schema.Struct({
@@ -1310,13 +1294,6 @@ export const OrchestrationV2TurnItem = Schema.Union([
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("reasoning"),
     text: Schema.String,
-    streaming: Schema.Boolean,
-  }),
-  Schema.Struct({
-    ...OrchestrationV2TurnItemBaseFields,
-    type: Schema.Literal("proposed_plan"),
-    planId: PlanId,
-    markdown: Schema.String,
     streaming: Schema.Boolean,
   }),
   Schema.Struct({
@@ -1565,7 +1542,6 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     title: TrimmedNonEmptyString,
     modelSelection: ModelSelection,
-    interactionMode: ProviderInteractionMode,
     branch: Schema.NullOr(TrimmedNonEmptyString),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     importedNativeThread: Schema.optional(
@@ -1694,12 +1670,6 @@ export const OrchestrationV2Command = Schema.Union([
     title: Schema.optional(TrimmedNonEmptyString),
   }),
   Schema.Struct({
-    type: Schema.Literal("thread.interaction-mode.set"),
-    commandId: CommandId,
-    threadId: ThreadId,
-    interactionMode: ProviderInteractionMode,
-  }),
-  Schema.Struct({
     type: Schema.Literal("thread.model-selection.set"),
     commandId: CommandId,
     threadId: ThreadId,
@@ -1726,7 +1696,6 @@ export const OrchestrationV2Command = Schema.Union([
     attachments: Schema.Array(ChatAttachment),
     titleSeed: Schema.optional(TrimmedNonEmptyString),
     modelSelection: Schema.optional(ModelSelection),
-    sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
     restartContinuationOfRunId: Schema.optional(RunId),
     usageLimitContinuationOfRunId: Schema.optional(RunId),
     manualContinuationOfRunId: Schema.optional(RunId),
@@ -1885,7 +1854,6 @@ export const OrchestrationV2Command = Schema.Union([
     task: TrimmedNonEmptyString,
     title: Schema.optional(TrimmedNonEmptyString),
     modelSelection: ModelSelection,
-    interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
     // Omitted behaves as "settled_only" (no wake while the parent has a live
     // run); producers that want fire-and-forget wakes must set "always".

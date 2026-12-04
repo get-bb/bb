@@ -35,7 +35,7 @@ const person = () => {
   };
   const { viewer, threadEvents } = fromGateway(gateway);
   const commands = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents }).commands(viewer);
-  const base = { model: { model: "anthropic/claude" }, interactionMode: "default" };
+  const base = { model: { model: "anthropic/claude" } };
   const launch = (threadId = DRAFT, messageId = "msg_1") =>
     commands.launch({ ...base, threadId, messageId, text: "hi", attachments: [] });
   /** What the backend was told of the newest thread's privacy (absent: the person's default). */
@@ -62,15 +62,5 @@ describe("a new thread's place", () => {
     // What was said is used once.
     await launch(DRAFT, "msg_1");
     expect(landed()).toBe(false);
-  });
-
-  it("of a thread made by command is what was said for the command, never a launch's", async () => {
-    const { commands, base, landed } = person();
-    commands.sayPlace("thr_plan", { messageId: "msg_1" }, true);
-    await commands.create({ ...base, threadId: "thr_plan" });
-    expect(landed()).toBe(false);
-    commands.sayPlace("thr_plan2", { command: true }, true);
-    await commands.create({ ...base, threadId: "thr_plan2" });
-    expect(landed()).toBe(true);
   });
 });

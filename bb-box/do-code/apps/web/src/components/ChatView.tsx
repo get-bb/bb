@@ -4,12 +4,7 @@ import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
-import {
-  asksAsCreator,
-  madeInThisTab,
-  sayDraftPlace,
-  sayPlaceOfSource,
-} from "./docode/people/store"; // do-code
+import { asksAsCreator, madeInThisTab, sayDraftPlace } from "./docode/people/store"; // do-code
 import { useDoCodeClosedTabs, useDoCodePanelTabs } from "./preview/DoCodePanels";
 import { preloadRightPanelSurfaces } from "./chat/RightPanelSurfaceContent"; // do-code
 import { formatFilePathForClipboard } from "~/model/mediaActions";
@@ -19,7 +14,6 @@ import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { flag, sendLine, type Flag, type Pressed } from "./chat/sendWhenFree";
 import { giveBackToComposer, type GivenBack } from "./chat/giveBack"; // do-code
 import { howToResume, resumeThread } from "./chat/resumeThread"; // do-code
-import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
   resolveBackgroundDraftWorkspaceOptions,
@@ -72,7 +66,6 @@ import {
   type ThreadId,
   type RunId,
   type RuntimeRequestId,
-  ProviderInteractionMode,
 } from "@do-code/shared/types";
 import type { ConnectionPresentation } from "@do-code/client/connection";
 import { wasBootstrapThreadDeleted } from "~/model/errors";
@@ -118,7 +111,6 @@ import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
   composerRequiresModifier,
-  parseStandaloneComposerSlashCommand,
 } from "../composer-logic";
 import {
   derivePhase,
@@ -138,7 +130,6 @@ import {
 } from "./chat/timelineScrollAnchoring";
 import { useUiStateStore } from "../uiStateStore";
 import { useWorkspaceMutationRefresh } from "../hooks/useWorkspaceMutationRefresh";
-import { buildPlanImplementationPrompt, resolvePlanFollowUpSubmission } from "../proposedPlan";
 import {
   MAX_TERMINALS_PER_GROUP,
   type ChatMessage,
@@ -232,7 +223,7 @@ import {
 } from "../state/threadViews";
 import { threadBesideOf, unlistedThreadOf } from "../threadOpen";
 import { workflowOpeningOf, workflowOpeningParentId } from "../threadWorkflowOpening";
-import { activePlanOf, composerTasksPlanOf, latestProposedPlanOf } from "../threadPlans";
+import { activePlanOf, composerTasksPlanOf } from "../threadPlans";
 import * as threadRowCommands from "../state/threadRowCommands";
 import { repositoryStatusAtom } from "../state/vcs";
 import { useEnvironment, usePrimaryEnvironment } from "../state/environments";
@@ -313,7 +304,6 @@ import {
   scheduleEnvironmentReconnectWarning,
   hasServerAcknowledgedLocalDispatch,
   sendStartOfActiveRun,
-  shouldShowPlanFollowUpPrompt,
   shouldReleaseTimelineAnchorForToolActivity,
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
   LastInvokedScriptByProjectSchema,
@@ -329,7 +319,6 @@ import {
   revokeUserMessagePreviewUrls,
   startNewThreadForProject,
   codexArtifactTemplatePromptToAppend,
-  waitForStartedServerThread,
   shouldRefocusComposerOnWindowFocus,
 } from "./ChatView.logic";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -461,9 +450,6 @@ type TakenSend = {
   /** The composer it was taken from, and is given back to. */
   readonly target: ScopedThreadRef | DraftId;
 };
-
-const noModeWriterSubscribe = () => () => {};
-const noModeWriterShown = () => null;
 
 /** do-code: the queued rows with the sends that wait (sendWhenFree) after them, each shown once. */
 function withHeldSends(
@@ -711,13 +697,6 @@ export default function ChatView(props: ChatViewProps) {
       currentRouteThreadKeyRef.current = null;
     };
   }, [routeThreadKey]);
-  const createThread = useOrchestrationCommand(threadCommands.create, { reportFailure: false });
-  const deleteThread = useOrchestrationCommand(threadRowCommands.deleteThread, {
-    reportFailure: false,
-  });
-  const configureThread = useOrchestrationCommand(threadCommands.configure, {
-    reportFailure: false,
-  });
   const sendToThread = useOrchestrationCommand(threadCommands.send, { reportFailure: false });
   const launchThread = useOrchestrationCommand(threadCommands.launch, { reportFailure: false });
   const resumeThreadQueue = useOrchestrationCommand(threadCommands.queueResume, {
@@ -829,15 +808,8 @@ export default function ChatView(props: ChatViewProps) {
       : null;
   })() as AssistantCitationRequest | null;
   const { resolvedTheme } = useTheme();
-  const composerHasAttachments = useComposerDraftStore((store) => {
-    const draft = store.getComposerDraft(composerDraftTarget);
-    return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
-  });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setComposerDraftModel = useComposerDraftStore((store) => store.setModel);
-  const setComposerDraftInteractionMode = useComposerDraftStore(
-    (store) => store.setInteractionMode,
-  );
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
   // do-code: sends pressed while the page could not take one, waiting as pressed (sendWhenFree).
   const [heldSends] = useState(() => sendLine<HeldSend>());
@@ -1483,20 +1455,6 @@ export default function ChatView(props: ChatViewProps) {
     }
     return items;
   })() as ComposerBannerStackItem[];
-  // do-code: plan mode is the thread's own (its `interactionMode`), switched by its creator; a
-  // draft holds the mode its thread is made with. A thread's switches go through its one writer
-  // (modeSwitch.ts): in order, the last one pressed shown until the thread says it.
-  const threadInteractionMode: ProviderInteractionMode = activeThread?.interactionMode ?? "default";
-  const modeWriter: ModeSwitch<ProviderInteractionMode> | null =
-    serverThread !== null && !isLocalDraftThread ? modeSwitchOf(serverThread.id) : null;
-  const switchedMode = useSyncExternalStore(
-    modeWriter?.subscribe ?? noModeWriterSubscribe,
-    modeWriter?.shown ?? noModeWriterShown,
-  );
-  const interactionMode: ProviderInteractionMode = switchedMode ?? threadInteractionMode;
-  useEffect(() => {
-    modeWriter?.observe(threadInteractionMode);
-  }, [modeWriter, threadInteractionMode]);
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
   const setThreadError = makeThreadErrorSetter({
@@ -1537,19 +1495,6 @@ export default function ChatView(props: ChatViewProps) {
     promptRef,
     composerRef,
     setThreadError,
-  });
-  const activeProposedPlan = (() => {
-    if (!latestRunSettled) {
-      return null;
-    }
-    return latestProposedPlanOf(serverChatState, serverChatRuns, activeLatestRun?.runId ?? null);
-  })();
-  const showPlanFollowUpPrompt = shouldShowPlanFollowUpPrompt({
-    pendingUserInputCount: pendingUserInputs.length,
-    interactionMode,
-    latestTurnSettled: latestRunSettled,
-    hasActionableProposedPlan: activeProposedPlan?.status === "active",
-    hasComposerAttachments: composerHasAttachments,
   });
   const {
     beginLocalDispatch,
@@ -1853,7 +1798,6 @@ export default function ChatView(props: ChatViewProps) {
     optimisticMessages: optimisticUserMessages,
     attachmentUrlById: timelineAttachmentUrlById,
     ...(serverChatState === undefined ? {} : { attempts: serverAttempts }),
-    ...(serverChatState === undefined ? {} : { plans: serverChatState.plans }),
   });
   const draftTimelineEntries = optimisticUserMessages.map(
     (message) =>
@@ -2338,47 +2282,6 @@ export default function ChatView(props: ChatViewProps) {
   };
   const runShellCommandStable = useStableCallback(runShellCommand);
 
-  const handleInteractionModeChange = (mode: ProviderInteractionMode) => {
-    if (!canOperateThread || mode === interactionMode) return;
-    if (isLocalDraftThread) {
-      setComposerDraftInteractionMode(composerDraftTarget, mode);
-      setDraftThreadContext(composerDraftTarget, { interactionMode: mode });
-    } else if (serverThread && modeWriter) {
-      // do-code: Plan or Build is the thread's, told when it is switched and only then; a message
-      // says nothing of it, and one sent meanwhile waits for the switch (modeSwitch.ts).
-      const switchedThreadId = serverThread.id;
-      modeWriter.switchTo(
-        mode,
-        async (switched) => {
-          const result = await configureThread({
-            threadId: switchedThreadId,
-            interactionMode: switched,
-          });
-          if (result._tag !== "Failure") return { ok: true };
-          return {
-            ok: false,
-            error: squashAtomCommandFailure(result),
-            quiet: isAtomCommandInterrupted(result),
-          };
-        },
-        (answer) => {
-          if (answer.quiet) return;
-          setThreadError(
-            switchedThreadId,
-            answer.error instanceof Error
-              ? answer.error.message
-              : "Plan mode could not be switched.",
-          );
-        },
-      );
-    }
-    scheduleComposerFocus();
-  };
-  const handleInteractionModeChangeStable = useStableCallback(handleInteractionModeChange);
-  const toggleInteractionMode = () => {
-    handleInteractionModeChange(interactionMode === "plan" ? "default" : "plan");
-  };
-  const toggleInteractionModeStable = useStableCallback(toggleInteractionMode);
   const addDiffSurface = () => {
     if (!activeThreadRef || !isServerThread || !doCodeIsRepo) return;
     useDiffPanelStore.getState().selectGitScope(activeThreadRef, "branch");
@@ -4071,8 +3974,6 @@ export default function ChatView(props: ChatViewProps) {
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       model: ctxModel,
-      interactionMode: sendInteractionMode,
-      interactionModeEnabled: sendInteractionModeEnabled,
     } = sendCtx;
     const promptForSend = pressed ? pressed.message.prompt : promptRef.current;
     if (!pressed && queuedRunEdit.isEditing) {
@@ -4092,7 +3993,6 @@ export default function ChatView(props: ChatViewProps) {
       return;
     }
     const {
-      trimmedPrompt: trimmed,
       sendableTerminalContexts: sendableComposerTerminalContexts,
       expiredTerminalContextCount,
       hasSendableContent,
@@ -4102,71 +4002,6 @@ export default function ChatView(props: ChatViewProps) {
       terminalContexts: composerTerminalContexts,
       elementContextCount: composerReviewComments.length + composerThreadContexts.length,
     });
-    if (
-      sendInteractionModeEnabled &&
-      showPlanFollowUpPrompt &&
-      activeProposedPlan &&
-      composerImages.length === 0 &&
-      composerFiles.length === 0
-    ) {
-      const followUp = resolvePlanFollowUpSubmission({
-        draftText: promptForSend,
-        planMarkdown: activeProposedPlan.planMarkdown,
-      });
-      const outgoingFollowUpText = followUp.text.trim().trim();
-      if (composerRef.current?.validateProviderInput(outgoingFollowUpText) === false) {
-        return;
-      }
-      const followUpPromptSnapshot = promptForSend;
-      const followUpTerminalContexts = [...sendableComposerTerminalContexts];
-      const followUpReviewComments = [...composerReviewComments];
-      const followUpThreadContexts = [...composerThreadContexts];
-      takeComposer();
-      const followUpSent = await onSubmitPlanFollowUp({
-        // do-code: a send that waited goes with the id it was shown with while it waited.
-        ...(pressed ? { messageId: pressed.message.messageId } : {}),
-        text: followUp.text,
-        context: buildMessageContext({
-          terminalContexts: sendableComposerTerminalContexts,
-          reviewComments: composerReviewComments,
-          threadContexts: composerThreadContexts,
-        }),
-        interactionMode: followUp.interactionMode,
-      });
-      if (!followUpSent) {
-        // do-code: refused, it comes back before whatever was written since (giveBack.ts).
-        giveBackStable(pressed ? pressed.message.target : composerDraftTarget, [
-          {
-            prompt: followUpPromptSnapshot,
-            images: [],
-            files: [],
-            terminalContexts: followUpTerminalContexts,
-            reviewComments: followUpReviewComments,
-            threadContexts: followUpThreadContexts,
-          },
-        ]);
-      } else if (
-        submissionIntent === "background" &&
-        currentRouteThreadKeyRef.current === routeThreadKey
-      ) {
-        handleNewThreadInActiveProject();
-      }
-      return;
-    }
-    const standaloneSlashCommand =
-      sendInteractionModeEnabled &&
-      composerImages.length === 0 &&
-      composerFiles.length === 0 &&
-      sendableComposerTerminalContexts.length === 0 &&
-      composerReviewComments.length === 0 &&
-      composerThreadContexts.length === 0
-        ? parseStandaloneComposerSlashCommand(trimmed)
-        : null;
-    if (standaloneSlashCommand) {
-      handleInteractionModeChange(standaloneSlashCommand);
-      takeComposer();
-      return;
-    }
     if (!hasSendableContent) {
       if (expiredTerminalContextCount > 0) {
         const toastCopy = buildExpiredTerminalContextToastCopy(
@@ -4466,7 +4301,6 @@ export default function ChatView(props: ChatViewProps) {
             text: turnText,
             attachments: turnAttachments,
             model: ctxModel,
-            interactionMode: sendInteractionMode,
             // do-code: a new thread is sent with where its sender would have it work, if they said.
             ...(doCodeWhere !== null ? { where: doCodeWhere } : {}),
           })
@@ -4613,215 +4447,6 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
 
-  async function onSubmitPlanFollowUp({
-    messageId,
-    text,
-    context,
-    interactionMode: nextInteractionMode,
-  }: {
-    messageId?: MessageId;
-    text: string;
-    context?: ReturnType<typeof buildMessageContext>;
-    interactionMode: "default" | "plan";
-  }) {
-    if (
-      !readEnvironmentScope(AuthOrchestrationOperateScope) ||
-      !activeThread ||
-      !isServerThread ||
-      isSendBusy ||
-      isConnecting ||
-      sendInFlightRef.current
-    ) {
-      return false;
-    }
-
-    const trimmed = text.trim();
-    if (!trimmed) {
-      return false;
-    }
-
-    const sendCtx = composerRef.current?.getSendContext();
-    if (!sendCtx?.modelsOffered || !sendCtx.interactionModeEnabled) {
-      return false;
-    }
-    const { model: ctxModel } = sendCtx;
-
-    const threadIdForSend = activeThread.id;
-    const messageIdForSend = messageId ?? newMessageId();
-    const messageCreatedAt = new Date().toISOString();
-    const outgoingMessageText = trimmed.trim();
-
-    sendInFlightRef.current = true;
-    beginLocalDispatch({ preparingWorktree: false, sentMessageId: messageIdForSend });
-    setThreadError(threadIdForSend, null);
-
-    isAtEndRef.current = true;
-    timelineScrollModeRef.current = "anchoring-new-turn";
-    liveFollowUserScrollGenerationRef.current = anchorUserScrollGenerationRef.current;
-    setTimelineLiveFollowEnabled(true);
-    pendingTimelineAnchorRef.current = messageIdForSend;
-    activeTimelineAnchorIndexRef.current = null;
-    showScrollDebouncer.current.cancel();
-    setShowScrollToBottom(false);
-    setTimelineAnchor({
-      threadKey: scopedThreadKey(scopeThreadRef(threadIdForSend)),
-      messageId: messageIdForSend,
-    });
-
-    setOptimisticUserMessages((existing) => [
-      ...existing,
-      {
-        id: messageIdForSend,
-        role: "user",
-        text: outgoingMessageText,
-        ...(context ? { context } : {}),
-        runId: null,
-        createdAt: messageCreatedAt,
-        updatedAt: messageCreatedAt,
-        streaming: false,
-      },
-    ]);
-
-    // The thread's mode is not sent: "Implement" carries out the plan, and the thread leaves plan
-    // mode with it; a refinement stays in plan mode.
-    const startResult = await sendToThread({
-      threadId: threadIdForSend,
-      messageId: messageIdForSend,
-      text: outgoingMessageText,
-      attachments: [],
-      delivery: "auto",
-      model: ctxModel,
-      ...(nextInteractionMode === "default" && activeProposedPlan
-        ? { planId: activeProposedPlan.id }
-        : {}),
-    });
-    const failure: AtomCommandResult<unknown, unknown> | null =
-      startResult._tag === "Failure" ? startResult : null;
-
-    if (failure === null) {
-      sendInFlightRef.current = false;
-      resetLocalDispatch();
-      return true;
-    }
-
-    setOptimisticUserMessages((existing) =>
-      existing.filter((message) => message.id !== messageIdForSend),
-    );
-    if (!isAtomCommandInterrupted(failure)) {
-      const error = squashAtomCommandFailure(failure);
-      setThreadError(
-        threadIdForSend,
-        error instanceof Error ? error.message : "Failed to send plan follow-up.",
-      );
-    }
-    sendInFlightRef.current = false;
-    resetLocalDispatch();
-    return false;
-  }
-
-  const onImplementPlanInNewThread = async () => {
-    if (
-      !readEnvironmentScope(AuthOrchestrationOperateScope) ||
-      !activeThread ||
-      !activeProject ||
-      !activeProposedPlan ||
-      !isServerThread ||
-      isSendBusy ||
-      isConnecting ||
-      activeEnvironmentUnavailable ||
-      sendInFlightRef.current
-    ) {
-      return;
-    }
-
-    const sendCtx = composerRef.current?.getSendContext();
-    if (!sendCtx?.modelsOffered || !sendCtx.interactionModeEnabled) {
-      return;
-    }
-    const { model: ctxModel } = sendCtx;
-
-    const nextThreadId = newThreadId();
-    const planMarkdown = activeProposedPlan.planMarkdown;
-    const implementationPrompt = buildPlanImplementationPrompt(planMarkdown);
-    const outgoingImplementationPrompt = implementationPrompt.trim();
-
-    sendInFlightRef.current = true;
-    beginLocalDispatch({ preparingWorktree: false });
-    const finish = () => {
-      sendInFlightRef.current = false;
-      resetLocalDispatch();
-    };
-
-    await sayPlaceOfSource(nextThreadId, activeThread.id); // do-code: it lives where the plan's thread does
-    madeInThisTab(nextThreadId); // do-code
-    const createResult = await createThread({
-      threadId: nextThreadId,
-      model: ctxModel,
-      interactionMode: "default",
-    });
-    let failure: AtomCommandResult<unknown, unknown> | null =
-      createResult._tag === "Failure" ? createResult : null;
-
-    if (failure === null) {
-      const startResult = await sendToThread({
-        threadId: nextThreadId,
-        messageId: newMessageId(),
-        text: outgoingImplementationPrompt,
-        attachments: [],
-        delivery: "auto",
-        model: ctxModel,
-        planId: activeProposedPlan.id,
-      });
-      failure = startResult._tag === "Failure" ? startResult : null;
-    }
-
-    if (failure === null) {
-      const startedResult = await settlePromise(() =>
-        waitForStartedServerThread(scopeThreadRef(nextThreadId)),
-      );
-      failure = startedResult._tag === "Failure" ? startedResult : null;
-    }
-
-    if (failure === null) {
-      const navigateResult = await settlePromise(() =>
-        navigate({
-          to: "/$threadId",
-          params: {
-            threadId: nextThreadId,
-          },
-        }),
-      );
-      failure = navigateResult._tag === "Failure" ? navigateResult : null;
-    }
-
-    if (failure !== null) {
-      const cleanupResult = await deleteThread({
-        threadId: nextThreadId,
-      });
-      if (cleanupResult._tag === "Failure" && !isAtomCommandInterrupted(cleanupResult)) {
-        console.warn(
-          "Failed to clean up implementation thread after start failure.",
-          squashAtomCommandFailure(cleanupResult),
-        );
-      }
-      if (!isAtomCommandInterrupted(failure)) {
-        const error = squashAtomCommandFailure(failure);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: "Could not start implementation thread",
-            description:
-              error instanceof Error
-                ? error.message
-                : "An error occurred while creating the new thread.",
-          }),
-        );
-      }
-    }
-    finish();
-  };
-  const onImplementPlanInNewThreadStable = useStableCallback(onImplementPlanInNewThread);
-
   const onProviderModelSelect = (model: string, options?: { focusComposer?: boolean }) => {
     if (!activeThread) return;
     const resolvedModel = resolveModel(composerCatalog, model);
@@ -4881,12 +4506,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const onComposerSendWhenFree = useStableCallback(
     async (...[event, dispatchMode, submissionIntent]: Parameters<typeof onSend>) => {
-      const holds: ReadonlyArray<Flag> = [
-        sendInFlightRef,
-        sendBusyRef,
-        threadLoadingRef,
-        ...(modeWriter ? [modeWriter.unanswered] : []),
-      ];
+      const holds: ReadonlyArray<Flag> = [sendInFlightRef, sendBusyRef, threadLoadingRef];
       const context = composerRef.current?.getSendContext();
       if (
         !heldSends.mustWait(holds) ||
@@ -5506,12 +5126,9 @@ export default function ChatView(props: ChatViewProps) {
                               activePendingDraftAnswers={activePendingDraftAnswers}
                               activePendingQuestionIndex={activePendingQuestionIndex}
                               respondingRequestIds={respondingRequestIds}
-                              showPlanFollowUpPrompt={showPlanFollowUpPrompt}
-                              activeProposedPlan={activeProposedPlan}
                               threadSyncPhase={
                                 activeEnvironmentUnavailable ? null : threadSyncPhase
                               }
-                              interactionMode={interactionMode}
                               modelPickerOpensOnAll={modelPickerOpensOnAll}
                               catalog={composerCatalog}
                               modelsKnown={modelsKnown}
@@ -5543,7 +5160,6 @@ export default function ChatView(props: ChatViewProps) {
                               onSend={onComposerSendWhenFree}
                               onResume={onComposerResumeStable}
                               onInterrupt={onInterruptStable}
-                              onImplementPlanInNewThread={onImplementPlanInNewThreadStable}
                               onRespondToApproval={onRespondToApprovalStable}
                               onSelectActivePendingUserInputOption={
                                 onSelectActivePendingUserInputOptionStable
@@ -5559,8 +5175,6 @@ export default function ChatView(props: ChatViewProps) {
                                 onChangeActivePendingUserInputCustomAnswer
                               }
                               onProviderModelSelect={onProviderModelSelectStable}
-                              toggleInteractionMode={toggleInteractionModeStable}
-                              handleInteractionModeChange={handleInteractionModeChangeStable}
                               focusComposer={focusComposerStable}
                               scheduleComposerFocus={scheduleComposerFocusStable}
                               setThreadError={setThreadError}

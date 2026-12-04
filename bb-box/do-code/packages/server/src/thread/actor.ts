@@ -16,14 +16,9 @@ import {
 } from "@do-code/plugin";
 import {
   type ChatState,
-  DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
   diffChat,
-  type InteractionMode,
   type Plan,
-  PLAN_TOOL,
-  planModeAllows,
-  planModeRefusal,
   isThinkingLevel,
   formatFileSize,
   type MessageFile,
@@ -73,7 +68,6 @@ import {
   type SubmissionId,
   type TaskId,
   type ToolRegistration,
-  ToolTask,
 } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { readCaller, sentMeta } from "../caller.ts";
@@ -191,8 +185,6 @@ type Delivery = {
   requestId: string;
   intent: MessageIntent;
   queuedAt?: number;
-  /** The proposed plan this message asks to have carried out. */
-  plan?: { title?: string; markdown: string };
   /** Where its sender would have the thread work: told to the model with it, and no more. */
   where?: WhereHint;
 };
@@ -212,7 +204,6 @@ export type ThreadDirectory = {
       status?: ThreadStatus;
       model?: string;
       thinking?: string;
-      interactionMode?: string;
       updatedAt?: number;
       /** What a list shows of the thread beyond its status. */
       facts?: ThreadFacts;
@@ -318,10 +309,6 @@ class HttpError extends Error {
 }
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-
-/** A plan as the model is shown it, with the message that asks for it to be carried out. */
-const planNote = (plan: { title?: string; markdown: string }) =>
-  `[The plan to carry out${plan.title === undefined ? "" : `: ${plan.title}`}]\n${plan.markdown}`;
 
 /** Facts as they were kept with the thread, where they can still be read. */
 function factsOf(stored: string | null | undefined): ThreadFacts | undefined {
@@ -534,7 +521,6 @@ export class ThreadActor implements Actor {
             createdBy: doc.createdBy,
             parentId: doc.parentId,
             private: doc.private,
-            interactionMode: doc.interactionMode ?? DEFAULT_INTERACTION_MODE,
             model: doc.model,
           };
         },
@@ -720,17 +706,11 @@ export class ThreadActor implements Actor {
         await realm.start(async () => {
           // Every operation with an agent door is a tool, whichever plugin implements it.
           install(this.#doors(realm));
-          // What a thread that is planning may not do is refused here, whatever plugins it has.
-          install(this.#modes(harness));
           // The tools that are described to the model only once it loads them. One switched
-          // off for the thread is not named, and the plan tool is the mode's to offer.
+          // off for the thread is not named.
           install(
             deferredTools(
-              async () =>
-                new Set([
-                  PLAN_TOOL,
-                  ...((await harness.snapshot(ThreadDoc, context))?.withheld ?? []),
-                ]),
+              async () => new Set((await harness.snapshot(ThreadDoc, context))?.withheld ?? []),
             ),
           );
           // A thread at rest that holds a large context is compacted while it is still cached.
@@ -851,31 +831,6 @@ export class ThreadActor implements Actor {
       );
     }
     return defineExtension({ name: "doors", tools });
-  }
-
-  /**
-   * Plan mode, held: a call that could change something does not run while the thread is
-   * planning, whoever makes it, the model or another tool. The mode is read at each call, so a
-   * change holds from the next one, and the refusal says why and what to do instead. A call that
-   * cannot be looked at is refused too: a hook that fails blocks.
-   */
-  #modes(harness: Harness): Extension {
-    return defineExtension({
-      name: "modes",
-      hooks: [
-        // What is switched off for the thread is left out of each request by `#limits`.
-        hook(ToolTask, {
-          beforeTool: async (call) => {
-            const doc = await harness.snapshot(ThreadDoc, context);
-            if ((doc?.interactionMode ?? DEFAULT_INTERACTION_MODE) !== "plan") return undefined;
-            const args = (call.arguments ?? {}) as Record<string, unknown>;
-            return planModeAllows(call.name, args)
-              ? undefined
-              : { block: planModeRefusal(call.name) };
-          },
-        }),
-      ],
-    });
   }
 
   /**
@@ -1031,10 +986,8 @@ export class ThreadActor implements Actor {
         doc.private = input.private;
         doc.model = model;
         doc.thinking = input.thinking as ThreadRecord["thinking"];
-        doc.interactionMode = input.interactionMode ?? DEFAULT_INTERACTION_MODE;
         doc.createdAt = this.#host.now();
       }, context);
-      if (input.interactionMode === "plan") await this.#withhold(harness, realm, "plan");
       // Whoever follows it hears from here on: there was nothing to tell before it was set up.
       void this.#publishFrom({ harness, realm });
       return { ok: true as const };
@@ -1102,12 +1055,6 @@ export class ThreadActor implements Actor {
       const images = this.#images(input.images, doc.model);
       const files = await this.#files(input.files, caller.user);
       const hint = whereHintOf(input.where);
-      // Carrying out a plan: the plan is done with and the thread stops planning, before the
-      // message that says so starts its run.
-      const plan =
-        input.planId === undefined
-          ? undefined
-          : await this.#implementPlan(harness, realm, input.planId);
       // The computer picked for a new thread: the thread is put on it now that its first
       // message is known to be new and good, and before that message runs. Not later: then
       // the thread's computer is its agent's to change.
@@ -1140,9 +1087,7 @@ export class ThreadActor implements Actor {
           delivery === "queue" || (delivery === "auto" && input.whenBusy === "followUp");
         // It waits behind a run that is going. With no run going, only one that asked for the
         // queue waits, behind what is there already: held, or about to start.
-        // A plan being carried out does not wait: it was asked for now, of a thread at rest.
-        const queue =
-          plan === undefined && (going ? waits : delivery === "queue" && (await this.#queue.any()));
+        const queue = going ? waits : delivery === "queue" && (await this.#queue.any());
         if (queue) {
           const id = input.messageId ?? `q_${crypto.randomUUID()}`;
           const from = caller.user === null ? undefined : await this.#person(caller.user);
@@ -1177,7 +1122,6 @@ export class ThreadActor implements Actor {
           timezone,
           requestId: input.requestId,
           intent: going ? "steer" : "start",
-          ...(plan === undefined ? {} : { plan }),
           ...(where === undefined ? {} : { where }),
         });
         took("deliver");
@@ -1313,18 +1257,15 @@ export class ThreadActor implements Actor {
       if (
         set !== undefined &&
         (input.model === undefined || input.model === set.model) &&
-        (input.thinking === undefined || input.thinking === set.thinking) &&
-        (input.interactionMode === undefined ||
-          input.interactionMode === (set.interactionMode ?? DEFAULT_INTERACTION_MODE))
+        (input.thinking === undefined || input.thinking === set.thinking)
       ) {
         return { ok: true as const };
       }
-      // Writing the record is what tells the open tabs, and the guard reads it before each call.
+      // Writing the record is what tells the open tabs.
       await harness.commit(async (tx) => {
         const doc = await tx.doc(ThreadDoc);
         if (input.model !== undefined) doc.model = input.model;
         if (input.thinking !== undefined) doc.thinking = input.thinking as ThreadRecord["thinking"];
-        if (input.interactionMode !== undefined) doc.interactionMode = input.interactionMode;
       }, context);
       // The change applies from the thread's next request.
       const root = await this.#root(harness);
@@ -1337,16 +1278,10 @@ export class ThreadActor implements Actor {
         },
         context,
       );
-      if (input.interactionMode !== undefined) {
-        await this.#withhold(harness, realm, input.interactionMode);
-      }
       await this.#options.directory.update(this.#id, {
         ...(input.model === undefined ? {} : { model: input.model }),
         ...(input.thinking === undefined ? {} : { thinking: input.thinking }),
-        ...(input.interactionMode === undefined ? {} : { interactionMode: input.interactionMode }),
       });
-      // Whether a plan is ready depends on the mode.
-      if (input.interactionMode !== undefined) await this.#tellFacts(harness, realm);
       return { ok: true as const };
     });
 
@@ -1520,11 +1455,10 @@ export class ThreadActor implements Actor {
       ...(message.where === undefined ? {} : { where: message.where }),
       ...(files.length === 0 ? {} : { files }),
     };
-    // What rides with the message for the model alone, after the note of when and who: the
-    // plan being carried out, and where its sender would have the thread work.
+    // What rides with the message for the model alone, after the note of when and who: where
+    // its sender would have the thread work.
     const notes = [
       meta,
-      ...(message.plan === undefined ? [] : [planNote(message.plan)]),
       ...(message.where === undefined ? [] : [whereHintNote(message.where)]),
       ...(files.length === 0 ? [] : [messageFilesNote(files)]),
     ].join("\n");
@@ -1557,9 +1491,7 @@ export class ThreadActor implements Actor {
           content: [
             { type: "text", text: message.text },
             ...message.images.map((image) => ({ type: "image" as const, ...image })),
-            // Last, and only read as the server's note when it is last. The plan being carried
-            // out rides in it, for the model alone: it is in the transcript as the call that made
-            // it, but not after the context has started over or been summarized.
+            // Last, and only read as the server's note when it is last.
             { type: "text", text: notes },
           ],
           entry: { kind: MESSAGE_ENTRY, data },
@@ -1802,8 +1734,6 @@ export class ThreadActor implements Actor {
     const facts = threadFacts({
       ...chat,
       requests: await this.#requests(realm),
-      plans: await this.#plans(realm, chat),
-      interactionMode: (await this.#record(harness)).interactionMode ?? DEFAULT_INTERACTION_MODE,
       resources: await this.#resources(realm),
     });
     if (this.#retitlingSince !== undefined) facts.retitling = { startedAt: this.#retitlingSince };
@@ -2025,21 +1955,17 @@ export class ThreadActor implements Actor {
   }
 
   /**
-   * What the model is offered, by the thread's mode: planning, the tool that proposes a plan
-   * beside everything else; doing, everything but that. Nothing is taken away, planning or
-   * not: a tool the conversation does not have is refused as one that does not exist, which
-   * tells the agent nothing, where a call the mode or a rule does not allow is refused with
-   * the reason (see `#modes`). It holds from the next request.
+   * The tools the model loaded, given back as the conversation's whole filter: what a thread
+   * from when tools were taken from the conversation itself took away is dropped with it.
    */
-  async #offer(harness: Harness, root: Conversation, mode: InteractionMode): Promise<void> {
+  async #giveBack(harness: Harness, root: Conversation): Promise<void> {
     // Only the name is kept, so a tool need not be loaded to be named.
     const named = (names: readonly string[]) =>
       names.map((name) => ({ name }) as unknown as ToolRegistration);
-    // The filter is replaced as a whole, and the tools the model loaded are in it: they stay.
     const stored = (await harness.snapshot(AgentDoc, root.id, context))?.modelTools;
-    const wanted = keepLoaded(stored, PLAN_TOOL, mode === "plan");
+    const loaded = keepLoaded(stored);
     await root.configure(
-      { modelTools: wanted === null ? null : { add: named(wanted.add) } },
+      { modelTools: loaded === null ? null : { add: named(loaded.add) } },
       context,
     );
   }
@@ -2058,7 +1984,7 @@ export class ThreadActor implements Actor {
     const unseen = new Set(
       (await root.agent(context)).deferred
         .map((tool) => tool.name)
-        .filter((name) => name !== PLAN_TOOL && !seen.has(name)),
+        .filter((name) => !seen.has(name)),
     );
     if (unseen.size === 0) return;
     const used = calledIn((await root.context(context)).messages, unseen);
@@ -2086,10 +2012,10 @@ export class ThreadActor implements Actor {
   /**
    * Keep from the model the tools that are switched off for this thread, as the rules stand
    * now: the model is not to know of them. They are written down here and left out of each
-   * request (see `#modes`); the conversation keeps them, so that a call that comes anyway
+   * request (see `#limits`); the conversation keeps them, so that a call that comes anyway
    * reaches the guard that switched the tool off, which refuses it and says why.
    */
-  async #withhold(harness: Harness, realm: RealmHost, mode?: InteractionMode): Promise<void> {
+  async #withhold(harness: Harness, realm: RealmHost): Promise<void> {
     const doc = await harness.snapshot(ThreadDoc, context);
     const before = doc?.withheld ?? [];
     // Each plugin's list; one that cannot be asked now stays as it was: the guard refuses a
@@ -2110,37 +2036,7 @@ export class ThreadActor implements Actor {
         record.withheldByRequest = true;
       }, context);
     }
-    if (!taken && mode === undefined) return;
-    await this.#offer(
-      harness,
-      await this.#root(harness),
-      mode ?? doc?.interactionMode ?? DEFAULT_INTERACTION_MODE,
-    );
-  }
-
-  /**
-   * Carry out a proposed plan: it is marked completed and the thread stops planning, in one
-   * step as far as anyone watching can tell. Returns what the model is shown of it.
-   */
-  async #implementPlan(
-    harness: Harness,
-    realm: RealmHost,
-    planId: string,
-  ): Promise<{ title?: string; markdown: string }> {
-    const plan = await realm.kernel.pick(threadHost.plans)?.implement(planId);
-    if (plan === undefined || plan === null) {
-      fail("conflict", "That is not a plan waiting to be carried out in this thread");
-    }
-    await harness.commit(async (tx) => {
-      const doc = await tx.doc(ThreadDoc);
-      doc.interactionMode = "default";
-    }, context);
-    await this.#withhold(harness, realm, "default");
-    await this.#options.directory.update(this.#id, { interactionMode: "default" });
-    return {
-      markdown: plan!.markdown,
-      ...(plan!.title === undefined ? {} : { title: plan!.title }),
-    };
+    if (taken) await this.#giveBack(harness, await this.#root(harness));
   }
 
   async #info(harness: Harness, realm: RealmHost): Promise<ThreadInfo> {
@@ -2154,7 +2050,6 @@ export class ThreadActor implements Actor {
       parentId: doc.parentId,
       model: doc.model,
       thinking: doc.thinking ?? DEFAULT_THINKING,
-      interactionMode: doc.interactionMode ?? DEFAULT_INTERACTION_MODE,
       createdAt: doc.createdAt,
       plugins: realm.plugins.map((plugin) => plugin.manifest.id),
     };
@@ -2619,7 +2514,7 @@ export class ThreadActor implements Actor {
               const next = this.#withQueue(view, queue);
               events.push(...diffChat(chat, next));
               chat = next;
-              // A plan is written while its call runs, before the message it is in has its own id.
+              // A to-do list is written while its call runs, before the message it is in has its own id.
               if (
                 said.plans.some(
                   (plan) => plan.messageId === "" || plan.messageId.startsWith("live:"),
@@ -2649,12 +2544,10 @@ export class ThreadActor implements Actor {
                 events.push({ type: "requests", requests: (said.requests = requests) });
               }
             }
-            let planned = false;
             if (now.has("plans")) {
               const plans = await this.#plans(realm, chat);
               if (differs(plans, said.plans)) {
                 events.push({ type: "plans", plans: (said.plans = plans) });
-                planned = true;
               }
             }
             if (now.has("panels")) {
@@ -2665,8 +2558,6 @@ export class ThreadActor implements Actor {
             }
             if (ended) return false;
             for (const event of events) await emit(event);
-            // A plan that was made or carried out changes what a list says of the thread.
-            if (planned) void this.#tellFacts(harness, realm).catch(this.#report);
           } catch (error) {
             // Read again at the next change; what this pass did not say is still marked.
             for (const part of now) dirty.add(part);

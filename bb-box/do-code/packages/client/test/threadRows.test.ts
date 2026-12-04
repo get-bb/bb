@@ -33,7 +33,6 @@ function summaryOf(patch: Partial<ThreadSummary> = {}): ThreadSummary {
     place: null,
     model: "anthropic/claude",
     thinking: "medium",
-    interactionMode: "default",
     createdAt: T0,
     updatedAt: T0,
     archivedAt: null,

@@ -5,8 +5,6 @@ import type {
   OrchestrationV2RunStatus,
   OrchestrationV2ProviderFailureClass,
   OrchestrationV2AppThread,
-  ProviderInteractionMode,
-  PlanId,
   RunId,
   ThreadId,
 } from "@do-code/shared/types";
@@ -27,10 +25,6 @@ export interface ThreadRunSummary {
    * generating while the server settles it.
    */
   readonly turnEnded?: boolean;
-  readonly sourcePlanRef?: {
-    readonly threadId: ThreadId;
-    readonly planId: PlanId;
-  };
 }
 
 export interface ThreadRuntimeSummary {
@@ -71,7 +65,6 @@ export interface EnvironmentThreadShell {
   readonly title: string;
   /** do-code: the thread's model, and its thinking where it has one. */
   readonly model: ModelChoice;
-  readonly interactionMode: ProviderInteractionMode;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   /** do-code: the repository the thread works in, by name; a row says it where its project goes. */
@@ -85,7 +78,6 @@ export interface EnvironmentThreadShell {
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly hasPendingApprovals: boolean;
   readonly hasPendingUserInput: boolean;
-  readonly hasActionableProposedPlan: boolean;
   readonly itemCount: number;
   readonly visibleItemCount: number;
   readonly createdAt: string;

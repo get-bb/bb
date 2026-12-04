@@ -11,8 +11,7 @@ function sameInput(left: TimelineEntriesInput, right: TimelineEntriesInput): boo
     left.optimisticMessages === right.optimisticMessages &&
     left.anchoredMessages === right.anchoredMessages &&
     left.attachmentUrlById === right.attachmentUrlById &&
-    left.attempts === right.attempts &&
-    left.plans === right.plans
+    left.attempts === right.attempts
   );
 }
 

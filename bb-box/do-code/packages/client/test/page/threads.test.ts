@@ -100,7 +100,7 @@ describe("making a planned call", () => {
   });
 });
 
-describe("a thread's modes", () => {
+describe("a thread's model", () => {
   /** A gateway of one person that keeps threads as the backend's summaries. */
   const gateway = () => {
     const threads = new Map<string, ThreadSummary>();
@@ -151,8 +151,7 @@ describe("a thread's modes", () => {
   };
   const launch = {
     threadId: "thr_new",
-    model: { model: "anthropic/claude" },
-    interactionMode: "plan",
+    model: { model: "anthropic/claude", thinking: "high" as const },
     messageId: "msg_1",
     text: "Plan it",
     attachments: [],
@@ -167,23 +166,30 @@ describe("a thread's modes", () => {
         input: {
           id: "thr_new",
           model: "anthropic/claude",
+          thinking: "high",
           requestId: expect.any(String),
-          interactionMode: "plan",
           private: false,
         },
       },
     ]);
-    expect(await shell()).toMatchObject([{ id: "thr_new", interactionMode: "plan" }]);
+    expect(await shell()).toMatchObject([{ id: "thr_new", thinking: "high" }]);
   });
 
-  it("are changed with threads.configure, and the row says what the summary then says", async () => {
+  it("are changed by a message with another, and the row says what the summary then says", async () => {
     const { commands, written, shell } = gateway();
     await commands.launch(launch);
-    await commands.configure({ threadId: "thr_new", interactionMode: "default" });
+    await commands.send({
+      threadId: "thr_new",
+      messageId: "msg_2",
+      text: "Go on",
+      attachments: [],
+      delivery: "auto",
+      model: { model: "acme/thinker" },
+    });
     expect(written().slice(1)).toEqual([
-      { op: "threads.configure", input: { threadId: "thr_new", interactionMode: "default" } },
+      { op: "threads.configure", input: { threadId: "thr_new", model: "acme/thinker" } },
     ]);
-    expect(await shell()).toMatchObject([{ id: "thr_new", interactionMode: "default" }]);
+    expect(await shell()).toMatchObject([{ id: "thr_new", model: "acme/thinker" }]);
   });
 });
 

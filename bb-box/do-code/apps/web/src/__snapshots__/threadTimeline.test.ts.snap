@@ -3388,7 +3388,7 @@ and this",
 ]
 `;
 
-exports[`createMessageItems > makes the projection's message rows: plans: a proposed one, a to-do list, and one replaced 1`] = `
+exports[`createMessageItems > makes the projection's message rows: plans: a to-do list, one replaced, and proposed ones from before plan mode was cut 1`] = `
 [
   {
     "attachments": [],
@@ -3416,22 +3416,22 @@ exports[`createMessageItems > makes the projection's message rows: plans: a prop
   {
     "completedAt": "2026-11-10T00:00:04.000Z",
     "id": "a1:1",
-    "markdown": "# Plan
-- one",
+    "input": {
+      "command": "ls",
+    },
     "nativeItemRef": null,
     "nodeId": null,
     "ordinal": 20001,
     "parentItemId": null,
-    "planId": "p1",
     "providerThreadId": "provider-thread:thr_1",
     "providerTurnId": null,
     "runId": "run:u1",
-    "startedAt": "2026-11-10T00:00:02.000Z",
+    "startedAt": "2026-11-10T00:00:03.000Z",
     "status": "completed",
-    "streaming": false,
     "threadId": "thr_1",
-    "title": null,
-    "type": "proposed_plan",
+    "title": "Plan",
+    "toolName": "plan",
+    "type": "dynamic_tool",
     "updatedAt": "2026-11-10T00:00:04.000Z",
   },
   {
@@ -3506,21 +3506,22 @@ exports[`createMessageItems > makes the projection's message rows: plans: a prop
   {
     "completedAt": "2026-11-10T00:00:13.000Z",
     "id": "a2:0",
-    "markdown": "# Plan 2",
+    "input": {
+      "command": "ls",
+    },
     "nativeItemRef": null,
     "nodeId": null,
     "ordinal": 40000,
     "parentItemId": null,
-    "planId": "p2",
     "providerThreadId": "provider-thread:thr_1",
     "providerTurnId": null,
     "runId": "run:u1",
-    "startedAt": "2026-11-10T00:00:11.000Z",
+    "startedAt": "2026-11-10T00:00:12.000Z",
     "status": "completed",
-    "streaming": false,
     "threadId": "thr_1",
-    "title": null,
-    "type": "proposed_plan",
+    "title": "Plan",
+    "toolName": "plan",
+    "type": "dynamic_tool",
     "updatedAt": "2026-11-10T00:00:13.000Z",
   },
   {
@@ -3564,7 +3565,7 @@ exports[`createMessageItems > makes the projection's message rows: plans: a prop
 ]
 `;
 
-exports[`createMessageItems > makes the projection's message rows: plans: a proposed one, a to-do list, and one replaced 2`] = `
+exports[`createMessageItems > makes the projection's message rows: plans: a to-do list, one replaced, and proposed ones from before plan mode was cut 2`] = `
 [
   {
     "item": {
@@ -3599,22 +3600,22 @@ exports[`createMessageItems > makes the projection's message rows: plans: a prop
     "item": {
       "completedAt": "2026-11-10T00:00:04.000Z",
       "id": "a1:1",
-      "markdown": "# Plan
-- one",
+      "input": {
+        "command": "ls",
+      },
       "nativeItemRef": null,
       "nodeId": null,
       "ordinal": 20001,
       "parentItemId": null,
-      "planId": "p1",
       "providerThreadId": "provider-thread:thr_1",
       "providerTurnId": null,
       "runId": "run:u1",
-      "startedAt": "2026-11-10T00:00:02.000Z",
+      "startedAt": "2026-11-10T00:00:03.000Z",
       "status": "completed",
-      "streaming": false,
       "threadId": "thr_1",
-      "title": null,
-      "type": "proposed_plan",
+      "title": "Plan",
+      "toolName": "plan",
+      "type": "dynamic_tool",
       "updatedAt": "2026-11-10T00:00:04.000Z",
     },
     "position": 1,
@@ -3713,21 +3714,22 @@ exports[`createMessageItems > makes the projection's message rows: plans: a prop
     "item": {
       "completedAt": "2026-11-10T00:00:13.000Z",
       "id": "a2:0",
-      "markdown": "# Plan 2",
+      "input": {
+        "command": "ls",
+      },
       "nativeItemRef": null,
       "nodeId": null,
       "ordinal": 40000,
       "parentItemId": null,
-      "planId": "p2",
       "providerThreadId": "provider-thread:thr_1",
       "providerTurnId": null,
       "runId": "run:u1",
-      "startedAt": "2026-11-10T00:00:11.000Z",
+      "startedAt": "2026-11-10T00:00:12.000Z",
       "status": "completed",
-      "streaming": false,
       "threadId": "thr_1",
-      "title": null,
-      "type": "proposed_plan",
+      "title": "Plan",
+      "toolName": "plan",
+      "type": "dynamic_tool",
       "updatedAt": "2026-11-10T00:00:13.000Z",
     },
     "position": 5,

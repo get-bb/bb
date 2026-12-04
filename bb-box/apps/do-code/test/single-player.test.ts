@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Op, threadNeed } from "@do-code/plugin";
-import type { Plan, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type { ThreadSummary } from "@do-code/protocol";
 import { Value } from "typebox/value";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -195,69 +195,6 @@ describe("a shared thread", () => {
     });
     await bea.ok("threads.watch", { threadId, watching: false });
     expect((await mine(bea)).viewer!.role).toBeNull();
-  });
-});
-
-describe("plan mode", () => {
-  test("is the thread's, set by its creator and kept from message to message until a plan is carried out; a reader sees it and the plan, and does neither", async () => {
-    const threadId = await threadOf(ada);
-    await ada.ok("threads.configure", { threadId, interactionMode: "plan" });
-    const view = await ada.follow(threadId);
-    // A message says nothing of the mode: the thread is still planning when the plan comes.
-    const markdown = "# Cache the pricing client\n\n1. Keep answers for a minute.";
-    await ada.ok("threads.send", {
-      threadId,
-      text: `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
-      requestId: requestId(),
-    });
-    const proposed = (one: ThreadState) =>
-      one.plans.find(
-        (plan): plan is Extract<Plan, { kind: "proposed" }> => plan.kind === "proposed",
-      );
-    const state = await view.until(
-      (one: ThreadState) => settled(one) && proposed(one) !== undefined,
-    );
-    const plan = proposed(state)!;
-    expect([state.info.interactionMode, plan.status, plan.markdown]).toEqual([
-      "plan",
-      "active",
-      markdown,
-    ]);
-    // Bea reads the thread: that it plans, and the plan, in its state and its row.
-    const hers = (await bea.ok("threads.state", { threadId })) as ThreadState;
-    expect([hers.info.interactionMode, proposed(hers)]).toEqual(["plan", plan]);
-    const rows = (await bea.ok("threads.list", {})) as { threads: ThreadSummary[] };
-    expect(rows.threads.find((one) => one.id === threadId)).toMatchObject({
-      interactionMode: "plan",
-    });
-    // She neither switches it nor carries the plan out.
-    const only = "Only Ada, who created this thread, can write in it.";
-    for (const [op, input] of [
-      ["threads.configure", { interactionMode: "default" }],
-      ["threads.send", { text: "Go ahead", planId: plan.id, requestId: requestId() }],
-    ] as const) {
-      expect(await answer(bea, op, { threadId, ...input }), op).toEqual({
-        status: 422,
-        name: "Denied",
-        message: only,
-      });
-    }
-    // Ada carries it out with her message: the plan is done and the thread does again.
-    await ada.ok("threads.send", {
-      threadId,
-      text: "Go ahead",
-      planId: plan.id,
-      requestId: requestId(),
-    });
-    await view.until(
-      (one: ThreadState) =>
-        settled(one) &&
-        proposed(one)?.status === "completed" &&
-        one.info.interactionMode === "default",
-    );
-    expect(((await bea.ok("threads.state", { threadId })) as ThreadState).info).toMatchObject({
-      interactionMode: "default",
-    });
   });
 });
 

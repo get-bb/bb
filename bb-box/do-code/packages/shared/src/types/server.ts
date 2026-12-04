@@ -70,8 +70,7 @@ export const ServerProvider = Schema.Struct({
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   displayName: Schema.optional(TrimmedNonEmptyString),
-  // Do Code sends false for both: no Plan/Build toggle, no conversation rollback.
-  showInteractionModeToggle: Schema.optional(Schema.Boolean),
+  // Do Code sends false: no conversation rollback.
   supportsConversationRollback: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
   installed: Schema.Boolean,

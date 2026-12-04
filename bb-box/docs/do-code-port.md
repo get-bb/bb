@@ -53,10 +53,7 @@ the backend and of the web app; their numbers are the ones below.
    members' pages as it happens follows the same lines: a thread's changes, its tasks and its
    sub-threads only to those who may read it, and a person's use to them and the owner. The
    refusal is "Only <name>, who created this thread, can write in it."
-   Plan mode is the thread's too: set by its creator with `threads.configure` (or
-   `threads.create`), kept from message to message (a message says nothing of it), and left
-   when a proposed plan is carried out (`threads.send` with `planId`). A reader sees that it
-   plans, and its plans, and does neither. The worktrees a person's threads make are that
+   The worktrees a person's threads make are that
    person's: listed and removed on their own Worktrees page (`git.listWorktrees`,
    `git.removeWorktrees`), never shown to anyone else, the server's owner and a thread's reader
    included. The rules by which the server sweeps them every hour are the owner's to set, and
@@ -188,6 +185,13 @@ computers, the daemon's link and the routes the daemon called, a thread starting
 deleting a sandbox of its own, and the previews of a machine's ports, which went through that
 link. A kind of computer that comes back comes back as one in Machines. The stand-in computer
 the tests work on (`do-code/plugins/test/stand-in-computer.ts`) stays.
+
+Plan mode is cut too (K27, Dec 4): the composer's Build/Plan choice, the mode behind it, the
+proposed plan and "Implement plan". Every thread does the work; the agent's to-do list stays.
+A thread saved in plan mode opens as any other. A proposed plan it holds is not listed (the
+`plans` plugin keeps its id and its document `plans.list`, and lists to-do lists only); the call
+that wrote it reads as an ordinary tool call, "Plan", in the work log. The column
+`docode_threads.interaction_mode` stays in the database, read and written by nothing.
 
 ## Order of work
 

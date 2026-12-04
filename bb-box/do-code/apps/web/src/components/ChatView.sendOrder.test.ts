@@ -51,8 +51,8 @@ describe("ChatView's send", () => {
     // Writing the composer's words or contexts directly is how a refused send replaced a newer
     // draft, or was dropped for one; giveBack.ts puts it back before what was written since.
     expect(body).not.toMatch(/\b(?:setComposerDraft|addComposerDraft)\w*\(/u);
-    // A refused send (waited or not) and a refused plan follow-up.
-    expect(body.match(/\bgiveBackStable\(/gu)).toHaveLength(2);
+    // A refused send, waited or not.
+    expect(body.match(/\bgiveBackStable\(/gu)).toHaveLength(1);
   });
 });
 

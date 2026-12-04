@@ -34,7 +34,6 @@ const stored = () =>
       queued: 0,
       queueHeld: false,
       lastError: null,
-      hasPlan: false,
       pullRequests: [],
       workplace: {
         machine: "sandbox",

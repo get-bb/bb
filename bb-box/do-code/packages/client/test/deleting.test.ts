@@ -20,7 +20,6 @@ const row = (id: string) =>
     place: null,
     model: "anthropic/claude",
     thinking: "medium",
-    interactionMode: "default",
     createdAt: T0,
     updatedAt: T0,
     archivedAt: null,

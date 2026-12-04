@@ -114,7 +114,7 @@ describe("composer suggestion dismissal", () => {
     expect(composer.resolveTrigger(candidate)).toEqual(candidate);
   });
 
-  it.each(["/plan", "$skill", "#123"])("also dismisses %s suggestions", async (text) => {
+  it.each(["/model", "$skill", "#123"])("also dismisses %s suggestions", async (text) => {
     await using _screen = await renderComposer();
     await updatePrompt(text);
     await act(() => composer.dismissTrigger(composer.trigger));

@@ -14,8 +14,7 @@ import {
 import { resolveShortcutCommand, type ShortcutEventLike } from "./keybindings";
 
 export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
-// do-code: "/build" is named as the mode switch names the mode ("Plan" or "Build").
-export type ComposerSlashCommand = "model" | "plan" | "build";
+export type ComposerSlashCommand = "model";
 export type ComposerSubmissionIntent = "foreground" | "background" | "alternate";
 
 export interface ComposerTrigger {
@@ -320,16 +319,6 @@ export function composerStateAtPromptEnd(text: string): {
     cursor,
     trigger: detectComposerTrigger(text, expandCollapsedComposerCursor(text, cursor)),
   };
-}
-
-export function parseStandaloneComposerSlashCommand(text: string): "plan" | "default" | null {
-  const match = /^\/(plan|build)\s*$/i.exec(text.trim());
-  if (!match) {
-    return null;
-  }
-  const command = match[1]?.toLowerCase();
-  if (command === "plan") return "plan";
-  return "default";
 }
 
 export function replaceTextRange(

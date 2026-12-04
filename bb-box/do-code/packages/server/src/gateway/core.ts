@@ -21,7 +21,6 @@ import {
 } from "@do-code/plugin";
 import {
   type AppSettings,
-  DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
   isThinkingLevel,
   type ThinkingLevel,
@@ -720,8 +719,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         : parentId === undefined
           ? "chat"
           : "sub";
-    // A new thread starts doing rather than planning, unless it is asked otherwise.
-    const interactionMode = input.interactionMode ?? DEFAULT_INTERACTION_MODE;
     const at = now();
     // A thread is its creator's, and acts as them. One that another thread started (a
     // sub-thread, a schedule's run) is that thread's creator's.
@@ -752,9 +749,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         // Made only while the thread above is there, in the same statement, and as private as
         // it is then: a thread deleted or changed meanwhile has nothing made under it, or wider.
         sql: `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
-                parent_id, model, thinking, request_id, created_at, updated_at, interaction_mode)
+                parent_id, model, thinking, request_id, created_at, updated_at)
               SELECT ?, ?, ?, 'idle', COALESCE((SELECT private FROM docode_threads WHERE id = ?), ?),
-                     ?, ?, ?, ?, ?, ?, ?, ?, ?
+                     ?, ?, ?, ?, ?, ?, ?, ?
                WHERE ? IS NULL OR EXISTS (SELECT 1 FROM docode_threads WHERE id = ?)`,
         params: [
           id,
@@ -770,7 +767,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           input.requestId ?? null,
           at,
           at,
-          interactionMode,
           parentId ?? null,
           parentId ?? null,
         ],
@@ -811,7 +807,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         private: audience,
         model,
         thinking,
-        interactionMode,
       });
     } catch (error) {
       await db.batch([

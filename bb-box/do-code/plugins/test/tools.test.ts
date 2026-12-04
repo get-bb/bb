@@ -266,14 +266,6 @@ describe("tools: the server's rules, a person's own, and off", () => {
     // Without a thread to name, the caller's latest is asked.
     expect((await list("maya", "")).threadId).toBe(thread.id);
 
-    // A thread's mode is laid over the rules.
-    await ownRules("maya", { "tool:bash": "allow" });
-    await bb.api("maya", "PATCH", `/api/v1/threads/${thread.id}/agent`, {
-      interactionMode: "plan",
-    });
-    const planning = await list("maya", `threadId=${thread.id}`);
-    expect(find(planning, "bash")).toMatchObject({ effective: "deny" });
-    expect(find(planning, "read")).toMatchObject({ effective: "allow" });
     // Someone who is not a member is told nothing of its threads.
     expect((await bb.request("jon", "GET", `/api/v1/tools?threadId=${thread.id}`)).status).toBe(
       401,

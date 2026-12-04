@@ -18,11 +18,6 @@ import {
   resolveComposerDispatchMode,
 } from "~/model/state/composerDispatch";
 
-// do-code: "Implement in a new thread" is not offered. Do Code's server completes a plan only
-// in the thread that holds it, so the entry made a thread, was refused, and took the thread
-// away again without a word. Implement, in the plan's own thread, is what there is
-// (`onImplementPlanInNewThread` is accepted and unused).
-
 interface PendingActionState {
   questionIndex: number;
   isLastQuestion: boolean;
@@ -40,8 +35,6 @@ interface ComposerPrimaryActionsProps {
   followUpBehavior?: "queue" | "steer";
   canSteer?: boolean;
   alternateShortcutLabel?: string | null;
-  showPlanFollowUpPrompt: boolean;
-  promptHasText: boolean;
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   isConnecting: boolean;
@@ -55,7 +48,6 @@ interface ComposerPrimaryActionsProps {
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
 }
 
 const formatPendingPrimaryActionLabel = (input: {
@@ -89,8 +81,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   followUpBehavior = "steer",
   canSteer = true,
   alternateShortcutLabel = null,
-  showPlanFollowUpPrompt,
-  promptHasText,
   isSendBusy,
   sendDisabledReason,
   isConnecting,
@@ -188,22 +178,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             pendingAction.isResponding ||
             (pendingAction.isLastQuestion ? !pendingAction.isComplete : !pendingAction.canAdvance)
           }
-        />
-      </div>
-    );
-  }
-
-  if (showPlanFollowUpPrompt && (promptHasText || !canResume)) {
-    const busy = isConnecting || isSendBusy;
-    return (
-      <div data-chat-composer-implement-actions="true" className="flex items-center justify-end">
-        <Button
-          type="submit"
-          size="md"
-          variant="primary"
-          label={busy ? "Sending..." : promptHasText ? "Refine" : "Implement"}
-          {...pointerFocusProps}
-          isDisabled={isSendBusy || isSendDisabled || isConnecting || isEnvironmentUnavailable}
         />
       </div>
     );

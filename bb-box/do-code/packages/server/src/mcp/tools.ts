@@ -131,11 +131,10 @@ function threadHead(thread: ThreadSummary): string {
   const lines = [
     `Thread ${thread.id}: "${thread.title || "(untitled)"}"`,
     `Status: ${thread.status}${facts?.queued ? ` (${facts.queued} queued${facts.queueHeld ? ", held" : ""})` : ""}`,
-    `Model: ${thread.model} · thinking ${thread.thinking}${thread.interactionMode === "plan" ? " · planning" : ""}`,
+    `Model: ${thread.model} · thinking ${thread.thinking}`,
   ];
   if (thread.place) lines.push(`Place: ${thread.place}`);
   if (facts?.lastError) lines.push(`Last error: ${facts.lastError.message}`);
-  if (facts?.hasPlan) lines.push("A proposed plan waits to be acted on.");
   for (const pr of facts?.pullRequests ?? []) {
     const fact = pr as { url?: string; state?: string; title?: string };
     if (fact.url) lines.push(`Pull request: ${fact.url}${fact.state ? ` (${fact.state})` : ""}`);
@@ -328,7 +327,6 @@ const threadTools: McpTool[] = [
         message: str("What the thread should do, written to stand on its own."),
         model: str("`provider/model` to run on (see list_models). Default: the workspace's."),
         thinking: str("How much it reasons.", { enum: [...THINKING] }),
-        plan: bool("Start it in plan mode: it only reads, and ends with a proposed plan."),
         private: bool("Only you can see it."),
         wait: WAIT,
       },
@@ -346,7 +344,6 @@ const threadTools: McpTool[] = [
           requestId: randomId("mcp"),
           ...(optionalString(args, "model") ? { model: args.model } : {}),
           ...(optionalString(args, "thinking") ? { thinking: args.thinking } : {}),
-          ...(args.plan === true ? { interactionMode: "plan" } : {}),
           ...(args.private === true ? { private: true } : {}),
         },
         context.signal,
@@ -526,14 +523,12 @@ const threadTools: McpTool[] = [
   {
     name: "configure_thread",
     title: "Configure a thread",
-    description:
-      "Change a Do Code thread's model or reasoning level (from its next request), or whether it plans or does (from its next tool call).",
+    description: "Change a Do Code thread's model or reasoning level, from its next request.",
     inputSchema: object(
       {
         threadId: THREAD_ID,
         model: str("`provider/model` (see list_models)."),
         thinking: str("How much it reasons.", { enum: [...THINKING] }),
-        plan: bool("true: plan mode, it only reads and proposes a plan. false: back to doing."),
       },
       ["threadId"],
     ),
@@ -548,9 +543,6 @@ const threadTools: McpTool[] = [
           threadId,
           ...(optionalString(args, "model") ? { model: args.model } : {}),
           ...(optionalString(args, "thinking") ? { thinking: args.thinking } : {}),
-          ...(typeof args.plan === "boolean"
-            ? { interactionMode: args.plan ? "plan" : "default" }
-            : {}),
         },
         context.signal,
       );

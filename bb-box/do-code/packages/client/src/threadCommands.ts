@@ -27,8 +27,6 @@ export type ThreadMessage = {
   delivery: Delivery;
   /** The model the composer has chosen: the thread is configured with it first if it differs. */
   model?: ModelPick;
-  /** "Implement": the proposed plan the message carries out. */
-  planId?: string;
   images?: MessageImage[];
   files?: MessageFile[];
 };
@@ -38,8 +36,6 @@ export type NewThread = {
   threadId: string;
   requestId: string;
   model: ModelPick;
-  /** The composer's mode, the thread's own from its first call. */
-  interactionMode?: string;
 };
 
 /** A new thread with its first message. */
@@ -67,12 +63,6 @@ export const configuring = (threadId: string, pick: ModelPick): Call => ({
   },
 });
 
-/** Whether the thread plans or does, from its next tool call on. */
-export const configuringMode = (threadId: string, interactionMode: string): Call => ({
-  op: "threads.configure",
-  input: { threadId, interactionMode },
-});
-
 /** `threads.create` takes the page's id as `id`, and no title: Do Code names a thread itself. */
 export const creating = (thread: NewThread): Call => ({
   op: "threads.create",
@@ -81,7 +71,6 @@ export const creating = (thread: NewThread): Call => ({
     model: thread.model.model,
     ...(thread.model.thinking === undefined ? {} : { thinking: thread.model.thinking }),
     requestId: thread.requestId,
-    ...(thread.interactionMode === undefined ? {} : { interactionMode: thread.interactionMode }),
   },
 });
 
@@ -113,7 +102,6 @@ export function sending(
       delivery: message.delivery,
       ...(some(message.images) ? { images: message.images } : {}),
       ...(some(message.files) ? { files: message.files } : {}),
-      ...(message.planId === undefined ? {} : { planId: message.planId }),
     },
   });
   return calls;

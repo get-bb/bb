@@ -55,7 +55,7 @@ export const builtinPlugins: readonly PluginDefinition[] = [
   schedulesPlugin,
   // What the agent asks of a person: a question, or a secret that goes straight to a file.
   askPlugin,
-  // What the agent plans: a proposed plan to end plan mode with, and a to-do list as it works.
+  // The to-do list the agent keeps as it works.
   plansPlugin,
   secretsPlugin,
   // What a person or a workspace stored once, put onto each sandbox and masked in what is read.

@@ -1,13 +1,12 @@
 // do-code: the composer's commands on a thread, as the gateway's own `threads.*` operations: send
-// (to steer a run, wait in its queue, or start one), start a thread with its first message, make
-// one for "Implement in a new thread", change its model, thinking or mode, and edit, move, cancel,
-// promote or let go its queue. The page makes the calls
+// (to steer a run, wait in its queue, or start one), start a thread with its first message,
+// change its model or thinking, and edit, move, cancel, promote or let go its queue. The page makes the calls
 // (packages/client/src/page/threadCommands.ts, `Page.threadCommands`); these are its
 // `AtomCommand`s, one thread's commands one after another. See docs/backend-for-front.md,
 // "Messages, queue, steer, stop".
 import type { Decision, SecretAnswer } from "@do-code/client/requests";
 import type { Delivery } from "@do-code/client/threadCommands";
-import type { LaunchInput, SendInput, ThreadCommands, ThreadInput } from "@do-code/client/page";
+import type { LaunchInput, SendInput, ThreadCommands } from "@do-code/client/page";
 import {
   createAtomCommandScheduler,
   type AtomCommand,
@@ -105,11 +104,6 @@ export const threadCommands = {
     },
   ),
   launch: threadCommand<LaunchInput>("launch", (commands, input) => commands.launch(input)),
-  create: threadCommand<ThreadInput>("create", (commands, input) => commands.create(input)),
-  configure: threadCommand<Parameters<ThreadCommands["configure"]>[0]>(
-    "configure",
-    (commands, input) => commands.configure(input),
-  ),
   queueEdit: threadCommand<Parameters<ThreadCommands["queueEdit"]>[0]>(
     "queueEdit",
     (commands, input) => commands.queueEdit(input),

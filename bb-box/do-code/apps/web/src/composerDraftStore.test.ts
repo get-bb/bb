@@ -1135,14 +1135,12 @@ describe("composerDraftStore project draft thread mapping", () => {
       branch: "feature/test",
       worktreePath: "/tmp/worktree-test",
       envMode: "worktree",
-      interactionMode: "default",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
     expect(useComposerDraftStore.getState().getDraftThread(draftId)).toMatchObject({
       branch: "feature/test",
       worktreePath: "/tmp/worktree-test",
       envMode: "worktree",
-      interactionMode: "default",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
   });
@@ -1203,7 +1201,6 @@ describe("composerDraftStore project draft thread mapping", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       envMode: "worktree",
       startFromOrigin: true,
-      interactionMode: "plan",
     });
     store.setPrompt(draftId, "keep this prompt");
     markPromotedDraftThreadByRef(scopeThreadRef(threadId));
@@ -1220,7 +1217,6 @@ describe("composerDraftStore project draft thread mapping", () => {
       createdAt: "2026-01-01T00:01:00.000Z",
       envMode: "worktree",
       startFromOrigin: true,
-      interactionMode: "plan",
       promotedTo: null,
     });
     expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.prompt).toBe(
@@ -1724,7 +1720,6 @@ describe("composerDraftStore model", () => {
     const store = useComposerDraftStore.getState();
     store.setPrompt(threadRef, "keep this unsent follow-up");
     store.addImage(threadRef, makeImage({ id: "image", previewUrl: "blob:keep-image" }));
-    store.setInteractionMode(threadRef, "plan");
     store.setModel(threadRef, thinker, { explicit: true });
     const before = draftFor(threadId)!;
     const h = modelReconciliationHarness(threadId);
@@ -1782,7 +1777,8 @@ describe("composerDraftStore storage of version 9", () => {
           },
           activeProvider: "do-code",
         },
-        "thread-xyz": { prompt: "plain draft, no model", attachments: [] },
+        // Saved in plan mode, before plan mode was cut.
+        "thread-xyz": { prompt: "plain draft, no model", attachments: [], interactionMode: "plan" },
         "thread-old-provider": {
           prompt: "from Do Code's days",
           attachments: [],
@@ -1797,7 +1793,7 @@ describe("composerDraftStore storage of version 9", () => {
         "draft-1": {
           threadId: "thread-new",
           createdAt: "2026-11-10T10:00:00.000Z",
-          interactionMode: "default",
+          interactionMode: "plan",
           branch: null,
           worktreePath: null,
           envMode: "local",
@@ -1851,41 +1847,17 @@ describe("composerDraftStore storage of version 9", () => {
       prompt: "plain draft, no model",
       model: null,
     });
+    expect(state.draftsByThreadKey["thread-xyz"]).not.toHaveProperty("interactionMode");
     // Another provider's pick (none is offered now) goes; the words stay.
     expect(state.draftsByThreadKey["thread-old-provider"]).toMatchObject({
       prompt: "from Do Code's days",
       model: null,
     });
     expect(state.draftThreadsByThreadKey["draft-1"]).toMatchObject({ threadId: "thread-new" });
+    expect(state.draftThreadsByThreadKey["draft-1"]).not.toHaveProperty("interactionMode");
     expect(state.landingDraftThreadKey).toBe("draft-1");
     expect(state.stickyModel).toEqual({ model: "openai/gpt-5.1", thinking: "high" });
     expect(state.stickyThinkingByModel).toEqual({ "anthropic/claude-opus-4-5": "high" });
-  });
-});
-
-describe("composerDraftStore interaction settings", () => {
-  const threadId = ThreadId.make("thread-settings");
-  const threadRef = scopeThreadRef(threadId);
-
-  beforeEach(() => {
-    resetComposerDraftStore();
-  });
-
-  it("stores interaction mode overrides in the composer draft", () => {
-    const store = useComposerDraftStore.getState();
-
-    store.setInteractionMode(threadRef, "plan");
-
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.interactionMode).toBe("plan");
-  });
-
-  it("removes empty settings-only drafts when overrides are cleared", () => {
-    const store = useComposerDraftStore.getState();
-
-    store.setInteractionMode(threadRef, "plan");
-    store.setInteractionMode(threadRef, null);
-
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
   });
 });
 

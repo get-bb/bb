@@ -5540,12 +5540,6 @@
               "xhigh",
               "max"
             ]
-          },
-          "interactionMode": {
-            "enum": [
-              "default",
-              "plan"
-            ]
           }
         },
         "required": [
@@ -5604,12 +5598,6 @@
               "high",
               "xhigh",
               "max"
-            ]
-          },
-          "interactionMode": {
-            "enum": [
-              "default",
-              "plan"
             ]
           },
           "private": {
@@ -6217,10 +6205,6 @@
           },
           "timezone": {
             "type": "string"
-          },
-          "planId": {
-            "type": "string",
-            "maxLength": 100
           },
           "where": {}
         },

@@ -8,10 +8,7 @@ import type {
   MessageId,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
-  OrchestrationV2PlanArtifact,
   OrchestrationV2UserMessageInputIntent,
-  PlanId,
-  ProviderInteractionMode,
   RunId,
   ScheduledTaskId,
   ThreadId,
@@ -23,7 +20,6 @@ import { videoMimeType } from "@do-code/shared/video";
 export { videoMimeType } from "@do-code/shared/video";
 
 export type SessionPhase = "disconnected" | "connecting" | "ready" | "running";
-export const DEFAULT_INTERACTION_MODE: ProviderInteractionMode = "default";
 export const DEFAULT_THREAD_TERMINAL_HEIGHT = 280;
 export const DEFAULT_THREAD_TERMINAL_ID = "term-1";
 export const MAX_TERMINALS_PER_GROUP = 4;
@@ -91,14 +87,6 @@ export interface ChatMessage {
   readonly doCodeWhere?: DoCodeWhereHint | undefined;
 }
 
-export interface ProposedPlan {
-  readonly id: PlanId;
-  readonly runId: RunId | null;
-  readonly planMarkdown: string;
-  readonly status: OrchestrationV2PlanArtifact["status"];
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
 export type TurnDiffFileChange = ThreadCheckpointSummary["files"][number];
 export type TurnDiffSummary = ThreadCheckpointSummary;
 

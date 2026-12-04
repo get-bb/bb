@@ -1,4 +1,3 @@
-import type { InteractionMode } from "@do-code/protocol";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { JsonObject } from "@earendil-works/pi-durable";
 import type { Extension } from "@earendil-works/pi-durable";
@@ -78,8 +77,6 @@ export interface ThreadInfo {
   /** The thread that started this one, for a sub-thread. */
   readonly parentId: string | null;
   readonly private: boolean;
-  /** The composer's mode: planning or doing. */
-  readonly interactionMode: InteractionMode;
   /** `provider/model` it runs on now. */
   readonly model?: string;
 }

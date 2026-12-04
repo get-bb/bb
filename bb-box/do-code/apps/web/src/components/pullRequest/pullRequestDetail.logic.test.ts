@@ -1,4 +1,3 @@
-import { resolvePlanFollowUpSubmission } from "../../proposedPlan";
 import { serializeLegacyContextMessage } from "@do-code/shared/composerContextLegacySend";
 import { describe, expect, it } from "vite-plus/test";
 import { formatInlineContextReference } from "~/lib/composerContextReferences";
@@ -17,23 +16,20 @@ describe("asking about a change rather than working on it", () => {
     isDraft: false,
   };
 
-  it.each(["", "Please consider "])("preserves PR plan feedback with prose %j", (prose) => {
+  it.each(["", "Please consider "])("keeps the words sent with a PR reference %j", (prose) => {
     const comment = buildPullRequestReferenceContext(base);
     const draftText = prose + formatInlineContextReference(reviewCommentContextReference(comment));
-    const submission = resolvePlanFollowUpSubmission({ draftText, planMarkdown: "# Plan" });
     const context = buildMessageContext({
       terminalContexts: [],
       reviewComments: [comment],
     });
-    expect(submission).toEqual({ text: draftText, interactionMode: "plan" });
     expect(context?.records[0]).toMatchObject({ pullRequest: base });
     const legacyText = serializeLegacyContextMessage({
-      text: submission.text,
+      text: draftText,
       records: context!.records,
     });
     expect(legacyText).toContain(base.url);
     expect(legacyText).toContain(prose);
-    expect(legacyText).not.toContain("PLEASE IMPLEMENT THIS PLAN");
     expect(legacyText).not.toContain("do-code-context://");
   });
 

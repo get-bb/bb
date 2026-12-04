@@ -118,7 +118,7 @@ function wasAborted(entry: EntryRecord): boolean {
 
 /**
  * What pi-durable calls a call it never ran, in the result entry's diagnostics: one a hook
- * refused (approvals, a switched-off tool, plan mode), one of no tool there is, and one whose
+ * refused (approvals, a switched-off tool), one of no tool there is, and one whose
  * arguments do not fit.
  */
 const NOT_RUN_CODES = new Set(["blocked", "tool_unavailable", "invalid_arguments"]);

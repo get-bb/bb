@@ -5,25 +5,19 @@
 //
 // The tab that sends a draft says, just before its launch, what that draft shows, naming the
 // first message the launch will carry (`ThreadCommands.sayPlace`), and the launch reads what
-// was said for its own thread and message, and no other. A thread made by a `thread.create`
-// command (a plan carried out in a new thread) has no first message and an id no other draft
-// has: its tab says what the thread it came from is. The page is the tab: what is said is kept
-// here, for the launch a moment later, and nowhere else.
+// was said for its own thread and message, and no other. The page is the tab: what is said is
+// kept here, for the launch a moment later, and nowhere else.
 //
 // Opening a teammate's thread is the page's own (`ThreadRows.open`, @do-code/client).
 
-/**
- * What a statement is for: the launch that carries this first message, or the `thread.create`
- * command for a thread id the tab has just made up (a plan carried out in a new thread).
- */
-export type PlaceFor = { messageId: string } | { command: true };
+/** What a statement is for: the launch that carries this first message. */
+export type PlaceFor = { messageId: string };
 
-const keyOf = (threadId: string, what: PlaceFor) =>
-  `${threadId}\u0000${"command" in what ? "command" : what.messageId}`;
+const keyOf = (threadId: string, what: PlaceFor) => `${threadId}\u0000${what.messageId}`;
 
 /** What one person's page said of the threads it is about to make. */
 export type Places = {
-  /** This draft (or command) makes a private thread, or one everyone here sees. */
+  /** This draft makes a private thread, or one everyone here sees. */
   say(threadId: string, what: PlaceFor, hidden: boolean): void;
   /**
    * What `threads.create` is given for this thread: private where that was said for this very

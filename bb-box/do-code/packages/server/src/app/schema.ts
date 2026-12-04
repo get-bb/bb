@@ -184,9 +184,8 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     )`,
   ],
   [
-    // The modes a thread's composer chooses: how much its agent does without asking, and
-    // whether it is planning or doing. Null is a thread from before there were any: Full
-    // access, and doing.
+    // The modes a thread's composer once chose: how much its agent did without asking, and
+    // whether it planned or did. Neither is read any more.
     "ALTER TABLE docode_threads ADD COLUMN runtime_mode TEXT",
     "ALTER TABLE docode_threads ADD COLUMN interaction_mode TEXT",
   ],
