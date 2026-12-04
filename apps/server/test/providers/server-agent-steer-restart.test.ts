@@ -449,6 +449,11 @@ describe("the server agent: a message sent while it works, across a server resta
       storedRows(harness, threadId),
       "never read in this turn",
     );
+    await waitFor(
+      "the agent to have the steer",
+      () => readThreadRunState(harness.db, threadId).requests.length === 0,
+      SLOW,
+    );
     await api(harness, "POST", `/threads/${threadId}/stop`);
     await waitForStatus(harness, threadId, "idle", SLOW);
 
