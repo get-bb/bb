@@ -45,4 +45,13 @@ describe("ChatView's send", () => {
     // And it is read once: nothing later in the send reads it again.
     expect(source.split("readWhereHint()").length - 1).toBe(1);
   });
+
+  it("puts nothing back into the composer itself: what was not sent goes back by the one rule", () => {
+    const body = onSendBody();
+    // Writing the composer's words or contexts directly is how a refused send replaced a newer
+    // draft, or was dropped for one; giveBack.ts puts it back before what was written since.
+    expect(body).not.toMatch(/\b(?:setComposerDraft|addComposerDraft)\w*\(/u);
+    // A refused send (waited or not) and a refused plan follow-up.
+    expect(body.match(/\bgiveBackStable\(/gu)).toHaveLength(2);
+  });
 });

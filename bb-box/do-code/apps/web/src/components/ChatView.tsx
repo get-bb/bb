@@ -16,7 +16,8 @@ import { formatFilePathForClipboard } from "~/model/mediaActions";
 import { resolvePathLinkTarget } from "@do-code/shared/fileLinks";
 import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
-import { flag, sendLine, wordsGivenBack, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { flag, sendLine, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { giveBackToComposer, type GivenBack } from "./chat/giveBack"; // do-code
 import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
@@ -24,7 +25,6 @@ import {
   resolveDraftHeroState,
   shouldDockDraftHeroForSubmission,
 } from "./ChatView.logic";
-import { restorePlanFollowUpComposer } from "./ChatView.logic";
 import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import {
   isPaintOnlyThreadTimeline,
@@ -204,7 +204,6 @@ import {
   finalizePromotedDraftThreadByRef,
   markPromotedDraftThreadByRef,
   restoreFailedDraftThread,
-  composerDraftHasUserContent,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
@@ -834,13 +833,6 @@ export default function ChatView(props: ChatViewProps) {
     return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
-  const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
-  const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
-  const setComposerDraftTerminalContexts = useComposerDraftStore(
-    (store) => store.setTerminalContexts,
-  );
-  const setComposerDraftReviewComments = useComposerDraftStore((store) => store.setReviewComments);
-  const setComposerDraftThreadContexts = useComposerDraftStore((store) => store.setThreadContexts);
   const setComposerDraftModel = useComposerDraftStore((store) => store.setModel);
   const setComposerDraftInteractionMode = useComposerDraftStore(
     (store) => store.setInteractionMode,
@@ -849,49 +841,46 @@ export default function ChatView(props: ChatViewProps) {
   // do-code: sends pressed while the page could not take one, waiting as pressed (sendWhenFree).
   const [heldSends] = useState(() => sendLine<HeldSend>());
   const heldSendsWaiting = useSyncExternalStore(heldSends.subscribe, heldSends.waiting);
-  // Messages that waited and will not be sent, back in the composer they were taken from: their
-  // words first, in the order pressed, then whatever was written since.
-  const giveBackHeldSends = (all: ReadonlyArray<HeldSend>) => {
-    // A press alone left its words in the composer.
-    const held = all.filter((one): one is TakenSend => one.kind === "taken");
-    const first = held[0];
-    if (first === undefined) return;
-    const target = first.target;
-    const now = useComposerDraftStore.getState().getComposerDraft(target);
-    const prompt = wordsGivenBack(
-      held.map((one) => one.prompt),
-      now?.prompt ?? "",
-    );
-    setComposerDraftPrompt(target, prompt);
-    addComposerDraftImages(
-      target,
-      held.flatMap((one) => one.context.images),
-    );
-    addComposerDraftFiles(
-      target,
-      held.flatMap((one) => one.context.files),
-    );
-    setComposerDraftTerminalContexts(target, [
-      ...held.flatMap((one) => one.context.terminalContexts),
-      ...(now?.terminalContexts ?? []),
-    ]);
-    setComposerDraftReviewComments(target, [
-      ...held.flatMap((one) => one.context.reviewComments),
-      ...(now?.reviewComments ?? []),
-    ]);
-    setComposerDraftThreadContexts(target, [
-      ...held.flatMap((one) => one.context.threadContexts),
-      ...(now?.threadContexts ?? []),
-    ]);
+  // Messages that were not sent, back in the composer they were taken from: theirs first, then
+  // whatever was written since (giveBack.ts). Shown at once if that composer is the one in view.
+  const giveBack = (target: ScopedThreadRef | DraftId, given: ReadonlyArray<GivenBack>) => {
+    if (given.length === 0) return;
+    const prompt = giveBackToComposer(target, given);
     const shown = composerDraftTarget;
     if (
       typeof target === "string" || typeof shown === "string"
-        ? target === shown
-        : scopedThreadKey(target) === scopedThreadKey(shown)
-    ) {
-      promptRef.current = prompt;
-      composerRef.current?.resetCursorState({ cursor: prompt.length, prompt });
-    }
+        ? target !== shown
+        : scopedThreadKey(target) !== scopedThreadKey(shown)
+    )
+      return;
+    const draft = useComposerDraftStore.getState().getComposerDraft(target);
+    promptRef.current = prompt;
+    composerImagesRef.current = draft?.images ?? [];
+    composerFilesRef.current = draft?.files ?? [];
+    composerTerminalContextsRef.current = draft?.terminalContexts ?? [];
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
+  };
+  const giveBackStable = useStableCallback(giveBack);
+  // Messages that waited and will not be sent. A press alone left its words in the composer.
+  const giveBackHeldSends = (all: ReadonlyArray<HeldSend>) => {
+    const held = all.filter((one): one is TakenSend => one.kind === "taken");
+    const first = held[0];
+    if (first === undefined) return;
+    giveBack(
+      first.target,
+      held.map(({ prompt, context }) => ({
+        prompt,
+        images: context.images,
+        files: context.files,
+        terminalContexts: context.terminalContexts,
+        reviewComments: context.reviewComments,
+        threadContexts: context.threadContexts,
+      })),
+    );
   };
   const giveBackHeldSendsStable = useStableCallback(giveBackHeldSends);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -4134,6 +4123,8 @@ export default function ChatView(props: ChatViewProps) {
       const followUpThreadContexts = [...composerThreadContexts];
       takeComposer();
       const followUpSent = await onSubmitPlanFollowUp({
+        // do-code: a send that waited goes with the id it was shown with while it waited.
+        ...(pressed ? { messageId: pressed.message.messageId } : {}),
         text: followUp.text,
         context: buildMessageContext({
           terminalContexts: sendableComposerTerminalContexts,
@@ -4143,24 +4134,17 @@ export default function ChatView(props: ChatViewProps) {
         interactionMode: followUp.interactionMode,
       });
       if (!followUpSent) {
-        promptRef.current = followUpPromptSnapshot;
-        composerTerminalContextsRef.current = [...followUpTerminalContexts];
-        restorePlanFollowUpComposer({
-          snapshot: {
+        // do-code: refused, it comes back before whatever was written since (giveBack.ts).
+        giveBackStable(pressed ? pressed.message.target : composerDraftTarget, [
+          {
             prompt: followUpPromptSnapshot,
+            images: [],
+            files: [],
             terminalContexts: followUpTerminalContexts,
             reviewComments: followUpReviewComments,
             threadContexts: followUpThreadContexts,
           },
-          writePrompt: (prompt) => setComposerDraftPrompt(composerDraftTarget, prompt),
-          writeTerminalContexts: (contexts) =>
-            setComposerDraftTerminalContexts(composerDraftTarget, [...contexts]),
-          writeReviewComments: (comments) =>
-            setComposerDraftReviewComments(composerDraftTarget, [...comments]),
-          writeThreadContexts: (records) =>
-            setComposerDraftThreadContexts(composerDraftTarget, [...records]),
-          resetCursor: (options) => composerRef.current?.resetCursorState(options),
-        });
+        ]);
       } else if (
         submissionIntent === "background" &&
         currentRouteThreadKeyRef.current === routeThreadKey
@@ -4570,38 +4554,26 @@ export default function ChatView(props: ChatViewProps) {
         );
         clearBackgroundDraftSubmissionByRef(scopeThreadRef(threadIdForSend));
       }
-      if (
-        !composerDraftHasUserContent(
-          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
-        )
-      ) {
-        setOptimisticUserMessages((existing) => {
-          const removed = existing.filter((message) => message.id === messageIdForSend);
-          for (const message of removed) {
-            revokeUserMessagePreviewUrls(message);
-          }
-          const next = existing.filter((message) => message.id !== messageIdForSend);
-          return next.length === existing.length ? existing : next;
-        });
-        const retryComposerImages = composerImagesSnapshot.map(cloneComposerImageForRetry);
-        setComposerDraftPrompt(composerDraftTarget, messageTextForSend);
-        addComposerDraftImages(composerDraftTarget, retryComposerImages);
-        addComposerDraftFiles(composerDraftTarget, composerFilesSnapshot);
-        setComposerDraftTerminalContexts(composerDraftTarget, composerTerminalContextsSnapshot);
-        setComposerDraftReviewComments(composerDraftTarget, composerReviewCommentsSnapshot);
-        setComposerDraftThreadContexts(composerDraftTarget, composerThreadContextsSnapshot);
-        if (currentRouteThreadKeyRef.current === routeThreadKey) {
-          promptRef.current = messageTextForSend;
-          composerImagesRef.current = retryComposerImages;
-          composerFilesRef.current = composerFilesSnapshot;
-          composerTerminalContextsRef.current = composerTerminalContextsSnapshot;
-          composerRef.current?.resetCursorState({
-            cursor: collapseExpandedComposerCursor(messageTextForSend, messageTextForSend.length),
-            prompt: messageTextForSend,
-            detectTrigger: true,
-          });
+      // do-code: a send that was not made comes back to the composer it was taken from, always,
+      // before whatever was written since (giveBack.ts); its row goes.
+      setOptimisticUserMessages((existing) => {
+        const removed = existing.filter((message) => message.id === messageIdForSend);
+        for (const message of removed) {
+          revokeUserMessagePreviewUrls(message);
         }
-      }
+        const next = existing.filter((message) => message.id !== messageIdForSend);
+        return next.length === existing.length ? existing : next;
+      });
+      giveBackStable(pressed ? pressed.message.target : composerDraftTarget, [
+        {
+          prompt: messageTextForSend,
+          images: composerImagesSnapshot.map(cloneComposerImageForRetry),
+          files: composerFilesSnapshot,
+          terminalContexts: composerTerminalContextsSnapshot,
+          reviewComments: composerReviewCommentsSnapshot,
+          threadContexts: composerThreadContextsSnapshot,
+        },
+      ]);
       if (!isAtomCommandInterrupted(failure)) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
@@ -4642,10 +4614,12 @@ export default function ChatView(props: ChatViewProps) {
   };
 
   async function onSubmitPlanFollowUp({
+    messageId,
     text,
     context,
     interactionMode: nextInteractionMode,
   }: {
+    messageId?: MessageId;
     text: string;
     context?: ReturnType<typeof buildMessageContext>;
     interactionMode: "default" | "plan";
@@ -4673,7 +4647,7 @@ export default function ChatView(props: ChatViewProps) {
     const { model: ctxModel } = sendCtx;
 
     const threadIdForSend = activeThread.id;
-    const messageIdForSend = newMessageId();
+    const messageIdForSend = messageId ?? newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const outgoingMessageText = trimmed.trim();
 
