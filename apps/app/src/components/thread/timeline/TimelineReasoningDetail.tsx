@@ -8,8 +8,9 @@ export function TimelineReasoningDetail({
   streaming: boolean;
 }) {
   return (
-    <div className="max-h-80 overflow-auto break-words ms-1.5 border-l border-border-seam pl-3 text-sm leading-relaxed text-muted-foreground">
+    <div className="max-h-80 overflow-auto ms-1.5 border-l border-border-seam pl-3">
       <MarkdownPreview
+        className="text-muted-foreground"
         content={text}
         imagePolicy="alt-text"
         incrementalBlocks={streaming}
