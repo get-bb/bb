@@ -16,6 +16,7 @@ import {
   fixture,
   frameCall,
   type Person,
+  raw,
   type Running,
   withTwo,
 } from "./platform.ts";
@@ -222,6 +223,30 @@ describe("the MCP server", () => {
     // The list is what GET /apis says, made short.
     const apis = await http(platform, token, "GET", `/api/w/${workspace}/apis`);
     expect(await listed(client)).toEqual(shortOf(apis.body, platform.url));
+
+    // Addresses are on the box's public address, whatever name the client came by.
+    const byOtherName = await raw(
+      platform.port,
+      "POST",
+      "/mcp",
+      {
+        host: `localhost:${platform.port}`,
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_apis", arguments: {} },
+      }),
+    );
+    const minterListed = byOtherName.body.result.structuredContent.apis.find(
+      (api: { name: string }) => api.name === "test.bb.minter",
+    );
+    expect(minterListed.raw[0].url).toBe(
+      `${platform.url}/api/w/${workspace}/raw/minter/echo`,
+    );
 
     // One API in full: the catalog as the catalog route gives this token, and who holds what.
     const catalog = (

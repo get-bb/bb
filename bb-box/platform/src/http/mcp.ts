@@ -36,7 +36,7 @@ import {
   tools,
 } from "../mcp.ts";
 import { Members } from "../members.ts";
-import { originFor, Settings } from "../settings.ts";
+import { Settings } from "../settings.ts";
 import { header, isObject, readJsonBytes, refusal, sizeOf } from "./common.ts";
 
 /** The versions of MCP this server speaks, newest first. */
@@ -346,10 +346,11 @@ export const McpRoutes = HttpRouter.use((router) =>
               "A tool's arguments are an object.",
             );
           }
-          const origin = originFor(settings, header(request, "host"))!;
           return rpc({
             id,
-            result: yield* callTools(caller, origin, name, args),
+            // Addresses on the box's public address, as the guide gives them: a client that
+            // came by loopback (a backend's) hands them to commands that may run elsewhere.
+            result: yield* callTools(caller, settings.publicUrl, name, args),
           });
         }
         return rpcError(

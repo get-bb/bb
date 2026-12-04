@@ -126,7 +126,7 @@ const reason = (item: { holds: boolean; refusal?: string }) => ({
 
 /**
  * What `list_apis` answers: `GET /api/w/<ws>/apis` for the same caller, made short. `origin` is
- * the address the client used, for the raw routes' and the event connection's addresses.
+ * the box's public address, for the raw routes' and the event connection's addresses.
  */
 export const listApis = (
   callers: CallersShape,
