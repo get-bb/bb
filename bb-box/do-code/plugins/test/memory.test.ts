@@ -231,8 +231,8 @@ describe("memory and places", () => {
     await note({ action: "remove", match: "Branch" });
     expect((await read("sawyer")).notes).toBe("Use pnpm.");
 
-    // A person edits the same text in the app, and the agent's next edit starts from theirs.
-    const edited = await bb.api<Memory>("maya", "PUT", "/api/v1/memory/notes", {
+    // The owner edits the same text in the app, and the agent's next edit starts from theirs.
+    const edited = await bb.api<Memory>("sawyer", "PUT", "/api/v1/memory/notes", {
       notes: "Use pnpm.\nReviews go to Maya.\n",
     });
     expect(edited.notes).toBe("Use pnpm.\nReviews go to Maya.");
@@ -378,9 +378,12 @@ describe("memory and places", () => {
     expect(again.call.status).toBe("error");
     expect(again.call.output).toContain('no place called "alpha"');
 
-    const left = await bb.api<Memory>("maya", "DELETE", "/api/v1/memory/places/beta");
+    // Everyone's places are the owner's to forget by hand: a member is refused.
+    const refused = await bb.request("maya", "DELETE", "/api/v1/memory/places/beta");
+    expect(refused.status).toBe(403);
+    const left = await bb.api<Memory>("sawyer", "DELETE", "/api/v1/memory/places/beta");
     expect(left.places).toEqual([]);
-    const gone = await bb.request("maya", "DELETE", "/api/v1/memory/places/beta");
+    const gone = await bb.request("sawyer", "DELETE", "/api/v1/memory/places/beta");
     expect(gone.status).toBe(404);
   });
 });

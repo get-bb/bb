@@ -321,9 +321,14 @@ export const skillsPlugin = definePlugin({
        * person whose thread it is, and has to ask the owner for the rest: so no call of its own
        * changes anything here, whatever a tool was talked into trying.
        */
-      const notTheAgent = (caller: { door: string }) => {
-        if (caller.door === "agent" && store.person === null) {
+      /** Everyone's skills are the owner's to change: not a member's, nor the agent's by itself. */
+      const notTheAgent = (caller: { door: string; role: string }) => {
+        if (store.person !== null) return;
+        if (caller.door === "agent") {
           deny("The agent does not change everyone's skills by itself. The owner has to answer.");
+        }
+        if (caller.role === "member") {
+          deny("Only the owner changes everyone's skills. Your own skills are yours to change.");
         }
       };
 

@@ -1,4 +1,12 @@
-import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin";
+import {
+  type Caller,
+  definePlugin,
+  deny,
+  doc,
+  fail,
+  type FailureCode,
+  type ServerApi,
+} from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
 import { machines } from "../machines/contract.ts";
 import {
@@ -195,7 +203,15 @@ export const memoryPlugin = definePlugin({
         places: state.places.map((place) => ({ ...place })),
         limits: { notes: NOTES_LIMIT },
       });
-      const change = async (edit: (state: MemoryDoc) => Outcome): Promise<Memory> => {
+      // Everyone's memory is the owner's to change by hand; a member changes her own. The agent
+      // writes it from a thread everyone reads (`target`), whoever started the thread.
+      const change = async (
+        caller: Caller,
+        edit: (state: MemoryDoc) => Outcome,
+      ): Promise<Memory> => {
+        if (scope === "workspace" && caller.role === "member" && caller.door !== "agent") {
+          deny("Only the owner changes everyone's memory. Your own memory is yours to change.");
+        }
         const outcome = await notes.update(edit);
         if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message);
         bb.emit(memory.changed, { scope });
@@ -203,11 +219,15 @@ export const memoryPlugin = definePlugin({
       };
 
       bb.implement(memory.read, async () => view(await notes.get()));
-      bb.implement(memory.setNotes, (input) => change((state) => setNotes(state, input.notes)));
-      bb.implement(memory.editNotes, (input) => change((state) => editNotes(state, input)));
-      bb.implement(memory.setPlace, ({ scope: _scope, ...place }) => {
+      bb.implement(memory.setNotes, (input, { caller }) =>
+        change(caller, (state) => setNotes(state, input.notes)),
+      );
+      bb.implement(memory.editNotes, (input, { caller }) =>
+        change(caller, (state) => editNotes(state, input)),
+      );
+      bb.implement(memory.setPlace, ({ scope: _scope, ...place }, { caller }) => {
         const at = bb.now();
-        return change((state) => setPlace(state, place, at));
+        return change(caller, (state) => setPlace(state, place, at));
       });
       bb.implement(memory.usePlace, async (input) => {
         const at = bb.now();
@@ -216,8 +236,8 @@ export const memoryPlugin = definePlugin({
         bb.emit(memory.changed, { scope });
         return { used: true };
       });
-      bb.implement(memory.removePlace, (input) =>
-        change((state) => removePlace(state, input.name)),
+      bb.implement(memory.removePlace, (input, { caller }) =>
+        change(caller, (state) => removePlace(state, input.name)),
       );
     }
 
