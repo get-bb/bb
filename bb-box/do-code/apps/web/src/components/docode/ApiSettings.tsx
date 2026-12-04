@@ -28,6 +28,7 @@ import {
 import { ConfirmDialog } from "./PluginsConfirmDialog";
 import type { DoCodeMe } from "./me";
 import { usePeople } from "./people/store";
+import { servesDoor } from "~/served";
 
 type TokenScope = "read" | "write";
 
@@ -597,24 +598,46 @@ function McpServer({ state }: { readonly state: DoCodeMe }) {
   );
 }
 
+/**
+ * The page's parts the backend serves here. One that is not served is not drawn: it would offer
+ * an address to copy and forms to fill that nothing answers.
+ */
+function servedParts() {
+  return {
+    mcp: servesDoor("GET", "/mcp/clients"),
+    tokens: servesDoor("GET", "/tokens"),
+    webhooks: servesDoor("GET", "/webhooks"),
+  };
+}
+
 export function ApiSettings() {
+  const served = servedParts();
+  const none = !served.mcp && !served.tokens && !served.webhooks;
   return (
-    <DoCodeSettingsPage scope="workspace">
-      {(state) => (
-        <>
+    // With nothing served there is nothing for the owner alone to change.
+    <DoCodeSettingsPage scope={none ? "you" : "workspace"}>
+      {(state) =>
+        none ? (
           <SettingsNote>
-            Programs outside a browser cannot reach Do Code here yet: the platform has no callers
-            but its members' pages. A token made here will act as the person who made it, once they
-            can.{" "}
-            {state.isOwner
-              ? "As the owner you see everyone's tokens here, and can revoke them."
-              : "The list shows your tokens here."}
+            Programs outside a browser cannot reach Do Code here yet: it has no MCP server, API
+            tokens or webhooks here.
           </SettingsNote>
-          <McpServer state={state} />
-          <Tokens state={state} />
-          <Webhooks state={state} />
-        </>
-      )}
+        ) : (
+          <>
+            {served.tokens ? (
+              <SettingsNote>
+                A token acts as the person who made it.{" "}
+                {state.isOwner
+                  ? "As the owner you see everyone's tokens here, and can revoke them."
+                  : "The list shows your tokens here."}
+              </SettingsNote>
+            ) : null}
+            {served.mcp ? <McpServer state={state} /> : null}
+            {served.tokens ? <Tokens state={state} /> : null}
+            {served.webhooks ? <Webhooks state={state} /> : null}
+          </>
+        )
+      }
     </DoCodeSettingsPage>
   );
 }

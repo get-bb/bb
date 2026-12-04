@@ -22,12 +22,16 @@ import { SettingsPageHeader } from "../settings/settingsLayout";
 
 export { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 
-/** On the "Workspace" pages, for a member: only the owner changes these. */
-function MemberNotice({ state }: { readonly state: DoCodeMe }) {
+/**
+ * On the "Workspace" pages, for a member: only the owner changes these, and what of the kind is
+ * her own to change (`yours`), where the page has some.
+ */
+function MemberNotice({ state, yours }: { readonly state: DoCodeMe; readonly yours: ReactNode }) {
   if (state.isOwner) return null;
   return (
     <Text type="supporting" color="secondary" data-docode-member-notice>
       You are a member here: only the owner can change these.
+      {yours === undefined ? null : <> {yours}</>}
     </Text>
   );
 }
@@ -44,16 +48,19 @@ function PageHeading() {
 
 /**
  * The page frame. `scope="workspace"` says whether the person may change what everyone shares
- * (the owner does); `children` are handed who is signed in, and are not drawn until that is
- * known.
+ * (the owner does); `yours` says, to a member, what of it is hers to change all the same ("Your
+ * own skills are yours to change, below."). `children` are handed who is signed in, and are not
+ * drawn until that is known.
  */
 export function DoCodeSettingsPage({
   scope = "you",
+  yours,
   width = "readable",
   className,
   children,
 }: {
   readonly scope?: "you" | "workspace";
+  readonly yours?: ReactNode;
   readonly width?: WorkspacePageWidth;
   readonly className?: string;
   readonly children: ReactNode | ((state: DoCodeMe) => ReactNode);
@@ -69,7 +76,7 @@ export function DoCodeSettingsPage({
       <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
         <div className="flex flex-col gap-3">
           <PageHeading />
-          {ready && scope === "workspace" ? <MemberNotice state={state} /> : null}
+          {ready && scope === "workspace" ? <MemberNotice state={state} yours={yours} /> : null}
         </div>
         {state.status === "error" ? (
           <SettingsError>{state.error}</SettingsError>

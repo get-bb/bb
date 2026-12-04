@@ -55,7 +55,10 @@ const isRule = (value: unknown): value is ToolRule =>
 
 export function WorkspaceToolsSettings() {
   return (
-    <DoCodeSettingsPage scope="workspace">
+    <DoCodeSettingsPage
+      scope="workspace"
+      yours="Your own approval rules are yours to change, on Tools under You."
+    >
       {(state) => <ToolsPage scope="workspace" state={state} />}
     </DoCodeSettingsPage>
   );

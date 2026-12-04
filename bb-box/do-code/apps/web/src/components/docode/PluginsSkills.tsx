@@ -1,6 +1,8 @@
 /**
- * Do Code's own: the workspace's skills (`plugins/skills/contract.ts`): each can be read,
- * switched off and removed. Skills are written by the agent or installed, not edited here.
+ * Do Code's own: skills (`plugins/skills/contract.ts`), the workspace's or the person's own
+ * (`scope: "person"`): each can be read, switched off and removed. Skills are written by the
+ * agent or installed, not edited here. Only the owner changes the workspace's; a person's own
+ * are hers.
  */
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -8,8 +10,9 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Switch } from "@astryxdesign/core/Switch";
 import { useState } from "react";
 
-import { api, errorMessage, useApiQuery } from "./api";
+import { api, errorMessage, useApiQuery, type ApiQuery } from "./api";
 import {
+  DisabledReason,
   SettingsEmptyRow,
   SettingsError,
   SettingsList,
@@ -17,6 +20,9 @@ import {
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
 import { TaskDialog } from "./settingsDialog";
+import type { DoCodeMe } from "./me";
+
+type Whose = "workspace" | "person";
 
 interface SkillSummary {
   readonly name: string;
@@ -36,9 +42,20 @@ const SOURCE_LABEL: Record<SkillSummary["source"], string> = {
   repository: "From a repository",
 };
 
-function SkillDialog({ name, onClose }: { readonly name: string; readonly onClose: () => void }) {
-  const detail = useApiQuery(`skill:${name}`, (signal) =>
-    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, { signal }),
+/** What a call says of whose skills it means: nothing for the workspace's, the default. */
+const whose = (scope: Whose): ApiQuery => (scope === "person" ? { scope } : {});
+
+function SkillDialog({
+  scope,
+  name,
+  onClose,
+}: {
+  readonly scope: Whose;
+  readonly name: string;
+  readonly onClose: () => void;
+}) {
+  const detail = useApiQuery(`skill:${scope}:${name}`, (signal) =>
+    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, { query: whose(scope), signal }),
   );
   // SKILL.md first: it is the skill; the rest are what it refers to.
   const files = Object.entries(detail.data?.contents ?? {}).sort(([a], [b]) =>
@@ -74,25 +91,40 @@ function SkillDialog({ name, onClose }: { readonly name: string; readonly onClos
   );
 }
 
-export function PluginsSkills() {
-  const skills = useApiQuery("skills", (signal) =>
-    api.get<{ skills: SkillSummary[] }>("/skills", { signal }),
+export function PluginsSkills({
+  state,
+  scope,
+}: {
+  readonly state: DoCodeMe;
+  readonly scope: Whose;
+}) {
+  const skills = useApiQuery(`skills:${scope}`, (signal) =>
+    api.get<{ skills: SkillSummary[] }>("/skills", { query: whose(scope), signal }),
   );
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SkillSummary | null>(null);
-  const list = skills.data?.skills ?? [];
+  // A person's own list repeats what comes with Do Code, which is everyone's: listed once, above.
+  const list = (skills.data?.skills ?? []).filter(
+    (skill) => scope === "workspace" || skill.source !== "bundled",
+  );
+  // The workspace's skills are the owner's to change; a person's own are hers.
+  const reason = scope === "workspace" ? state.ownerOnlyReason : null;
+  const label = (skill: SkillSummary) =>
+    scope === "workspace"
+      ? `${skill.name} on for the workspace's threads`
+      : `${skill.name} on for your threads`;
 
   const setEnabled = (skill: SkillSummary, enabled: boolean) => {
     setError(null);
-    api.put(`/skills/${encodeURIComponent(skill.name)}/enabled`, { enabled }).then(
+    api.put(`/skills/${encodeURIComponent(skill.name)}/enabled`, { ...whose(scope), enabled }).then(
       () => skills.reload(),
       (cause: unknown) => setError(errorMessage(cause)),
     );
   };
 
   return (
-    <SettingsSection title="Skills">
+    <SettingsSection title={scope === "workspace" ? "Skills" : "Your skills"}>
       <SettingsError>{error ?? skills.error?.message}</SettingsError>
       {skills.data === undefined ? (
         // A refusal is said above, once.
@@ -101,7 +133,9 @@ export function PluginsSkills() {
         )
       ) : list.length === 0 ? (
         <SettingsEmptyRow>
-          No skills. The agent writes one when you ask it to remember how to do something.
+          {scope === "workspace"
+            ? "No skills for everyone."
+            : "None yet. The agent keeps one for you when you ask it to remember how to do something."}
         </SettingsEmptyRow>
       ) : (
         <SettingsList>
@@ -129,40 +163,52 @@ export function PluginsSkills() {
                   >
                     View
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    label={`Remove ${skill.name}`}
-                    onClick={() => setRemoving(skill)}
-                  >
-                    Remove
-                  </Button>
-                  <Switch
-                    size="sm"
-                    label={`${skill.name} on for the workspace's threads`}
-                    isLabelHidden
-                    value={skill.enabled}
-                    onChange={(checked) => setEnabled(skill, checked)}
-                  />
+                  <DisabledReason reason={reason}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      label={`Remove ${skill.name}`}
+                      isDisabled={reason !== null}
+                      onClick={() => setRemoving(skill)}
+                    >
+                      Remove
+                    </Button>
+                  </DisabledReason>
+                  <DisabledReason reason={reason}>
+                    <Switch
+                      size="sm"
+                      label={label(skill)}
+                      isLabelHidden
+                      value={skill.enabled}
+                      isDisabled={reason !== null}
+                      onChange={(checked) => setEnabled(skill, checked)}
+                    />
+                  </DisabledReason>
                 </span>
               }
             />
           ))}
         </SettingsList>
       )}
-      {viewing === null ? null : <SkillDialog name={viewing} onClose={() => setViewing(null)} />}
+      {viewing === null ? null : (
+        <SkillDialog scope={scope} name={viewing} onClose={() => setViewing(null)} />
+      )}
       <ConfirmDialog
         open={removing !== null}
         title={`Remove the skill ${removing?.name ?? ""}?`}
         description={
-          removing?.source === "bundled"
-            ? "It comes with Do Code. Removing it takes it away from the workspace's threads."
-            : "Its text is deleted. The workspace's threads are no longer offered it."
+          scope === "person"
+            ? "Its text is deleted. Your threads are no longer offered it."
+            : removing?.source === "bundled"
+              ? "It comes with Do Code. Removing it takes it away from the workspace's threads."
+              : "Its text is deleted. The workspace's threads are no longer offered it."
         }
         action="Remove"
         onConfirm={async () => {
           if (removing === null) return;
-          await api.delete(`/skills/${encodeURIComponent(removing.name)}`);
+          await api.delete(`/skills/${encodeURIComponent(removing.name)}`, {
+            query: whose(scope),
+          });
           await skills.reload();
         }}
         onClose={() => setRemoving(null)}

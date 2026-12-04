@@ -15,6 +15,7 @@ const schedule = {
   running: false,
   lastRun: null,
   runCount: 0,
+  createdBy: null,
 };
 
 describe("Settings' lines", () => {

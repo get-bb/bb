@@ -1,15 +1,17 @@
 /**
  * Do Code's own: what the workspace's agents remember (`plugins/memory`): its notes, which are
  * put into every thread's prompt, and the places it knows: the server's memory, which every
- * thread here reads.
+ * thread here reads and only the owner changes; and the person's own, which goes with the
+ * threads she starts and is hers to change.
  */
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { TextArea } from "@astryxdesign/core/TextArea";
 
-import { api, errorMessage, useApiQuery } from "./api";
+import { api, errorMessage, useApiQuery, type ApiQuery } from "./api";
 import {
+  DisabledReason,
   DoCodeSettingsPage,
   SettingsEmptyRow,
   SettingsError,
@@ -17,6 +19,7 @@ import {
   SettingsNote,
   SettingsSection,
 } from "./DoCodeSettingsPage";
+import type { DoCodeMe } from "./me";
 
 /** `Place` and `Memory` in `plugins/memory/contract.ts`. */
 interface Place {
@@ -60,14 +63,44 @@ export function placeLine(place: Place): string {
 }
 
 export function MemorySettings() {
-  return <DoCodeSettingsPage scope="workspace">{() => <MemoryPage />}</DoCodeSettingsPage>;
+  return (
+    <DoCodeSettingsPage scope="workspace" yours="Your own memory is yours to change, below.">
+      {(state) => (
+        <>
+          <SettingsNote>
+            What agents here remember from one thread to the next. Agents write it themselves as
+            they learn; you can correct it. Everyone's threads read the workspace's; yours goes with
+            the threads you start.
+          </SettingsNote>
+          <MemoryPart state={state} scope="workspace" />
+          <MemoryPart state={state} scope="person" />
+        </>
+      )}
+    </DoCodeSettingsPage>
+  );
 }
 
-function MemoryPage() {
-  const memory = useApiQuery("memory", (signal) => api.get<Memory>("/memory", { signal }));
+type Whose = "workspace" | "person";
+
+/** What a call says of whose memory it means: nothing for the workspace's, the default. */
+const whose = (scope: Whose): ApiQuery => (scope === "person" ? { scope } : {});
+
+/**
+ * One memory's notes and places: the workspace's, which only the owner changes, or the person's
+ * own (`scope: "person"`), which are hers whoever she is.
+ */
+function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope: Whose }) {
+  const memory = useApiQuery(`memory:${scope}`, (signal) =>
+    api.get<Memory>("/memory", { query: whose(scope), signal }),
+  );
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const reason = scope === "workspace" ? state.ownerOnlyReason : null;
+  const titles =
+    scope === "workspace"
+      ? { notes: "Notes", places: "Places" }
+      : { notes: "Your notes", places: "Your places" };
   const saved = memory.data?.notes;
   useEffect(() => setDraft(null), [saved]);
   const change = async (action: () => Promise<Memory>) => {
@@ -82,27 +115,27 @@ function MemoryPage() {
   };
   const value = memory.data;
   if (value === undefined) {
-    return memory.error === null ? (
-      <SettingsEmptyRow>Loading</SettingsEmptyRow>
-    ) : (
-      <SettingsError>{memory.error.message}</SettingsError>
+    return (
+      <SettingsSection title={titles.notes}>
+        {memory.error === null ? (
+          <SettingsEmptyRow>Loading</SettingsEmptyRow>
+        ) : (
+          <SettingsError>{memory.error.message}</SettingsError>
+        )}
+      </SettingsSection>
     );
   }
   const notes = draft ?? value.notes;
   return (
     <>
-      <SettingsNote>
-        What agents here remember from one thread to the next. Agents write it themselves as they
-        learn; you can correct it. Everyone's threads here read it.
-      </SettingsNote>
-      <SettingsSection title="Notes">
-        <div className="flex flex-col gap-2 px-3 py-3 sm:px-4">
+      <SettingsSection title={titles.notes}>
+        <div className="flex flex-col gap-2 px-3 py-3 sm:px-4" data-docode-memory={scope}>
           <TextArea
-            label="Notes"
+            label={titles.notes}
             isLabelHidden
             value={notes}
-            rows={8}
-            isDisabled={saving}
+            rows={scope === "workspace" ? 8 : 5}
+            isDisabled={saving || reason !== null}
             onChange={setDraft}
             placeholder="Nothing remembered yet."
           />
@@ -110,17 +143,23 @@ function MemoryPage() {
             <span className="text-xs text-muted-foreground" data-docode-memory-used>
               {notes.length}/{value.limits.notes} characters
             </span>
-            <Button
-              size="sm"
-              variant="primary"
-              label="Save notes"
-              isDisabled={saving || draft === null || draft === value.notes}
-              onClick={() => void change(() => api.put<Memory>("/memory/notes", { notes }))}
-            />
+            <DisabledReason reason={reason}>
+              <Button
+                size="sm"
+                variant="primary"
+                label={scope === "workspace" ? "Save notes" : "Save your notes"}
+                isDisabled={saving || draft === null || draft === value.notes || reason !== null}
+                onClick={() =>
+                  void change(() => api.put<Memory>("/memory/notes", { ...whose(scope), notes }))
+                }
+              >
+                Save notes
+              </Button>
+            </DisabledReason>
           </div>
         </div>
       </SettingsSection>
-      <SettingsSection title="Places">
+      <SettingsSection title={titles.places}>
         {value.places.length === 0 ? (
           <SettingsEmptyRow>No places remembered yet.</SettingsEmptyRow>
         ) : (
@@ -132,19 +171,23 @@ function MemoryPage() {
                 label={place.name}
                 description={placeLine(place)}
                 endContent={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    label={`Forget ${place.name}`}
-                    isDisabled={saving}
-                    onClick={() =>
-                      void change(() =>
-                        api.delete<Memory>(`/memory/places/${encodeURIComponent(place.name)}`),
-                      )
-                    }
-                  >
-                    Forget
-                  </Button>
+                  <DisabledReason reason={reason}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      label={`Forget ${place.name}`}
+                      isDisabled={saving || reason !== null}
+                      onClick={() =>
+                        void change(() =>
+                          api.delete<Memory>(`/memory/places/${encodeURIComponent(place.name)}`, {
+                            query: whose(scope),
+                          }),
+                        )
+                      }
+                    >
+                      Forget
+                    </Button>
+                  </DisabledReason>
                 }
               />
             ))}

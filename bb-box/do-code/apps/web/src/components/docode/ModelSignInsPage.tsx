@@ -483,7 +483,10 @@ function RenameAccountDialog({
 
 export function ModelSignInsPage({ scope }: { readonly scope: ModelSignInScope }) {
   return (
-    <DoCodeSettingsPage scope={scope === "personal" ? "you" : "workspace"}>
+    <DoCodeSettingsPage
+      scope={scope === "personal" ? "you" : "workspace"}
+      yours="Your own sign-ins and keys are yours to change, on Models under You."
+    >
       {(state) => (
         <>
           {scope === "personal" && state.me !== null ? (

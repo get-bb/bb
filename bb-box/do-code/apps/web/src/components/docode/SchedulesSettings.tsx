@@ -10,6 +10,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 
 import { api, errorMessage, useApiQuery } from "./api";
 import {
+  DisabledReason,
   DoCodeSettingsPage,
   SettingsEmptyRow,
   SettingsError,
@@ -18,6 +19,7 @@ import {
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
+import type { DoCodeMe } from "./me";
 
 /** `ScheduleSummary` in `plugins/schedules/contract.ts`: what this page reads of it. */
 interface Schedule {
@@ -30,6 +32,8 @@ interface Schedule {
   readonly running: boolean;
   readonly lastRun: { readonly at: number; readonly outcome: string } | null;
   readonly runCount: number;
+  /** The person it was asked for: a member changes her own, and only the owner the rest. */
+  readonly createdBy: string | null;
 }
 
 const OUTCOMES: Readonly<Record<string, string>> = {
@@ -64,13 +68,16 @@ export function scheduleLine(schedule: Schedule): string {
 
 export function SchedulesSettings() {
   return (
-    <DoCodeSettingsPage scope="workspace">
-      <SchedulesPage />
+    <DoCodeSettingsPage
+      scope="workspace"
+      yours="The schedules of your own threads are yours to change."
+    >
+      {(state) => <SchedulesPage state={state} />}
     </DoCodeSettingsPage>
   );
 }
 
-function SchedulesPage() {
+function SchedulesPage({ state }: { readonly state: DoCodeMe }) {
   const list = useApiQuery("schedules", (signal) =>
     api.get<{ schedules: Schedule[] }>("/schedules", { signal }),
   );
@@ -90,6 +97,11 @@ function SchedulesPage() {
   };
   const path = (id: string) => `/schedules/${encodeURIComponent(id)}`;
   const schedules = list.data?.schedules;
+  /** Why a schedule's controls are disabled: someone else's, to a member. */
+  const reasonFor = (schedule: Schedule) =>
+    schedule.createdBy !== null && schedule.createdBy === state.me?.id
+      ? null
+      : state.ownerOnlyReason;
   return (
     <>
       <SettingsNote>
@@ -115,38 +127,42 @@ function SchedulesPage() {
                 description={scheduleLine(schedule)}
                 endContent={
                   <span className="flex items-center gap-2">
-                    <Switch
-                      size="sm"
-                      label={`${schedule.title}: runs on schedule`}
-                      isLabelHidden
-                      value={schedule.enabled}
-                      isDisabled={busy !== null}
-                      onChange={(checked) =>
-                        void act(schedule.id, () =>
-                          api.patch(path(schedule.id), { enabled: checked }),
-                        )
-                      }
-                    />
-                    <MoreMenu
-                      size="sm"
-                      label={`More actions for ${schedule.title}`}
-                      alignment="end"
-                      isDisabled={busy !== null}
-                      items={[
-                        {
-                          label: schedule.running ? "Running" : "Run now",
-                          isDisabled: schedule.running,
-                          onClick: () =>
-                            void act(schedule.id, () => api.post(`${path(schedule.id)}/run`, {})),
-                        },
-                        { type: "divider" },
-                        {
-                          label: "Delete",
-                          variant: "destructive",
-                          onClick: () => setDeleting(schedule),
-                        },
-                      ]}
-                    />
+                    <DisabledReason reason={reasonFor(schedule)}>
+                      <Switch
+                        size="sm"
+                        label={`${schedule.title}: runs on schedule`}
+                        isLabelHidden
+                        value={schedule.enabled}
+                        isDisabled={busy !== null || reasonFor(schedule) !== null}
+                        onChange={(checked) =>
+                          void act(schedule.id, () =>
+                            api.patch(path(schedule.id), { enabled: checked }),
+                          )
+                        }
+                      />
+                    </DisabledReason>
+                    <DisabledReason reason={reasonFor(schedule)}>
+                      <MoreMenu
+                        size="sm"
+                        label={`More actions for ${schedule.title}`}
+                        alignment="end"
+                        isDisabled={busy !== null || reasonFor(schedule) !== null}
+                        items={[
+                          {
+                            label: schedule.running ? "Running" : "Run now",
+                            isDisabled: schedule.running,
+                            onClick: () =>
+                              void act(schedule.id, () => api.post(`${path(schedule.id)}/run`, {})),
+                          },
+                          { type: "divider" },
+                          {
+                            label: "Delete",
+                            variant: "destructive",
+                            onClick: () => setDeleting(schedule),
+                          },
+                        ]}
+                      />
+                    </DisabledReason>
                   </span>
                 }
               />

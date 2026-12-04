@@ -419,7 +419,10 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
 
 export function CredentialsPage({ scope }: { readonly scope: CredentialsScope }) {
   return (
-    <DoCodeSettingsPage scope={scope === "personal" ? "you" : "workspace"}>
+    <DoCodeSettingsPage
+      scope={scope === "personal" ? "you" : "workspace"}
+      yours="Your own credentials are yours to change, on Credentials under You."
+    >
       {(state) => <Store key={scope} scope={scope} state={state} />}
     </DoCodeSettingsPage>
   );
