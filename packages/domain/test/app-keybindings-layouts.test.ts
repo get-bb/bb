@@ -217,4 +217,168 @@ describe("app shortcut keys across keyboard layouts", () => {
       ),
     ).toBe(false);
   });
+
+  it("matches macOS Russian Mod+Alt+S when Option produces ASCII z on KeyS", () => {
+    const cmdOptS = press("z", "KeyS", { metaKey: true, altKey: true });
+    const modAltS = shortcut("s", { mod: true, alt: true });
+    const modAltZ = shortcut("z", { mod: true, alt: true });
+
+    expect(matchesAppShortcut(cmdOptS, modAltS, true)).toBe(true);
+    expect(matchesAppShortcut(cmdOptS, modAltZ, true)).toBe(false);
+    expect(
+      matchesAppShortcut(cmdOptS, modAltS, true, {
+        layoutMap: new Map([["KeyS", "s"]]),
+      }),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(cmdOptS, modAltS, true, {
+        layoutMap: new Map([["KeyS", "\u044b"]]),
+      }),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press("Z", "KeyS", { metaKey: true, altKey: true, shiftKey: true }),
+        shortcut("s", { mod: true, alt: true, shift: true }),
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press("f", "KeyA", { metaKey: true, altKey: true }),
+        shortcut("a", { mod: true, alt: true }),
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press("[", "BracketLeft", { metaKey: true, altKey: true }),
+        shortcut("[", { mod: true, alt: true }),
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        press("\u044b", "KeyS", { metaKey: true }),
+        shortcut("s", { mod: true }),
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    {
+      layout: "QWERTY",
+      noAlt: press("s", "KeyS", { metaKey: true }),
+      winAlt: press("s", "KeyS", { ctrlKey: true, altKey: true }),
+      macAlt: press("\u00df", "KeyS", { metaKey: true, altKey: true }),
+      layoutMap: new Map([["KeyS", "s"]]),
+      expected: "s",
+      wrong: "z",
+    },
+    {
+      layout: "Dvorak",
+      noAlt: press("k", "KeyV", { metaKey: true }),
+      winAlt: press("k", "KeyV", { ctrlKey: true, altKey: true }),
+      macAlt: press("\u02da", "KeyV", { metaKey: true, altKey: true }),
+      layoutMap: new Map([["KeyV", "k"]]),
+      expected: "k",
+      wrong: "v",
+    },
+    {
+      layout: "AZERTY",
+      noAlt: press("a", "KeyQ", { metaKey: true }),
+      winAlt: press("a", "KeyQ", { ctrlKey: true, altKey: true }),
+      macAlt: press("\u00e6", "KeyQ", { metaKey: true, altKey: true }),
+      layoutMap: new Map([["KeyQ", "a"]]),
+      expected: "a",
+      wrong: "q",
+    },
+    {
+      layout: "QWERTZ",
+      noAlt: press("z", "KeyY", { metaKey: true }),
+      winAlt: press("z", "KeyY", { ctrlKey: true, altKey: true }),
+      macAlt: press("\u00a5", "KeyY", { metaKey: true, altKey: true }),
+      layoutMap: new Map([["KeyY", "z"]]),
+      expected: "z",
+      wrong: "y",
+    },
+    {
+      layout: "Colemak",
+      noAlt: press("e", "KeyK", { metaKey: true }),
+      winAlt: press("e", "KeyK", { ctrlKey: true, altKey: true }),
+      macAlt: press("Dead", "KeyK", { metaKey: true, altKey: true }),
+      layoutMap: new Map([["KeyK", "e"]]),
+      expected: "e",
+      wrong: "k",
+    },
+  ])(
+    "preserves $layout layout keys with and without Alt/Option",
+    ({ noAlt, winAlt, macAlt, layoutMap, expected, wrong }) => {
+      expect(
+        matchesAppShortcut(noAlt, shortcut(expected, { mod: true }), true),
+      ).toBe(true);
+      expect(
+        matchesAppShortcut(noAlt, shortcut(wrong, { mod: true }), true),
+      ).toBe(false);
+
+      expect(
+        matchesAppShortcut(
+          winAlt,
+          shortcut(expected, { mod: true, alt: true }),
+          false,
+        ),
+      ).toBe(true);
+      expect(
+        matchesAppShortcut(
+          winAlt,
+          shortcut(wrong, { mod: true, alt: true }),
+          false,
+        ),
+      ).toBe(false);
+      expect(
+        matchesAppShortcut(
+          winAlt,
+          shortcut(expected, { mod: true, alt: true }),
+          false,
+          { layoutMap: new Map([[winAlt.code, wrong]]) },
+        ),
+      ).toBe(true);
+
+      expect(
+        matchesAppShortcut(
+          macAlt,
+          shortcut(expected, { mod: true, alt: true }),
+          true,
+          { layoutMap },
+        ),
+      ).toBe(true);
+      expect(
+        matchesAppShortcut(
+          macAlt,
+          shortcut(wrong, { mod: true, alt: true }),
+          true,
+          { layoutMap },
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("handles QWERTZ umlaut and dead-key layoutMap entries with Alt/Option", () => {
+    const qwertzMap = new Map([["BracketLeft", "\u00fc"]]);
+    expect(
+      matchesAppShortcut(
+        press("\u2022", "BracketLeft", { metaKey: true, altKey: true }),
+        shortcut("\u00fc", { mod: true, alt: true }),
+        true,
+        { layoutMap: qwertzMap },
+      ),
+    ).toBe(true);
+
+    expect(
+      normalizeAppShortcutInputKey(
+        press("Dead", "BracketLeft", { altKey: true }),
+        { isMac: true, layoutMap: new Map([["BracketLeft", "Dead"]]) },
+      ),
+    ).toBe("[");
+  });
 });

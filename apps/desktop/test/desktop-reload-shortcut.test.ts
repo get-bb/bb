@@ -117,6 +117,14 @@ describe("resolveDesktopReloadShortcut", () => {
     ).toBe("force-reload");
   });
 
+  it("matches macOS Russian Cmd+Option+S when rebound to Mod+Alt+S", () => {
+    const rebound = [binding("window.reload", "s", { mod: true, alt: true })];
+
+    expect(
+      resolveOnMac(input({ key: "z", code: "KeyS", alt: true }), rebound),
+    ).toBe("reload");
+  });
+
   it("keeps the macOS default off Ctrl+R elsewhere, where terminals use it", () => {
     for (const platform of ["win32", "linux"]) {
       expect(

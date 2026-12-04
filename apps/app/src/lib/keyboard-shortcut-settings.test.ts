@@ -117,6 +117,58 @@ describe("keyboard shortcut settings", () => {
     ).toMatchObject({ key: "m", alt: true, mod: false, shift: false });
   });
 
+  it("records macOS Russian Cmd+Option+S by physical key instead of z", () => {
+    expect(
+      appShortcutFromInput(
+        {
+          key: "z",
+          code: "KeyS",
+          metaKey: true,
+          ctrlKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        "MacIntel",
+      ),
+    ).toEqual({
+      key: "s",
+      mod: true,
+      meta: false,
+      control: false,
+      alt: true,
+      shift: false,
+    });
+  });
+
+  it("records Windows/Linux Latin Alt chords by their layout key", () => {
+    expect(
+      appShortcutFromInput(
+        {
+          key: "a",
+          code: "KeyQ",
+          metaKey: false,
+          ctrlKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        "Win32",
+      ),
+    ).toMatchObject({ key: "a", alt: true, mod: false, shift: false });
+    expect(
+      appShortcutFromInput(
+        {
+          key: "k",
+          code: "KeyV",
+          metaKey: false,
+          ctrlKey: true,
+          altKey: true,
+          shiftKey: false,
+        },
+        "Linux",
+      ),
+    ).toMatchObject({ key: "k", alt: true, mod: true, shift: false });
+  });
+
   it("preserves explicit non-primary modifiers", () => {
     expect(
       appShortcutFromInput(

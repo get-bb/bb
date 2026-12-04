@@ -3,6 +3,8 @@ import type {
   AppCommandContextKey,
   AppKeybinding,
   AppShortcut,
+  AppShortcutKeyOptions,
+  AppShortcutLayoutMap,
 } from "@bb/domain";
 import { isMacKeyboardPlatform } from "@bb/domain";
 
@@ -13,6 +15,147 @@ export interface AppShortcutPresentation {
 
 export function browserPlatform(): string {
   return typeof navigator === "undefined" ? "" : navigator.platform;
+}
+
+let cachedLayoutMap: AppShortcutLayoutMap | null = null;
+let cachedKeyboardObj: object | null = null;
+let inFlightLayoutRefresh: Promise<void> | null = null;
+
+function isLayoutMapLike(value: unknown): value is AppShortcutLayoutMap {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof Reflect.get(value, "get") === "function"
+  );
+}
+
+function readNavigatorKeyboard(): {
+  keyboardObj: object;
+  getLayoutMap: () => Promise<AppShortcutLayoutMap | null>;
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
+} | null {
+  if (typeof navigator === "undefined") return null;
+  const keyboard: unknown = Reflect.get(navigator, "keyboard");
+  if (typeof keyboard !== "object" || keyboard === null) return null;
+  const getLayoutMap: unknown = Reflect.get(keyboard, "getLayoutMap");
+  if (typeof getLayoutMap !== "function") return null;
+  const addEventListener: unknown = Reflect.get(keyboard, "addEventListener");
+  const removeEventListener: unknown = Reflect.get(
+    keyboard,
+    "removeEventListener",
+  );
+  return {
+    keyboardObj: keyboard,
+    getLayoutMap: async () => {
+      const result: unknown = await Reflect.apply(getLayoutMap, keyboard, []);
+      return isLayoutMapLike(result) ? result : null;
+    },
+    addEventListener:
+      typeof addEventListener === "function"
+        ? (type, listener) => {
+            Reflect.apply(addEventListener, keyboard, [type, listener]);
+          }
+        : undefined,
+    removeEventListener:
+      typeof removeEventListener === "function"
+        ? (type, listener) => {
+            Reflect.apply(removeEventListener, keyboard, [type, listener]);
+          }
+        : undefined,
+  };
+}
+
+export function getCachedKeyboardLayoutMap(): AppShortcutLayoutMap | undefined {
+  const keyboard = readNavigatorKeyboard();
+  if (keyboard === null) {
+    cachedLayoutMap = null;
+    cachedKeyboardObj = null;
+    inFlightLayoutRefresh = null;
+    return undefined;
+  }
+  if (keyboard.keyboardObj !== cachedKeyboardObj) {
+    cachedLayoutMap = null;
+    cachedKeyboardObj = keyboard.keyboardObj;
+    inFlightLayoutRefresh = null;
+  }
+  return cachedLayoutMap ?? undefined;
+}
+
+export function refreshKeyboardLayoutMap(): Promise<void> {
+  const keyboard = readNavigatorKeyboard();
+  if (keyboard === null) {
+    cachedLayoutMap = null;
+    cachedKeyboardObj = null;
+    inFlightLayoutRefresh = null;
+    return Promise.resolve();
+  }
+  if (keyboard.keyboardObj !== cachedKeyboardObj) {
+    cachedLayoutMap = null;
+    cachedKeyboardObj = keyboard.keyboardObj;
+    inFlightLayoutRefresh = null;
+  }
+  if (inFlightLayoutRefresh !== null) return inFlightLayoutRefresh;
+  const targetKeyboard = keyboard.keyboardObj;
+  const refresh = keyboard
+    .getLayoutMap()
+    .then(
+      (map) => {
+        if (cachedKeyboardObj === targetKeyboard) {
+          cachedLayoutMap = map;
+        }
+      },
+      () => {},
+    )
+    .finally(() => {
+      if (inFlightLayoutRefresh === refresh) {
+        inFlightLayoutRefresh = null;
+      }
+    });
+  inFlightLayoutRefresh = refresh;
+  return refresh;
+}
+
+export function subscribeKeyboardLayoutMap(): () => void {
+  void refreshKeyboardLayoutMap();
+  if (typeof window === "undefined") return () => {};
+  const handleRefresh = () => {
+    void refreshKeyboardLayoutMap();
+  };
+  const handleVisibilityChange = () => {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible"
+    ) {
+      void refreshKeyboardLayoutMap();
+    }
+  };
+  window.addEventListener("focus", handleRefresh);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  const keyboard = readNavigatorKeyboard();
+  keyboard?.addEventListener?.("layoutchange", handleRefresh);
+  return () => {
+    window.removeEventListener("focus", handleRefresh);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
+    keyboard?.removeEventListener?.("layoutchange", handleRefresh);
+  };
+}
+
+export function resetKeyboardLayoutMapCache(): void {
+  cachedLayoutMap = null;
+  cachedKeyboardObj = null;
+  inFlightLayoutRefresh = null;
+}
+
+export function appShortcutKeyOptions(): AppShortcutKeyOptions {
+  return {
+    isMac: isMacKeyboardPlatform(browserPlatform()),
+    layoutMap: getCachedKeyboardLayoutMap(),
+  };
 }
 
 export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
