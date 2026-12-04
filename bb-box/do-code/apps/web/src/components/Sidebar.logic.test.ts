@@ -1453,6 +1453,33 @@ describe("getFallbackThreadIdAfterDelete", () => {
     expect(fallbackThreadId).toBe(ThreadId.make("thread-newest"));
   });
 
+  it("goes to the person's own next thread, not a teammate's they read", () => {
+    const fallbackThreadId = getFallbackThreadIdAfterDelete({
+      threads: [
+        makeThread({
+          id: ThreadId.make("adas-deleted"),
+          createdAt: "2026-03-09T10:05:00.000Z",
+          messages: [],
+        }),
+        makeThread({
+          id: ThreadId.make("beas-newest"),
+          createdAt: "2026-03-09T10:10:00.000Z",
+          messages: [],
+        }),
+        makeThread({
+          id: ThreadId.make("adas-older"),
+          createdAt: "2026-03-09T10:01:00.000Z",
+          messages: [],
+        }),
+      ],
+      deletedThreadId: ThreadId.make("adas-deleted"),
+      sortOrder: "created_at",
+      isOwn: (threadId) => threadId.startsWith("adas-"),
+    });
+
+    expect(fallbackThreadId).toBe(ThreadId.make("adas-older"));
+  });
+
   it("skips other threads being deleted in the same action", () => {
     const fallbackThreadId = getFallbackThreadIdAfterDelete({
       threads: [

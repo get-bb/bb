@@ -26,6 +26,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { confirmWithWorktrees, keepWorktrees } from "../components/docode/threadWorktrees"; // do-code
+import { accessOf, peopleState } from "../components/docode/people/store"; // do-code
 import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "./threadUndo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
@@ -281,6 +282,8 @@ export function useThreadActions() {
       deletedThreadId: threadRef.threadId,
       deletedThreadIds,
       sortOrder: sidebarThreadSortOrder,
+      // do-code: to a thread of their own, not a teammate's they read.
+      isOwn: (threadId) => accessOf(peopleState(), threadId) === "write",
     });
     const deleteResult = await deleteThreadMutation({ threadId: threadRef.threadId });
     if (deleteResult._tag === "Failure") {

@@ -1047,8 +1047,14 @@ export function getFallbackThreadIdAfterDelete<
   deletedThreadId: T["id"];
   sortOrder: SidebarThreadSortOrder;
   deletedThreadIds?: ReadonlySet<T["id"]>;
+  /**
+   * do-code: whether a thread is the person's own. The one they go to next is theirs: their
+   * rows sit among teammates' threads they read, and deleting their own does not take them
+   * into someone else's.
+   */
+  isOwn?: (threadId: T["id"]) => boolean;
 }): T["id"] | null {
-  const { deletedThreadId, deletedThreadIds, sortOrder, threads } = input;
+  const { deletedThreadId, deletedThreadIds, isOwn, sortOrder, threads } = input;
   const deletedThread = threads.find((thread) => thread.id === deletedThreadId);
   if (!deletedThread) {
     return null;
@@ -1057,7 +1063,10 @@ export function getFallbackThreadIdAfterDelete<
   return (
     sortThreads(
       threads.filter(
-        (thread) => thread.id !== deletedThreadId && !deletedThreadIds?.has(thread.id),
+        (thread) =>
+          thread.id !== deletedThreadId &&
+          !deletedThreadIds?.has(thread.id) &&
+          (isOwn?.(thread.id) ?? true),
       ),
       sortOrder,
     )[0]?.id ?? null
