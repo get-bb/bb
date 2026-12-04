@@ -440,8 +440,14 @@ type EnvironmentUnavailableState = {
   readonly connection: ConnectionPresentation;
 };
 
-/** do-code: a message as its send was pressed, held until the page can take it (sendWhenFree). */
-type HeldSend = {
+/**
+ * do-code: a send pressed while the page could not take one, held until it can (sendWhenFree):
+ * in a thread, the message as pressed, taken from the composer and shown as queued; in a draft,
+ * which has no queued row, the press alone, its words left in view in the composer.
+ */
+type HeldSend = TakenSend | { readonly kind: "press" };
+type TakenSend = {
+  readonly kind: "taken";
   readonly messageId: MessageId;
   readonly prompt: string;
   readonly context: ReturnType<ChatComposerHandle["getSendContext"]>;
@@ -457,7 +463,11 @@ function withHeldSends(
   optimistic: ReadonlyArray<ChatMessage>,
   held: ReadonlyArray<Pressed<HeldSend>>,
 ): ReadonlyArray<Pick<ChatMessage, "id" | "inputIntent" | "text" | "attachments">> {
-  const waiting = held.filter((one) => !optimistic.some((message) => message.id === one.id));
+  const waiting = held.flatMap((one) =>
+    one.message.kind === "taken" && !optimistic.some((message) => message.id === one.id)
+      ? [{ id: one.id, message: one.message }]
+      : [],
+  );
   if (waiting.length === 0) return optimistic;
   return [
     ...optimistic,
@@ -831,7 +841,9 @@ export default function ChatView(props: ChatViewProps) {
   const heldSendsWaiting = useSyncExternalStore(heldSends.subscribe, heldSends.waiting);
   // Messages that waited and will not be sent, back in the composer they were taken from: their
   // words first, in the order pressed, then whatever was written since.
-  const giveBackHeldSends = (held: ReadonlyArray<HeldSend>) => {
+  const giveBackHeldSends = (all: ReadonlyArray<HeldSend>) => {
+    // A press alone left its words in the composer.
+    const held = all.filter((one): one is TakenSend => one.kind === "taken");
     const first = held[0];
     if (first === undefined) return;
     const target = first.target;
@@ -3965,7 +3977,7 @@ export default function ChatView(props: ChatViewProps) {
     submissionIntent: ComposerSubmissionIntent = "foreground",
     // do-code: a send that waited: its message as pressed, not the composer as it is now. It is
     // `taken` once on its way; until then a refusal leaves it to be given back (sendWhenFree).
-    pressed?: Pressed<HeldSend>,
+    pressed?: Pressed<TakenSend>,
   ) => {
     e?.preventDefault();
     const takeComposer = () => {
@@ -4866,15 +4878,36 @@ export default function ChatView(props: ChatViewProps) {
         elementContextCount: context.reviewComments.length + context.threadContexts.length,
       });
       if (!words.hasSendableContent) return;
+      if (isLocalDraftThread) {
+        // A draft has no queued row: its words stay in view, and the send is made with what the
+        // composer says when its turn comes.
+        await heldSends.hold({
+          id: newMessageId(),
+          message: { kind: "press" },
+          holds,
+          send: async (pressed) => {
+            await onComposerSendStable(undefined, dispatchMode, submissionIntent);
+            pressed.taken = true;
+          },
+          giveBack: () => {},
+        });
+        return;
+      }
       const messageId = newMessageId();
       promptRef.current = "";
       clearComposerDraftContent(composerDraftTarget);
       composerRef.current?.resetCursorState();
       await heldSends.hold({
         id: messageId,
-        message: { messageId, prompt, context, target: composerDraftTarget },
+        message: { kind: "taken", messageId, prompt, context, target: composerDraftTarget },
         holds,
-        send: (pressed) => onComposerSendStable(undefined, dispatchMode, submissionIntent, pressed),
+        send: (pressed) =>
+          onComposerSendStable(
+            undefined,
+            dispatchMode,
+            submissionIntent,
+            pressed as Pressed<TakenSend>,
+          ),
         giveBack: (held) => giveBackHeldSendsStable([held]),
       });
     },

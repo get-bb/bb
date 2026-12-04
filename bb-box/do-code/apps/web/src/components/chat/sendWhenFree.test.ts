@@ -176,6 +176,34 @@ describe("a send that waits", () => {
   });
 });
 
+describe("a draft's send that waits", () => {
+  // A draft has no queued row: the press alone waits, its words left in view in the composer, and
+  // what is sent is what the composer says when its turn comes.
+  it("keeps the words in view, sends the composer at its turn, and gives nothing back", async () => {
+    const inFlight = flag(true);
+    const line = sendLine<"press">();
+    const composer = { words: "second message" };
+    const sent: string[] = [];
+    const going = line.hold({
+      id: "m1",
+      message: "press",
+      holds: [inFlight],
+      send: (pressed) => {
+        sent.push(composer.words);
+        composer.words = "";
+        pressed.taken = true;
+      },
+      giveBack: () => {},
+    });
+    expect(composer.words).toBe("second message");
+    composer.words = "second message, added to";
+    inFlight.current = false;
+    await going;
+    expect(sent).toEqual(["second message, added to"]);
+    expect(line.waiting()).toEqual([]);
+  });
+});
+
 describe("wordsGivenBack", () => {
   it("puts what waited first, then what was written since", () => {
     expect(wordsGivenBack(["one", "two"], "")).toBe("one\n\ntwo");
