@@ -351,6 +351,14 @@ export function createServerBridgeRuntime(
     const aborts = toolCallAborts.get(thread.id) ?? new Set();
     aborts.add(abort);
     toolCallAborts.set(thread.id, aborts);
+    const { signal } = request;
+    const abandon = (): void => {
+      abort.abort(signal?.reason);
+    };
+    signal?.addEventListener("abort", abandon, { once: true });
+    if (signal?.aborted === true) {
+      abandon();
+    }
     try {
       await intake;
       const response = runThreadPluginToolCall(deps, {
@@ -365,6 +373,7 @@ export function createServerBridgeRuntime(
         ? unsupportedToolCallResponse(request.tool)
         : await response;
     } finally {
+      signal?.removeEventListener("abort", abandon);
       aborts.delete(abort);
     }
   }

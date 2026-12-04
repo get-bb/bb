@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPluginTools,
   pluginToolExtensionName,
+  restartCutText,
   toolResultOf,
   type OfferedPluginTool,
 } from "./plugin-tools.js";
@@ -136,5 +137,11 @@ describe("the tools other plugins add to the server agent", () => {
         contentItems: [{ type: "inputText", text: "no" }],
       }).isError,
     ).toBe(true);
+  });
+
+  it("says in the words for a call a restart cut off that it was not called again", () => {
+    expect(restartCutText("note")).toBe(
+      "Tool note was interrupted by a restart of bb. It may or may not have taken effect, and it was not called again. Find out what it did before you call it again.",
+    );
   });
 });

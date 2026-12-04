@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import {
   defineDoc,
   defineExtension,
+  hook,
+  ToolTask,
   type Conversation,
   type ConversationId,
   type Extension,
@@ -31,8 +33,14 @@ export const PLUGIN_TOOLS_NAMESPACE = {
     "Tools that bb's plugins add. They run inside the bb server, not on a machine, and take no `machine`.",
 };
 
+export const RESTART_CUT_CODE = "interrupted_by_restart";
+const HARNESS_CUT_CODE = "interrupted";
 const EXTENSION_PREFIX = "bb.plugin-tool";
 const DATA_URL = /^data:([^;,]+);base64,(.*)$/su;
+
+export function restartCutText(toolName: string): string {
+  return `Tool ${toolName} was interrupted by a restart of bb. It may or may not have taken effect, and it was not called again. Find out what it did before you call it again.`;
+}
 
 export function toolItemIdOf(callId: string): string {
   return `tool:${callId}`;
@@ -133,7 +141,7 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
       description: offered.description,
       parameters: parametersOf(offered),
       replay: "unsafe",
-      execute: async (input, api) => {
+      execute: async (input, api, context) => {
         const threadId = await args.threadOf(api.conversationId);
         if (threadId === undefined) {
           throw new Error(
@@ -147,6 +155,9 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
             callId: toolItemIdOf(api.callId),
             tool: toolName,
             arguments: input,
+            ...(context.abortSignal === undefined
+              ? {}
+              : { signal: context.abortSignal }),
           }),
         );
       },
@@ -155,6 +166,31 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
       name,
       namespace: PLUGIN_TOOLS_NAMESPACE,
       tools: [tool],
+      hooks: [
+        hook(ToolTask, {
+          afterTool(call, result) {
+            if (
+              call.name !== toolName ||
+              result.diagnostics?.some(
+                (diagnostic) => diagnostic.code === HARNESS_CUT_CODE,
+              ) !== true
+            ) {
+              return undefined;
+            }
+            return {
+              output: [],
+              isError: true,
+              diagnostics: [
+                {
+                  severity: "error",
+                  code: RESTART_CUT_CODE,
+                  message: restartCutText(toolName),
+                },
+              ],
+            };
+          },
+        }),
+      ],
     });
     installed.set(name, extension);
     args.install(extension);

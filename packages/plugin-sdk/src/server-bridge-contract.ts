@@ -97,6 +97,11 @@ export interface PluginServerBridgeToolCallRequest {
   callId: string;
   tool: string;
   arguments: unknown;
+  /** Aborts the call when the bridge no longer waits for it (the agent's own
+   * tool call was cancelled). Stopping the thread and the end of the turn
+   * abort it without this. A call that detached from its request is not
+   * aborted by it, as for a host bridge. */
+  signal?: AbortSignal;
 }
 
 /**
