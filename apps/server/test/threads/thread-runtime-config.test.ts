@@ -998,7 +998,7 @@ describe("thread runtime config", () => {
       expect(runtimeConfig.instructions).toContain(
         "update_environment_directory",
       );
-      expect(pluginContexts[0]?.environment.workspaceProvisionType).toBe(
+      expect(pluginContexts[0]?.environment?.workspaceProvisionType).toBe(
         "unmanaged",
       );
     });

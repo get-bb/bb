@@ -74,6 +74,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 const NEW_THREAD_PROMPT_BOX_MIN_HEIGHT = 80;
 
 export interface NewThreadEnvironmentConfig {
+  hidden?: boolean;
   value: string;
   sources: readonly ProjectSource[];
   host: EnvironmentPickerUIProps["host"];
@@ -342,15 +343,17 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
               className="shrink-0"
             />
           ) : null}
-          <EnvironmentSlot
-            projectless={project?.value === null}
-            environment={modeConfig.environment}
-            worktree={modeConfig.worktree}
-            environmentProviderInputsSlot={
-              modeConfig.environmentProviderInputsSlot
-            }
-            machineProviderInputsSlot={modeConfig.machineProviderInputsSlot}
-          />
+          {modeConfig.environment.hidden === true ? null : (
+            <EnvironmentSlot
+              projectless={project?.value === null}
+              environment={modeConfig.environment}
+              worktree={modeConfig.worktree}
+              environmentProviderInputsSlot={
+                modeConfig.environmentProviderInputsSlot
+              }
+              machineProviderInputsSlot={modeConfig.machineProviderInputsSlot}
+            />
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {modeConfig.sessionOptionsControl}

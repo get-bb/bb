@@ -43,6 +43,7 @@ const unavailableSystemConfig: SystemConfigResponse = {
     serverRoutes: false,
     inlineVisEmbedAssets: false,
     replyToThreads: false,
+    bbHarness: false,
   },
   requireSignIn: false,
   appearance: defaultAppTheme,

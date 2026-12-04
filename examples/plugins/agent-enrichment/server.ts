@@ -137,7 +137,7 @@ export default async function plugin(bb: BbPluginApi) {
     return {
       tools: ["docs_search"],
       skills: ["repo-conventions"],
-      instructions: `Repository docs enrichment is active for ${context.project.name} on ${context.host.name}.`,
+      instructions: `Repository docs enrichment is active for ${context.project.name} on ${context.host?.name ?? "the bb server"}.`,
     };
   });
 

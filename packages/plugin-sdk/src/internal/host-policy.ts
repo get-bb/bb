@@ -62,6 +62,7 @@ import type {
   PluginSettingValue,
 } from "../backend-contract.js";
 import type { JsonValue } from "../json-value.js";
+import type { PluginProviderPlacement } from "../server-bridge-contract.js";
 import type {
   ExperimentalPluginRpcHandlerContext,
   PluginRpcError,
@@ -1280,7 +1281,9 @@ export type NormalizedPluginProviderDeclaration = Omit<
   | "experimental_nativeCommandRoots"
   | "experimental_resolvesNativeRoots"
   | "internal_DO_NOT_USE_guidedSignIn"
+  | "experimental_placement"
 > & {
+  readonly experimental_placement: PluginProviderPlacement;
   readonly experimental_nativeSkillRoots?: ProviderNativeRoots;
   readonly experimental_nativeCommandRoots?: ProviderNativeRoots;
   readonly experimental_resolvesNativeRoots: boolean;
@@ -1332,6 +1335,8 @@ const READ_EXPERIMENTAL_PROVIDER_DECLARATION_FIELDS: ReadonlySet<string> =
   new Set([
     "experimental_bridgeOptions",
     "experimental_visibility",
+    "experimental_placement",
+    "experimental_serverBridge",
     "experimental_nativeSkillRoots",
     "experimental_nativeCommandRoots",
     "experimental_resolvesNativeRoots",
@@ -1537,6 +1542,23 @@ export function validatePluginProviderDeclaration(
           id,
           declaration.experimental_bridgeOptions,
         );
+  const placement = declaration.experimental_placement ?? "host";
+  if (placement !== "host" && placement !== "server") {
+    throw new Error(
+      `provider "${id}" experimental_placement must be "host" or "server"`,
+    );
+  }
+  const serverBridge = declaration.experimental_serverBridge;
+  if (placement === "server" && typeof serverBridge !== "function") {
+    throw new Error(
+      `provider "${id}" experimental_placement "server" requires experimental_serverBridge, a function (host) => bridge`,
+    );
+  }
+  if (placement === "host" && serverBridge !== undefined) {
+    throw new Error(
+      `provider "${id}" experimental_serverBridge requires experimental_placement "server"`,
+    );
+  }
   const visibility = declaration.experimental_visibility ?? "always";
   if (visibility !== "always" && visibility !== "installed") {
     throw new Error(
@@ -1637,6 +1659,10 @@ export function validatePluginProviderDeclaration(
       ? {}
       : { experimental_bridgeOptions: bridgeOptions }),
     experimental_visibility: visibility,
+    experimental_placement: placement,
+    ...(serverBridge === undefined
+      ? {}
+      : { experimental_serverBridge: serverBridge }),
     maintenance: normalizedMaintenance,
     capabilities: normalizedCapabilities,
     composerActions,

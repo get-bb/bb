@@ -1,0 +1,325 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_TOOL_PRESENTER,
+  RunTranslator,
+  type RunView,
+  type TranscriptEntry,
+  type TranscriptMessage,
+  withoutHarnessBlock,
+} from "./translate.js";
+
+const USAGE = {
+  input: 10,
+  output: 5,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 15,
+};
+
+function translator(): RunTranslator {
+  return new RunTranslator({
+    clientRequestId: "creq_1",
+    contextWindow: 1000,
+    presenterFor: () => DEFAULT_TOOL_PRESENTER,
+    startEntryId: 8,
+  });
+}
+
+function assistant(
+  id: number,
+  task: number,
+  text: string,
+  stopReason: string,
+): TranscriptEntry {
+  return {
+    id,
+    kind: "pi.assistant",
+    byTaskId: task,
+    model: [
+      {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        stopReason,
+        usage: USAGE,
+      },
+    ],
+  };
+}
+
+function partial(text: string): TranscriptMessage {
+  return { role: "assistant", content: [{ type: "text", text }] };
+}
+
+function view(entries: TranscriptEntry[], live: RunView["live"] = {}): RunView {
+  return { entries, live, usageByModel: { "echo/echo-1": USAGE } };
+}
+
+function summary(deltas: ReturnType<RunTranslator["sync"]>): string[] {
+  return deltas.map((delta) => {
+    const key =
+      "key" in delta && delta.key.providerItemId !== undefined
+        ? ` ${delta.key.providerItemId}`
+        : "";
+    const text =
+      "text" in delta && delta.text !== undefined ? ` "${delta.text}"` : "";
+    const status = "status" in delta ? ` ${delta.status}` : "";
+    return `${delta.kind}${key}${text}${status}`;
+  });
+}
+
+describe("RunTranslator", () => {
+  it("opens the turn once and streams a partial into the item its entry closes", () => {
+    const run = translator();
+    expect(summary(run.sync(view([], { run: { taskId: 10 } })))).toEqual([
+      "input.accepted",
+      "turn.open",
+    ]);
+    expect(
+      summary(
+        run.sync(
+          view([], {
+            run: { taskId: 10 },
+            generation: { message: partial("Hel") },
+          }),
+        ),
+      ),
+    ).toEqual(["item.open message:10:0", 'item.textDelta message:10:0 "Hel"']);
+    expect(
+      summary(
+        run.sync(
+          view([], {
+            run: { taskId: 10 },
+            generation: { message: partial("Hello") },
+          }),
+        ),
+      ),
+    ).toEqual(['item.textDelta message:10:0 "lo"']);
+    const done = view([assistant(12, 10, "Hello there", "stop")]);
+    expect(summary(run.finish(done, { status: "completed" }))).toEqual([
+      'item.textDelta message:10:0 " there"',
+      'item.textClose message:10:0 "Hello there"',
+      "usage",
+      "contextWindow",
+      "turn.boundary completed",
+    ]);
+    expect(run.sync(done)).toEqual([]);
+  });
+
+  it("carries a cut-off answer on in the same item when the retried attempt repeats it", () => {
+    const run = translator();
+    run.sync(
+      view([], {
+        run: { taskId: 10 },
+        generation: { message: partial("The quick brown") },
+      }),
+    );
+    const aborted = assistant(12, 10, "The quick", "aborted");
+    expect(summary(run.sync(view([aborted], { run: { taskId: 10 } })))).toEqual(
+      [],
+    );
+    expect(
+      summary(
+        run.sync(
+          view([aborted], {
+            run: { taskId: 10 },
+            generation: { message: partial("The qu") },
+          }),
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      summary(
+        run.sync(
+          view([aborted], {
+            run: { taskId: 10 },
+            generation: { message: partial("The quick brown fox") },
+          }),
+        ),
+      ),
+    ).toEqual(['item.textDelta message:10:0 " fox"']);
+    expect(
+      summary(
+        run.finish(
+          view([aborted, assistant(13, 10, "The quick brown fox", "stop")]),
+          { status: "completed" },
+        ),
+      ),
+    ).toEqual([
+      'item.textClose message:10:0 "The quick brown fox"',
+      "usage",
+      "contextWindow",
+      "turn.boundary completed",
+    ]);
+  });
+
+  it("replays a finished run from its entries alone", () => {
+    const run = translator();
+    expect(
+      summary(
+        run.finish(
+          view([
+            assistant(12, 10, "The quick", "aborted"),
+            assistant(13, 10, "The quick brown fox", "stop"),
+          ]),
+          { status: "completed" },
+        ),
+      ),
+    ).toEqual([
+      "input.accepted",
+      "turn.open",
+      "item.open message:10:0",
+      'item.textDelta message:10:0 "The quick"',
+      'item.textDelta message:10:0 " brown fox"',
+      'item.textClose message:10:0 "The quick brown fox"',
+      "usage",
+      "contextWindow",
+      "turn.boundary completed",
+    ]);
+  });
+
+  it("closes a cut-off answer and starts another item when the retry says something else", () => {
+    const run = translator();
+    run.sync(
+      view([], {
+        run: { taskId: 10 },
+        generation: { message: partial("The quick") },
+      }),
+    );
+    expect(
+      summary(
+        run.sync(
+          view([assistant(12, 10, "The quick", "aborted")], {
+            run: { taskId: 10 },
+            generation: { message: partial("A slow") },
+          }),
+        ),
+      ),
+    ).toEqual([
+      'item.textClose message:10:0 "The quick"',
+      "item.open message:10:0~2",
+      'item.textDelta message:10:0~2 "A slow"',
+    ]);
+  });
+
+  it("opens a tool item from the answer, reports its output and closes it with the result", () => {
+    const run = translator();
+    const call: TranscriptEntry = {
+      id: 12,
+      kind: "pi.assistant",
+      byTaskId: 10,
+      model: [
+        {
+          role: "assistant",
+          stopReason: "toolUse",
+          usage: USAGE,
+          content: [
+            { type: "text", text: "Calling wait." },
+            {
+              type: "toolCall",
+              id: "call-1",
+              name: "wait",
+              arguments: { seconds: 2 },
+            },
+          ],
+        },
+      ],
+    };
+    const opened = run.sync(
+      view([call], {
+        run: { taskId: 10 },
+        tools: [
+          {
+            callId: "call-1",
+            name: "wait",
+            status: "running",
+            output: "waited 1s of 2s\n",
+          },
+        ],
+      }),
+    );
+    expect(summary(opened).slice(2)).toEqual([
+      "item.open message:10:0",
+      'item.textDelta message:10:0 "Calling wait."',
+      'item.textClose message:10:0 "Calling wait."',
+      "item.open tool:call-1",
+      "item.progress tool:call-1",
+    ]);
+    const result: TranscriptEntry = {
+      id: 14,
+      kind: "pi.tool-result",
+      byTaskId: 13,
+      model: [
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          isError: false,
+          content: [{ type: "text", text: "Waited 2 seconds." }],
+        },
+      ],
+    };
+    const closed = run.sync(view([call, result], { run: { taskId: 15 } }));
+    expect(closed).toEqual([
+      {
+        kind: "item.close",
+        key: { providerItemId: "tool:call-1" },
+        status: "completed",
+        resultText: "Waited 2 seconds.",
+        item: {
+          type: "tool",
+          tool: "wait",
+          args: { seconds: 2 },
+          result: "Waited 2 seconds.",
+        },
+      },
+    ]);
+  });
+
+  it("settles what a stopped run left open", () => {
+    const run = translator();
+    run.sync(
+      view([], {
+        run: { taskId: 10 },
+        generation: { message: partial("Half an ans") },
+      }),
+    );
+    expect(
+      summary(
+        run.finish(view([assistant(12, 10, "Half an ans", "aborted")]), {
+          status: "interrupted",
+        }),
+      ),
+    ).toEqual([
+      'item.textClose message:10:0 "Half an ans"',
+      "turn.boundary interrupted",
+    ]);
+    expect(run.finished).toBe(true);
+  });
+});
+
+describe("withoutHarnessBlock", () => {
+  it("shows what pi-durable said about a call without the wrapper it adds for the model", () => {
+    const blocked = [
+      {
+        code: "blocked",
+        severity: "error",
+        message: "Tool call blocked: no",
+      },
+    ];
+    expect(
+      withoutHarnessBlock(
+        "<harness>\n[error] Tool call blocked: no\n</harness>",
+        blocked,
+      ),
+    ).toBe("Tool call blocked: no");
+    expect(
+      withoutHarnessBlock(
+        "partial output\n<harness>\n[error] Tool call blocked: no\n</harness>",
+        blocked,
+      ),
+    ).toBe("partial output\nTool call blocked: no");
+    expect(withoutHarnessBlock("plain", [])).toBe("plain");
+    expect(withoutHarnessBlock("<harness>other</harness>", blocked)).toBe(
+      "<harness>other</harness>",
+    );
+  });
+});

@@ -2966,6 +2966,24 @@ export function listNonDeletedThreadStatusesOnHost(
     .all();
 }
 
+export function listNonDeletedThreadIdsForProviderInStatuses(
+  db: DbQueryConnection,
+  args: { providerId: string; statuses: readonly ThreadStatus[] },
+): string[] {
+  return db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(
+      and(
+        inArray(threads.status, [...args.statuses]),
+        eq(threads.providerId, args.providerId),
+        isNull(threads.deletedAt),
+      ),
+    )
+    .all()
+    .map((row) => row.id);
+}
+
 export function listLiveThreadStatusesOnHost(
   db: DbQueryConnection,
   args: { hostId: string; statuses: readonly ThreadStatus[] },

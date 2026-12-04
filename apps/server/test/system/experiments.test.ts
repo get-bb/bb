@@ -72,6 +72,7 @@ describe("experiments settings", () => {
         serverRoutes: true,
         inlineVisEmbedAssets: false,
         replyToThreads: false,
+        bbHarness: false,
       });
       expect(
         harness.db.$client

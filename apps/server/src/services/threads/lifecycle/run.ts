@@ -112,6 +112,8 @@ export function pendingInteractionStopReason(
       return "Connection to host was lost while awaiting user interaction";
     case "provider-turn-idle":
       return "Thread stopped after the provider stopped sending progress";
+    case "server-restarted":
+      return "The bb server restarted while awaiting user interaction";
   }
 }
 

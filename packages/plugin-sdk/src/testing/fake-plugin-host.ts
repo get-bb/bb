@@ -556,6 +556,11 @@ export interface FakePluginHarness
 }
 
 export interface CreateFakePluginHostOptions {
+  /**
+   * The bb experiments that are on, as `bb.experimental_experiment` answers.
+   * Defaults to none.
+   */
+  experiments?: readonly string[];
   machineBootstrap?: MachineBootstrapApi;
   machineResource?: (hostId: string) => Promise<JsonValue | null>;
   /** Defaults to "test-plugin". */
@@ -1655,6 +1660,10 @@ function createFakePluginHostInternal(
   };
 
   const bb: BbPluginApi = {
+    experimental_experiment(key) {
+      assertLive();
+      return options.experiments?.includes(key) === true;
+    },
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
     },

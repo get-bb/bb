@@ -412,7 +412,7 @@ export function countMessageSent(
   });
 }
 
-function appendAndQueueSendThreadMessageInTransaction({
+export function appendAndQueueSendThreadMessageInTransaction({
   retryOf,
   beforeAppendInTransaction,
   db,
@@ -485,7 +485,7 @@ function appendAndQueueSendThreadMessageInTransaction({
   return { lifecycle, request };
 }
 
-function recordSentTurnRequestInTransaction(
+export function recordSentTurnRequestInTransaction(
   deps: ThreadLifecycleTransactionDeps,
   args: {
     hostId: string;

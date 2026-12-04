@@ -113,7 +113,8 @@ export type ThreadLifecycleInput =
   | { type: "daemon.socket-opened"; now: number }
   | { type: "daemon.lost"; reason: DaemonLossReason; resuming: boolean }
   | { type: "turn-start.overdue"; deadlineMinutes: number; now: number }
-  | { type: "server.restarted" };
+  | { type: "server.restarted" }
+  | { type: "server-work.lost" };
 
 export type ThreadLifecycleInputType = ThreadLifecycleInput["type"];
 
@@ -347,6 +348,12 @@ function interruptionFailureMessage(
           "Live runtime work failed because the provider stopped sending progress",
         detail:
           "Provider stopped sending progress while the thread was running",
+      };
+    case "server-restarted":
+      return {
+        message: "Thread interrupted because the bb server restarted",
+        detail:
+          "The work in progress could not be carried on. Send a message to continue.",
       };
   }
 }
@@ -759,7 +766,17 @@ function reportDaemon(
   }
 }
 
-function failLostStart(draft: Draft): void {
+const LOST_START_DETAIL = {
+  machine:
+    "bb lost the answer to the thread start and the machine is not running it. Send a message to try again.",
+  server:
+    "The bb server restarted before the thread started. Send a message to try again.",
+};
+
+function failLostStart(
+  draft: Draft,
+  placement: keyof typeof LOST_START_DETAIL = "machine",
+): void {
   if (draft.state.deleted) {
     draft.effect({ kind: "clear-provision-schedule" });
     return;
@@ -768,8 +785,7 @@ function failLostStart(draft: Draft): void {
     kind: "append-system-error",
     code: "thread_command_failed",
     message: "Thread start was interrupted",
-    detail:
-      "bb lost the answer to the thread start and the machine is not running it. Send a message to try again.",
+    detail: LOST_START_DETAIL[placement],
     turnId: null,
   });
   draft.effect({ kind: "clear-provision-schedule" });
@@ -829,6 +845,46 @@ function loseDaemon(
         ? "host-daemon-restarted"
         : input.reason,
     resuming: input.resuming,
+  });
+}
+
+function loseServerWork(draft: Draft): void {
+  const lostStart = draft.requests.some(
+    (request) =>
+      request.kind === "thread-start" && request.phase !== "accepted",
+  );
+  for (const request of [...draft.requests]) {
+    if (request.phase === "accepted") {
+      draft.remove(request.requestId);
+    } else {
+      draft.reject(request);
+    }
+  }
+  const held = draft.heldCompletion;
+  draft.heldCompletion = null;
+  if (draft.status === "stopping") {
+    settleStopped(draft, {
+      providerCheckpointId: null,
+      reason: draft.stop?.reason ?? "manual-stop",
+    });
+    draft.stop = null;
+    draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+    return;
+  }
+  draft.stop = null;
+  if (draft.status === "starting" && lostStart) {
+    failLostStart(draft, "server");
+    return;
+  }
+  if (draft.status !== "active") return;
+  if (held !== null) {
+    applyCompletion(draft, held, "released");
+    return;
+  }
+  interruptForLoss(draft, {
+    cause: null,
+    reason: "server-restarted",
+    resuming: false,
   });
 }
 
@@ -1088,6 +1144,9 @@ export function transitionThreadLifecycle(
       }
       if (draft.stop !== null) draft.stop = { ...draft.stop, sentAt: null };
       releaseHeld(draft);
+      break;
+    case "server-work.lost":
+      loseServerWork(draft);
       break;
   }
   return draft.finish();

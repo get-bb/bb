@@ -1,0 +1,1063 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  defineTool,
+  type ConversationId,
+  type ToolExecutionResult,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
+import {
+  arr,
+  bool,
+  int,
+  nullable,
+  num,
+  obj,
+  opt,
+  str,
+} from "@earendil-works/pi-schema";
+import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
+import {
+  SAVE_ATTACHMENT_TOOL,
+  sizeText,
+  type ConversationAttachments,
+} from "./attachments.js";
+import {
+  DEFAULT_EXEC_TIMEOUT_MS,
+  MAX_EXEC_TIMEOUT_MS,
+  PUT_CHUNK_BYTES,
+  type machineHostContract,
+} from "./machine-contract.js";
+import {
+  ceilingRefusal,
+  describeAccess,
+  NO_MACHINES_TEXT,
+  type Machine,
+  type Machines,
+} from "./machines.js";
+import { pause, type AgentTool } from "./tools.js";
+import {
+  CUT_OFF_CODE,
+  DEFAULT_TOOL_PRESENTER,
+  toolEndStatus,
+  type ToolCallView,
+  type ToolPresenter,
+  type ToolResultView,
+} from "./translate.js";
+
+export type MachineHostClient = ExperimentalHostClient<
+  typeof machineHostContract
+>;
+
+export interface StopLedger {
+  request(conversationId: ConversationId): void;
+  clear(conversationId: ConversationId): void;
+  requested(conversationId: ConversationId): boolean;
+}
+
+export function createStopLedger(): StopLedger {
+  const stopping = new Set<ConversationId>();
+  return {
+    request: (conversationId) => {
+      stopping.add(conversationId);
+    },
+    clear: (conversationId) => {
+      stopping.delete(conversationId);
+    },
+    requested: (conversationId) => stopping.has(conversationId),
+  };
+}
+
+export interface MachineToolsArgs {
+  client: MachineHostClient;
+  machines: Machines;
+  stops: StopLedger;
+  log(message: string, detail?: unknown): void;
+  waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
+  callerEnded?(callId: string): boolean;
+  attachments?: ConversationAttachments;
+}
+
+export interface MachineTools {
+  tools: AgentTool[];
+  stopLeftover(memos: Readonly<Record<string, unknown>> | undefined): void;
+  dispose(): void;
+}
+
+export const UNREACHABLE_AFTER_MS = 5 * 60_000;
+export const START_WITHIN_MS = 30_000;
+export const REPEAT_CHANGE_WITHIN_MS = 12 * 60 * 60_000;
+export const COMMAND_MEMO = "bb.command";
+export const CHANGE_MEMO = "bb.change";
+export const READ_MEMO = "bb.read";
+
+const READ_WAIT_MS = 10_000;
+const CALL_HEADROOM_MS = 15_000;
+const FILE_CALL_TIMEOUT_MS = 30_000;
+const KILL_CALL_TIMEOUT_MS = 10_000;
+const RETRY_FIRST_MS = 250;
+const RETRY_MAX_MS = 2_000;
+const KILL_RETRY_PAST_MS = 30_000;
+
+interface WorkMemo {
+  [key: string]: string | number;
+  id: string;
+  machineId: string;
+  machineName: string;
+  at: number;
+}
+
+function isWorkMemo(value: unknown): value is WorkMemo {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const memo = value as Record<string, unknown>;
+  return (
+    typeof memo.id === "string" &&
+    typeof memo.machineId === "string" &&
+    typeof memo.machineName === "string" &&
+    typeof memo.at === "number"
+  );
+}
+
+class MachineUnreachable extends Error {
+  constructor(
+    readonly machineName: string,
+    readonly waitedMs: number,
+    readonly reason: unknown,
+  ) {
+    super(
+      `The machine ${machineName} has not been reachable for ${spanText(waitedMs)}`,
+    );
+  }
+}
+
+function spanText(ms: number): string {
+  if (ms >= 60_000) {
+    const minutes = Math.round(ms / 60_000);
+    return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  }
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return `${seconds} second${seconds === 1 ? "" : "s"}`;
+}
+
+function reasonText(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+type Uncollected = "lost" | "dropped" | "unknown" | "unreachable";
+
+function uncollectedText(
+  kind: Uncollected,
+  machineName: string,
+  detail: string,
+): string {
+  const lead = `The result of this command on ${machineName} cannot be collected: `;
+  switch (kind) {
+    case "lost":
+      return `${lead}the process that ran it there ended without recording how the command finished (the machine or its bb daemon was restarted, or that process was killed). Any output above is what it wrote before that. The command may have partially run.`;
+    case "dropped":
+      return `${lead}the machine keeps a finished command for 24 hours and keeps the 200 most recent, and this one passed those limits, so its output was dropped. ${detail}`;
+    case "unknown":
+      return `${lead}the machine has no record of it. Either the request to start it never arrived or the machine's bb data was removed. It may not have run.`;
+    case "unreachable":
+      return `${lead}the machine has not been reachable for ${detail}. The command may still be running there, and nothing has collected its result.`;
+  }
+}
+const MACHINE_PARAMETER =
+  "The machine to act on: a name or id from the machines tool. Always required; there is no default machine.";
+
+function text(value: string) {
+  return [{ type: "text" as const, text: value }];
+}
+
+function argument(call: ToolCallView, name: string): string {
+  const value = call.arguments[name];
+  return typeof value === "string" ? value : "";
+}
+
+function detail(result: ToolResultView, name: string): unknown {
+  return typeof result.details === "object" && result.details !== null
+    ? (result.details as Record<string, unknown>)[name]
+    : undefined;
+}
+
+function located(call: ToolCallView, path: string): string {
+  return `${argument(call, "machine")}:${path}`;
+}
+
+function prompted(call: ToolCallView): string {
+  return `${argument(call, "machine")}$ ${argument(call, "command")}`;
+}
+
+const commandPresenter: ToolPresenter = {
+  liveOutput: "command",
+  open: (call) => ({
+    type: "command",
+    command: argument(call, "command"),
+    cwd: located(call, argument(call, "cwd") || "~"),
+    description: prompted(call),
+  }),
+  close: (call, result) => {
+    const exitCode = detail(result, "exitCode");
+    const cwd = detail(result, "cwd");
+    const output = detail(result, "output");
+    return {
+      item: {
+        type: "command",
+        command: argument(call, "command"),
+        cwd: located(
+          call,
+          typeof cwd === "string" ? cwd : argument(call, "cwd") || "~",
+        ),
+        description: prompted(call),
+        ...(result.durationMs === undefined
+          ? {}
+          : { durationMs: result.durationMs }),
+      },
+      status:
+        typeof exitCode === "number" && exitCode !== 0
+          ? "failed"
+          : toolEndStatus(result),
+      ...(typeof exitCode === "number" ? { exitCode } : {}),
+      aggregatedOutput: typeof output === "string" ? output : result.text,
+    };
+  },
+};
+
+const readPresenter: ToolPresenter = {
+  liveOutput: "none",
+  presentation: (call) => ({
+    label: {
+      pending: `Reading on ${argument(call, "machine")}`,
+      completed: `Read on ${argument(call, "machine")}`,
+    },
+    icon: { glyph: "FileText" },
+  }),
+  open: (call) => ({
+    type: "fileRead",
+    path: located(call, argument(call, "path")),
+  }),
+  close: (call, result) => {
+    const path = detail(result, "path");
+    return {
+      item: {
+        type: "fileRead",
+        path: located(
+          call,
+          typeof path === "string" ? path : argument(call, "path"),
+        ),
+      },
+      status: toolEndStatus(result),
+      resultText: result.text,
+    };
+  },
+};
+
+function fileChangePresenter(kindWhenUnknown: "add" | "update"): ToolPresenter {
+  return {
+    liveOutput: "none",
+    open: (call) => ({
+      type: "fileChange",
+      changes: [
+        {
+          path: located(call, argument(call, "path")),
+          kind: kindWhenUnknown,
+        },
+      ],
+    }),
+    close: (call, result) => {
+      const path = detail(result, "path");
+      const diff = detail(result, "diff");
+      return {
+        item: {
+          type: "fileChange",
+          changes: [
+            {
+              path: located(
+                call,
+                typeof path === "string" ? path : argument(call, "path"),
+              ),
+              kind: detail(result, "created") === true ? "add" : "update",
+              ...(typeof diff === "string" && diff.length > 0 ? { diff } : {}),
+            },
+          ],
+        },
+        status: toolEndStatus(result),
+        resultText: result.text,
+      };
+    },
+  };
+}
+
+function refused(machine: Machine): ToolExecutionResult | null {
+  const refusal = ceilingRefusal(machine);
+  return refusal === null
+    ? null
+    : {
+        output: text(refusal),
+        isError: true,
+        details: { machine: machine.name, refused: "permission-ceiling" },
+      };
+}
+
+function exitLine(result: {
+  exitCode: number | null;
+  timedOut: boolean;
+  truncated: boolean;
+  killed: boolean;
+}): string {
+  const parts = [
+    result.timedOut
+      ? "The command was stopped because it ran past its time limit."
+      : result.killed
+        ? "The command was stopped on the machine before it finished: the process running it was told to stop, as happens when the machine shuts down or its bb daemon's service is stopped."
+        : `Exit code: ${result.exitCode ?? "none (killed by a signal)"}.`,
+  ];
+  if (result.truncated) {
+    parts.push("The output was cut at its size limit.");
+  }
+  return parts.join(" ");
+}
+
+export function createMachineTools(args: MachineToolsArgs): MachineTools {
+  const { client, machines, stops } = args;
+
+  async function reach<T>(
+    machineName: string,
+    signal: AbortSignal | undefined,
+    waitMs: number,
+    attempt: () => Promise<T>,
+  ): Promise<T> {
+    let failedAt: number | null = null;
+    let delay = RETRY_FIRST_MS;
+    for (;;) {
+      const attemptedAt = Date.now();
+      try {
+        return await attempt();
+      } catch (error) {
+        if (signal?.aborted === true) {
+          throw error;
+        }
+        failedAt ??= attemptedAt;
+        const waited = Date.now() - failedAt;
+        if (waited >= waitMs) {
+          throw new MachineUnreachable(machineName, waited, error);
+        }
+        await pause(Math.min(delay, waitMs - waited), signal);
+        delay = Math.min(delay * 2, RETRY_MAX_MS);
+      }
+    }
+  }
+
+  function waitFor(first: boolean): number {
+    const waits = args.waits?.() ?? {};
+    const unreachableAfterMs = waits.unreachableAfterMs ?? UNREACHABLE_AFTER_MS;
+    return first
+      ? Math.min(unreachableAfterMs, waits.startWithinMs ?? START_WITHIN_MS)
+      : unreachableAfterMs;
+  }
+
+  let disposed = false;
+  const killing = new Map<string, Promise<void>>();
+
+  async function killOnce(memo: WorkMemo): Promise<boolean> {
+    try {
+      await client.call(
+        "commandKill",
+        { id: memo.id },
+        { hostId: memo.machineId, timeoutMs: KILL_CALL_TIMEOUT_MS },
+      );
+      return true;
+    } catch (error) {
+      args.log(
+        `the command ${memo.id} on ${memo.machineName} could not be stopped yet`,
+        error,
+      );
+      return false;
+    }
+  }
+
+  async function killUntilDone(memo: WorkMemo): Promise<void> {
+    const giveUpAt = memo.at + MAX_EXEC_TIMEOUT_MS + KILL_RETRY_PAST_MS;
+    let delay = RETRY_FIRST_MS;
+    while (!disposed && Date.now() < giveUpAt) {
+      await pause(delay, undefined);
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
+      if (disposed || (await killOnce(memo))) {
+        return;
+      }
+    }
+    if (!disposed) {
+      args.log(
+        `the command ${memo.id} on ${memo.machineName} was never told to stop: the machine was not reachable until its time limit had passed`,
+      );
+    }
+  }
+
+  async function killCommand(memo: WorkMemo): Promise<void> {
+    if (killing.has(memo.id) || (await killOnce(memo))) {
+      return;
+    }
+    if (!killing.has(memo.id)) {
+      killing.set(
+        memo.id,
+        killUntilDone(memo).finally(() => {
+          killing.delete(memo.id);
+        }),
+      );
+    }
+  }
+
+  async function workMemo(
+    name: string,
+    machineName: string,
+    api: {
+      now(): number;
+      memo<T extends WorkMemo>(
+        name: string,
+        context: object,
+      ): Promise<T | undefined>;
+      memo<T extends WorkMemo>(
+        name: string,
+        candidate: T,
+        context: object,
+      ): Promise<T>;
+    },
+    context: object,
+    changes = true,
+  ): Promise<
+    { memo: WorkMemo; first: boolean } | { refusal: ToolExecutionResult }
+  > {
+    const earlier = await api.memo<WorkMemo>(name, context);
+    if (earlier !== undefined) {
+      return { memo: earlier, first: false };
+    }
+    const machine = await machines.resolve(machineName);
+    const refusal = changes ? refused(machine) : null;
+    if (refusal !== null) {
+      return { refusal };
+    }
+    const candidate: WorkMemo = {
+      id: randomUUID(),
+      machineId: machine.id,
+      machineName: machine.name,
+      at: api.now(),
+    };
+    const memo = await api.memo<WorkMemo>(name, candidate, context);
+    return { memo, first: memo.id === candidate.id };
+  }
+
+  async function change(
+    work: { memo: WorkMemo; first: boolean },
+    path: string,
+    signal: AbortSignal | undefined,
+    now: number,
+    send: (memo: WorkMemo) => Promise<
+      | {
+          status: "applied" | "repeated";
+          path: string;
+          created: boolean;
+          bytes: number;
+          diff: string;
+        }
+      | { status: "failed"; error: string }
+    >,
+  ): Promise<
+    | { result: ToolExecutionResult }
+    | {
+        applied: {
+          path: string;
+          created: boolean;
+          bytes: number;
+          diff: string;
+        };
+      }
+  > {
+    const { memo, first } = work;
+    const unsure = (why: string): { result: ToolExecutionResult } => {
+      const message = `Whether ${path} on ${memo.machineName} was changed is not known: ${why} Read the file before changing it again.`;
+      return {
+        result: {
+          isError: true,
+          diagnostics: [{ severity: "error", code: CUT_OFF_CODE, message }],
+          details: { machine: memo.machineName, path },
+        },
+      };
+    };
+    if (!first && now - memo.at > REPEAT_CHANGE_WITHIN_MS) {
+      return unsure(
+        `it was interrupted ${spanText(now - memo.at)} ago, longer than the machine remembers a change, so it was not sent again.`,
+      );
+    }
+    try {
+      const outcome = await reach(
+        memo.machineName,
+        signal,
+        waitFor(first),
+        () => send(memo),
+      );
+      if (outcome.status === "failed") {
+        return {
+          result: {
+            output: text(outcome.error),
+            isError: true,
+            details: { machine: memo.machineName, path },
+          },
+        };
+      }
+      return { applied: outcome };
+    } catch (error) {
+      if (signal?.aborted !== true && error instanceof MachineUnreachable) {
+        return unsure(
+          `the machine has not been reachable for ${spanText(error.waitedMs)} (${reasonText(error.reason)}).`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  const listParameters = obj({});
+  const list = defineTool<typeof listParameters>({
+    name: "machines",
+    description:
+      "List the machines this agent can reach: name, id, whether each is online, and where its home directory is. Call it before the first use of bash, read, write or edit.",
+    parameters: listParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      machines: arr(
+        obj({
+          id: str(),
+          name: str(),
+          online: bool(),
+          access: str(),
+          platform: nullable(str()),
+          homeDirectory: nullable(str()),
+        }),
+      ),
+    }),
+    execute: async (_input, _api, context) => {
+      const found = await machines.list();
+      const described = await Promise.all(
+        found.map(async (machine: Machine) => {
+          const about = machine.online
+            ? await client
+                .call(
+                  "describe",
+                  {},
+                  {
+                    hostId: machine.id,
+                    signal: context.abortSignal,
+                    timeoutMs: FILE_CALL_TIMEOUT_MS,
+                  },
+                )
+                .catch(() => null)
+            : null;
+          return {
+            id: machine.id,
+            name: machine.name,
+            online: machine.online,
+            access: describeAccess(machine),
+            platform: about?.platform ?? null,
+            homeDirectory: about?.homeDirectory ?? null,
+          };
+        }),
+      );
+      return {
+        output: text(
+          described.length === 0
+            ? NO_MACHINES_TEXT
+            : described
+                .map(
+                  (machine) =>
+                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}`,
+                )
+                .join("\n"),
+        ),
+        structuredOutput: { machines: described },
+        details: { machines: described },
+      };
+    },
+  });
+
+  const bashParameters = obj({
+    machine: str({ description: MACHINE_PARAMETER }),
+    command: str({ description: "The shell command to run." }),
+    cwd: opt(
+      str({
+        description:
+          "Directory to run in. Absolute, or relative to the home directory of the machine. Default: the home directory.",
+      }),
+    ),
+    timeout_seconds: opt(
+      num({
+        description: `Seconds before the command is stopped. Default ${DEFAULT_EXEC_TIMEOUT_MS / 1000}, at most ${MAX_EXEC_TIMEOUT_MS / 1000}.`,
+      }),
+    ),
+  });
+  const bash = defineTool<typeof bashParameters>({
+    name: "bash",
+    description:
+      "Run a shell command on a machine and return its output and exit code.",
+    parameters: bashParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      exitCode: nullable(int()),
+      output: str(),
+      timedOut: bool(),
+    }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const work = await workMemo(COMMAND_MEMO, input.machine, api, context);
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const { memo, first } = work;
+      const signal = context.abortSignal;
+      const timeoutMs = Math.round(
+        Math.max(
+          1_000,
+          Math.min(
+            MAX_EXEC_TIMEOUT_MS,
+            (input.timeout_seconds ?? DEFAULT_EXEC_TIMEOUT_MS / 1000) * 1000,
+          ),
+        ),
+      );
+      let output = "";
+      const uncollected = (
+        kind: Uncollected,
+        detail: string,
+      ): ToolExecutionResult => {
+        const message = uncollectedText(kind, memo.machineName, detail);
+        return {
+          ...(output.length === 0 ? {} : { output: text(output) }),
+          isError: true,
+          diagnostics: [{ severity: "error", code: CUT_OFF_CODE, message }],
+          details: {
+            machine: memo.machineName,
+            uncollected: kind,
+            output: `${output}${output.length === 0 || output.endsWith("\n") ? "" : "\n"}${message}`,
+          },
+        };
+      };
+      try {
+        if (first) {
+          await reach(memo.machineName, signal, waitFor(true), () =>
+            client.call(
+              "commandStart",
+              {
+                id: memo.id,
+                command: input.command,
+                cwd: input.cwd ?? null,
+                timeoutMs,
+              },
+              {
+                hostId: memo.machineId,
+                signal,
+                timeoutMs: FILE_CALL_TIMEOUT_MS,
+              },
+            ),
+          );
+        }
+        let offset = 0;
+        for (;;) {
+          const from = offset;
+          const read = await reach(
+            memo.machineName,
+            signal,
+            waitFor(false),
+            () =>
+              client.call(
+                "commandRead",
+                { id: memo.id, offset: from, waitMs: READ_WAIT_MS },
+                {
+                  hostId: memo.machineId,
+                  signal,
+                  timeoutMs: READ_WAIT_MS + CALL_HEADROOM_MS,
+                },
+              ),
+          );
+          if (read.chunk.length > 0) {
+            api.output(read.chunk);
+            output += read.chunk;
+          }
+          offset = read.nextOffset;
+          if (read.state === "running") {
+            continue;
+          }
+          if (read.state === "lost" || read.state === "unknown") {
+            return uncollected(read.state, "");
+          }
+          if (read.state === "dropped") {
+            return uncollected(
+              "dropped",
+              read.startError !== null
+                ? `It could not be started: ${read.startError}`
+                : exitLine(read),
+            );
+          }
+          if (read.startError !== null) {
+            return {
+              output: text(
+                `The command could not be started on ${memo.machineName}: ${read.startError}`,
+              ),
+              isError: true,
+              details: { machine: memo.machineName, cwd: read.cwd },
+            };
+          }
+          return {
+            output: text(
+              `${output}${output.length === 0 || output.endsWith("\n") ? "" : "\n"}${exitLine(read)}`,
+            ),
+            structuredOutput: {
+              exitCode: read.exitCode,
+              output,
+              timedOut: read.timedOut,
+            },
+            isError: read.timedOut || read.killed || read.exitCode !== 0,
+            details: {
+              machine: memo.machineName,
+              cwd: read.cwd,
+              exitCode: read.exitCode,
+              output,
+              timedOut: read.timedOut,
+            },
+          };
+        }
+      } catch (error) {
+        if (signal?.aborted === true) {
+          if (
+            stops.requested(api.conversationId) ||
+            args.callerEnded?.(api.callId) === true
+          ) {
+            await killCommand(memo);
+          }
+          throw error;
+        }
+        if (error instanceof MachineUnreachable) {
+          return uncollected("unreachable", spanText(error.waitedMs));
+        }
+        throw error;
+      }
+    },
+  });
+
+  const readParameters = obj({
+    machine: str({ description: MACHINE_PARAMETER }),
+    path: str({
+      description:
+        "The file to read. Absolute, or relative to the home directory of the machine.",
+    }),
+  });
+  const read = defineTool<typeof readParameters>({
+    name: "read",
+    description: "Read a text file on a machine.",
+    parameters: readParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      path: str(),
+      content: str(),
+      truncated: bool(),
+    }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const work = await workMemo(
+        READ_MEMO,
+        input.machine,
+        api,
+        context,
+        false,
+      );
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const { memo, first } = work;
+      const signal = context.abortSignal;
+      let result;
+      try {
+        result = await reach(memo.machineName, signal, waitFor(first), () =>
+          client.call(
+            "read",
+            { path: input.path },
+            { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+          ),
+        );
+      } catch (error) {
+        if (signal?.aborted !== true && error instanceof MachineUnreachable) {
+          return {
+            output: text(
+              `${input.path} on ${memo.machineName} could not be read: the machine has not been reachable for ${spanText(error.waitedMs)} (${reasonText(error.reason)}).`,
+            ),
+            isError: true,
+            details: { machine: memo.machineName, path: input.path },
+          };
+        }
+        throw error;
+      }
+      if (result.status === "failed") {
+        return {
+          output: text(result.error),
+          isError: true,
+          details: { machine: memo.machineName, path: input.path },
+        };
+      }
+      return {
+        output: text(
+          result.truncated
+            ? `${result.content}\n[The file is ${result.bytes} bytes; only its beginning is shown.]`
+            : result.content,
+        ),
+        structuredOutput: {
+          path: result.path,
+          content: result.content,
+          truncated: result.truncated,
+        },
+        details: { machine: memo.machineName, path: result.path },
+      };
+    },
+  });
+
+  const writeParameters = obj({
+    machine: str({ description: MACHINE_PARAMETER }),
+    path: str({
+      description:
+        "The file to write. Absolute, or relative to the home directory of the machine. Missing directories are created.",
+    }),
+    content: str({ description: "The whole new content of the file." }),
+  });
+  const write = defineTool<typeof writeParameters>({
+    name: "write",
+    description: "Write a text file on a machine, replacing it if it exists.",
+    parameters: writeParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({ path: str(), created: bool() }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const work = await workMemo(CHANGE_MEMO, input.machine, api, context);
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const signal = context.abortSignal;
+      const done = await change(work, input.path, signal, api.now(), (memo) =>
+        client.call(
+          "write",
+          { id: memo.id, path: input.path, content: input.content },
+          { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+        ),
+      );
+      if ("result" in done) {
+        return done.result;
+      }
+      const result = done.applied;
+      const machineName = work.memo.machineName;
+      return {
+        output: text(
+          `${result.created ? "Created" : "Replaced"} ${result.path} on ${machineName} (${result.bytes} bytes).`,
+        ),
+        structuredOutput: { path: result.path, created: result.created },
+        details: {
+          machine: machineName,
+          path: result.path,
+          created: result.created,
+          diff: result.diff,
+        },
+      };
+    },
+  });
+
+  const editParameters = obj({
+    machine: str({ description: MACHINE_PARAMETER }),
+    path: str({
+      description:
+        "The file to edit. Absolute, or relative to the home directory of the machine.",
+    }),
+    old_text: str({
+      description:
+        "Text that occurs exactly once in the file, including enough of the lines around the change to be the only match.",
+    }),
+    new_text: str({ description: "What replaces it." }),
+  });
+  const edit = defineTool<typeof editParameters>({
+    name: "edit",
+    description:
+      "Replace one passage of a text file on a machine. Fails when the passage is missing or occurs more than once.",
+    parameters: editParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({ path: str() }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const work = await workMemo(CHANGE_MEMO, input.machine, api, context);
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const signal = context.abortSignal;
+      const done = await change(work, input.path, signal, api.now(), (memo) =>
+        client.call(
+          "edit",
+          {
+            id: memo.id,
+            path: input.path,
+            oldText: input.old_text,
+            newText: input.new_text,
+          },
+          { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
+        ),
+      );
+      if ("result" in done) {
+        return done.result;
+      }
+      const result = done.applied;
+      const machineName = work.memo.machineName;
+      return {
+        output: text(`Edited ${result.path} on ${machineName}.`),
+        structuredOutput: { path: result.path },
+        details: {
+          machine: machineName,
+          path: result.path,
+          created: false,
+          diff: result.diff,
+        },
+      };
+    },
+  });
+
+  const saveParameters = obj({
+    attachment: str({
+      description:
+        "The id of a file attached to a message, as the message lists it.",
+    }),
+    machine: str({ description: MACHINE_PARAMETER }),
+    path: str({
+      description:
+        "Where to put it. Absolute, or relative to the home directory of the machine. Missing directories are created; a file already there is replaced.",
+    }),
+  });
+  const save = defineTool<typeof saveParameters>({
+    name: SAVE_ATTACHMENT_TOOL,
+    description:
+      "Put a file attached to a message onto a machine, byte for byte, so that commands there can work on it.",
+    parameters: saveParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      path: str(),
+      bytes: int(),
+      created: bool(),
+    }),
+    execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      const attachments = args.attachments;
+      if (attachments === undefined) {
+        return {
+          output: text("Attached files cannot be read on this server."),
+          isError: true,
+        };
+      }
+      const signal = context.abortSignal;
+      const read = (offset: number, length?: number) =>
+        attachments.read(api.conversationId, {
+          path: input.attachment,
+          offset,
+          ...(length === undefined ? {} : { length }),
+        });
+      let name: string;
+      let size: number;
+      let sha256: string;
+      try {
+        const hash = createHash("sha256");
+        const first = await read(0, PUT_CHUNK_BYTES);
+        name = first.name;
+        size = first.sizeBytes;
+        hash.update(first.bytes);
+        for (
+          let offset = first.bytes.length;
+          offset < size;
+          offset += PUT_CHUNK_BYTES
+        ) {
+          hash.update((await read(offset, PUT_CHUNK_BYTES)).bytes);
+        }
+        sha256 = hash.digest("hex");
+      } catch (error) {
+        return {
+          output: text(
+            `There is no attached file with the id ${input.attachment} in this thread (${reasonText(error)}).`,
+          ),
+          isError: true,
+        };
+      }
+      const work = await workMemo(CHANGE_MEMO, input.machine, api, context);
+      if ("refusal" in work) {
+        return work.refusal;
+      }
+      const done = await change(
+        work,
+        input.path,
+        signal,
+        api.now(),
+        async (memo) => {
+          for (let offset = 0; ;) {
+            const chunk = await read(offset, PUT_CHUNK_BYTES);
+            const outcome = await client.call(
+              "putFile",
+              {
+                id: memo.id,
+                path: input.path,
+                offset,
+                data: Buffer.from(chunk.bytes).toString("base64"),
+                size,
+                sha256,
+              },
+              {
+                hostId: memo.machineId,
+                signal,
+                timeoutMs: FILE_CALL_TIMEOUT_MS,
+              },
+            );
+            if (outcome.status !== "received") {
+              return outcome;
+            }
+            offset = outcome.next;
+          }
+        },
+      );
+      if ("result" in done) {
+        return done.result;
+      }
+      const result = done.applied;
+      const machineName = work.memo.machineName;
+      return {
+        output: text(
+          `${result.created ? "Saved" : "Replaced"} ${result.path} on ${machineName} with ${name} (${sizeText(result.bytes)}).`,
+        ),
+        structuredOutput: {
+          path: result.path,
+          bytes: result.bytes,
+          created: result.created,
+        },
+        details: {
+          machine: machineName,
+          path: result.path,
+          created: result.created,
+          diff: "",
+        },
+      };
+    },
+  });
+
+  const tools: AgentTool[] = [
+    { tool: list as ToolRegistration, presenter: DEFAULT_TOOL_PRESENTER },
+    { tool: bash as ToolRegistration, presenter: commandPresenter },
+    { tool: read as ToolRegistration, presenter: readPresenter },
+    { tool: write as ToolRegistration, presenter: fileChangePresenter("add") },
+    {
+      tool: edit as ToolRegistration,
+      presenter: fileChangePresenter("update"),
+    },
+    { tool: save as ToolRegistration, presenter: fileChangePresenter("add") },
+  ];
+  return {
+    tools,
+    stopLeftover(memos) {
+      const memo = memos?.[COMMAND_MEMO];
+      if (isWorkMemo(memo)) {
+        void killCommand(memo);
+      }
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+}

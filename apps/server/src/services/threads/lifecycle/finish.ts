@@ -31,6 +31,10 @@ import {
 } from "../thread-commands.js";
 import { buildThreadStatusChangeMetadata } from "../thread-runtime-display.js";
 import { runReleasedTurnFollowUps } from "../turn-end-follow-ups.js";
+import {
+  isServerPlacedProvider,
+  stopServerPlacedThread,
+} from "../server-placed-thread.js";
 import type { ThreadLifecycleEffect, ThreadLifecycleInput } from "./machine.js";
 import {
   environmentForThread,
@@ -168,6 +172,14 @@ async function runEffect(
       const thread = getThread(deps.db, threadId);
       const environment =
         thread === null ? null : environmentForThread(deps.db, thread);
+      if (
+        thread !== null &&
+        environment === null &&
+        isServerPlacedProvider(deps, thread.providerId)
+      ) {
+        await stopServerPlacedThread(deps, thread);
+        return;
+      }
       if (environment === null) {
         await runThreadLifecycle(deps, threadId, {
           type: "stop.answered",

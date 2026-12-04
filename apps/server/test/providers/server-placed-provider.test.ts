@@ -1,0 +1,463 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { environments, getThread as readThread, hosts } from "@bb/db";
+import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { textInput } from "../helpers/prompt-input.js";
+import {
+  api,
+  completedTurns,
+  createServerPlacedThread,
+  getThread,
+  send,
+  storedRows,
+  storedTypes,
+  waitFor,
+  waitForStatus,
+  waitForTimeline,
+} from "../helpers/server-placed.js";
+import {
+  createTestAppHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
+
+const PLUGIN_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../fixtures/plugins/bb-plugin-echo-server",
+);
+const PROVIDER_ID = "echo-server-placed";
+
+interface BridgeLogEntry {
+  call: string;
+  threadId: string;
+  detail?: unknown;
+}
+
+function bridgeLog(): BridgeLogEntry[] {
+  const globals = globalThis as { __echoServerBridgeLog?: BridgeLogEntry[] };
+  globals.__echoServerBridgeLog ??= [];
+  return globals.__echoServerBridgeLog;
+}
+
+function bridgeCalls(threadId: string): string[] {
+  return bridgeLog()
+    .filter((entry) => entry.threadId === threadId)
+    .map((entry) => entry.call);
+}
+
+function createThread(harness: TestAppHarness, prompt: string) {
+  return createServerPlacedThread(harness, PROVIDER_ID, prompt);
+}
+
+async function installEchoServer(harness: TestAppHarness): Promise<void> {
+  const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+  expect(entry.statusDetail ?? entry.status).toBe("running");
+  const registration = harness.deps.providerRegistry.get(PROVIDER_ID);
+  expect(registration?.placement).toBe("server");
+  expect(registration?.serverBridge).not.toBeNull();
+}
+
+describe("a provider placed in the bb server", () => {
+  let harness: TestAppHarness;
+
+  beforeEach(async () => {
+    bridgeLog().length = 0;
+    harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+    await installEchoServer(harness);
+  });
+
+  afterEach(async () => {
+    await harness.cleanup();
+    expect(harness.db.select().from(hosts).all()).toEqual([]);
+    expect(harness.db.select().from(environments).all()).toEqual([]);
+  });
+
+  it("D2: a server-placed provider supplies its own model list with no machine, its default is the model of a thread that names none, and ProviderInfo says where it runs", async () => {
+    const globals = globalThis as {
+      __echoServerModels?: readonly string[] | "broken";
+    };
+    interface Options {
+      providers: { id: string; placement?: string }[];
+      models: { model: string; isDefault: boolean }[];
+      modelLoadError: { code: string; detail: string | null } | null;
+    }
+    const options = () =>
+      api<Options>(
+        harness,
+        "GET",
+        `/system/execution-options?providerId=${PROVIDER_ID}`,
+      );
+    const modelAsked = (threadId: string) =>
+      storedRows(harness, threadId)
+        .filter((row) => row.type === "client/turn/requested")
+        .map((row) => (row.data.execution as { model?: string }).model);
+    try {
+      const declared = await options();
+      expect(declared.modelLoadError).toBeNull();
+      expect(declared.models.map((model) => model.model)).toEqual([
+        "echo-server-1",
+      ]);
+      expect(
+        declared.providers.find((provider) => provider.id === PROVIDER_ID)
+          ?.placement,
+      ).toBe("server");
+
+      globals.__echoServerModels = ["first", "second-default", "third"];
+      const offered = await options();
+      expect(
+        offered.models.map((model) => [model.model, model.isDefault]),
+      ).toEqual([
+        ["first", false],
+        ["second-default", true],
+        ["third", false],
+      ]);
+      const unnamed = await createThread(harness, "which model am I");
+      await waitForTimeline(harness, unnamed.id, "echo: which model am I");
+      expect(modelAsked(unnamed.id)).toEqual(["second-default"]);
+
+      globals.__echoServerModels = ["only", "other"];
+      expect(
+        (await options()).models.map((model) => [model.model, model.isDefault]),
+      ).toEqual([
+        ["only", true],
+        ["other", false],
+      ]);
+      const named = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        "a model nobody listed",
+        { model: "unlisted" },
+      );
+      await waitForTimeline(harness, named.id, "echo: a model nobody listed");
+      expect(modelAsked(named.id)).toEqual(["unlisted"]);
+
+      globals.__echoServerModels = [];
+      expect(await options()).toMatchObject({
+        models: [],
+        modelLoadError: null,
+      });
+
+      globals.__echoServerModels = "broken";
+      expect(await options()).toMatchObject({
+        models: [],
+        modelLoadError: {
+          code: "failed",
+          detail: "the model list is broken today",
+        },
+      });
+    } finally {
+      delete globals.__echoServerModels;
+    }
+  });
+
+  it("A1+A2: a thread with no environment streams a reply and takes a second turn", async () => {
+    const thread = await createThread(harness, "hello server");
+    expect(thread).toMatchObject({
+      environmentId: null,
+      projectId: PERSONAL_PROJECT_ID,
+      providerId: PROVIDER_ID,
+    });
+
+    await waitForTimeline(harness, thread.id, "echo: hello server");
+    await waitForStatus(harness, thread.id, "idle");
+    const firstTurnTypes = storedTypes(harness, thread.id);
+    expect(firstTurnTypes).toEqual(
+      expect.arrayContaining([
+        "client/turn/requested",
+        "thread/identity",
+        "turn/input/accepted",
+        "turn/started",
+        "item/started",
+        "item/agentMessage/delta",
+        "item/completed",
+        "turn/completed",
+      ]),
+    );
+    expect(
+      firstTurnTypes.filter((type) => type === "item/agentMessage/delta")
+        .length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+    expect(bridgeCalls(thread.id)).toEqual(["threadStart", "turnStart"]);
+
+    await expect(
+      send(harness, thread.id, "second message"),
+    ).resolves.toMatchObject({ delivery: "sent" });
+    await waitForTimeline(harness, thread.id, "echo: second message");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "completed",
+      "completed",
+    ]);
+    expect(bridgeCalls(thread.id)).toEqual([
+      "threadStart",
+      "turnStart",
+      "turnStart",
+    ]);
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      environmentId: null,
+      status: "idle",
+    });
+  });
+
+  it("A3: stopping a running turn settles it interrupted and the thread goes idle", async () => {
+    const thread = await createThread(harness, "slow walk");
+    await waitForTimeline(harness, thread.id, "working on: slow walk");
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      status: "active",
+    });
+
+    await api(harness, "POST", `/threads/${thread.id}/stop`);
+    await waitForStatus(harness, thread.id, "idle");
+    expect(completedTurns(harness, thread.id)).toEqual(["interrupted"]);
+    expect(storedTypes(harness, thread.id)).toContain(
+      "system/thread/interrupted",
+    );
+    expect(bridgeCalls(thread.id)).toEqual([
+      "threadStart",
+      "turnStart",
+      "threadStop",
+    ]);
+
+    await send(harness, thread.id, "after the stop");
+    await waitForTimeline(harness, thread.id, "echo: after the stop");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "interrupted",
+      "completed",
+    ]);
+    expect(bridgeCalls(thread.id).slice(3)).toEqual([
+      "threadResume",
+      "turnStart",
+    ]);
+  });
+
+  it("A4: the bridge opens a turn by itself with no user message", async () => {
+    const thread = await createThread(harness, "wake me later");
+    await waitForTimeline(harness, thread.id, "echo: wake me later");
+    await waitForStatus(harness, thread.id, "idle");
+    const requestsBeforeWake = storedTypes(harness, thread.id).filter(
+      (type) => type === "client/turn/requested",
+    ).length;
+    const statuses: string[] = [];
+    const unsubscribe = harness.hub.onChangedMessage(() => {
+      const status = readThread(harness.db, thread.id)?.status;
+      if (status !== undefined && statuses.at(-1) !== status) {
+        statuses.push(status);
+      }
+    });
+
+    await waitFor("the bridge to wake the thread", () =>
+      bridgeCalls(thread.id).includes("wake"),
+    );
+    await waitForTimeline(
+      harness,
+      thread.id,
+      "woke by itself after: wake me later",
+    );
+    await waitForStatus(harness, thread.id, "idle");
+    unsubscribe();
+
+    const rows = storedRows(harness, thread.id);
+    const started = rows.filter((row) => row.type === "turn/started");
+    expect(started).toHaveLength(2);
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "completed",
+      "completed",
+    ]);
+    expect(
+      rows.filter((row) => row.type === "client/turn/requested"),
+    ).toHaveLength(requestsBeforeWake);
+    expect(statuses).toEqual(["idle", "active", "idle"]);
+    expect(bridgeCalls(thread.id)).toEqual([
+      "threadStart",
+      "turnStart",
+      "wake",
+    ]);
+  });
+
+  it("A5: a question raised by the bridge is answered through the API", async () => {
+    const thread = await createThread(harness, "ask me first");
+    const pending = await waitFor("a pending interaction", async () => {
+      const list = await api<
+        { id: string; status: string; payload: { kind: string } }[]
+      >(harness, "GET", `/threads/${thread.id}/interactions`);
+      return list.find((interaction) => interaction.status === "pending");
+    });
+    expect(pending.payload.kind).toBe("user_question");
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      status: "active",
+    });
+
+    await api(
+      harness,
+      "POST",
+      `/threads/${thread.id}/interactions/${pending.id}/resolve`,
+      { kind: "user_answer", answers: { flavor: { selected: ["loud"] } } },
+    );
+    await waitForTimeline(harness, thread.id, "answered: loud");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(
+      bridgeLog().find(
+        (entry) =>
+          entry.threadId === thread.id && entry.call === "interaction.resolved",
+      )?.detail,
+    ).toEqual({
+      kind: "user_answer",
+      answers: { flavor: { selected: ["loud"] } },
+    });
+    const settled = await api<{ status: string }>(
+      harness,
+      "GET",
+      `/threads/${thread.id}/interactions/${pending.id}`,
+    );
+    expect(settled.status).toBe("resolved");
+  });
+
+  for (const answer of [
+    { decision: "deny", reply: "the command was denied" },
+    { decision: "allow_once", reply: "the command was allowed" },
+  ] as const) {
+    it(`an approval answered with ${answer.decision} is settled once: one resolved event and one close of its item`, async () => {
+      const thread = await createThread(harness, "approve this");
+      const pending = await waitFor("a pending approval", async () => {
+        const list = await api<
+          { id: string; status: string; payload: { kind: string } }[]
+        >(harness, "GET", `/threads/${thread.id}/interactions`);
+        return list.find((interaction) => interaction.status === "pending");
+      });
+      expect(pending.payload.kind).toBe("approval");
+
+      const resolving = await api<{ status: string }>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/interactions/${pending.id}/resolve`,
+        answer.decision === "deny"
+          ? { decision: "deny" }
+          : { decision: "allow_once", grantedPermissions: null },
+      );
+      expect(resolving.status).toBe("resolving");
+      await waitForTimeline(harness, thread.id, answer.reply);
+      await waitForStatus(harness, thread.id, "idle");
+
+      const rows = storedRows(harness, thread.id);
+      expect(
+        rows
+          .filter((row) => row.type === "system/interaction/lifecycle")
+          .map((row) => (row.data.interaction as { status: string }).status),
+      ).toEqual(["pending", "resolving", "resolved"]);
+      const closes = rows
+        .filter((row) => row.type === "item/completed")
+        .map((row) => row.data.item as { type?: string; status?: string })
+        .filter((item) => item.type === "commandExecution");
+      expect(closes).toHaveLength(1);
+      expect(closes[0]).toMatchObject(
+        answer.decision === "deny"
+          ? { status: "interrupted", approvalStatus: "denied" }
+          : { status: "completed" },
+      );
+      expect(
+        (
+          await api<{ status: string }>(
+            harness,
+            "GET",
+            `/threads/${thread.id}/interactions/${pending.id}`,
+          )
+        ).status,
+      ).toBe("resolved");
+    });
+  }
+
+  it("A6: after a restart a running turn is settled and a new message works", async () => {
+    const finished = await createThread(harness, "before restart");
+    await waitForTimeline(harness, finished.id, "echo: before restart");
+    await waitForStatus(harness, finished.id, "idle");
+    const running = await createThread(harness, "slow at shutdown");
+    await waitForTimeline(harness, running.id, "working on: slow at shutdown");
+    expect(await getThread(harness, running.id)).toMatchObject({
+      status: "active",
+    });
+
+    await harness.shutdown();
+    const first = harness;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: first.config.dataDir, db: first.db },
+    });
+    bridgeLog().length = 0;
+    expect(harness.deps.providerRegistry.get(PROVIDER_ID)).toBeNull();
+    await harness.pluginService.reload();
+    expect(harness.deps.providerRegistry.get(PROVIDER_ID)?.placement).toBe(
+      "server",
+    );
+
+    const settled = await waitForStatus(harness, running.id, "error");
+    expect(settled.environmentId).toBeNull();
+    expect(completedTurns(harness, running.id)).toEqual(["interrupted"]);
+    const afterRestart = storedRows(harness, running.id);
+    expect(
+      afterRestart.find((row) => row.type === "system/thread/interrupted")
+        ?.data,
+    ).toMatchObject({ reason: "server-restarted" });
+    expect(
+      afterRestart.find((row) => row.type === "system/error")?.data,
+    ).toMatchObject({
+      message: "Thread interrupted because the bb server restarted",
+    });
+    expect(JSON.stringify(afterRestart).toLowerCase()).not.toContain("daemon");
+    expect(await getThread(harness, finished.id)).toMatchObject({
+      status: "idle",
+    });
+
+    await send(harness, finished.id, "after restart");
+    await waitForTimeline(harness, finished.id, "echo: after restart");
+    await waitForStatus(harness, finished.id, "idle");
+    expect(bridgeCalls(finished.id)).toEqual(["threadResume", "turnStart"]);
+
+    await send(harness, running.id, "pick up again");
+    await waitForTimeline(harness, running.id, "echo: pick up again");
+    await waitForStatus(harness, running.id, "idle");
+    expect(bridgeCalls(running.id)).toEqual(["threadResume", "turnStart"]);
+    expect(completedTurns(harness, running.id)).toEqual([
+      "interrupted",
+      "completed",
+    ]);
+  });
+
+  it("runs a plugin tool the bridge calls and settles a turn the bridge refuses", async () => {
+    const thread = await createThread(harness, "stamp this");
+    await waitForTimeline(harness, thread.id, "stamped: stamp this");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(
+      bridgeLog().find(
+        (entry) => entry.threadId === thread.id && entry.call === "tool.result",
+      )?.detail,
+    ).toMatchObject({ success: true });
+
+    await send(harness, thread.id, "refuse this");
+    await waitFor("the refused turn to settle", async () => {
+      const current = await getThread(harness, thread.id);
+      return current.status !== "active" ? current : null;
+    });
+    expect(storedTypes(harness, thread.id)).toContain("client/turn/rejected");
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      status: "error",
+    });
+
+    await send(harness, thread.id, "once more");
+    await waitForTimeline(harness, thread.id, "echo: once more");
+    await waitForStatus(harness, thread.id, "idle");
+  });
+
+  it("refuses an environment for a server-placed provider", async () => {
+    await expect(
+      api(harness, "POST", "/threads", {
+        origin: "app",
+        projectId: PERSONAL_PROJECT_ID,
+        providerId: PROVIDER_ID,
+        input: textInput("hello"),
+        environment: { type: "reuse", environmentId: "env_missing" },
+      }),
+    ).rejects.toThrow(/takes no environment/u);
+  });
+});

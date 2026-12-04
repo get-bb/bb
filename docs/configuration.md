@@ -1254,7 +1254,7 @@ The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
 (currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
-`inlineVisEmbedAssets`, and `replyToThreads`) turn on, and the rest stay off. An experiment you set yourself keeps your value
+`inlineVisEmbedAssets`, `replyToThreads`, and `bbHarness`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1311,6 +1311,14 @@ either way.
   behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
   with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
   `bb bulk-reply send` command works either way.
+- `bbHarness` (on for early adopters) turns on the bb harness plugin: an
+  agent that runs inside the bb server and reaches machines only through its
+  tools, so a thread needs no project, environment or machine. While it is
+  off, the plugin registers nothing: no `bb-harness` provider in the model
+  picker, no sign-in, no AI service, and its harness file is not opened. A
+  change takes effect at once, with no restart: bb reloads the plugin, which
+  stops a bb harness turn that is running. With it off, an existing bb harness
+  thread can be read but not continued until it is turned on again.
 
 ## Thread Timeline Window
 

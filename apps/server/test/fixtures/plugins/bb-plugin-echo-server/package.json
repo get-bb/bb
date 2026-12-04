@@ -1,0 +1,14 @@
+{
+  "name": "bb-plugin-echo-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bb": {
+    "name": "Echo (server-placed)",
+    "description": "Spike fixture: an echo agent whose bridge runs in the bb server process, with no bb.host entry.",
+    "branding": {
+      "icon": "Zap"
+    },
+    "server": "./server.ts"
+  }
+}

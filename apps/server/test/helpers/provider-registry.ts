@@ -197,6 +197,8 @@ export function minimalProviderRegistration(args: {
     bridgeOptions: {},
     extensionKinds: {},
     visibility: "always",
+    placement: "host",
+    serverBridge: null,
     fallbackModels: [],
     envPassthrough: [],
     nativeSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
@@ -354,7 +356,8 @@ export async function buildScriptedEchoProviderArtifact(): Promise<PluginHostArt
 }
 
 let scriptedEchoProviderArtifact:
-  Promise<PluginHostArtifactSnapshot> | undefined;
+  | Promise<PluginHostArtifactSnapshot>
+  | undefined;
 
 export async function registerFakeProviders(
   registry: ProviderRegistryService,

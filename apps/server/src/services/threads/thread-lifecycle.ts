@@ -1,3 +1,4 @@
+import { SERVER_PLACEMENT_HOST_ID } from "../providers/server-bridge-runtime.js";
 import {
   advanceEnvironmentProvisioning,
   providerEnvironmentHasPendingWork,
@@ -723,8 +724,9 @@ export function turnStartDeadlineSweep(
         candidate.hostId,
       );
       if (
-        daemonConnectedAt === null ||
-        now - daemonConnectedAt < TURN_START_DEADLINE_RECONNECT_GRACE_MS
+        candidate.hostId !== SERVER_PLACEMENT_HOST_ID &&
+        (daemonConnectedAt === null ||
+          now - daemonConnectedAt < TURN_START_DEADLINE_RECONNECT_GRACE_MS)
       ) {
         return;
       }

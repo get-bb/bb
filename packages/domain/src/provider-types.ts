@@ -136,6 +136,7 @@ export const providerInfoSchema = z.object({
   composerActions: z.array(providerComposerActionSchema),
   completedTurnDisplay: completedTurnDisplaySchema,
   available: z.boolean(),
+  placement: z.enum(["host", "server"]).optional(),
   strings: providerStringsSchema.optional(),
   serviceTiers: z.array(providerOptionDescriptorSchema).optional(),
   reasoningLevels: z.array(providerOptionDescriptorSchema).optional(),

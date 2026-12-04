@@ -1,4 +1,7 @@
-import { getOrCreateServerId } from "@bb/db";
+import {
+  getOrCreateServerId,
+  listThreadIdsWithProvisioningQueueWaitsForProvider,
+} from "@bb/db";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   refreshServerAccessOrigins,
@@ -170,6 +173,8 @@ import {
 } from "./services/server-move/coordinator.js";
 import { createDefaultServerMoveEnvironment } from "./services/server-move/environment.js";
 import { readServerMoveHealth } from "./services/server-move/health.js";
+import { createServerBridgeRuntime } from "./services/providers/server-bridge-runtime.js";
+import { recoverServerPlacedThreads } from "./services/threads/server-placed-thread.js";
 import type { RestoredServerMoveRun } from "./services/server-move/reconcile.js";
 import {
   serverMoveFreezeMiddleware,
@@ -819,6 +824,29 @@ export function createApp(
     },
     sharedPorts: deps.sharedPorts,
     providerRegistry: deps.providerRegistry,
+    serverBridges: {
+      create: (args) => createServerBridgeRuntime(deps, args),
+      registered: (providerId) => {
+        void recoverServerPlacedThreads(deps, providerId)
+          .then(() => {
+            for (const threadId of listThreadIdsWithProvisioningQueueWaitsForProvider(
+              deps.db,
+              providerId,
+            )) {
+              requestQueuedMessageDispatch(deps, {
+                kind: "workspace-ready",
+                threadId,
+              });
+            }
+          })
+          .catch((error: unknown) => {
+            deps.logger.error(
+              { err: error, providerId },
+              "Failed to reconcile server-placed threads",
+            );
+          });
+      },
+    },
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
     ensureSharedPortTunnel: (hostId) =>

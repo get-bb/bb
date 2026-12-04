@@ -9,8 +9,10 @@ export function holdEnvironmentHooks(
   args: { hostId: string; sessionId: string },
 ) {
   const runs: HookRun[] = [];
-  const pending: Array<{ resolve: () => void; reject: (error: Error) => void }> =
-    [];
+  const pending: Array<{
+    resolve: () => void;
+    reject: (error: Error) => void;
+  }> = [];
   registerTestHostRpcCapture(harness, {
     hostId: args.hostId,
     sessionId: args.sessionId,

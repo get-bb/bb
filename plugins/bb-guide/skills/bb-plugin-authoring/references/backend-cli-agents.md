@@ -308,3 +308,21 @@ bb.experimental_aiServices.register({
 - bb identifies a service by plugin id and service id, so ids only need to be
   unique within your plugin; registering one id twice fails your plugin's
   load. `automatic` and `off` are reserved.
+
+### bb.experimental_experiment — gate a plugin on a bb experiment
+
+`bb.experimental_experiment(key)` returns whether the bb experiment `key` is on
+(Settings → Experiments, or `bb settings experiment <key>`). A key this bb does
+not know is `false`. Read it in the factory and register nothing while it is
+off:
+
+```ts
+export default function plugin(bb: BbPluginApi) {
+  if (!bb.experimental_experiment("myFeature")) return;
+  bb.cli.register({ name: "my-feature", summary: "...", run: async () => "" });
+}
+```
+
+bb remembers each key a plugin's factory read and reloads the plugin when that
+value changes, so the plugin needs no listener and the change takes effect
+without a restart. Experimental: see `docs/api_to_audit.md`.
