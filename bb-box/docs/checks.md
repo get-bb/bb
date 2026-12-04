@@ -31,6 +31,17 @@ platform's and app-kit's tests; Machines' tests; the Do Code app's tests; Do Cod
 package check. The whole workflow takes about two minutes. Keep it there: split a job that
 grows past two minutes rather than letting it lengthen.
 
+A push to `main` that passes all eight then publishes the package it built, on the moving
+pre-release `bb-box-main`: `bb-box.tgz`, and `bb-box.json`, which names the commit, the tree of
+`bb-box/`, the version and the package's SHA-256. A server that follows `main` reads the small
+file every so often and takes the package when the commit is new to it and the checksum
+matches; between the two uploads the checksum does not match, and it looks again later. A run
+that finishes after a newer one has published leaves the newer package in place. Nothing in
+the repository names a server: whoever runs one pulls.
+
+    https://github.com/get-bb/bb/releases/download/bb-box-main/bb-box.json
+    npm install https://github.com/get-bb/bb/releases/download/bb-box-main/bb-box.tgz
+
 What CI leaves out, for time: Firefox and WebKit, and what `BB_BOX_EXTENDED=1` adds (the
 after-merge run below covers both). Two tests skip themselves there: the one that needs
 `ffmpeg`, and the one that starts the package with an older Node from `~/.nvm`.

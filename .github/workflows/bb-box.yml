@@ -131,3 +131,105 @@ jobs:
 
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
+
+  # main's package, for whoever runs a server from it: once every check above has passed for a
+  # push to main, the built package replaces the one on the moving pre-release `bb-box-main`.
+  #   https://github.com/get-bb/bb/releases/download/bb-box-main/bb-box.json   what it is
+  #   https://github.com/get-bb/bb/releases/download/bb-box-main/bb-box.tgz    the package
+  # A server reads the small file, and takes the package when the commit is new to it and the
+  # checksum matches (bb-box/docs/checks.md). Nothing here knows of any server.
+  publish:
+    name: bb box (publish main's package)
+    needs: check
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # One at a time: two that replace the same files at once could leave one's package beside
+    # the other's description.
+    concurrency:
+      group: bb-box-publish-main
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+
+      - name: Set up pnpm
+        run: npm install --global "$(node --print 'require("./package.json").packageManager')" --ignore-scripts
+
+      - name: Locate pnpm store
+        id: store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
+          restore-keys: |
+            bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the package
+        run: pnpm pack:package
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: bb-box-main
+        run: |
+          set -euo pipefail
+
+          # Runs can finish out of order. A package from a commit that is not ahead of the one
+          # published would take main's package backwards, so it is left out.
+          published=$(gh release download "$TAG" --pattern bb-box.json --output - 2>/dev/null | jq -r '.commit // empty' || true)
+          if [[ -n "$published" && "$published" != "$GITHUB_SHA" ]]; then
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$published...$GITHUB_SHA" --jq .status)
+            if [[ "$status" != "ahead" ]]; then
+              echo "::notice::$GITHUB_SHA is not ahead of the published $published ($status); nothing is published."
+              exit 0
+            fi
+          fi
+
+          out="$RUNNER_TEMP/bb-box-main"
+          mkdir -p "$out"
+          cp package/bb-box-*.tgz "$out/bb-box.tgz"
+          jq -n \
+            --arg commit "$GITHUB_SHA" \
+            --arg tree "$(git rev-parse "$GITHUB_SHA:bb-box")" \
+            --arg version "$(node --print 'require("./package/dist/package.json").version')" \
+            --arg sha256 "$(sha256sum "$out/bb-box.tgz" | cut -d' ' -f1)" \
+            --argjson size "$(stat --format=%s "$out/bb-box.tgz")" \
+            --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{commit: $commit, tree: $tree, version: $version, file: "bb-box.tgz", sha256: $sha256, size: $size, builtAt: $builtAt}' \
+            > "$out/bb-box.json"
+          cat "$out/bb-box.json"
+
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push --force origin "refs/tags/$TAG"
+
+          notes="bb box's package as built from main at ${GITHUB_SHA:0:10}, replaced on every change to bb-box/ that passes its checks. It may be unstable. bb-box.json names the commit and the package's checksum."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "bb box (main)" --notes "$notes" --prerelease --latest=false
+            # The package first, its description last: a reader between the two sees a checksum
+            # that does not match, and looks again later.
+            gh release upload "$TAG" "$out/bb-box.tgz" --clobber
+            gh release upload "$TAG" "$out/bb-box.json" --clobber
+          else
+            gh release create "$TAG" "$out/bb-box.tgz" "$out/bb-box.json" \
+              --target "$GITHUB_SHA" --title "bb box (main)" --notes "$notes" --prerelease --latest=false
+          fi
