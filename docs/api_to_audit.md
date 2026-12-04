@@ -197,7 +197,7 @@ pill does, opening attachment mentions and tiles in bb's viewer; core's
 timeline, the thread view's attachment opener and the composer share that
 opener. `input.maxHeight` caps the box where the host has limited room (the
 compact New thread home), so the host no longer measures the composer's DOM.
-`input.destination` (SDK 0.6.226) says where the message goes when that is
+`input.destination` (SDK 0.6.227) says where the message goes when that is
 not the box's own thread or the New thread screen: the handoff banner
 (`FollowUpPromptBox`) and the recipients row a plugin passes to
 `experimental_FollowUpComposer` (Bulk reply's). Unlike the controls above it
@@ -3522,7 +3522,7 @@ bb's execution picker as a controlled
 `{ providerId, model, reasoningLevel, serviceTier? }` component. It has
 optional host/environment `routing`, `allowProviderChange`, `align`,
 `disabled` and `mixed`, and the composer's catalog and normalization policy.
-`mixed` (SDK 0.6.226) shows "Mixed" with no model checked and hides
+`mixed` (SDK 0.6.227) shows "Mixed" with no model checked and hides
 reasoning and speed until the user picks a model, for a picker that stands
 for several threads with different settings; the picker reports nothing
 until that pick. Bulk reply is the caller; core's `ModelReasoningPicker`
@@ -3694,7 +3694,7 @@ Docs: `frontend-components.md`.
 
 ## `experimental_FollowUpComposer` (`@get-bb/plugin-sdk/app`)
 
-SDK 0.6.226. The host-owned composer box for a message to threads that
+SDK 0.6.227. The host-owned composer box for a message to threads that
 already exist: bb's `ComposerBox` with mentions, slash commands, attachments
 (when `projectId` is set), voice, prompt history, other plugins' composer
 customizations, a plugin-supplied `destination` row and `executionControls`,

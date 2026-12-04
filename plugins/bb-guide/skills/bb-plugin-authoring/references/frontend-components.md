@@ -367,7 +367,7 @@ serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   does not fit in a ~420px column.
 
 - `experimental_FollowUpComposer` — bb's composer box for a message to
-  threads that already exist (SDK 0.6.226): mentions, slash commands,
+  threads that already exist (SDK 0.6.227): mentions, slash commands,
   attachments, voice, prompt history and other plugins' composer
   customizations, which see the scope `{ kind: "threads", threadIds,
 projectId, environmentId }`. Props: `{ threadIds, projectId, environmentId,

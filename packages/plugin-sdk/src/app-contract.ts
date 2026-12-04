@@ -3566,7 +3566,7 @@ export interface ExperimentalComposerInput {
    * or the recipients a plugin passes to `experimental_FollowUpComposer`.
    * Every composer must render it while present, above or beside the editor,
    * at the box's full width; without it the user cannot tell where Enter
-   * sends. Composers built against SDKs before 0.6.226 read the same node as
+   * sends. Composers built against SDKs before 0.6.227 read the same node as
    * `handoff`, which bb still passes and no longer documents.
    */
   destination?: ReactNode;

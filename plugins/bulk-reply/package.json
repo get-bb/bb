@@ -6,7 +6,7 @@
   "description": "Reply to several selected threads at once from the sidebar.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.226"
+    "bbPluginSdk": ">=0.6.227"
   },
   "bb": {
     "name": "Bulk reply",
