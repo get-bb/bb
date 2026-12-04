@@ -96,7 +96,7 @@ function SchedulesPage() {
         Tasks the workspace's agents run later or repeatedly. Ask an agent to schedule something and
         it appears here; each run reports into the thread that asked.
       </SettingsNote>
-      <SettingsSection title="Schedules">
+      <SettingsSection title="Schedules" hideTitle>
         {schedules === undefined ? (
           list.error === null ? (
             <SettingsEmptyRow>Loading</SettingsEmptyRow>

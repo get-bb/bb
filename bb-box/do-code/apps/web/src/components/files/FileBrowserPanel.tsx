@@ -479,7 +479,9 @@ export default function FileBrowserPanel({
   return (
     <div
       ref={panelRef}
-      className="flex min-h-0 flex-1 flex-col bg-background"
+      // do-code: `min-w-0`: beside an open file the panel is a narrow column (FilePreviewPanel's
+      // `aside`), and the search field's own width would otherwise push it past the edge.
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
       data-file-browser-panel={`${cwd}`}
     >
       <div
