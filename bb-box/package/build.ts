@@ -16,6 +16,7 @@
  *   apps/machines/                  app.json, api.json, src/main.js, daemon.cjs (the daemon it
  *                                   runs on this computer and serves to others), icon.svg,
  *                                   dist/ (its page)
+ *   README.md                       for whoever installed it (package/src/README.md)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
  * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
@@ -81,6 +82,8 @@ copy("apps/machines/icon.svg", "apps/machines/icon.svg");
 copy("apps/machines/dist", "apps/machines/dist");
 copy("do-code/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
 copyFileSync(join(here, "src/bin.cjs"), join(out, "bin.cjs"));
+// What a person who installed it reads: how to start it, the data folder, ports, and the proxy.
+copyFileSync(join(here, "src/README.md"), join(out, "README.md"));
 
 // The one difference from the repository: a backend is started from the built file.
 const startBuilt = (app: string, start: string) => {
