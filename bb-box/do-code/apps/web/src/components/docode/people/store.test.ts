@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   accessOf,
+  asksAsCreator,
   madeInThisTab,
   choosesAudience,
   creatorGone,
@@ -82,6 +83,16 @@ describe("who writes in a thread", () => {
     madeInThisTab("made-here");
     expect(accessOf(state, "made-here")).toBe("write");
     expect(accessOf({ ...state, ready: false }, "made-here")).toBe("write");
+  });
+
+  it("is asked for what only a creator is given (repository, files, terminal) once known to write", () => {
+    const state = people();
+    expect(asksAsCreator(accessOf(state, "mine"))).toBe(true);
+    // A reader is refused it; so would be a reader whose list has not caught up (422 in the
+    // console), so it is not asked while whose the thread is is not known.
+    expect(asksAsCreator(accessOf(state, "teammates"))).toBe(false);
+    expect(asksAsCreator(accessOf(state, "made-elsewhere"))).toBe(false);
+    expect(asksAsCreator(accessOf({ ...state, ready: false }, "mine"))).toBe(false);
   });
 
   it("is told what only a creator is for a thread listed as theirs, never one not listed", () => {

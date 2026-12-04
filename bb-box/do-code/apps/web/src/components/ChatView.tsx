@@ -4,7 +4,12 @@ import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
-import { madeInThisTab, sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
+import {
+  asksAsCreator,
+  madeInThisTab,
+  sayDraftPlace,
+  sayPlaceOfSource,
+} from "./docode/people/store"; // do-code
 import { useDoCodeClosedTabs, useDoCodePanelTabs } from "./preview/DoCodePanels";
 import { preloadRightPanelSurfaces } from "./chat/RightPanelSurfaceContent"; // do-code
 import { formatFilePathForClipboard } from "~/model/mediaActions";
@@ -687,10 +692,10 @@ export default function ChatView(props: ChatViewProps) {
     useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess === "write";
   // do-code: nor a terminal on the thread's machine, to type in or to read.
   const canOperateTerminal =
-    useEnvironmentScope(AuthTerminalOperateScope) && doCodeAccess !== "read";
+    useEnvironmentScope(AuthTerminalOperateScope) && asksAsCreator(doCodeAccess);
   const hasTerminalWriteAccess = () =>
-    readEnvironmentScope(AuthTerminalOperateScope) && doCodeAccess !== "read";
-  const canReadTerminal = useEnvironmentScope(AuthTerminalReadScope) && doCodeAccess !== "read"; // do-code
+    readEnvironmentScope(AuthTerminalOperateScope) && asksAsCreator(doCodeAccess);
+  const canReadTerminal = useEnvironmentScope(AuthTerminalReadScope) && asksAsCreator(doCodeAccess); // do-code
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
   const { settleThread, pinThread, confirmAndUnpinThread, unarchiveThread } = useThreadActions();
@@ -1158,7 +1163,7 @@ export default function ChatView(props: ChatViewProps) {
   // do-code: a thread with a machine has panels; one that tracked a preview has a preview tab.
   // Its creator's alone: the machine is theirs, and its terminal, files and repository are
   // refused to anyone who only reads the thread.
-  const doCodePanels = (activeThread?.worktreePath ?? null) !== null && doCodeAccess !== "read";
+  const doCodePanels = (activeThread?.worktreePath ?? null) !== null && asksAsCreator(doCodeAccess);
   // do-code: the thread's stream says what is beside it as marks that move when it changes;
   // the panels are asked for when a mark moves, and never by the clock.
   const doCodeBeside = serverChatState === undefined ? undefined : threadBesideOf(serverChatState);
@@ -1936,8 +1941,9 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : null;
-  // do-code: a thread's repository is its creator's to look at; whoever reads it is refused.
-  const gitStatusCwd = doCodeAccess === "read" ? null : (activeThread?.worktreePath ?? gitCwd);
+  // do-code: a thread's repository is its creator's to look at; whoever reads it is refused,
+  // and it is not asked before whose the thread is is known.
+  const gitStatusCwd = asksAsCreator(doCodeAccess) ? (activeThread?.worktreePath ?? gitCwd) : null;
   const gitStatusQuery = useEnvironmentQuery(
     gitStatusCwd === null ? null : repositoryStatusAtom(gitStatusCwd),
   );

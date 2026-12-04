@@ -305,6 +305,13 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
   return madeHere.has(threadId) ? "write" : "unknown";
 }
 
+/**
+ * Whether the page asks for what only a thread's creator is given (its repository's status, its
+ * files, its terminal): once the thread is known to be theirs. Asked while whose it is is not
+ * known yet, a reader's page is refused (422 in the console), as a reader's page is.
+ */
+export const asksAsCreator = (access: ThreadAccess): boolean => access === "write";
+
 const madeHere = new Set<string>();
 /** A thread this tab makes: its creator is the person here, before any list says so. */
 export function madeInThisTab(threadId: string): void {

@@ -14,7 +14,7 @@ import { frame, inFrame } from "../../frame";
 import { thisPage } from "../../page";
 import { useApiQuery } from "./api";
 import { threadCardIsEmpty, threadComputerOf, type Machine } from "./MachinesModel";
-import { accessOf, knownCreator, usePeople } from "./people/store";
+import { accessOf, asksAsCreator, knownCreator, usePeople } from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useThreadShell } from "../../state/entities";
@@ -235,10 +235,11 @@ export function ThreadSourceControl(props: {
   const thread = useThreadShell(threadRef);
   // As the pull-requests panel opens them: beside the thread, or with a modifier in the browser.
   const openPrLink = useOpenPrLink(threadRef);
-  // The repository's status is its creator's to ask; whoever reads the thread is refused it.
-  const reads = accessOf(usePeople(), props.threadId) === "read";
+  // The repository's status is its creator's to ask; whoever reads the thread is refused it, and
+  // it is not asked before whose the thread is is known.
+  const asks = asksAsCreator(accessOf(usePeople(), props.threadId));
   const status = useEnvironmentQuery(
-    thread?.worktreePath && !reads ? repositoryStatusAtom(thread.worktreePath) : null,
+    thread?.worktreePath && asks ? repositoryStatusAtom(thread.worktreePath) : null,
   ).data;
   const branch = thread?.branch ?? null;
   const pullRequests = thread?.pullRequests ?? [];
