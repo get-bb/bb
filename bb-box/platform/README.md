@@ -81,6 +81,7 @@ exit code 1. The same code, built, is in the npm package
 | `/apps/<app-id>/<path>`                                                 | An app's frontend files, sandboxed (page 4)                                                     |
 | `/icons/<app-id>`                                                       | An app's icon, served as its files are (page 1)                                                 |
 | `/shell/...`                                                            | The shell's own calls, with the session cookie, from the shell's origin only                    |
+| `/shell/tokens`, `/shell/tokens/<id>`                                   | A person's own tokens: list, make, end; never with a token (page 2)                             |
 | `/api/w/<workspace>/<api>/<operation>`                                  | The router (page 2), with a frame token, a token that acts as a person or a backend's           |
 | `/api/w/<workspace>/app.bb.box/<operation>`                             | The platform's own API, answered in process (page 2, `src/box/`)                                |
 | `/api/w/<workspace>/catalog/<api>`                                      | An API's catalog, without what is private to another app                                        |
@@ -112,7 +113,9 @@ exit code 1. The same code, built, is in the npm package
   or a closed terminal.
 - `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share;
   `src/discovery.ts` what a caller may use (`/apis`, and the catalog as a caller reads it);
-  `src/tokens.ts` the tokens that act as a person (`agent_tokens` in `platform.sqlite`);
+  `src/tokens.ts` the tokens that act as a person a backend asks for (`agent_tokens` in
+  `platform.sqlite`); `src/personal-tokens.ts` those a person makes in Settings (`bbx_...`,
+  kept as a hash in `personal_tokens`);
   `src/calls.ts` an operation call's checks 3 to 7 and hop 2, the router's and the MCP server's.
 - `src/mcp.ts` the MCP server's three tools, made from discovery and the catalog;
   `src/http/mcp.ts` its transport at `/mcp`.

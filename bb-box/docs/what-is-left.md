@@ -37,8 +37,10 @@ settle first.
 2. **Callers that are not a browser.** No command line and no webhooks in. A
    token that acts as a person, which an app's backend asks for, reaches the
    public APIs over HTTP and over the box's MCP server (`/mcp`, three tools
-   made from the catalog, step 2 of installing apps). Not built: tokens a
-   person makes in Settings, and sign-in for MCP clients outside the box.
+   made from the catalog, step 2 of installing apps), and so does a token a
+   person makes for themselves in Settings, Tokens, for git, an MCP client or a
+   script. Not built: sign-in for MCP clients outside the box, and a narrower
+   reach a person chooses for a token.
 3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
    Code's lives inside Do Code. Not built: agent kinds as configuration,
    standing agents that outlive a thread, triggers (schedules, Slack, webhooks),
