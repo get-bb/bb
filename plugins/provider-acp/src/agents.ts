@@ -65,10 +65,14 @@ export function customAcpAgentDefinition(
 ): AcpAgentDefinition {
   const nativeSkillRoots =
     agent.nativeSkillRoots ?? shipped?.launch.nativeSkillRoots;
+  const icon =
+    agent.id === "zcode"
+      ? "provider-acp/registry-glm-acp-agent"
+      : registryAgentIcon(agent.id);
   return {
     id: formatCustomAcpProviderId(agent.id),
     displayName: agent.displayName,
-    icon: registryAgentIcon(agent.id) ?? CUSTOM_AGENT_GLYPH,
+    icon: icon ?? CUSTOM_AGENT_GLYPH,
     launch: {
       displayName: agent.displayName,
       command: agent.command,

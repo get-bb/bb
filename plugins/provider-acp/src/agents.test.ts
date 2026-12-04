@@ -155,6 +155,10 @@ describe("custom agent icons", () => {
     expect(iconFor("my-own-agent")).toBe("Toolbox");
   });
 
+  it("uses the Z.ai icon for a custom ZCode provider", () => {
+    expect(iconFor("zcode")).toBe("provider-acp/registry-glm-acp-agent");
+  });
+
   it("ships and declares an icon file for every registry agent it names", () => {
     const manifest = z
       .object({
