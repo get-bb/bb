@@ -40,6 +40,13 @@ thread's next message):
 Tools other plugins register with `bb.agents.registerTool` are offered in every
 mode, as the plugins' `bb.agents.configure` selects them.
 
+While a turn runs, the timeline shows its work as one line that names what the
+agent is doing now (the provider declares `experimental_activeTurnDisplay:
+"rollup"`); opening the line shows every row. A script's row is titled with
+the `description` the model gives the `codemode` tool, a few plain words like
+"Reading the config files" (at most 80 characters shown). A script without
+one is titled from a leading `//` comment, else "Running script".
+
 ## What lives here
 
 - `server.ts`: the plugin's server entry. It reads the experiment, then

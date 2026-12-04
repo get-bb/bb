@@ -206,6 +206,15 @@ describe("bb harness behind the bbHarness experiment", () => {
     await setExperiment(harness, EXPERIMENT, true);
     expect(registered(harness)).toBe("server");
     expect(await listedProviderIds(harness)).toContain(BB_HARNESS_PROVIDER_ID);
+    const listed = await api<{ id: string; activeTurnDisplay?: string }[]>(
+      harness,
+      "GET",
+      "/system/providers",
+    );
+    expect(
+      listed.find((provider) => provider.id === BB_HARNESS_PROVIDER_ID)
+        ?.activeTurnDisplay,
+    ).toBe("rollup");
     expect(await aiServiceIds(harness)).toContain(BB_HARNESS_PROVIDER_ID);
     expect((await signInsList(harness)).status).toBe(200);
     expect(existsSync(harnessFile(harness))).toBe(true);
