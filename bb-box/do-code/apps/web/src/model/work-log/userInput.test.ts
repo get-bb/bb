@@ -20,7 +20,7 @@ describe("getQuestionTextPreview", () => {
       getQuestionTextPreview(
         answer({ questionTextById: { scope: "Which repository?", name: "What name?" } }),
       ),
-    ).toBe("Which repository? · What name?");
+    ).toBe("Which repository? What name?");
   });
 
   it("normalizes whitespace and skips blank texts", () => {

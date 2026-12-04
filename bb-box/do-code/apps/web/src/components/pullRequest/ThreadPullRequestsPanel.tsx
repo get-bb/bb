@@ -151,7 +151,7 @@ function LinkRowImpl({
               <Tooltip
                 content={
                   <>
-                    {SOURCE_LABELS[pullRequestTrackedBy(link)]} ·{" "}
+                    {SOURCE_LABELS[pullRequestTrackedBy(link)]}{" "}
                     <RelativeTime timestamp={pullRequestTrackedAt(link)} />
                   </>
                 }
@@ -312,10 +312,10 @@ export function ThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
       />
       <footer className="flex items-center justify-between border-t border-border px-2 py-1 text-xs text-muted-foreground">
         <span>
-          {openCount} open · {linkCount} linked
+          {openCount} open, {linkCount} linked
           {lastSynced ? (
             <>
-              {" · synced "}
+              {", synced "}
               <RelativeTime timestamp={lastSynced} />
             </>
           ) : null}

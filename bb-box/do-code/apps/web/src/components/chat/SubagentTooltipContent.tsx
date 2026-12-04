@@ -88,12 +88,7 @@ export function SubagentTooltipContent(props: {
         />
         <span className="inline-flex min-w-0 items-center gap-1 text-foreground/75">
           <span className="min-w-0 truncate">{modelLabel}</span>
-          {effort ? (
-            <span className="inline-flex shrink-0 items-center gap-1">
-              {" · "}
-              {effort}
-            </span>
-          ) : null}
+          {effort ? <span className="inline-flex shrink-0 items-center">({effort})</span> : null}
         </span>
       </div>
       <div className="flex min-w-0 items-center justify-between gap-4">

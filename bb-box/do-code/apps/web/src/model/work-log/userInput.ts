@@ -17,7 +17,7 @@ export function getQuestionTextPreview(answer: UserInputAttachmentAnswerPayload)
   return Object.values(answer.questionTextById ?? {})
     .map((text) => text.replace(/\s+/g, " ").trim())
     .filter(Boolean)
-    .join(" · ");
+    .join(" ");
 }
 
 export function getQuestionAnswerPreview(answer: UserInputAttachmentAnswerPayload): string {
@@ -27,10 +27,10 @@ export function getQuestionAnswerPreview(answer: UserInputAttachmentAnswerPayloa
     .map((attachment) => attachment.name);
   return (
     answers.length > 0
-      ? answers.join(" · ")
+      ? answers.join(", ")
       : attachments.length > 0
         ? attachments.join(", ")
-        : Object.values(answer.questionTextById ?? {}).join(" · ")
+        : Object.values(answer.questionTextById ?? {}).join(" ")
   )
     .replace(/\s+/g, " ")
     .trim();

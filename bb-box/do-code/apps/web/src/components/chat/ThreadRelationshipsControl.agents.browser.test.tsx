@@ -207,7 +207,7 @@ it("shows the matching child agent details and refreshes them when the agent set
   await render(panel);
   const text = () => textNodes(" ").replace(/\s+/g, " ");
   expect(text()).toContain("Checker");
-  expect(text()).toContain("Lineage · 2 running");
+  expect(text()).toContain("Lineage (2 running)");
   expect(text()).toContain("running");
   expect(text()).not.toContain("gpt-5.4");
   expect(text()).not.toContain("gpt-5.3");
@@ -254,7 +254,7 @@ it("shows the matching child agent details and refreshes them when the agent set
     })),
   };
   await update();
-  expect(text()).toContain("Lineage · 8 running");
+  expect(text()).toContain("Lineage (8 running)");
 
   state.projection = {
     ...projection,
@@ -334,7 +334,7 @@ it("keeps active supervisor status and task timing after its child turn ends", a
     };
     await render(<ThreadRelationshipsPanel threadId={ThreadId.make("parent")} />);
 
-    expect(heading()).toBe(status === "running" ? "Lineage · 1 running" : "Lineage");
+    expect(heading()).toBe(status === "running" ? "Lineage (1 running)" : "Lineage");
     expect(textNodes(" ")).not.toContain("Previous agents");
     expect(buttons().some((button) => button.textContent?.includes("Supervisor"))).toBe(true);
     const tooltip = container.querySelector('[role="tooltip"]')?.textContent;

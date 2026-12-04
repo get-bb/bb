@@ -49,6 +49,16 @@ interface DiffReviewLine {
   readonly content: string;
 }
 
+/**
+ * Where a review comment is, as a person reads it over the comment: "Uncommitted, L12 to L18",
+ * or "PR #12, Fix the cache" (its section, then its lines or the pull request's title).
+ */
+export function reviewCommentWhere(
+  comment: Pick<ReviewCommentContext, "sectionTitle" | "rangeLabel">,
+): string {
+  return `${comment.sectionTitle}, ${comment.rangeLabel}`;
+}
+
 export function formatReviewCommentFence(language: string, contents: string): string {
   const longestBacktickRun = Math.max(
     0,

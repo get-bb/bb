@@ -172,11 +172,7 @@ export function fileLinkLabel(
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
   const suffix = parentSuffixByPath.get(file.path.replaceAll("\\", "/"));
-  return [
-    fileBasename(file.path),
-    suffix,
-    file.line ? `L${file.line}${file.column ? `:C${file.column}` : ""}` : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // "index.ts in project/src, L42": no "·" between its parts.
+  const where = suffix ? `${fileBasename(file.path)} in ${suffix}` : fileBasename(file.path);
+  return file.line ? `${where}, L${file.line}${file.column ? `:C${file.column}` : ""}` : where;
 }

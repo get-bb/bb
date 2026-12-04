@@ -359,7 +359,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "checkpoint" ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground">
-            {item.status} · {item.files.length} files
+            {item.status}, {item.files.length} files
           </span>
         </div>
       ) : null}
@@ -389,7 +389,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
             {item.fromProviderInstanceIds.join(", ")} → {item.toProviderInstanceId}
           </p>
           <p>
-            {item.strategy.replaceAll("_", " ")} · {item.status}
+            {item.strategy.replaceAll("_", " ")}, {item.status}
           </p>
         </div>
       ) : null}
