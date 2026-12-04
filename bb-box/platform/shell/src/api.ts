@@ -73,6 +73,19 @@ export interface FrameToken {
   workspaces: unknown[];
 }
 
+/** A person's own token, as Settings lists it: never the token itself. */
+export interface PersonalToken {
+  id: string;
+  /** What it is for, as its person named it. */
+  name: string;
+  member: { id: string; name: string };
+  /** Milliseconds since 1970. */
+  madeAt: number;
+  /** When it was last used, to within an hour; null if never. */
+  lastUsedAt: number | null;
+  expiresAt: number;
+}
+
 /** A setup link (`/setup/<token>`) or an invitation link (`/join/<token>`). */
 export interface Link {
   kind: "setup" | "invitation";
@@ -200,6 +213,16 @@ export const api = {
     }),
   deleteData: (id: string) =>
     call<Done>("DELETE", `/shell/apps/${encodeURIComponent(id)}/data`),
+  /** The tokens that hold now: the owner's list has every member's, a member's their own. */
+  tokens: () => call<{ tokens: PersonalToken[] }>("GET", "/shell/tokens"),
+  /** A new token of one's own: the only answer that has the token. */
+  makeToken: (name: string, days: number) =>
+    call<PersonalToken & { token: string }>("POST", "/shell/tokens", {
+      name,
+      days,
+    }),
+  endToken: (id: string) =>
+    call("DELETE", `/shell/tokens/${encodeURIComponent(id)}`),
   /** Given up on after ten seconds, as a platform that cannot be reached is. */
   frameToken: (app: string) =>
     call<FrameToken>(
