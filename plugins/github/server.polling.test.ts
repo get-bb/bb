@@ -30,9 +30,15 @@ vi.mock("@get-bb/plugin-sdk/process", () => ({
           data: {
             repository: {
               hasIssuesEnabled: true,
-              openIssues: { nodes: [] },
+              openIssues: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
               closedIssues: { nodes: [] },
-              openPrs: { nodes: [] },
+              openPrs: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
               closedPrs: { nodes: [] },
             },
           },
@@ -116,6 +122,9 @@ it("uses one bounded GraphQL request for each repository", async () => {
     expect(
       query.match(/orderBy: {field: CREATED_AT, direction: DESC}/g),
     ).toHaveLength(4);
+    expect(query.match(/pageInfo \{ hasNextPage endCursor \}/g)).toHaveLength(
+      2,
+    );
     expect(query).toContain("labels(first: 100)");
     expect(query).toContain("assignees(first: 100)");
   }
