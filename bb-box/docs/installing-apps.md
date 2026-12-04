@@ -25,6 +25,9 @@ Decided with the owner of the project on 2026-12-04.
   live (step 3).
 - **An agent in Do Code can deploy an app to the bb box it runs on.** That is
   the goal of steps 1 and 2.
+- **A public API reached with a token, and an MCP server made from the
+  catalog.** Both, with discovery. Installing is one API among the others.
+- **No size limit on an install.** Only the owner installs, and is trusted.
 - **Only the owner installs.** A backend runs as the platform's user and can
   read its data folder and signing key ([slice-1.md](slice-1.md), "left
   out"), so installing an app means trusting its code.
@@ -257,30 +260,77 @@ Decided as it was built:
 - **The archive** holds the app's folder at its top, or inside one folder
   (`package/`, as `npm pack` makes it).
 
-### Step 2: an agent in Do Code deploys an app
+### Step 2: the public API, tokens and MCP, and an agent that deploys
 
-The goal the first two steps are measured by: in a Do Code thread, the owner
-asks the agent to build an app and deploy it to the bb box the thread runs
-on, and it appears in the rail.
+The goal: in a Do Code thread, the owner asks the agent to build an app and
+deploy it to the bb box the thread runs on. It appears in the rail, and the
+agent calls it to see that it works.
 
-- **The platform serves an API of its own**, `app.bb.box` (the app id `box`
-  is already the platform's, page 1): the list of apps and versions, remove,
-  go back, and a raw route that takes the `.tgz`. One permission, `install`,
-  granted to the owner. It is in the catalog like any app's API, so the Apps
-  page, Do Code and later the command and MCP are all callers of the same
-  thing.
-- **Do Code uses it.** Its agent has a tool that packs a folder on the
-  thread's computer and hands it to the platform for the thread's person
-  (protocol page 2, "One backend calling another"). The answer is the app's
-  address, or the sentence that refused it, which the agent reads and fixes.
-  A member's thread is refused: only the owner installs.
-- **Something to start from:** a guide the agent can read and a starter app,
-  with app-kit in a form that needs no registry (it is not published).
-- **Apps in Settings:** the list, versions, go back, remove with the warning,
-  install again, delete data. The owner sees and undoes what an agent did.
+Decided with the owner of the project on 2026-12-04: a public API reached
+with a token and an MCP server made from the catalog are both needed, and are
+the point of bb box. So there is one identity, two ways in, and one catalog.
+The survey behind this is kept outside the repository
+(`step-2-survey.md`, with file and line for each finding).
 
-The agent builds on its computer, where it has a shell, and deploys the built
-folder.
+**Built already, beside step 1:**
+
+- **A starter app, app-kit as two single files, and the guide**
+  (`packages/starter/`): what an agent with only Node starts from. The guide
+  has marked gaps for what the pieces below add.
+- **Remote MCP connectors back in Do Code:** tools from outside MCP servers,
+  added in Do Code's settings.
+
+**The pieces, in order:**
+
+1. **Descriptions in the catalog.** An API, an operation, a topic, a raw
+   route and a schema may carry a `description`, so that discovery has words
+   to show.
+2. **The platform's own API, `app.bb.box`,** served by the platform itself
+   (the app id `box` is already its own, page 1): the list of apps and
+   versions, make a version live, remove (naming the dependents), install
+   again, the guide, and a raw route that takes the `.tgz`, with no size
+   limit and a deadline only for a body that stopped arriving. One
+   permission, `install`, granted to the owner; the guide is any member's.
+3. **A token that acts as a person.** A backend asks the platform for one
+   for a member it serves. It lasts an hour, ends when the member is removed,
+   is told to apps as a call made by an agent, and never works on the
+   shell's own routes. Later a person makes one in Settings for tools outside
+   the box.
+4. **Reach.** A token reaches the public operations of the APIs its app
+   `uses`. An app may ask to use every public API in the workspace
+   (`"uses": ["*"]`), which is never counted as a dependency and is shown to
+   the owner when the app is installed. Do Code asks for it, so that an agent
+   can call an app it has just deployed. Do Code's own operations are
+   private and stay out of reach.
+5. **Discovery over HTTP:** a route that lists the APIs a caller may use,
+   with their descriptions and, for each operation, whether the caller holds
+   its permission.
+6. **In a thread:** every command the agent runs is given the box's address,
+   the workspace and a token as variables, only on a computer the thread's
+   person owns. A built-in skill says how to discover, call and deploy with
+   `curl`. Deploying is the packed folder sent to the raw route from the
+   computer.
+7. **The end-to-end test,** with the echo model: a thread fetches the
+   starter, renames it, packs it and deploys it; it is listed, called and
+   served. A member's thread is refused with the owner sentence. This is the
+   goal.
+8. **The box's MCP server** at `/mcp`, made from the catalog, taking the same
+   tokens: three fixed tools that list the APIs, describe one, and call an
+   operation.
+9. **Every Do Code thread connected to it,** with the thread's token.
+10. **Apps in Settings:** the list, versions, go back, remove with the
+    warning, install again, delete data. The owner sees and undoes what an
+    agent did.
+
+**Accepted knowingly:**
+
+- An owner's thread can install code that runs as the platform's user, and
+  nothing asks the owner first. The Apps page is how it is undone. Over
+  plain HTTP, Do Code's tool rules see a shell command, not "install".
+- The token works from any address until it ends.
+- The token is in the environment of commands on the person's own computer.
+  It is masked in what commands print, but a command that encodes it gets
+  past the mask.
 
 ### Step 3: source in, and a command
 
@@ -293,15 +343,17 @@ folder.
   read the signing key.
 - **Upload** on the Apps page.
 
-### Step 4: box's way
+### Step 4: box's way, and callers outside the box
 
 - **Git hosting:** every installed app's source is a repository on the
   server, so anyone's agent can clone an app and change it. `git push` is one
   more way to hand over a folder: built before it is accepted.
 - **Previews:** a branch other than `main` runs beside the live version with
   its own data.
-- **Tokens** for callers that are not a browser, which git and a command on
-  another machine both need (the second large piece in what-is-left.md).
+- **Personal tokens** made in Settings, and sign-in for outside MCP clients,
+  which mint the same token as step 2's.
+- **One-time upload links,** for an agent with a shell and no token in it.
+- **Topics for agents:** following a topic from a tool.
 
 ## Open
 
