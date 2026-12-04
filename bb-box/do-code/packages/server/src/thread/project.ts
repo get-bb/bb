@@ -117,6 +117,25 @@ function wasAborted(entry: EntryRecord): boolean {
 }
 
 /**
+ * What pi-durable calls a call it never ran, in the result entry's diagnostics: one a hook
+ * refused (approvals, a switched-off tool, plan mode), one of no tool there is, and one whose
+ * arguments do not fit.
+ */
+const NOT_RUN_CODES = new Set(["blocked", "tool_unavailable", "invalid_arguments"]);
+
+/** Whether a call did nothing: pi-durable never ran it, or its tool says so (`notRun`). */
+function didNotRun(data: unknown, details: unknown): boolean {
+  const diagnostics = (data as { diagnostics?: unknown } | null | undefined)?.diagnostics;
+  return (
+    (details as { notRun?: unknown } | null | undefined)?.notRun === true ||
+    (Array.isArray(diagnostics) &&
+      diagnostics.some((one) =>
+        NOT_RUN_CODES.has((one as { code?: unknown } | null)?.code as string),
+      ))
+  );
+}
+
+/**
  * Whether a message begins a run, as `threadFacts` counts runs: one that was sent, and did not
  * steer a run already going. A plugin's row does not: it can be written in the middle of a run.
  */
@@ -567,6 +586,7 @@ function foldEntries(
         part.endedAt ??= result.timestamp;
       }
       if (result.details !== undefined) part.details = result.details as Json;
+      if (didNotRun(entry.data, result.details)) part.notRun = true;
       continue;
     }
     if (entry.kind === STOP_ENTRY) {
