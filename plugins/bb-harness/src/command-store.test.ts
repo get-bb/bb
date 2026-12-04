@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +16,7 @@ const NAP = `31.4159${String(process.pid).padStart(7, "0")}`;
 let directory: string;
 let clockOffset = 0;
 let counter = 0;
+let runners: ChildProcess[] = [];
 
 function id(): string {
   counter += 1;
@@ -27,7 +28,11 @@ function store(bounds: Partial<CommandBounds> = {}): CommandStore {
     directory: join(directory, "commands"),
     bounds: { startGraceMs: 2_000, lostGraceMs: 500, ...bounds },
     nodePath: () => process.execPath,
-    spawn: (command, args, options) => spawn(command, args, options),
+    spawn: (command, args, options) => {
+      const runner = spawn(command, args, options);
+      runners.push(runner);
+      return runner;
+    },
     now: () => Date.now() + clockOffset,
   });
 }
@@ -66,6 +71,7 @@ function start(
 describe("a command owned by its id on the machine", () => {
   beforeEach(async () => {
     clockOffset = 0;
+    runners = [];
     directory = await mkdtemp(join(tmpdir(), "bb-command-store-"));
   });
 
@@ -201,10 +207,10 @@ describe("a command owned by its id on the machine", () => {
       never,
     );
     expect(first.chunk).toBe("begun\n");
-    const pid = Number(
+    expect(
       await readFile(join(commands.directoryOf(commandId), "pid"), "utf8"),
-    );
-    process.kill(pid, "SIGKILL");
+    ).toBe(String(runners.at(-1)?.pid));
+    expect(runners.at(-1)?.kill("SIGKILL")).toBe(true);
 
     const again = await collect(store(), commandId);
     expect(again.output).toBe("begun\n");

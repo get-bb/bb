@@ -1,10 +1,18 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { stopVerifiedProcess } from "@bb/config/verified-process-stop";
 import { environments, hosts } from "@bb/db";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { seedHostSession } from "../helpers/seed.js";
@@ -794,10 +802,18 @@ describe("a command on a machine across a server restart", () => {
       `echo begun | tee -a ${marker}; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
     );
     await stopServer("a crash");
-    const pid = Number(
-      await readFile(join(await recordDirectory(), "pid"), "utf8"),
-    );
-    process.kill(pid, "SIGKILL");
+    const record = await recordDirectory();
+    const pidFile = join(record, "pid");
+    expect(
+      await stopVerifiedProcess({
+        pid: Number(await readFile(pidFile, "utf8")),
+        startedAt: (await stat(pidFile)).mtime.toISOString(),
+        verifyTokens: [record],
+        signal: "SIGKILL",
+        timeoutMs: 5_000,
+        killTimeoutMs: 5_000,
+      }),
+    ).toMatchObject({ kind: "stopped" });
     await startServerAgain();
     await waitForStatus(harness, threadId, "idle", SLOW);
 
