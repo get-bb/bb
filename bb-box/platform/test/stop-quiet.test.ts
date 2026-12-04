@@ -1,15 +1,15 @@
 /**
  * The platform's stop is quiet: a backend following the members (app-kit's `followRemovals`
- * and `followJoins`) says nothing about it while the platform stops. The platform closes what
- * its backends call before it tells them to stop; the wait it held is answered "The platform
- * is stopping." and app-kit says nothing about not reaching it after that.
+ * and `followJoins`) says nothing about it while the platform stops. The wait it held, and every
+ * ask after it until the backends have ended, is answered "The platform is stopping." and
+ * app-kit says nothing about that, nor about not reaching the platform after it.
  */
 import { afterAll, expect, test } from "vitest";
 import { appsDir, cleanUp, fixture, frameCall, startPlatform, withTwo } from "./platform.ts";
 
 afterAll(cleanUp);
 
-test("a backend still following after the platform has closed says nothing", async () => {
+test("a backend still following while the platform stops says nothing", async () => {
   const platform = await startPlatform({ apps: appsDir(fixture("apps", "follower")) });
   await platform.waitFor(/\[follower\] ready on/);
   await platform.stop();

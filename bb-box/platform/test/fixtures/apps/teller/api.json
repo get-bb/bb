@@ -1,0 +1,52 @@
+{
+  "name": "test.bb.teller",
+  "permissions": {
+    "use": {
+      "title": "Use the teller",
+      "grantedTo": "member",
+      "apps": true
+    }
+  },
+  "operations": {
+    "ping": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    }
+  },
+  "topics": {
+    "ticks": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tick"
+              },
+              "n": {
+                "type": "integer"
+              }
+            },
+            "required": ["type", "n"]
+          }
+        ]
+      }
+    }
+  },
+  "raw": []
+}

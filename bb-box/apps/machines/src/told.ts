@@ -6,10 +6,11 @@
  * is told to nobody: no member's page lists it as hers.
  *
  * Best effort: a word that is not told leaves a page to read again when it is next looked at.
- * One not told because Machines is stopping (`stopTelling`) is not worth a line: every link
- * closes then, and the platform is going too.
+ * One not told because Machines is stopping (`stopTelling`), or because the platform is
+ * (`PlatformStopping`: Machines is told to stop next), is not worth a line: every link closes
+ * then.
  */
-import { members, publish } from "@bb-box/app-kit";
+import { members, PlatformStopping, publish } from "@bb-box/app-kit";
 import { machinesApi } from "./api.ts";
 import type { MachineRow, StoreShape } from "./store.ts";
 
@@ -59,7 +60,7 @@ export const tell = (
       told.map(({ member, type }) => publish(machinesApi, "computers", member, { type, machine })),
     );
   })().catch((error: unknown) => {
-    if (!stopping) {
+    if (!stopping && !(error instanceof PlatformStopping)) {
       console.error(`A change of ${machine} was not told to every page: ${String(error)}`);
     }
   });

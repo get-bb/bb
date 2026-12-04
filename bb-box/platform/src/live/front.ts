@@ -38,6 +38,7 @@ import {
   backendUnavailable,
   forbidden,
   invalidInput,
+  platformStopping,
   Refused,
   unauthenticated,
   unknownOperation,
@@ -324,9 +325,6 @@ const refuse = (response: ServerResponse, error: Refused) =>
     error: { name: error.name, message: error.message, from: "platform" },
   });
 /** What a request is answered once the platform has begun to stop. */
-const stoppingRefusal = () =>
-  new Refused({ status: 503, name: "Unavailable", message: "The platform is stopping." });
-
 /**
  * Refuses a request whose body may still be coming: the rest is read and dropped for a while,
  * so that the refusal reaches the sender whole, and then the connection is closed.
@@ -840,7 +838,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           // At the stop the backend is told so, as a request taken after it would be, rather
           // than having its connection cut: app-kit then knows not to report it as a failure.
           response.shouldKeepAlive = false;
-          refuse(response, stoppingRefusal());
+          refuse(response, platformStopping());
         };
         const end = () => finish("stopping");
         const stop = (kind === "removed" ? members.onRemoved : members.onJoined)(
@@ -1793,7 +1791,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               refuseAndDrain(
                 request,
                 response,
-                stoppingRefusal(),
+                platformStopping(),
                 isOpenPath(request) ? refuseOpen : refuse,
               );
               return true;
@@ -1865,30 +1863,38 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             rawUpgrade(request, socket, head, target.ws, target.rest, safe);
           },
         });
-        // Effect closes the server when the platform stops; what is held open here goes first,
-        // or closing would wait for it.
+        // Effect closes the server when the platform stops. From then on every request is
+        // answered "The platform is stopping." (above), and what is held open here ends; the
+        // backends are told to stop, and the door stays open until they have ended, so that
+        // what they ask of the platform while they stop (a publish, the members) is answered
+        // so, not cut. Then it closes.
         const close = server.close.bind(server);
         server.close = ((callback?: (error?: Error) => void) => {
           stopping = true;
           closed = true;
           access.closeAll();
-          // Backends' own event connections, and their calls and asks in flight, end now too: a
-          // backend's follow or a call it holds would keep the server's drain waiting 20 s.
+          // Backends' own event connections, and the platform's calls and asks of them in
+          // flight, end now too.
           for (const appId of appConnections.keys()) endAppConnections(appId, true);
           backends.stopCalls();
-          for (const request of publishing) request.destroy();
           for (const held of openHeld) held.destroy();
           for (const end of waiting) end();
           clearInterval(forgetQuiet);
-          // A connection whose request is answered after this (a call just cut, say) stays open
-          // for its keep-alive, and closing would wait for it: each is closed once it is idle.
-          for (const socket of connections) {
-            if (!upgraded.has(socket) && (inFlight.get(socket) ?? 0) === 0) socket.destroy();
-          }
-          const idle = setInterval(() => server.closeIdleConnections(), 100);
-          idle.unref();
-          server.once("close", () => clearInterval(idle));
-          return close(callback);
+          void backends.stopAll().finally(() => {
+            // A publish whose body never came would keep the drain waiting: its backend has
+            // ended, so nobody is waiting for its answer.
+            for (const request of publishing) request.destroy();
+            // A connection whose request is answered after this (a call just cut, say) stays
+            // open for its keep-alive, and closing would wait for it: each is closed once idle.
+            for (const socket of connections) {
+              if (!upgraded.has(socket) && (inFlight.get(socket) ?? 0) === 0) socket.destroy();
+            }
+            const idle = setInterval(() => server.closeIdleConnections(), 100);
+            idle.unref();
+            server.once("close", () => clearInterval(idle));
+            close(callback);
+          });
+          return server;
         }) as typeof server.close;
       };
 

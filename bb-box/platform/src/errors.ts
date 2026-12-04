@@ -36,6 +36,12 @@ export const unknownOperation = (message: string) =>
   new Refused({ status: 404, name: "UnknownOperation", message });
 export const tooManyCalls = (message: string) =>
   new Refused({ status: 429, name: "TooManyCalls", message });
+/**
+ * The platform has begun to stop: from then until its backends have ended, every request is
+ * answered so (app-kit's `PlatformStopping`).
+ */
+export const platformStopping = () =>
+  new Refused({ status: 503, name: "Unavailable", message: "The platform is stopping." });
 export const backendUnavailable = (message: string) =>
   new Refused({ status: 502, name: "BackendUnavailable", message });
 export const backendFailed = (message: string) =>

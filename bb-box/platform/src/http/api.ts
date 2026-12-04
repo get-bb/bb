@@ -19,6 +19,7 @@ import {
   backendUnavailable,
   forbidden,
   invalidInput,
+  platformStopping,
   Refused,
   tooManyCalls,
   unauthenticated,
@@ -196,11 +197,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
             return { status: response.status, text: await response.text() };
           },
           catch: () =>
-            backendUnavailable(
-              backends.stopping.aborted
-                ? "The platform is stopping."
-                : `${server.name} did not answer.`,
-            ),
+            backends.stopping.aborted
+              ? platformStopping()
+              : backendUnavailable(`${server.name} did not answer.`),
         });
         let body: unknown;
         try {
