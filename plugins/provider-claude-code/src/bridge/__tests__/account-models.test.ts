@@ -32,6 +32,13 @@ const cliModels: ModelInfo[] = [
 ];
 
 const closers: Array<() => Promise<void>> = [];
+const POOL_TOKEN_HEADER = "x-bb-account-pool-token";
+
+interface HubRequest {
+  url: string;
+  auth?: string;
+  poolToken?: string;
+}
 
 afterEach(async () => {
   while (closers.length > 0) await closers.pop()?.();
@@ -39,8 +46,8 @@ afterEach(async () => {
 
 async function serveModels(
   respond: (url: URL) => { status: number; body?: unknown },
-): Promise<{ url: string; requests: Array<{ url: string; auth?: string }> }> {
-  const requests: Array<{ url: string; auth?: string }> = [];
+): Promise<{ url: string; requests: HubRequest[] }> {
+  const requests: HubRequest[] = [];
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://hub.test");
     requests.push({
@@ -48,6 +55,9 @@ async function serveModels(
       ...(request.headers.authorization === undefined
         ? {}
         : { auth: request.headers.authorization }),
+      ...(typeof request.headers[POOL_TOKEN_HEADER] === "string"
+        ? { poolToken: request.headers[POOL_TOKEN_HEADER] }
+        : {}),
     });
     const { status, body } = respond(url);
     response.writeHead(status, { "content-type": "application/json" });
@@ -141,6 +151,30 @@ describe("pooled Claude account models", () => {
       {
         url: "/hub/claude/v1/models?limit=1000&after_id=claude-opus-5-5",
         auth: "Bearer hub-token",
+      },
+    ]);
+  });
+
+  it("sends Claude Code's custom headers, which carry the hub token past a remote machine's proxy", async () => {
+    const hub = await serveModels(() => ({
+      status: 200,
+      body: {
+        data: [apiModel("claude-opus-5-5")],
+        has_more: false,
+        last_id: "claude-opus-5-5",
+      },
+    }));
+
+    await listAccountModels({
+      ...pooledEnv(hub.url),
+      ANTHROPIC_CUSTOM_HEADERS: `${POOL_TOKEN_HEADER}: hub-token\nx-other: value`,
+    });
+
+    expect(hub.requests).toEqual([
+      {
+        url: "/hub/claude/v1/models?limit=1000",
+        auth: "Bearer hub-token",
+        poolToken: "hub-token",
       },
     ]);
   });
