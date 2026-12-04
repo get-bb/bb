@@ -203,6 +203,22 @@ lets one request serve every call waiting for a token, asks again after five sec
 answer, and after three asks fails the waiting calls with `Unavailable`, as it does on
 `token-unavailable`; the next call asks again.
 
+### A frame's call
+
+A frame's call is a fetch the frame makes itself, with its token in `Authorization`; from the
+frame's opaque origin that is a CORS request, preflighted. app-kit's `call` takes a `signal`,
+passed to the fetch: a call called off rejects with the signal's reason (an `AbortError`), not
+`Unavailable`, and is not asked again (no new token after a 401). It takes `keepalive` too, so a
+call made as the page goes (`pagehide`, or the frame removed) still leaves: the browser keeps
+the preflight and the request going without the page (Chromium, Firefox and WebKit alike). A
+browser takes about 64 KB of keepalive bodies in flight at once, and refuses one past that with
+the `TypeError` of a network failure; app-kit then sends it once more without keepalive. A
+keepalive call takes the token the frame has until that token has expired, rather than asking the
+shell for a new one a minute before: an answer from the shell would come after the page has
+gone. One whose token has expired (the frame has asked nothing for longer than a token lasts,
+5 minutes unless `BB_BOX_FRAME_TOKEN_SECONDS` says otherwise) asks the shell first, and is lost
+if the page goes before the answer.
+
 ## The members
 
 A frame asks the platform who is in the workspace, with its frame token:

@@ -55,6 +55,17 @@ export interface CallOptions {
    * Past it the call fails with `Unavailable`, as when the platform cannot be reached.
    */
   timeoutMs?: number;
+  /**
+   * Calls it off: the call rejects with the signal's reason (an `AbortError` unless the caller
+   * gave another), never `Unavailable`, and nothing more is asked for it.
+   */
+  signal?: AbortSignal;
+  /**
+   * Sends it with the browser's `keepalive`, so that it still leaves if the page goes now (on
+   * `pagehide`, or the frame removed). A browser takes about 64 KB of such bodies in flight at
+   * once; a call it refuses is sent once more without it.
+   */
+  keepalive?: boolean;
 }
 
 export interface Client<A extends Api> {
@@ -297,35 +308,55 @@ export const connect = (): Promise<Session> =>
         if (tokenWaiters.length === 1) ask(tokenAsks - 1);
       });
 
-    const currentToken = async () => {
-      if (expiresAt - Date.now() / 1000 < 60) return newToken();
+    /**
+     * The token to send with, a new one when it has under a minute left. A keepalive request
+     * takes the one it has until it has expired: it may be made as the page goes (`pagehide`),
+     * when asking the shell would not come back in time.
+     */
+    const currentToken = async (keepalive = false) => {
+      const left = expiresAt - Date.now() / 1000;
+      if (left < (keepalive ? 0 : 60)) return newToken();
       return token;
     };
 
     /**
      * A request with the token, asked again once with a new token if it answers 401. One that
-     * cannot reach the platform at all is `Unavailable`; an answer is the platform's.
+     * cannot reach the platform at all is `Unavailable`; an answer is the platform's. Once its
+     * signal has called it off, nothing more is asked for it.
      */
     const authorized = async (url: string, init: RequestInit = {}) => {
+      const reach = async (request: RequestInit) => {
+        try {
+          return await fetch(url, request);
+        } catch (error) {
+          // The caller's own abort stays an abort.
+          if (init.signal?.aborted) throw error;
+          // A browser refuses a keepalive request over its limit (about 64 KB of bodies in
+          // flight) with the TypeError of a network failure: sent once more without keepalive.
+          if (request.keepalive && error instanceof TypeError) {
+            return reach({ ...request, keepalive: false });
+          }
+          // Anything else never reached the platform.
+          throw unavailable();
+        }
+      };
       const send = async (bearer: string | undefined) => {
         if (bearer === undefined) {
           throw new BbError("Unauthenticated", "You are signed out.", 401, "platform");
         }
         const headers = new Headers(init.headers);
         headers.set("authorization", `Bearer ${bearer}`);
-        try {
-          const response = await fetch(url, { ...init, headers });
-          // The platform is there: an event connection waiting to try again tries now.
-          platformAnswered();
-          return response;
-        } catch (error) {
-          // The caller's own abort stays an abort; anything else never reached the platform.
-          if (init.signal?.aborted) throw error;
-          throw unavailable();
-        }
+        const response = await reach({ ...init, headers });
+        // The platform is there: an event connection waiting to try again tries now.
+        platformAnswered();
+        return response;
       };
-      const response = await send(await currentToken());
-      return response.status === 401 ? send(await newToken()) : response;
+      const response = await send(await currentToken(init.keepalive));
+      if (response.status !== 401) return response;
+      // Called off meanwhile: no new token is asked for. (A request made with a signal already
+      // aborted is not sent: fetch rejects with its reason.)
+      init.signal?.throwIfAborted();
+      return send(await newToken());
     };
 
     const session = (init: Message): Session => {
@@ -343,22 +374,29 @@ export const connect = (): Promise<Session> =>
           call: async (operation, input, callOptions = {}) => {
             const workspace = options.workspace ?? home;
             const limit = callOptions.timeoutMs ?? callTimeoutMs;
+            const { signal: caller, keepalive = false } = callOptions;
+            caller?.throwIfAborted();
             // A call that gets no answer (a connection left half open, say) does not wait for
-            // ever: past its limit it is Unavailable, and what it was waiting on is stopped.
+            // ever: past its limit it is Unavailable, and what it was waiting on is stopped. One
+            // its caller calls off rejects with the caller's reason.
             const abort = new AbortController();
             const late = new Promise<never>((_, reject) => {
               abort.signal.addEventListener("abort", () =>
                 reject(
-                  new BbError(
-                    "Unavailable",
-                    `No answer came from the platform in ${limit / 1000} seconds.`,
-                    503,
-                    "platform",
-                  ),
+                  caller?.aborted
+                    ? caller.reason
+                    : new BbError(
+                        "Unavailable",
+                        `No answer came from the platform in ${limit / 1000} seconds.`,
+                        503,
+                        "platform",
+                      ),
                 ),
               );
             });
             late.catch(() => undefined);
+            const callOff = () => abort.abort(caller?.reason);
+            caller?.addEventListener("abort", callOff);
             const timer = Number.isFinite(limit)
               ? setTimeout(() => abort.abort(), limit)
               : undefined;
@@ -370,6 +408,7 @@ export const connect = (): Promise<Session> =>
                   headers: { "content-type": "application/json" },
                   body: JSON.stringify(input),
                   signal: abort.signal,
+                  keepalive,
                 },
               );
               if (response.ok) return response.json();
@@ -379,6 +418,7 @@ export const connect = (): Promise<Session> =>
               return await Promise.race([answer(), late]);
             } finally {
               clearTimeout(timer);
+              caller?.removeEventListener("abort", callOff);
             }
           },
           subscribe: (topic, key, handler, options = {}) =>
