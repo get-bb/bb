@@ -69,14 +69,26 @@ it("zooms the loaded page within bounds and resets without reloading it", async 
   await using _screen = await renderDialog();
   const frame = document.querySelector("iframe")!;
   const src = frame.src;
-  for (let step = 0; step < 4; step += 1) await click("Zoom in");
+  // Zoom needs no user activation: each step is a click in the page, not a trusted click through
+  // the test's browser (13 of those, each with its own round trip and actionability wait, could
+  // outlast the 15 s a test has when the suite loads the machine; one took 7 s in a whole run).
+  const press = async (label: string, times: number) => {
+    for (let step = 0; step < times; step += 1) {
+      const shown = (button("Reset zoom").element() as HTMLElement).textContent;
+      (button(label).element() as HTMLButtonElement).click();
+      await expect
+        .poll(() => (button("Reset zoom").element() as HTMLElement).textContent)
+        .not.toBe(shown);
+    }
+  };
+  await press("Zoom in", 4);
   await expect.element(button("Zoom in")).toBeDisabled();
   expect(frame.parentElement!.style.getPropertyValue("zoom")).toBe("2");
-  for (let step = 0; step < 6; step += 1) await click("Zoom out");
+  await press("Zoom out", 6);
   await expect.element(button("Zoom out")).toBeDisabled();
   expect(frame.parentElement!.style.getPropertyValue("zoom")).toBe("0.5");
   await click("Reset zoom");
-  expect(frame.parentElement!.style.getPropertyValue("zoom")).toBe("1");
+  await expect.poll(() => frame.parentElement!.style.getPropertyValue("zoom")).toBe("1");
   expect(document.querySelector("iframe")).toBe(frame);
   expect(frame.src).toBe(src);
   expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
