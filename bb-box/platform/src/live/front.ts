@@ -72,10 +72,6 @@ export const maxHeldEvents = 1000;
 export const maxHeldBytes = 4 * 1024 * 1024;
 export const maxHeldRequests = 100;
 
-/** A request's body must have arrived this long after its headers (Node's own limit is off). */
-export const bodyMs = 30_000;
-/** An ndjson publish with no line (a blank one counts) for this long is ended. */
-export const publishIdleMs = 30_000;
 /** What one sign-in may hold open at once. */
 export const maxEventConnections = 20;
 export const maxRawConnections = 100;
@@ -521,6 +517,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
     FrontDoor,
     Effect.gen(function* () {
       const settings = yield* Settings;
+      const { bodyMs, publishIdleMs } = settings;
       const callers = yield* Callers;
       const apps = yield* Apps;
       const backends = yield* Backends;

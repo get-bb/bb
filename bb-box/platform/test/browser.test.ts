@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { chromium, firefox } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { engines } from "./engines.ts";
 import { listenAnywhere } from "./browser-suite.ts";
 import { appsDir, cleanUp, fixture, Person, type Running, withTwo } from "./platform.ts";
 
@@ -54,63 +55,66 @@ describe("a shell that is not a secure context", () => {
   });
 
   for (const engine of ["chromium", "firefox"] as const) {
-    test(`${engine}: a tab the frame opens cannot move the shell`, async () => {
-      const browser =
-        engine === "chromium"
-          ? await chromium.launch({ args: [`--host-resolver-rules=MAP ${name} 127.0.0.1`] })
-          : await firefox.launch({
-              firefoxUserPrefs: {
-                "network.dns.localDomains": name,
-                "network.dns.disableIPv6": true,
-              },
-            });
-      let reached = 0;
-      let elsewherePort = 0;
-      const elsewhere = createServer((request, response) => {
-        if (request.url === "/favicon.ico") return void response.writeHead(404).end();
-        reached++;
-        response.setHeader("content-type", "text/html");
-        response.end(
-          `<title>elsewhere</title><script>
+    test.runIf(engines.includes(engine))(
+      `${engine}: a tab the frame opens cannot move the shell`,
+      async () => {
+        const browser =
+          engine === "chromium"
+            ? await chromium.launch({ args: [`--host-resolver-rules=MAP ${name} 127.0.0.1`] })
+            : await firefox.launch({
+                firefoxUserPrefs: {
+                  "network.dns.localDomains": name,
+                  "network.dns.disableIPv6": true,
+                },
+              });
+        let reached = 0;
+        let elsewherePort = 0;
+        const elsewhere = createServer((request, response) => {
+          if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+          reached++;
+          response.setHeader("content-type", "text/html");
+          response.end(
+            `<title>elsewhere</title><script>
             try { opener.top.location = "http://127.0.0.1:${elsewherePort}/took"; } catch {}
           </script>`,
-        );
-      });
-      elsewherePort = await listenAnywhere(elsewhere);
-      try {
-        const context = await browser.newContext();
-        await context.addCookies(
-          [...ada.cookies].map(([cookie, value]) => ({
-            name: cookie,
-            value,
-            domain: name,
-            path: "/",
-          })),
-        );
-        const page = await context.newPage();
-        const shell = `http://${name}:${platform.port}`;
-        await page.goto(`${shell}/a/loose/`);
-        await page.frameLocator("iframe.app-frame").locator("#copy").waitFor();
-        expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
-        expect(await page.locator("iframe.app-frame").getAttribute("sandbox")).not.toContain(
-          "allow-popups-to-escape-sandbox",
-        );
-        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
-        const [away] = await Promise.all([
-          context.waitForEvent("page"),
-          app.evaluate(
-            (url) => void window.open(url, "_blank"),
-            `http://127.0.0.1:${elsewherePort}/`,
-          ),
-        ]);
-        await expect.poll(() => reached).toBe(1);
-        await page.waitForTimeout(1000);
-        expect(page.url()).toBe(`${shell}/a/loose/`);
-        await away.close();
-      } finally {
-        elsewhere.close();
-        await browser.close();
-      }
-    });
+          );
+        });
+        elsewherePort = await listenAnywhere(elsewhere);
+        try {
+          const context = await browser.newContext();
+          await context.addCookies(
+            [...ada.cookies].map(([cookie, value]) => ({
+              name: cookie,
+              value,
+              domain: name,
+              path: "/",
+            })),
+          );
+          const page = await context.newPage();
+          const shell = `http://${name}:${platform.port}`;
+          await page.goto(`${shell}/a/loose/`);
+          await page.frameLocator("iframe.app-frame").locator("#copy").waitFor();
+          expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+          expect(await page.locator("iframe.app-frame").getAttribute("sandbox")).not.toContain(
+            "allow-popups-to-escape-sandbox",
+          );
+          const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+          const [away] = await Promise.all([
+            context.waitForEvent("page"),
+            app.evaluate(
+              (url) => void window.open(url, "_blank"),
+              `http://127.0.0.1:${elsewherePort}/`,
+            ),
+          ]);
+          await expect.poll(() => reached).toBe(1);
+          await page.waitForTimeout(1000);
+          expect(page.url()).toBe(`${shell}/a/loose/`);
+          await away.close();
+        } finally {
+          elsewhere.close();
+          await browser.close();
+        }
+      },
+    );
   }
 });

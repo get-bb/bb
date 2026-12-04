@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter @do-code/daemon run build && node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/catalog.ts && pnpm --filter @do-code/web run build && node scripts/frontend.ts",
+    "build": "pnpm --filter @do-code/daemon run build && pnpm build:workspace",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:workspace": "node --experimental-transform-types --disable-warning=ExperimentalWarning scripts/catalog.ts && pnpm --filter @do-code/web run build && node scripts/frontend.ts"
   },
   "dependencies": {
     "@bb-box/app-kit": "workspace:*",

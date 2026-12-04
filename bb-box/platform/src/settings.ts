@@ -44,6 +44,9 @@ export interface SettingsShape {
   readonly largeBodyMs: number;
   /** How long a backend has to begin its answer to an open request that has all come. */
   readonly openAnswerMs: number;
+  /** No production switch: a smaller deadline is supplied only by the test launcher. */
+  readonly bodyMs: number;
+  readonly publishIdleMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -114,6 +117,8 @@ export const readSettings = (
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,
     openAnswerMs: 60_000,
+    bodyMs: 30_000,
+    publishIdleMs: 30_000,
   };
 };
 

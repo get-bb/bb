@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter @do-code/daemon run build && node scripts/catalog.ts && vite build",
+    "build": "pnpm --filter @do-code/daemon run build && pnpm build:workspace",
     "build:page": "vite build",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:workspace": "node scripts/catalog.ts && vite build"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",

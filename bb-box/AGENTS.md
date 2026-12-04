@@ -36,16 +36,10 @@ change the page in the same commit and say why in the commit message.
   is not done until its "how we know" passes and `pnpm check` passes.
 - The checks: `pnpm check`, `pnpm check:package`, `pnpm check:do-code` and
   `pnpm check:do-code-web`. Their browser tests run in the engines `BB_BOX_ENGINES` names, a
-  comma list (`chromium`, `chromium,webkit`); unset, all three. Check your own commits with
-  `BB_BOX_ENGINES=chromium` and the suites of the area you touched; the run in all three, of all
-  four suites, is the lead's at each merge (`pnpm check:all` runs the four from one build). A
-  browser test that exists because engines differ (the frame's sandbox and boundary, navigation
-  and the address, focus, the clipboard, popups, uploads, reconnecting) runs in all three
-  whatever `BB_BOX_ENGINES` says: loop over `everyEngine` and write it `test`; any other test in
-  such a loop is written `inEngines(engine)` (`platform/test/browsers.ts`). Add or extend one of
-  those when you change something at that boundary. A suite's engines run side by side, one
-  file per engine (`platform/test/browser-*.test.ts`; `enginePort` in browsers.ts for a fixed
-  port each).
+  comma list (`chromium`, `chromium,webkit`); unset, Chromium. After merging, run all four
+  suites with `BBX_POST_MERGE=1 gate.sh ...` (locally, `BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`). Keep every boundary assertion in both
+  the blocking Chromium run and each applicable engine of the post-merge matrix. A suite's
+  engines run side by side, one file per engine (`enginePort` for a fixed port per engine).
 - One commit per step on the `bb-box` branch. Never push, and never touch `main`.
 - Format with oxfmt, never prettier.
 - In anything a person reads, UI or prose: plain words, no "·" separators, minimal UI.

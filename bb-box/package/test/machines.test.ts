@@ -65,7 +65,7 @@ test("the server's computer is the owner's, and her thread runs a command there 
       const { status, body } = await asAda("machines.list", {});
       if (status !== 200) return false;
       server = (body.machines as Listed[]).find((one) => one.name === "server" && one.online);
-      return server !== undefined;
+      return server?.report !== undefined;
     }, 60_000);
     expect(server!.report?.home).toBe(home);
     const listed = await asBea("machines.list", {});

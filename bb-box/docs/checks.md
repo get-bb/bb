@@ -1,0 +1,54 @@
+# Checking a change
+
+Work in `bb-box/` with Node 24 and pnpm 11. Install and build once (`pnpm install
+--frozen-lockfile && pnpm build`). Rebuild when the shell, either app's bundled page, a catalog,
+wasm or daemon changes. These loops use that build; the remote gate **always builds from clean**.
+Export `BB_BOX_TEST_PORT` to the start of your assigned 100-port range first. Never reuse
+another engineer's block. In the page loop the frame lanes use +60/+66/+72/+78 and the Inbox +90.
+
+| Working on | Engineer's loop |
+|---|---|
+| Platform | `pnpm loop platform` (or `pnpm loop platform test/shell-guard.test.ts` for that boundary) |
+| Machines | `pnpm loop machines` |
+| Do Code platform app | `pnpm loop app` |
+| Do Code server and plugins | `pnpm loop server` (includes types, and gives tests private homes) |
+| Page across the shell/frame boundary | `pnpm loop page` (or `pnpm loop page blocking-files` for uploads) |
+
+`pnpm check:do-code-web` also checks the web, client and shared types and unit/component tests.
+`pnpm check:all` runs the four suites from one build. These use Chromium unless explicitly told
+otherwise. No permissions, privacy, pairing, masking or sandbox assertion is optional in the
+blocking Chromium suite for its area.
+
+## Remote gates
+
+Install `tools/gate.sh` alongside (not over) the original `check-on-omarchy.sh` on bee. Use
+`gate.sh <worktree> <rev> <tag> [check package docode web]`. Explicit suites override mapping.
+Default selection reads `tools/gate-map.sh` at the **candidate hash** and diffs both sides of
+renames and deletions against the local `origin/bb-box` ref. The lead updates that ref before
+gating. A missing base, non-ancestor, empty diff, or unknown path runs all four suites.
+
+| Changed path | Suites |
+|---|---|
+| `apps/machines/`, `apps/hello/`, `package/` | check, package |
+| `apps/do-code/`, `do-code/apps/web/`, `do-code/check-web.ts` | check, package, web |
+| `do-code/check.ts`, `do-code/plugins/test/`, `do-code/packages/server/test/` | check, docode |
+| Shared code, platform, dependencies, config, runner, anything unclassified | all four |
+
+Use the union for mixed changes. The tradeoff for Machines-only changes is that a change in a
+Machines UI assumed by the Do Code frame might not be seen before merge; the packaged two-user
+journey and the app tests still block. Explicitly request `web` for cross-app UI changes. Treat
+code used outside its classified directory as shared when editing this map.
+
+After merge run `BBX_POST_MERGE=1 gate.sh <worktree> <merged-hash> <tag>`. This bypasses the
+map and runs all four suites, all three engines, the full-length upload/request deadlines,
+long command, timing probes, settings-page sweep and draft/settings cross-tab journey. Run it
+as **non-blocking**: a failing assertion opens work, not a hold on the next merge. Locally:
+`BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`.
+
+For a reliability measurement `BBX_GATE_PAIR=1 gate.sh ...` runs two full clean gates on that
+hash with separate source trees, ports, temp files and logs, inside *one* nice-10, weight-25,
+800%-quota scope. Both must succeed. A peer's logs are suffixed `-peer-<step>.log`, its status
+`-peer-status.log`. The normal gate still queues fairly with users of the old runner. Queue time
+is an explicit field, not an improvement in suite execution time.
+
+On omarchy, each clean copy reserves 300 ports: platform +0, package +60, web fixtures +96..133, Machines +160 and Do Code app +230. The latter two no longer queue for the platform suite's eight random blocks. Remote test workers are bounded (platform 4, Machines 2, app 3); local per-area loops still use only their assigned 100 ports.

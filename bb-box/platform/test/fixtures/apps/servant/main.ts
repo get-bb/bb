@@ -22,6 +22,7 @@ serve(
   {
     whoami: (_, caller) => seen(caller),
     wait: async ({ ms }) => {
+      if (ms === 30_000) console.log("servant: long call is held");
       peak = Math.max(peak, ++holding);
       try {
         await new Promise((resolve) => setTimeout(resolve, ms));

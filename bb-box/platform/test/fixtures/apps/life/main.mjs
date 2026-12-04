@@ -7,7 +7,7 @@
  * a test to publish as this start (after its "started", which is then held first) or to end it
  * before it is routed.
  */
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer, request as httpRequest } from "node:http";
 
@@ -41,11 +41,11 @@ createServer((request, response) => {
   );
   publish.on("error", (error) => console.log(`life: published ${error}`));
   // Sent: a test's publish as this start comes after it.
-  publish.on("finish", () =>
-    writeFileSync(
-      join(process.env["BB_DATA_DIR"], "start.json"),
-      JSON.stringify({ token, pid: process.pid }),
-    ),
-  );
+  publish.on("finish", () => {
+    const target = join(process.env["BB_DATA_DIR"], "start.json");
+    const writing = `${target}.${process.pid}`;
+    writeFileSync(writing, JSON.stringify({ token, pid: process.pid }));
+    renameSync(writing, target);
+  });
   publish.end(JSON.stringify({ topic: "said", event: { type: "started" } }));
 });

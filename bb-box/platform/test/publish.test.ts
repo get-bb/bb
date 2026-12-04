@@ -9,13 +9,16 @@ import { request as httpRequest } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { appsDir, cleanUp, frameCall, helloApp, type Running, withTwo } from "./platform.ts";
 
+// Post-merge runs use the unmodified production launcher at its real deadlines.
+const shortDeadlines = process.env.BB_BOX_EXTENDED !== "1";
+const span = (ms: number) => (shortDeadlines ? ms / 10 : ms);
 let platform: Running;
 let ws: string;
 let frameToken: string;
 let appToken: string;
 
 beforeAll(async () => {
-  const two = await withTwo({ apps: appsDir(helloApp) });
+  const two = await withTwo({ shortDeadlines, apps: appsDir(helloApp) });
   ({ platform, workspace: ws } = two);
   await platform.waitFor(/\[hello\] ready/);
   frameToken = await two.ada.frameToken("hello");
@@ -83,9 +86,9 @@ describe("body time limits", { timeout: 90_000 }, () => {
           clearInterval(timer);
           body.end();
         }
-      }, 3000);
+      }, span(3000));
     });
-    expect(answer.at).toBeGreaterThan(65_000);
+    expect(answer.at).toBeGreaterThan(span(65_000));
     expect(answer.status).toBe(200);
     expect(answer.body.count).toBe(22);
   });
@@ -94,8 +97,8 @@ describe("body time limits", { timeout: 90_000 }, () => {
     const answer = await slow("/bb/publish", publishing(), (body) => body.write(line(-1)));
     expect(answer.status).toBe(408);
     expect(answer.body.error.name).toBe("TimedOut");
-    expect(answer.at).toBeGreaterThan(29_000);
-    expect(answer.at).toBeLessThan(33_000);
+    expect(answer.at).toBeGreaterThan(span(29_000));
+    expect(answer.at).toBeLessThan(span(33_000));
   });
 
   test.concurrent("an ndjson publish that sends part of a line every 3 s, never ending it, is ended at 30 s", async () => {
@@ -105,13 +108,13 @@ describe("body time limits", { timeout: 90_000 }, () => {
       body.write('{"topic":"counter","event":{"type":"count","value":1');
       // Digits of a value that never ends, for 45 s (then nothing, still not ended).
       let n = 0;
-      timer = setInterval(() => (++n < 15 ? body.write("1") : clearInterval(timer)), 3000);
+      timer = setInterval(() => (++n < 15 ? body.write("1") : clearInterval(timer)), span(3000));
     });
     clearInterval(timer);
     expect(answer.status).toBe(408);
     expect(answer.body.error.name).toBe("TimedOut");
-    expect(answer.at).toBeGreaterThan(29_000);
-    expect(answer.at).toBeLessThan(33_000);
+    expect(answer.at).toBeGreaterThan(span(29_000));
+    expect(answer.at).toBeLessThan(span(33_000));
   });
 
   test.concurrent("a publish refused before its body is read is closed after five seconds, though the body keeps coming", async () => {
@@ -162,8 +165,8 @@ describe("body time limits", { timeout: 90_000 }, () => {
       (body) => body.write('{"topic":'),
     );
     expect(answer.status).toBe(408);
-    expect(answer.at).toBeGreaterThan(29_000);
-    expect(answer.at).toBeLessThan(33_000);
+    expect(answer.at).toBeGreaterThan(span(29_000));
+    expect(answer.at).toBeLessThan(span(33_000));
   });
 
   test.concurrent("a call whose body stops coming is cut off at 30 s", async () => {
@@ -173,7 +176,7 @@ describe("body time limits", { timeout: 90_000 }, () => {
       (body) => body.write("{"),
     );
     expect(answer.status).toBe(408);
-    expect(answer.at).toBeGreaterThan(29_000);
-    expect(answer.at).toBeLessThan(33_000);
+    expect(answer.at).toBeGreaterThan(span(29_000));
+    expect(answer.at).toBeLessThan(span(33_000));
   });
 });

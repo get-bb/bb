@@ -78,9 +78,9 @@ export function watchRequests(page: Page) {
      * for a second: a document left in the middle of a fetch reports it as an error in Firefox
      * and WebKit, which is the test's doing. Throws if that does not come within `timeoutMs`.
      */
-    async quiet(timeoutMs = 60_000) {
+    async quiet(timeoutMs = 60_000, settleMs = 1_000) {
       const until = Date.now() + timeoutMs;
-      while (open.size > 0 || Date.now() - last < 1_000) {
+      while (open.size > 0 || Date.now() - last < settleMs) {
         if (Date.now() > until)
           throw new Error(
             `Still on their way: ${[...open]

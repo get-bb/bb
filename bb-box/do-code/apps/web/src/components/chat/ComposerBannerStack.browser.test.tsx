@@ -91,7 +91,11 @@ it("keeps only the usage limit attached while an active goal waits in the collap
     "Usage limit reached",
   );
 
-  await page.getByRole("button", { name: "Show other notices" }).click();
+  // A mouse moving toward the button opens the stack on pointerenter, which hides
+  // the button before pointerdown. Use its real keyboard activation; test hover below.
+  const peek = page.getByRole("button", { name: "Show other notices" });
+  (peek.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
   await expect.element(goal).toBeVisible();
   await expect.element(limit).toBeVisible();
   await expect.poll(visibleBanners).toHaveLength(2);
@@ -100,6 +104,9 @@ it("keeps only the usage limit attached while an active goal waits in the collap
   await expect.element(goal).not.toBeVisible();
   await expect.element(limit).toBeVisible();
   expect(visibleBanners()).toHaveLength(1);
+  // And the pointer opens the stack without needing to click the now-hidden control.
+  await userEvent.hover(peek);
+  await expect.element(goal).toBeVisible();
 });
 
 it("reveals the full running command only while its title is clipped", async () => {

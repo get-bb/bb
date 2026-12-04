@@ -80,6 +80,8 @@ test("an address counts the same however it is written", () => {
 });
 
 test("the platform's own caps", () => {
+  const { bodyMs, publishIdleMs, openAnswerMs } = readSettings([], {});
+  expect([bodyMs, publishIdleMs, openAnswerMs]).toEqual([30_000, 30_000, 60_000]);
   expect([defaultOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([50, 256, 10_000]);
 });
 

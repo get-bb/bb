@@ -1,5 +1,5 @@
 import type { JobSummary, Resource, RowPart, ThreadState, ThreadSummary } from "@do-code/protocol";
-import { execFileSync } from "node:child_process";
+import { testSleeper } from "../../../tools/test-sleeper.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -181,33 +181,24 @@ describe("background commands on a machine with real programs", () => {
   it("stops what a thread left running when its creator is removed", async () => {
     await bb.person("ann");
     const thread = await newThread(bb, "ann", { private: false });
-    // A number of seconds nothing else here sleeps for, to find it among the processes by.
-    const command = "sleep 2741";
-    const started = await callTool(
-      bb,
-      thread.id,
-      "bash",
-      { command, run_in_background: true },
-      "ann",
-    );
-    expect(started.call.output).toContain("Started in the background as b1");
-    const alive = () => {
-      try {
-        execFileSync("pgrep", ["-f", command]);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    expect(alive()).toBe(true);
+    const { command, alive, cleanUp: stopOwn } = testSleeper(2741);
     try {
+      const started = await callTool(
+        bb,
+        thread.id,
+        "bash",
+        { command, run_in_background: true },
+        "ann",
+      );
+      expect(started.call.output).toContain("Started in the background as b1");
+
+      await expect.poll(alive).toBe(true);
       await bb.remove("ann");
       for (let tries = 0; alive() && tries < 200; tries++) await pause(50);
       expect(alive()).toBe(false);
       expect(await jobsOf(bb, thread.id)).toMatchObject([{ id: "b1", status: "stopped" }]);
     } finally {
-      // Not left behind by a run of this test that fails.
-      if (alive()) execFileSync("pkill", ["-f", command]);
+      stopOwn();
     }
   }, 40_000);
 
@@ -219,7 +210,8 @@ describe("background commands on a machine with real programs", () => {
     expect(moved.call.status).toBe("done");
     expect(moved.call.output).toContain("early");
     expect(moved.call.output).toContain("moved to the background as b1");
-    expect(moved.call.output).not.toContain("late");
+    // Match an output line, not the path to the log (which may include “isolated”).
+    expect(moved.call.output).not.toMatch(/^late$/m);
     await say(bb, thread.id, "carry on");
     const after = await bb.follow(
       "sawyer",
@@ -229,7 +221,7 @@ describe("background commands on a machine with real programs", () => {
     const [row] = rowsOf(after);
     expect(row).toMatchObject({ status: "error" });
     expect(row!.data).toMatchObject({ id: "b1", status: "failed", exitCode: 7 });
-    expect((row!.data as CommandEnded).output).toContain("late");
+    expect((row!.data as CommandEnded).output).toMatch(/^late$/m);
   }, 40_000);
 
   it("lists background commands for the agent, shows what one printed, and stops it", async () => {
