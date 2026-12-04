@@ -21,7 +21,10 @@ describe("thread tokens", () => {
         tokens.verify({ threadId: thread.id, token: tokens.issue(other.id) }),
       ).toBe(false);
       expect(
-        tokens.verify({ threadId: thread.id, token: `${token.slice(0, -1)}A` }),
+        tokens.verify({
+          threadId: thread.id,
+          token: `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`,
+        }),
       ).toBe(false);
       expect(tokens.verify({ threadId: thread.id, token: "" })).toBe(false);
       expect(tokens.verify({ threadId: "thr_missing", token })).toBe(false);
