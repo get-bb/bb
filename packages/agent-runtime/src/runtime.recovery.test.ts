@@ -1054,7 +1054,10 @@ describe("runtime recovery hints", () => {
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_rcvrprmpta",
       input: [promptTextInput({ text: "recover:restartRecommended" })],
-      options: fullRuntimeOptions,
+      options: {
+        ...fullRuntimeOptions,
+        providerOptions: { scripted: { turnStartResponseDelayMs: 200 } },
+      },
       threadId: "t-prompted",
     });
     await waitForThreadTurnCompleted({ events, threadId: "t-prompted" });
