@@ -153,7 +153,7 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
       </SettingsSection>
 
       {/* The rules are the owner's: a member is not shown them. */}
-      {list.data !== undefined && state.isOwner ? (
+      {list.data?.rules !== undefined && state.isOwner ? (
         <RulesSection
           state={state}
           rules={list.data.rules}

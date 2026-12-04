@@ -57,8 +57,10 @@ export interface WorktreeList {
   readonly worktrees: ReadonlyArray<Worktree>;
   /** Computers that could not be asked, with why: their worktrees are listed as last known. */
   readonly unreachable: ReadonlyArray<{ machineId: string; machine: string; reason: string }>;
-  readonly rules: WorktreeRules;
-  readonly lastRun: WorktreeReport | null;
+  /** The owner's alone: absent from a member's answer. */
+  readonly rules?: WorktreeRules;
+  /** The last sweep or removal by the rules, the owner's alone like them. */
+  readonly lastRun?: WorktreeReport | null;
 }
 
 export const worktreesApi = {

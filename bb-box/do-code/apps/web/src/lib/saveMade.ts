@@ -6,9 +6,12 @@
 // the upload is let go once the save has had time to begin. It is placed as `brief`, so one
 // this page could not let go of (closed before the minute) is swept within the hour.
 import { inFrame, SAVE_FRAME_KEPT_MS, saveByLink } from "../frame";
-import { linkOf } from "../state/pages";
+import { isPageMissing, linkOf } from "../state/pages";
 import { deleteUpload, placeUpload } from "../state/uploads";
 import { uploadBytes } from "./attachmentUploadQueue";
+
+/** Said when the file was gone before its link was made. */
+export const GONE_BEFORE_SAVED = "The file was gone before it could be saved. Try again.";
 
 /** How long a `blob:` address is kept: revoked sooner, some browsers cut the save. */
 const BLOB_KEPT_MS = 30_000;
@@ -37,6 +40,10 @@ export async function saveMade(name: string, contentType: string, contents: stri
       _tag: "attachment",
       attachmentId: place.id,
       disposition: "attachment",
+    }).catch((error: unknown) => {
+      // Gone between its upload and its link (deleted, or swept): the backend links nothing.
+      if (isPageMissing(error)) throw new Error(GONE_BEFORE_SAVED);
+      throw error;
     });
     saveByLink(new URL(link.url, window.location.href).href);
   } finally {
