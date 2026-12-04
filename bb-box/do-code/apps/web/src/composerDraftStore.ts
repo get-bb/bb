@@ -129,6 +129,12 @@ export interface ComposerImageAttachment extends Omit<ChatImageAttachment, "prev
 export interface ComposerFileAttachment extends Omit<ChatFileAttachment, "previewUrl"> {
   file: File | null;
   uploadedAttachmentId?: string;
+  /**
+   * do-code: the backend refused it (its place, or its post). Shown until it is taken off, and
+   * never kept with the draft: attached again it would be refused again, so it is not one to
+   * "attach again" after a reload.
+   */
+  refused?: true;
 }
 
 export function composerFileNeedsReattach(file: ComposerFileAttachment): boolean {
@@ -398,6 +404,7 @@ interface ComposerDraftStoreState {
   ) => string[];
   removeFile: (threadRef: ComposerThreadTarget, fileId: string) => void;
   setFileUpload: (threadRef: ComposerThreadTarget, fileId: string, attachmentId: string) => void;
+  markFileRefused: (threadRef: ComposerThreadTarget, fileId: string) => void;
   markFileUploadMissing: (
     threadRef: ComposerThreadTarget,
     fileId: string,
@@ -1238,6 +1245,20 @@ function migratePersistedComposerDraftStoreState(
   );
 }
 
+function withoutRefusedFiles(draft: ComposerThreadDraftState): ComposerThreadDraftState {
+  const refused = draft.files.filter((file) => file.refused === true);
+  if (refused.length === 0) return draft;
+  return {
+    ...draft,
+    prompt: refused.reduce(
+      (prompt, file) =>
+        removeInlineContextReference(prompt, fileContextReference(file).contextId).prompt,
+      draft.prompt,
+    ),
+    files: draft.files.filter((file) => file.refused !== true),
+  };
+}
+
 export function partializeComposerDraftStoreState(
   state: ComposerDraftStoreState,
 ): PersistedComposerDraftStoreState {
@@ -1254,13 +1275,15 @@ export function partializeComposerDraftStoreState(
   const persistedDraftsByThreadKey: DeepMutable<
     PersistedComposerDraftStoreState["draftsByThreadKey"]
   > = {};
-  for (const [threadKey, draft] of Object.entries(state.draftsByThreadKey)) {
+  for (const [threadKey, kept] of Object.entries(state.draftsByThreadKey)) {
     if (typeof threadKey !== "string" || threadKey.length === 0) {
       continue;
     }
     if (state.draftThreadsByThreadKey[threadKey] !== undefined && !keptSessionKeys.has(threadKey)) {
       continue;
     }
+    // do-code: a file the backend refused is not kept, nor its place in the words.
+    const draft = withoutRefusedFiles(kept);
     if (
       draft.prompt.length === 0 &&
       draft.persistedAttachments.length === 0 &&
@@ -2239,13 +2262,35 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ...state.draftsByThreadKey,
                 [threadKey]: {
                   ...current,
+                  files: current.files.map((entry) => {
+                    if (entry.id !== fileId) return entry;
+                    // do-code: taken after all (tried again): kept like any other.
+                    const { refused: _refused, ...taken } = entry;
+                    return { ...taken, uploadedAttachmentId: attachmentId };
+                  }),
+                },
+              },
+            };
+          });
+        },
+        markFileRefused: (threadRef, fileId) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) {
+            return;
+          }
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            const file = current?.files.find((entry) => entry.id === fileId);
+            if (!current || !file || file.refused === true) {
+              return state;
+            }
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...current,
                   files: current.files.map((entry) =>
-                    entry.id === fileId
-                      ? {
-                          ...entry,
-                          uploadedAttachmentId: attachmentId,
-                        }
-                      : entry,
+                    entry.id === fileId ? { ...entry, refused: true as const } : entry,
                   ),
                 },
               },
