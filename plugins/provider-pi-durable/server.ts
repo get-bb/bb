@@ -1,13 +1,34 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { createPiBridge, reportProblem } from "./src/bridge.js";
+import { ApprovalSignal, createApprovalGate } from "./src/approvals.js";
+import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
 import { createEchoModels } from "./src/echo-model.js";
-import { createThreadHarnesses } from "./src/harness.js";
+import { createThreadHarnesses, PI_CONTEXT } from "./src/harness.js";
+import {
+  machineHostContract,
+  machineHostSignals,
+} from "./src/machine-contract.js";
+import { createMachineTools } from "./src/machine-tools.js";
+import { createMachines, type PermissionMode } from "./src/machines.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
 export default function plugin(bb: BbPluginApi): void {
   const echo = createEchoModels();
-  const tools: AgentTool[] = [waitTool];
+  const machines = createMachines(() => bb.sdk.hosts.list());
+  const tools: AgentTool[] = [
+    waitTool,
+    ...createMachineTools({
+      client: bb.hosts.experimental_client({
+        contract: machineHostContract,
+        experimental_signals: machineHostSignals,
+      }),
+      machines,
+    }),
+  ];
+  const toolsExtension = {
+    name: "bb.tools",
+    tools: tools.map((entry) => entry.tool),
+  };
   const log = (message: string, detail?: unknown): void => {
     bb.log.warn(
       detail === undefined
@@ -18,22 +39,62 @@ export default function plugin(bb: BbPluginApi): void {
   const registered = bb.providers.register({
     ...providerDeclaration,
     experimental_placement: "server",
-    experimental_serverBridge: (host) =>
-      createPiBridge({
+    experimental_serverBridge: (host) => {
+      const permissionModes = new Map<string, PermissionMode>();
+      const approvals = createApprovalGate({
+        machines,
+        permissionModeOf: (threadId) => permissionModes.get(threadId),
+        abandoned: () => bridge.disposed(),
+        log,
+        ask: async (threadId, question) => {
+          await bridge.syncNow(threadId);
+          const resolution = await host.requestInteraction({
+            threadId,
+            providerTurnId: null,
+            payload: {
+              kind: "approval",
+              subject: {
+                kind: "command",
+                itemId: `tool:${question.callId}`,
+                command: question.command,
+                cwd: `${question.machineName}:${question.cwd ?? "~"}`,
+                actions: [],
+                sessionGrant: null,
+              },
+              reason: `Run on ${question.machineName}`,
+              availableDecisions: ["allow_once", "deny"],
+            },
+          });
+          return "decision" in resolution && resolution.decision !== "deny";
+        },
+        answer: async (threadId, taskId, callId, allow) => {
+          await bridge
+            .opened(threadId)
+            ?.harness.signal(
+              taskId,
+              ApprovalSignal,
+              callId,
+              { allow },
+              PI_CONTEXT,
+            );
+        },
+      });
+      const bridge: PiBridge = createPiBridge({
         harnesses: createThreadHarnesses({
           directory: bb.storage.experimental_directory(),
-          extensions: [
-            { name: "bb.tools", tools: tools.map((entry) => entry.tool) },
-          ],
+          extensions: (threadId) => [toolsExtension, approvals(threadId)],
           resolveModels: () => echo.models,
           onReport: reportProblem(log),
         }),
         host,
         log,
+        permissionModes,
         presenters: new Map(
           tools.map((entry) => [entry.tool.name, entry.presenter]),
         ),
-      }),
+      });
+      return bridge;
+    },
   });
   bb.onDispose(() => {
     registered.dispose();

@@ -38,7 +38,7 @@ export interface ThreadHarness {
 
 export interface ThreadHarnessesArgs {
   directory: string;
-  extensions: readonly Extension[];
+  extensions: (threadId: string) => readonly Extension[];
   resolveModels: () => Models;
   onReport: (threadId: string, report: Report) => void;
 }
@@ -58,10 +58,6 @@ function storageFileName(threadId: string): string {
 export function createThreadHarnesses(
   args: ThreadHarnessesArgs,
 ): ThreadHarnesses {
-  const registry = createRegistry();
-  for (const extension of args.extensions) {
-    registry.install(defineExtension(extension));
-  }
   const open = new Map<string, Promise<ThreadHarness>>();
   const settled = new Map<string, ThreadHarness>();
   const directory = join(args.directory, "threads");
@@ -75,6 +71,10 @@ export function createThreadHarnesses(
     model: ModelRef | null,
   ): Promise<ThreadHarness> {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const registry = createRegistry();
+    for (const extension of args.extensions(threadId)) {
+      registry.install(defineExtension(extension));
+    }
     const harness = await Harness.open(
       await openNodeSqliteStorage(pathOf(threadId)),
       {

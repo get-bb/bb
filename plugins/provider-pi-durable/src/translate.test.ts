@@ -5,6 +5,7 @@ import {
   type RunView,
   type TranscriptEntry,
   type TranscriptMessage,
+  withoutHarnessBlock,
 } from "./translate.js";
 
 const USAGE = {
@@ -292,5 +293,33 @@ describe("RunTranslator", () => {
       "turn.boundary interrupted",
     ]);
     expect(run.finished).toBe(true);
+  });
+});
+
+describe("withoutHarnessBlock", () => {
+  it("shows what pi-durable said about a call without the wrapper it adds for the model", () => {
+    const blocked = [
+      {
+        code: "blocked",
+        severity: "error",
+        message: "Tool call blocked: no",
+      },
+    ];
+    expect(
+      withoutHarnessBlock(
+        "<harness>\n[error] Tool call blocked: no\n</harness>",
+        blocked,
+      ),
+    ).toBe("Tool call blocked: no");
+    expect(
+      withoutHarnessBlock(
+        "partial output\n<harness>\n[error] Tool call blocked: no\n</harness>",
+        blocked,
+      ),
+    ).toBe("partial output\nTool call blocked: no");
+    expect(withoutHarnessBlock("plain", [])).toBe("plain");
+    expect(withoutHarnessBlock("<harness>other</harness>", blocked)).toBe(
+      "<harness>other</harness>",
+    );
   });
 });

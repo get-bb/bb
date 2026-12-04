@@ -1089,8 +1089,10 @@ export class PendingInteractionLifecycle {
         "Server-placed provider no longer waits for this interaction",
       );
     }
-    this.completeResolvingInteractionWithoutAck(args.interaction.id);
-    return getPendingInteraction(this.deps.db, args.interaction.id) ?? updated;
+    queueMicrotask(() =>
+      this.completeResolvingInteractionWithoutAck(args.interaction.id),
+    );
+    return updated;
   }
 
   private startInteractiveResolveCommand(

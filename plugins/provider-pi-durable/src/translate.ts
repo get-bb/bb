@@ -19,6 +19,7 @@ export interface ToolResultView {
   isError: boolean;
   details: unknown;
   durationMs: number | undefined;
+  codes: readonly string[];
 }
 
 export interface ToolClose {
@@ -28,6 +29,25 @@ export interface ToolClose {
   exitCode?: number;
   aggregatedOutput?: string;
   approvalStatus?: "denied";
+}
+
+export const CUT_OFF_CODE = "cut_off";
+
+const CUT_SHORT_CODES = new Set([
+  CUT_OFF_CODE,
+  "interrupted",
+  "aborted",
+  "abandoned",
+  "restart_limit",
+]);
+
+export function toolEndStatus(
+  result: ToolResultView,
+): "completed" | "failed" | "interrupted" {
+  if (result.codes.some((code) => CUT_SHORT_CODES.has(code))) {
+    return "interrupted";
+  }
+  return result.isError ? "failed" : "completed";
 }
 
 export interface ToolPresenter {
@@ -66,11 +86,37 @@ export interface TranscriptMessage {
   durationMs?: number;
 }
 
+export interface ToolDiagnosticView {
+  code?: string;
+  severity?: string;
+  message?: string;
+}
+
+export function withoutHarnessBlock(
+  text: string,
+  diagnostics: readonly ToolDiagnosticView[],
+): string {
+  if (diagnostics.length === 0) {
+    return text;
+  }
+  const block = `<harness>\n${diagnostics
+    .map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message}`)
+    .join("\n")}\n</harness>`;
+  if (!text.endsWith(block)) {
+    return text;
+  }
+  const said = diagnostics.map((diagnostic) => diagnostic.message ?? "");
+  return [text.slice(0, -block.length).trimEnd(), ...said]
+    .filter((part) => part.length > 0)
+    .join("\n");
+}
+
 export interface TranscriptEntry {
   id: number;
   kind: string;
   byTaskId?: number;
   model?: readonly TranscriptMessage[];
+  data?: { diagnostics?: readonly ToolDiagnosticView[] };
 }
 
 export interface LiveToolSlot {
@@ -124,7 +170,7 @@ export const DEFAULT_TOOL_PRESENTER: ToolPresenter = {
         ? {}
         : { durationMs: result.durationMs }),
     },
-    status: result.isError ? "failed" : "completed",
+    status: toolEndStatus(result),
     resultText: result.text,
   }),
 };
@@ -254,6 +300,7 @@ export class RunTranslator {
           isError: true,
           details: null,
           durationMs: undefined,
+          codes: [],
         }),
         status: outcome.status === "interrupted" ? "interrupted" : "failed",
       });
@@ -322,7 +369,12 @@ export class RunTranslator {
       return;
     }
     if (entry.kind === "pi.tool-result" && message.toolCallId !== undefined) {
-      this.#toolResult(message.toolCallId, message, out);
+      this.#toolResult(
+        message.toolCallId,
+        message,
+        entry.data?.diagnostics ?? [],
+        out,
+      );
     }
   }
 
@@ -502,6 +554,7 @@ export class RunTranslator {
   #toolResult(
     callId: string,
     message: TranscriptMessage,
+    diagnostics: readonly ToolDiagnosticView[],
     out: ThreadDelta[],
   ): void {
     const key = `tool:${callId}`;
@@ -514,10 +567,13 @@ export class RunTranslator {
       kind: "item.close",
       key: { providerItemId: key },
       ...item.presenter.close(item.call, {
-        text: messageText(message),
+        text: withoutHarnessBlock(messageText(message), diagnostics),
         isError: message.isError === true,
         details: message.details ?? null,
         durationMs: message.durationMs,
+        codes: diagnostics.flatMap((diagnostic) =>
+          diagnostic.code === undefined ? [] : [diagnostic.code],
+        ),
       }),
     });
   }

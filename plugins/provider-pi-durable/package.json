@@ -14,7 +14,8 @@
     "branding": {
       "icon": "Server"
     },
-    "server": "./server.ts"
+    "server": "./server.ts",
+    "host": "./host.ts"
   },
   "keywords": [
     "bb-plugin"
