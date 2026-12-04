@@ -22,6 +22,7 @@ import {
   unknownOperation,
 } from "./errors.ts";
 import { maxCallBytes } from "./http/common.ts";
+import { personalEnded } from "./personal-tokens.ts";
 import { validate } from "./schema.ts";
 
 /** How many calls one start of a backend, or one token, may have in flight. */
@@ -62,11 +63,13 @@ export const endedFor = (caller: Caller) =>
       ? unauthenticated(
           "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
         )
-      : caller.running()
-        ? unknownMember(
-            `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
-          )
-        : unauthenticated("This start of the calling backend has ended.");
+      : caller.via === "personal"
+        ? unauthenticated(personalEnded)
+        : caller.running()
+          ? unknownMember(
+              `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+            )
+          : unauthenticated("This start of the calling backend has ended.");
 
 const check = <A>(result: A | Refused): Effect.Effect<A, Refused> =>
   result instanceof Refused ? Effect.fail(result) : Effect.succeed(result);

@@ -495,7 +495,7 @@ describe("the MCP server", () => {
     const frame = await post(await ada.frameToken("minter"));
     expect(frame.status).toBe(401);
     expect(frame.body.error.message).toBe(
-      "A frame's token is not taken here: send a token that acts as a person, which an app's backend asks for (POST /bb/token).",
+      "A frame's token is not taken here: send a token that acts as a person, which an app's backend asks for (POST /bb/token), or one made in Settings, Tokens.",
     );
 
     // The minter backend's own BB_APP_TOKEN, from the environment it was started with.

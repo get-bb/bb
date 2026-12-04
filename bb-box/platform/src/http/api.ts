@@ -22,7 +22,7 @@ import {
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { Calls, endedFor } from "../calls.ts";
-import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
+import { bearer, type Caller, callerOf, Callers, reachOf } from "../callers.ts";
 import { apisFor, catalogFor } from "../discovery.ts";
 import {
   backendFailed,
@@ -241,7 +241,8 @@ export const ApiRoutes = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
-        const app = caller.via === "app" ? caller.app : apps.byId(caller.appId);
+        const app =
+          caller.via === "app" ? caller.app : reachOf(caller.appId, apps.byId);
         if (app === undefined)
           return yield* forbidden(
             "The app holding this token is not installed.",

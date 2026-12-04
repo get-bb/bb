@@ -6,7 +6,8 @@
 import { Context, Effect, Layer } from "effect";
 import { randomBytes } from "node:crypto";
 import { Access, tokenSession } from "./access.ts";
-import { type App, Apps, mayUseApi } from "./apps.ts";
+import { type App, Apps, everyApi, mayUseApi, platformApp } from "./apps.ts";
+import { boxAppId } from "./box/api.ts";
 import { Db } from "./db.ts";
 import {
   forbidden,
@@ -18,6 +19,12 @@ import {
 } from "./errors.ts";
 import { Keys } from "./keys.ts";
 import { type Member, Members } from "./members.ts";
+import {
+  markUsed,
+  personalEnded,
+  personalPrefix,
+  personalRow,
+} from "./personal-tokens.ts";
 import { Settings } from "./settings.ts";
 
 /** A frame's caller: a member, signed in, in one app's frame. */
@@ -67,11 +74,51 @@ export interface AgentCaller {
   readonly sessionId: string;
 }
 
-/** A caller that is a member: one in a frame, or an agent with a token. */
-export type MemberCaller = FrameCaller | AgentCaller;
+/**
+ * A person's own token (personal-tokens.ts), made in Settings: a member, from anywhere, through
+ * no app. It reaches every public API in the workspace, as an app with `"uses": ["*"]` does; the
+ * app it is told to backends as is the platform's own, `box`.
+ */
+export interface PersonalCaller {
+  readonly via: "personal";
+  readonly member: Member;
+  /** `box`: no app asked for it. */
+  readonly appId: typeof boxAppId;
+  /** The token's id (`pt_...`), as Settings lists it. */
+  readonly tokenId: string;
+  /** What the person named it. */
+  readonly label: string;
+  /** `token:<id>`: what it holds open is tracked and counted under this, as a sign-in's is. */
+  readonly sessionId: string;
+}
+
+/** A token that acts as a person: a backend's, given to an agent, or a person's own. */
+export type TokenCaller = AgentCaller | PersonalCaller;
+
+/** A caller that is a member: one in a frame, or a token that acts as one. */
+export type MemberCaller = FrameCaller | TokenCaller;
 
 /** Whoever makes a call, subscribes, or opens an event connection. */
-export type Caller = FrameCaller | AppCaller | AgentCaller;
+export type Caller = FrameCaller | AppCaller | TokenCaller;
+
+/** Whether the caller came with a token that acts as a person, of either kind. */
+export const byToken = (caller: Caller): caller is TokenCaller =>
+  caller.via === "agent" || caller.via === "personal";
+
+/**
+ * What a person's own token reaches: every API, as the platform's own app would with
+ * `"uses": ["*"]` (it has no `uses` of its own, and never calls).
+ */
+const personalReach: App = { ...platformApp, uses: [everyApi] };
+
+/**
+ * The app whose `uses` is the reach of a caller that came through `appId` (`mayUseApi`): `box`
+ * is a person's own token (nothing else calls as `box`: it has no page and no backend).
+ */
+export const reachOf = (
+  appId: string,
+  byId: (id: string) => App | undefined,
+): App | undefined => (appId === boxAppId ? personalReach : byId(appId));
 
 /** What may be used: an operation, a topic or a raw route. */
 export interface Usable {
@@ -82,7 +129,8 @@ export interface Usable {
 export interface CallersShape {
   /**
    * Check 1 for a member's token: a frame token this platform signed, unexpired, whose session
-   * and member exist; or a token that acts as a person, unexpired, not ended, whose member exists.
+   * and member exist; or a token that acts as a person (a backend's JWT, or a person's own,
+   * `bbx_...`), unexpired, not ended, whose member exists.
    */
   readonly fromToken: (token: string | undefined) => MemberCaller | Refused;
   /**
@@ -207,7 +255,32 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
         );
       };
 
+      /** A person's own token: its row by its hash, and "last used" written now and then. */
+      const fromPersonal = (token: string): PersonalCaller | Refused => {
+        const row = personalRow(db, token);
+        if (row === undefined) {
+          return unauthenticated(
+            "This is not a token of this bb box: make one in Settings, Tokens.",
+          );
+        }
+        const member = members.byId(row.member);
+        const sessionId = tokenSession(row.id);
+        if (member === undefined || !sessionAlive(sessionId, member.id)) {
+          return unauthenticated(personalEnded);
+        }
+        markUsed(db, row);
+        return {
+          via: "personal",
+          member,
+          appId: boxAppId,
+          tokenId: row.id,
+          label: row.name,
+          sessionId,
+        };
+      };
+
       const fromToken = (token: string | undefined): MemberCaller | Refused => {
+        if (token?.startsWith(personalPrefix)) return fromPersonal(token);
         const claims = token === undefined ? undefined : keys.verify(token);
         const agent = claims?.["via"] === "agent";
         if (
@@ -308,7 +381,8 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
         item: Usable,
         what: string,
       ) => {
-        const app = caller.via === "app" ? caller.app : apps.byId(caller.appId);
+        const app =
+          caller.via === "app" ? caller.app : reachOf(caller.appId, apps.byId);
         if (app === undefined)
           return forbidden("The app holding this token is not installed.");
         const serves = server.id === app.id;
@@ -319,7 +393,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
           );
         }
         // A token reaches public items only, its own app's included (tokens.ts).
-        if (item.visibility === "private" && caller.via === "agent") {
+        if (item.visibility === "private" && byToken(caller)) {
           return forbidden(
             `${what} is private to ${server.name}: a token reaches only what is public.`,
           );
@@ -346,7 +420,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
           return forbidden(
             caller.via === "browser"
               ? `You need "${bundle.title}" for this.`
-              : caller.via === "agent"
+              : byToken(caller)
                 ? `Only the owner has "${bundle.title}", and ${caller.member.name} is not the owner.`
                 : `${caller.member.name} does not have "${bundle.title}".`,
           );

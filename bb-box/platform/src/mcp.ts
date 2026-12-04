@@ -7,7 +7,7 @@
  */
 import type { App } from "./apps.ts";
 import { boxApiName } from "./box/api.ts";
-import type { AgentCaller, CallersShape } from "./callers.ts";
+import type { CallersShape, TokenCaller } from "./callers.ts";
 import { apisFor, catalogFor, permissionOf } from "./discovery.ts";
 import { Refused, unknownOperation } from "./errors.ts";
 
@@ -130,7 +130,7 @@ const reason = (item: { holds: boolean; refusal?: string }) => ({
  */
 export const listApis = (
   callers: CallersShape,
-  caller: AgentCaller,
+  caller: TokenCaller,
   callingApp: App,
   all: ReadonlyArray<App>,
   workspace: string,
@@ -287,7 +287,7 @@ type Written = Record<string, unknown>;
  */
 export const describeApi = (
   callers: CallersShape,
-  caller: AgentCaller,
+  caller: TokenCaller,
   server: App,
   operation: string | undefined,
   workspace: string,
