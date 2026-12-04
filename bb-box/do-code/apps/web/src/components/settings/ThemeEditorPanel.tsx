@@ -304,6 +304,18 @@ function retireMergedTheme(retired: ThemeDefinition, mergeTarget: ThemeDefinitio
   }
 }
 
+/** The line under the theme editor's title: what to do, or the chosen color and its uses. */
+export function themeEditorHint(state: {
+  readonly inspecting: boolean;
+  readonly role: string | null;
+  readonly uses: number | null;
+}): string {
+  if (state.inspecting) return "Select an element, or press Esc to cancel";
+  if (state.role === null) return "Select a color below";
+  const uses = state.uses ?? 0;
+  return `${state.role}, ${uses === 0 ? "not used" : uses === 1 ? "used once" : `used ${uses} times`}`;
+}
+
 export function ThemeEditorPanel({
   open,
   onOpenChange,
@@ -1108,11 +1120,16 @@ export function ThemeEditorPanel({
           </OutlineHeading>
           {isMinimized ? null : (
             <p className="truncate text-xs text-muted-foreground">
-              {isInspecting
-                ? "Select an element · Esc to cancel"
-                : selectedRole
-                  ? `${isAdvanced ? (getThemeEditorColorFamily(selectedRole)?.label ?? getThemeRoleLabel(selectedRole)) : getThemeRoleLabel(selectedRole)} · ${usageCount ?? 0} ${usageCount === 1 ? "use" : "uses"}`
-                  : "Select a color below"}
+              {themeEditorHint({
+                inspecting: isInspecting,
+                role: selectedRole
+                  ? isAdvanced
+                    ? (getThemeEditorColorFamily(selectedRole)?.label ??
+                      getThemeRoleLabel(selectedRole))
+                    : getThemeRoleLabel(selectedRole)
+                  : null,
+                uses: usageCount,
+              })}
             </p>
           )}
         </div>

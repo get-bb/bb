@@ -48,6 +48,15 @@ async function fetchLicenseManifest(): Promise<ThirdPartyLicenseManifest> {
   }
 }
 
+/** A license and where it ships, in words: "MIT in Web and Server". */
+export function licenseLine(entry: Pick<ThirdPartyLicenseEntry, "license" | "bundles">): string {
+  if (entry.bundles.length === 0) return entry.license;
+  const where = new Intl.ListFormat("en", { type: "conjunction" }).format(
+    entry.bundles.map((bundle) => formatLicenseBundles([bundle])),
+  );
+  return `${entry.license} in ${where}`;
+}
+
 function loadLicenseManifest(): Promise<ThirdPartyLicenseManifest> {
   licenseManifestPromise ??= fetchLicenseManifest().catch((error: unknown) => {
     licenseManifestPromise = undefined;
@@ -94,7 +103,7 @@ function LicenseNoticeRow({
             ) : null}
           </span>
           <Text type="supporting" maxLines={1} className="max-w-[42%] shrink-0">
-            {entry.license} · {formatLicenseBundles(entry.bundles)}
+            {licenseLine(entry)}
           </Text>
         </button>
         {entry.sourceUrl ? (
