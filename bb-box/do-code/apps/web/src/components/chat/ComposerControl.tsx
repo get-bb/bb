@@ -21,7 +21,9 @@ function composerControlClassName(size: ComposerControlSize, className?: string)
   return cn(
     "relative inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-(--radius-element) text-base outline-none transition-[background-color,color] duration-100",
     "hover:bg-(--color-overlay-hover) aria-expanded:bg-(--color-overlay-hover) data-pressed:bg-(--color-overlay-hover) active:bg-(--color-overlay-pressed)",
-    "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-outline-color,var(--color-accent))",
+    // `outline-none` leaves Tailwind's outline style at none, which `outline-2` reads: the ring
+    // is drawn only with its style said again (no ring showed on the default model picker).
+    "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-(--focus-outline-color,var(--color-accent))",
     "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     "pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-mx-0.5 [&_svg[data-composer-control-icon]]:mx-0",

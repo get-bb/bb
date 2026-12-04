@@ -221,7 +221,13 @@ export function useTeammateThread(threadId: string | null, missing: boolean): Te
   return answer === "no-access" ? "no-access" : answer === "opened" ? "readable" : "asking";
 }
 
-export function ThreadNoAccess() {
+/**
+ * A thread address the person may not open, and why where the page knows: an archived thread is
+ * its creator's alone to open. Otherwise the page cannot tell: to anyone but its creator a
+ * deleted, an archived and a private thread answer alike (`ThreadRows.open`), so all three are
+ * named.
+ */
+export function ThreadNoAccess({ reason }: { readonly reason?: "archived" }) {
   return (
     <div
       className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center"
@@ -229,7 +235,9 @@ export function ThreadNoAccess() {
     >
       <h1 className="font-medium text-base">This thread is not here</h1>
       <p className="max-w-sm text-muted-foreground text-sm">
-        It was deleted, or it is private: only the person who created it can see it.
+        {reason === "archived"
+          ? "It was archived. Only the person who created it can open it."
+          : "It was deleted or archived, or it is private."}
       </p>
     </div>
   );

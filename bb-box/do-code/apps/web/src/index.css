@@ -955,8 +955,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   --sidebar-row-selected: var(--sidebar-row-active);
   /* The open thread's row is a fill and nothing else, in both themes: the surface's own colour
      on the chrome. (A hairline inside it made dark's an outlined box where light's was a plain
-     chip; an outer shadow is cut off by the row's paint box.) */
-  --sidebar-row-active-shadow: none;
+     chip; an outer shadow is cut off by the row's paint box.) A shadow that draws nothing, not
+     `none`: it is one layer of the row's box-shadow, and `none` there voids the whole list, the
+     focus ring with it. */
+  --sidebar-row-active-shadow: 0 0 #0000;
   --sidebar-border: var(--border);
   --code-background: color-mix(in oklch, var(--ink) 3.5%, var(--canvas));
   /* A fenced block in a message, one idea in both themes: a step into the page from the
