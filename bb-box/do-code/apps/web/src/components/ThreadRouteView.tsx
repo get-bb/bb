@@ -21,6 +21,7 @@ import { useEnvironmentShellStatus } from "../state/shell";
 import { useEnvironmentThread } from "../state/threads";
 import {
   buildThreadRouteParams,
+  followsUnlistedThread,
   isThreadRouteSnapshotAuthoritative,
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
@@ -101,12 +102,17 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   // Until the shell lists the thread, its own load (HTTP, then the socket)
   // decides whether it exists. Read only then: once listed, ChatView keeps
   // this stream open and its updates need not re-render the route.
-  // do-code: nor for a thread this person may not read, whose stream is let go.
+  // do-code: only one known to be theirs to read (`followsUnlistedThread`): one that is not, or
+  // not yet, is not subscribed to (refused, 403).
+  const people = usePeople();
   const unlistedThreadRef =
     target.kind === "server" &&
     serverThreadShell === null &&
     draftThread === null &&
-    doCodeTeammate !== "no-access"
+    followsUnlistedThread({
+      teammate: doCodeTeammate,
+      access: accessOf(people, target.threadRef.threadId),
+    })
       ? target.threadRef
       : null;
   const unlistedThreadState = useEnvironmentThread(unlistedThreadRef?.threadId ?? null);
@@ -128,7 +134,6 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   // do-code: an archived thread is its creator's to open (marked archived, with Unarchive); to
   // anyone else it is not here, as one not theirs to open is. Nothing is drawn until whose it is
   // is known.
-  const people = usePeople();
   const archivedFor =
     target.kind === "server" && renderState === "archived"
       ? accessOf(people, target.threadRef.threadId)

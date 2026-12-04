@@ -14,6 +14,7 @@ import {
 import { threadRowsStore } from "../../../state/threadRows";
 import { threadViewsStore } from "../../../state/threadViews";
 import { isLostThread, subscribeLostThreads } from "../../../state/lostThreads";
+import type { TeammateThreadAnswer } from "../../../threadRoutes";
 
 // Replaced, never changed in place: what a component reads is the snapshot it was given.
 let authors: ReadonlyMap<string, { id: string; name: string }> = new Map();
@@ -188,12 +189,10 @@ export function peoplePlaceName(
 /**
  * A thread address whose thread is not in the shell: it may be a teammate's, which the page
  * keeps among its rows while it is open (`ThreadRows.open`).
- * "none": not ours to answer (the route's own redirect applies).
+ * "none": not ours to answer (the route's own redirect applies). "readable": theirs to read,
+ * which the shell may not list yet.
  */
-export function useTeammateThread(
-  threadId: string | null,
-  missing: boolean,
-): "none" | "asking" | "no-access" {
+export function useTeammateThread(threadId: string | null, missing: boolean): TeammateThreadAnswer {
   const people = usePeople();
   const [answers, setAnswers] = useState<Record<string, "asking" | "opened" | "no-access">>({});
   // Taken from the person while the page had it: not theirs, without asking again.
@@ -219,7 +218,7 @@ export function useTeammateThread(
   if (!missing || threadId === null) return "none";
   if (lost) return "no-access";
   if (!people.ready) return "asking";
-  return answer === "no-access" ? "no-access" : "asking";
+  return answer === "no-access" ? "no-access" : answer === "opened" ? "readable" : "asking";
 }
 
 export function ThreadNoAccess() {

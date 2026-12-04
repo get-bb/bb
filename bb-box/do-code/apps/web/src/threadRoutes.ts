@@ -62,6 +62,27 @@ export function resolveThreadRouteRenderState(input: {
   return held.archived ? "archived" : "ready";
 }
 
+/**
+ * do-code: what the route knows of a thread the shell does not list, as one a teammate may
+ * have shared: not asked ("none"), being asked (`ThreadRows.open`), theirs to read, or not.
+ */
+export type TeammateThreadAnswer = "none" | "asking" | "readable" | "no-access";
+
+/**
+ * do-code: whether the route follows a thread the shell does not list, for its own detail.
+ * Only one known to be theirs to read: the person's own or one in their people list ("write",
+ * "read"), or one the teammate check found readable. Following one not known first subscribes
+ * to its topic, which the platform refuses for a thread that is not theirs (a 403 in the
+ * console) before the check has said so.
+ */
+export function followsUnlistedThread(input: {
+  teammate: TeammateThreadAnswer;
+  access: "unknown" | "write" | "read";
+}): boolean {
+  if (input.teammate === "no-access") return false;
+  return input.teammate === "readable" || input.access !== "unknown";
+}
+
 export function buildThreadRouteParams(ref: ScopedThreadRef): { threadId: ThreadId } {
   return { threadId: ref.threadId };
 }

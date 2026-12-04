@@ -8,6 +8,7 @@ import { DraftId } from "./composerDraftStore";
 import {
   buildDraftThreadRouteParams,
   buildThreadRouteParams,
+  followsUnlistedThread,
   isThreadRoutePathname,
   isThreadRouteSnapshotAuthoritative,
   resolveActiveThreadRouteRef,
@@ -210,4 +211,16 @@ describe("threadRoutes", () => {
       ).toBe(outcome);
     },
   );
+
+  it("follows a thread the shell does not list only once it is known to be theirs to read", () => {
+    // An address of a thread not in their people list (private, or not yet heard of): not
+    // subscribed to while the teammate check asks, nor when it says no.
+    expect(followsUnlistedThread({ teammate: "asking", access: "unknown" })).toBe(false);
+    expect(followsUnlistedThread({ teammate: "none", access: "unknown" })).toBe(false);
+    expect(followsUnlistedThread({ teammate: "no-access", access: "read" })).toBe(false);
+    // Found readable, or known: their own (made here or listed), or a teammate's shared one.
+    expect(followsUnlistedThread({ teammate: "readable", access: "unknown" })).toBe(true);
+    expect(followsUnlistedThread({ teammate: "asking", access: "write" })).toBe(true);
+    expect(followsUnlistedThread({ teammate: "none", access: "read" })).toBe(true);
+  });
 });
