@@ -243,14 +243,6 @@ pnpm reset:all            # clear both production and dev states
 
 These reset commands prompt for confirmation before deleting anything.
 
-## Repository Overview
-
-See [Repository overview](docs/repository-overview.md) for the monorepo package and app map.
-
-## System Overview
-
-See [System overview](docs/system-overview.md) for runtime architecture, data model, and component boundaries.
-
 ## Further Reading
 
 - [Vision](docs/VISION.md)

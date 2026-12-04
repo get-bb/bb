@@ -263,7 +263,7 @@ change the host-daemon protocol.
 | `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                                                                    |
 | `BB_SKIP_ONBOARDING`           | Environment                                        | Startup-only            | Default false. `1` marks first-run setup completed at startup when it is not yet, so the setup screen is skipped. Settings → General can still replay it. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`; an explicit `0` retains setup.                                                                                                       |
 | `BB_PERF_DIAGNOSTICS`          | `bb-app env`, environment, or `--perf-diagnostics` | Startup-only            | Default false. Permits the `performanceDiagnostics` experiment; see [Experiments](#experiments).                                                                                                                                                                                                                                                                                 |
-| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index; see [diagnostics](debugging-and-qa.md#slow-sqlite-query-plans). `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on.                                              |
+| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on.                                                                                                              |
 | `BB_CLI_ERROR_LOG`             | Environment of the `bb` process                    | Optional                | `0` stops the CLI recording failed invocations (command path, error code, no argument values) to `<dataDir>/logs/cli-errors.jsonl`. See `bb guide overview`.                                                                                                                                                                                                                     |
 | `BB_ACCOUNT_POOL_PARENT_URL`   | Set automatically by a parent bb server            | Nested bb servers       | Account Pooler hub of the bb server whose thread launched this one. When present the Account Pooler plugin is enabled on first run and proxies to that parent; `bb pool parent isolate` opts out. Not a `bb-app config` key.                                                                                                                                                     |
 | `BB_ACCOUNT_POOL_PARENT_TOKEN` | Set automatically by a parent bb server            | Nested bb servers       | Machine token this nested server presents to the parent hub. Both parent variables must be well formed or proxying stays off.                                                                                                                                                                                                                                                    |
@@ -1216,16 +1216,14 @@ bb keeps itself responsive when agents saturate the CPU. The host daemon
 starts provider processes and environment setup and teardown scripts at nice
 10 (below-normal on Windows), inherited by the builds and tests they run;
 terminals keep normal priority. On macOS the launcher also starts the server
-and daemon with application scheduling (`taskpolicy -a`). See
-[slow database operations](debugging-and-qa.md#slow-database-operations).
+and daemon with application scheduling (`taskpolicy -a`).
 
 The app requests each plugin's stylesheet with
 `css-scope=plugin-attribute-v1`. bb then keys the plugin's utilities on an
 attribute named after the plugin, `data-bb-plugin-scope-<id>`, so style
 updates inside other plugins' UI, such as the sidebar and composer, skip that
 plugin's rules. The app adds the attribute to every element labeled
-`data-bb-plugin`, including ones a plugin creates itself. See
-[Plugin Stylesheet Version Skew](debugging-and-qa.md#plugin-stylesheet-version-skew).
+`data-bb-plugin`, including ones a plugin creates itself.
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
@@ -1283,8 +1281,7 @@ either way.
   `--perf-diagnostics` (`pnpm start`, `pnpm start:worktree`, `bb-app`), which
   requires a restart; without it the toggle is hidden and cannot start
   collection. The experiment itself applies live; turning it off restores
-  normal logging and flushes the in-flight profile, keeping saved files. See
-  [diagnostics](debugging-and-qa.md#opt-in-server-performance-diagnostics).
+  normal logging and flushes the in-flight profile, keeping saved files.
 - `pluginUpdates` (on for early adopters) adds a Plugins section to
   Settings → Updates: one row per tracking plugin with an update (installed →
   candidate version and an Update button), Update all for compatible updates,
@@ -1321,8 +1318,7 @@ either way.
 conversation groups a timeline page selects and caps the content leaves it
 returns. It is a server-start operator setting, not a hard limit on query
 bytes, events, or CPU: one large turn can need substantially more work. Pages
-target 4 MiB of rendered rows. The API and SDK contract is in
-[timeline-pagination.md](timeline-pagination.md).
+target 4 MiB of rendered rows.
 
 When you open a thread whose turn finished while you were away, the NEW
 divider sits above the turn's answer: its final assistant message, or the
@@ -1817,8 +1813,7 @@ For source development only, `pnpm dev`, `pnpm start:worktree`,
   outputs from `apps/app`, `apps/server`, and `apps/host-daemon`.
 - `--dryrun` on `pnpm start` or `pnpm start:worktree` prepares through Turbo,
   prints the resolved ports and paths, and exits without starting services or
-  migrating data. See [Prepared Worktree
-  Restarts](debugging-and-qa.md#prepared-worktree-restarts).
+  migrating data.
 
 `pnpm dev` injects `BB_DEV_CONNECT_BASE_URL=http://bb.localhost:<worktree-cloud-port>`
 (`pnpm dev --staging` injects `https://vibecodethis.site`). With
@@ -1836,8 +1831,7 @@ every provider bridge's wire traffic as NDJSON under
 `<dir>/<providerId>/<threadId>/`; it is off by default and never reaches a
 provider child. Recordings can contain secrets; redact them with
 `scripts/provider-recordings/redact.mjs` before sharing. See
-[provider-bridge-protocol.md](provider-bridge-protocol.md) and
-[debugging-and-qa.md](debugging-and-qa.md).
+[provider-bridge-protocol.md](provider-bridge-protocol.md).
 
 App builds, the app dev server, and app tests cache React Compiler output at
 `<git-common-dir>/bb-cache/react-compiler`; it has no configuration and can be

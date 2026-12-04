@@ -35,7 +35,7 @@
     "clean": "turbo run clean",
     "codemod:remove-typescript-comments": "node scripts/remove-typescript-comments.mjs",
     "format": "oxfmt .",
-    "format:check": "oxfmt . --check",
+    "format:check": "node scripts/check-format.mjs",
     "storybook": "turbo run storybook --filter=@bb/app",
     "lint": "turbo run lint",
     "lint:type-aware": "oxlint -c .oxlintrc.type-aware.json scripts .github ./*.ts",
