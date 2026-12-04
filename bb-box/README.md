@@ -102,6 +102,7 @@ The package's name is in one place, `package/package.json`; its command is the s
 - [docs/slice-1.md](docs/slice-1.md): the first slice, what it is and what it proved
 - [docs/protocol/](docs/protocol/): the contract between the platform and apps, in four pages
 - [docs/app-page.md](docs/app-page.md): an app's page, with `@bb-box/ui` and app-kit's React hooks
+- [docs/what-is-left.md](docs/what-is-left.md): what bb box does not do yet, against the plan
 
 This folder follows the repository's formatting: the same `oxfmt` version and options as the
 root (80 columns, Markdown included), so the root's format check and `pnpm format:check` here

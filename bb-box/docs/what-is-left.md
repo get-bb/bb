@@ -1,0 +1,119 @@
+# What is left
+
+What bb box does not do yet, set against the plan it was built from
+([design.md](design.md), [layers.md](layers.md),
+[platform-vs-apps.md](platform-vs-apps.md)). Written 2026-12-04, when the first
+pass ended: the platform, Do Code and Machines run from one command and one
+person has used them end to end.
+
+## What is built
+
+- **The platform:** sign-in and invitations, running apps, the API router over
+  each app's declared API, sandboxed frontends, the shell, pub/sub.
+- **Do Code** as an app: durable agents and its page, without its plugin system
+  and Channels.
+- **Machines** as an app: the computers a thread runs on, each with a daemon.
+- **One command** to install and start all of it (`package/`).
+
+## The large pieces
+
+In a suggested order. Each is a piece of work of its own, with a design to
+settle first.
+
+1. **Installing apps.** Two apps are bundled; `BB_BOX_APPS` points the platform
+   at a folder instead. Not built: installing an app by pushing it, versions,
+   previews of a version before it is live, and the git hosting both need. This
+   is what makes it a platform and not one product.
+2. **Callers that are not a browser.** No command line, no API tokens, no
+   webhooks in, and no MCP server made from the catalog. The catalog is served
+   as JSON and nothing reads it but pages.
+3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
+   Code's lives inside Do Code. Not built: agent kinds as configuration,
+   standing agents that outlive a thread, triggers (schedules, Slack, webhooks),
+   and browser or screen use on a computer.
+4. **CLI agents on a computer.** Running Claude Code or Codex there, as bb does
+   today, has no place yet. Every loop runs on the server.
+5. **More than one workspace.** One server is one workspace. Not built: a
+   gateway that spans servers, a person's identity across them, connections a
+   workspace can revoke, and a relay for a server that is not reachable.
+6. **Desktop and phone.** The shell is a web page. No push notifications, and a
+   sandboxed frame cannot raise a system notice by itself.
+7. **Moving over.** Nothing imports threads or settings from bb or from Do Code.
+
+## Smaller, known gaps
+
+**Access**
+
+- Roles are owner and member. No admins, no grants per app, no groups.
+- Email and password only: no other sign-in providers, no password reset, no
+  verified email.
+- A workspace's owner cannot see a member's private threads.
+
+**Isolation**
+
+- Only frontends are sandboxed. A backend runs as the platform's user, can read
+  its data folder and its signing key, and listens on a loopback port anyone on
+  the machine may call (a short-lived caller token stands in the way).
+- A frontend has no origin of its own, so no `localStorage`, service worker or
+  worker loaded by address. Do Code keeps what a page stores through the
+  platform.
+- Cloud sandboxes (Daytona, Modal) and port previews are not carried over from
+  Do Code.
+
+**Upkeep**
+
+- No data migrations: an app refuses a store it cannot read.
+- An app's secrets and settings come from the environment the platform starts
+  in.
+- The column `docode_threads.interaction_mode` is left in Do Code's database,
+  unread, since plan mode was cut.
+
+**Do Code, left out of the port**
+
+- Remote MCP connectors, Do Code's own MCP server, API tokens and webhooks.
+- Profile pictures. Push notifications.
+- The credentials pages wait on a decision: they matter mostly for sandboxes.
+
+**The page**
+
+- A draft over the browsers' 64 KB keepalive limit, typed just before leaving
+  the page, can be lost. So can words typed after five idle minutes and
+  followed by a reload within half a second.
+
+## What the platform still needs for its apps
+
+Kept in [platform-needs.md](platform-needs.md) under "Later", each with what
+needs it and what stands in today. The ones Do Code and Machines feel most:
+
+- an app's own settings listed in the shell's Settings;
+- the members as a topic, in place of a held wait;
+- what a frame may load and connect to, declared in its manifest;
+- an event's position handed to a frame's handler;
+- notifications owned by the shell.
+
+## Not proven yet
+
+- Signing in to a real model provider and to GitHub. Everything was built and
+  checked against an echo model and fakes.
+- Safari on a Mac or a phone. The checks run Chromium, Firefox and Playwright's
+  WebKit on Linux.
+- A workspace with more than a handful of members, or with months of threads.
+
+## Checks
+
+- bb box's own checks ([checks.md](checks.md)) do not run in the repository's
+  CI. They have run on one machine, by hand, before every merge.
+- The repository's rule that tests observe processes by handle, not by PID
+  (`scripts/check-test-process-identity.mjs`), skips this folder. Its tests
+  signal by PID in 64 places across 23 files, and the helpers the rule points
+  to (`@bb/test-helpers`) are in the other workspace.
+
+## Decisions waiting
+
+- "Machines" or "Computers" for the app's name. Both words are in use.
+- Whether a member's agent may change what the whole server shares (skills,
+  memory, places, connectors). Today only the owner's may.
+- Who pays for a shared thread's model use, and who can see the spending.
+- What removing a member removes: their threads, their computers, or neither.
+- Whether the owner may delete a thread a member shared.
+- Link icons through an outside favicon service, or none.
