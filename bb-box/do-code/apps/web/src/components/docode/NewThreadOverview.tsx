@@ -228,7 +228,13 @@ function PullRequestsCard({
   );
 }
 
-function PullRequestRow({ pull, now }: { readonly pull: MyPullRequest; readonly now: number }) {
+export function PullRequestRow({
+  pull,
+  now,
+}: {
+  readonly pull: MyPullRequest;
+  readonly now: number;
+}) {
   const look = PULL_REQUEST_STATE_PRESENTATION[pull.state];
   return (
     <a
@@ -250,13 +256,12 @@ function PullRequestRow({ pull, now }: { readonly pull: MyPullRequest; readonly 
         >
           {pull.title}
         </span>
-        <span className="flex gap-1.5 text-[11px] text-muted-foreground leading-4">
+        <span className="flex gap-3 text-[11px] text-muted-foreground leading-4">
           <span className="truncate text-foreground/70">
             {pull.repo} #{pull.number}
           </span>
-          <span aria-hidden>·</span>
           <span className="shrink-0">
-            {pull.state === "draft" || pull.state === "closed" ? `${look.label} · ` : ""}
+            {pull.state === "draft" || pull.state === "closed" ? `${look.label}, ` : ""}
             {shortAge(pull.updatedAt, now)}
           </span>
         </span>
@@ -270,7 +275,7 @@ function PullRequestRow({ pull, now }: { readonly pull: MyPullRequest; readonly 
  * pull requests merged where GitHub is connected. With nothing to say (no GitHub and no
  * message yet) it is not drawn.
  */
-function MonthLine({
+export function MonthLine({
   messages,
   merged,
   connected,
@@ -303,13 +308,10 @@ function MonthLine({
           </dd>
         ) : null}
         {connected ? (
-          <>
-            <span aria-hidden>·</span>
-            <div className="flex items-baseline gap-1">
-              <dd>{merged === null ? "–" : merged.toLocaleString()}</dd>
-              <dt>PRs merged</dt>
-            </div>
-          </>
+          <div className="ml-1.5 flex items-baseline gap-1">
+            <dd>{merged === null ? "–" : merged.toLocaleString()}</dd>
+            <dt>PRs merged</dt>
+          </div>
         ) : null}
       </dl>
     </section>

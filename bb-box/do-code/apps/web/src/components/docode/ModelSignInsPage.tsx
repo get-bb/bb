@@ -42,9 +42,12 @@ const day = (at: number) =>
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** What an account is called on a row: its name, and the provider's where that is not it. */
+/**
+ * What an account is called on a row: its name, and the provider's in brackets where that is
+ * not it ("Work (ada@example.com)").
+ */
 export const accountTitle = (signIn: Pick<ModelSignIn, "label" | "name">) =>
-  signIn.label === signIn.name ? signIn.name : `${signIn.label} · ${signIn.name}`;
+  signIn.label === signIn.name ? signIn.name : `${signIn.label} (${signIn.name})`;
 
 function SignInRow({
   signIn,
