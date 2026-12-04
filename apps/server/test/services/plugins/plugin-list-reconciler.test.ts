@@ -10,6 +10,7 @@ import {
   getPluginSourceInstall,
   listPluginStateSnapshots,
   setPluginSettingsValues,
+  upsertPluginSourceInstall,
   type DbConnection,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -260,6 +261,29 @@ describe("plugin list reconciler with a git source", () => {
       service.reconcilePluginList([source(null)]),
     ).resolves.toMatchObject([{ pluginId: "notes", action: "withdraw" }]);
     expect(notes()).toBeUndefined();
+    expect(getPluginSourceInstall(db, "notes")).toBeUndefined();
+  }, 60_000);
+
+  it("keeps a plugin the user installed from a source after the source stops offering it", async () => {
+    const first = await commitNotes("0.1.0");
+    await service.install(`git:${repo}@${first.commit}`, {
+      kind: "subdirectory",
+      path: "plugins/notes",
+    });
+    upsertPluginSourceInstall(db, {
+      pluginId: "notes",
+      sourceId: "acme",
+      sourceName: "Acme",
+      installedBy: "user",
+      releaseIntegrity: first.integrity,
+      releaseCommit: first.commit,
+      updatedAt: 1,
+    });
+
+    await expect(
+      service.reconcilePluginList([source(null)]),
+    ).resolves.toMatchObject([{ pluginId: "notes", action: "withdraw" }]);
+    expect(notes()).toMatchObject({ status: "running", offeredBy: null });
     expect(getPluginSourceInstall(db, "notes")).toBeUndefined();
   }, 60_000);
 
