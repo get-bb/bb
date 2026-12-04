@@ -82,4 +82,17 @@ describe("a job the daemon runs", () => {
       output: `The working directory ${home}/deleted-worktree does not exist.\n`,
     });
   });
+
+  it("has ended once its stop answers, so it can be removed straight after", async () => {
+    const { jobs } = open();
+    for (let round = 0; round < 10; round++) {
+      const id = `stopped-${round}`;
+      expect(
+        await jobs.start({ id, command: "echo up; sleep 60", lifeMs: 60_000 }, { waitMs: 0 }),
+      ).toMatchObject({ state: "running" });
+      await jobs.stop(id);
+      expect((await jobs.check([id]))[id]).toMatchObject({ state: "exited", exitCode: 143 });
+      await jobs.remove([id]);
+    }
+  });
 });

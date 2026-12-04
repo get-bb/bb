@@ -248,31 +248,36 @@ describe.skipIf(ptyBacking() === "none")("a real tty", () => {
       spawn: (options) => nodePty({ ...options, home: tmpdir(), shell: "sh" }),
     });
     book.open("t", "a", { cols: 91, rows: 17, env: { PS1: "$ " } });
-    const until = async (wanted: string) => {
+    // Each step reads from the start until it sees what it waits for, and fails saying which
+    // step it was and what the terminal printed, rather than leaving the test to time out.
+    let exit: { code: number | null; signal: string | null } | null = null;
+    const until = async (step: string, wanted: (seen: string) => boolean) => {
       let all = "";
-      for (let from = 0; !all.includes(wanted);) {
-        const piece = await book.read("t", "a", { from, waitMs: 5_000 });
+      const deadline = Date.now() + 8_000;
+      for (let from = 0; !wanted(all);) {
+        if (Date.now() > deadline || exit !== null) {
+          const why =
+            exit === null ? "not seen in 8 s" : `the shell ended (${JSON.stringify(exit)})`;
+          throw new Error(`Waiting for ${step}: ${why}. It printed ${JSON.stringify(all)}`);
+        }
+        const piece = await book.read("t", "a", { from, waitMs: 1_000 });
         all += text(piece.bytes);
         from = piece.next;
-        if (piece.exit !== null) break;
+        exit = piece.exit;
       }
       return all;
     };
     book.write("t", "a", bytes("test -t 0 && echo is-a-tty; stty size\n"));
-    const first = await until("17 91");
-    expect(first).toContain("is-a-tty");
+    expect(await until("the size it opened with", (seen) => seen.includes("17 91"))).toContain(
+      "is-a-tty",
+    );
     if (ptyBacking() === "python") {
       book.resize("t", "a", 120, 40);
       book.write("t", "a", bytes("stty size\n"));
-      expect(await until("40 120")).toContain("40 120");
+      await until("the size after the resize", (seen) => seen.includes("40 120"));
     }
     book.write("t", "a", bytes("exit 7\n"));
-    let exit = null;
-    for (let from = 0; exit === null;) {
-      const piece = await book.read("t", "a", { from, waitMs: 5_000 });
-      from = piece.next;
-      exit = piece.exit;
-    }
+    await until("the end of the shell", () => exit !== null);
     expect(exit).toEqual({ code: 7, signal: null });
   }, 30_000);
 });

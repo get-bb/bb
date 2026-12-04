@@ -56,6 +56,8 @@ type Live = {
   ended?: "limit" | "output";
   /** What is waiting to stop it at its time limit. */
   timers: ReturnType<typeof setTimeout>[];
+  /** Settles once how it ended is written down. */
+  over: Promise<void>;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -233,7 +235,12 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       closeSync(log);
     }
     const startedAt = Date.now();
-    const entry: Live = { child, timers: [] };
+    let recordedEnd = () => {};
+    const entry: Live = {
+      child,
+      timers: [],
+      over: new Promise((resolve) => (recordedEnd = resolve)),
+    };
     live.set(dir, entry);
     // The kill that follows is left to happen after the command's shell has gone: something
     // it started may not have stopped when asked.
@@ -252,6 +259,7 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
         Date.now() - startedAt,
       ).catch(() => {});
       live.delete(dir);
+      recordedEnd();
     };
     const limit = setTimeout(() => stop("limit"), job.lifeMs);
     limit.unref();
@@ -408,7 +416,18 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
         const pid = await number(path.join(dir, "pid"));
         if (pid <= 0) return;
         stopGroup(pid);
-        if (live.has(dir)) return;
+        // It answers once the end is written down, as it is killed at the latest: until then
+        // the job is running, and a remove straight after the stop would be refused.
+        const entry = live.get(dir);
+        if (entry !== undefined) {
+          let late: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            entry.over,
+            new Promise((resolve) => (late = setTimeout(resolve, KILL_AFTER_MS + 1_000))),
+          ]);
+          clearTimeout(late);
+          return;
+        }
         // A job from before the daemon restarted: nobody is listening for its end.
         for (let waited = 0; alive(pid) && waited < KILL_AFTER_MS + 1_000; waited += 100) {
           await sleep(100);
