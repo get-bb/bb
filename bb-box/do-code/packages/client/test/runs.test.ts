@@ -1,7 +1,7 @@
 // The runs of a chat (`runsOf`): what begins one, what joins one, and what a wake opens.
 import type { ChatMessage } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
-import { runsOf } from "../src/runs.ts";
+import { runsOf, threadRunsOf } from "../src/runs.ts";
 
 const user = (id: string, at: number, intent?: ChatMessage["intent"]): ChatMessage => ({
   id: `e_${id}`,
@@ -79,5 +79,37 @@ describe("the runs of a chat", () => {
     ]);
     // A message with no time takes the one before it.
     expect(times[2]).toBe(2);
+  });
+});
+
+describe("a steer the run had not taken, when it is stopped", () => {
+  it("is a steer of the run at work while it waits, and a queued run once it came back to the queue", () => {
+    const steer = { id: "s1", text: "and also this", createdAt: 3, position: 0 };
+    const busy = threadRunsOf(
+      {
+        messages: [user("u1", 1), reply("a1", 2, { status: "streaming" })],
+        busy: true,
+        queued: [{ ...steer, mode: "steer" as const }],
+      },
+      { createdAt: 0 },
+    );
+    expect(busy.pendingSteers.map((one) => one.id)).toEqual(["s1"]);
+    expect(busy.runs.filter((run) => run.status === "queued")).toEqual([]);
+    // Stopped with the queue held (the backend's R2): it is the queue's first entry again, as a
+    // follow-up, held. The page draws it in the queue, where it can be edited or sent.
+    const stopped = threadRunsOf(
+      {
+        messages: [user("u1", 1), reply("a1", 2, { status: "done" })],
+        busy: false,
+        queued: [{ ...steer, mode: "followUp" as const, held: true }],
+      },
+      { createdAt: 0, seen: { queued: busy.pendingSteers, shown: new Set() } },
+    );
+    expect(stopped.pendingSteers).toEqual([]);
+    expect(
+      stopped.runs
+        .filter((run) => run.queued !== undefined)
+        .map((run) => [run.id, run.status, run.queued?.text, run.queued?.held]),
+    ).toEqual([["run:s1", "queued", "and also this", true]]);
   });
 });
