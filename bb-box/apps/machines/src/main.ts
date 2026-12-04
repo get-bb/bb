@@ -19,6 +19,7 @@ import { Operations } from "./operations.ts";
 import { ServerComputer } from "./server-computer.ts";
 import { readSettings, Settings } from "./settings.ts";
 import { Store } from "./store.ts";
+import { stopTelling } from "./told.ts";
 import { Work } from "./work.ts";
 
 const Machines = Operations.layer.pipe(
@@ -63,6 +64,8 @@ const program = Effect.gen(function* () {
     },
   });
   yield* Effect.addFinalizer(() => Effect.sync(unfollow));
+  // The first thing done when stopping: computers going offline as links close are not told.
+  yield* Effect.addFinalizer(() => Effect.sync(stopTelling));
   return yield* Effect.never;
 }).pipe(Effect.scoped);
 

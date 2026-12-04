@@ -1,4 +1,5 @@
 // How Machines' page says a computer: who else may use it, and the code a pairing link carries.
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { pairingCodeOf, sharedInWords, type Machine } from "../src/page/words.ts";
 
@@ -34,5 +35,14 @@ describe("Machines' page", () => {
     expect(pairingCodeOf("/pair?code=K7QX-2M9P#top")).toBe("K7QX-2M9P");
     expect(pairingCodeOf("/pair?code=%20")).toBeNull();
     expect(pairingCodeOf("/pair")).toBeNull();
+  });
+});
+
+describe("Machines' API, as an app's developer and the agent read it", () => {
+  test("says the program on a computer, not the daemon; names keep theirs", () => {
+    const api = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
+    const comments = (api.match(/\/\*\*[\s\S]*?\*\//g) ?? []).join("\n");
+    const said = comments.replaceAll("daemon.cjs", "").replaceAll('no "daemon"', "");
+    expect(said.match(/.*daemon.*/gi) ?? []).toEqual([]);
   });
 });

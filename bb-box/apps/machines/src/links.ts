@@ -667,7 +667,7 @@ DIR="\${DOCODE_DAEMON_DIR:-$HOME/.do-code}"
 mkdir -p "$DIR/bin"
 curl -fsSL "${server}/daemon.js" -o "$DIR/bin/daemon.cjs"
 chmod 755 "$DIR/bin/daemon.cjs"
-echo "Installed the daemon to $DIR/bin/daemon.cjs"
+echo "Installed the program to $DIR/bin/daemon.cjs"
 echo "To keep it running in the background later: node $DIR/bin/daemon.cjs ${server} --install-service"
 exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
 `);

@@ -309,6 +309,15 @@ describe("what a daemon, a page or a member cannot do", () => {
     const viaBea = new Via(platform, bea, workspace);
     await ready(viaBea);
     const { server } = await viaBea.pageOk("install", {});
+    // What the install line prints to her says "the program", as the page does; the file
+    // keeps its name.
+    const script = await (await fetch(`${server}/install.sh`)).text();
+    const printed = script
+      .split("\n")
+      .filter((line) => line.startsWith("echo"))
+      .join("\n");
+    expect(printed).toContain("Installed the program to $DIR/bin/daemon.cjs");
+    expect(printed.replaceAll("daemon.cjs", "")).not.toMatch(/daemon/i);
     const laptop = await pairDaemon(server, "--name", "asked-laptop");
     expect(await viaBea.call("pairing.confirm", { code: laptop.code })).toMatchObject({
       error: {

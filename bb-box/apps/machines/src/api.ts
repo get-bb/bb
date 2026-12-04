@@ -1,7 +1,7 @@
 /**
- * The Machines API (`app.bb.machines`): computers that run the daemon, reached over its link, and
- * what an app's backend does on them for a member (README.md). Plain app-kit, no Effect: other
- * apps import this declaration to call it.
+ * The Machines API (`app.bb.machines`): computers that run Machines' program, reached over its
+ * link, and what an app's backend does on them for a member (README.md). Plain app-kit, no
+ * Effect: other apps import this declaration to call it.
  *
  * One permission, `use`, held by every member and by an app calling as itself; each handler
  * decides from the caller what it may touch. Commands, files and jobs refuse a page's call
@@ -30,20 +30,20 @@ const machine = s.object({
    */
   sharing: s.string(),
   readOnly: s.boolean(),
-  /** What its daemon said it runs on (`linux`, `darwin`, `win32`) and its host name. */
+  /** What its program said it runs on (`linux`, `darwin`, `win32`) and its host name. */
   platform: s.oneOf(s.string(), s.null()),
   arch: s.oneOf(s.string(), s.null()),
   hostname: s.oneOf(s.string(), s.null()),
   /**
-   * Its daemon beside the one Machines serves: `current`, `updating` (older, and keeps itself up
+   * Its program beside the one Machines serves: `current`, `updating` (older, and keeps itself up
    * to date), `outdated` (older, and someone has to run the install line there again). Null until
    * it has connected once, or where Machines serves none.
    */
   daemon: s.oneOf(s.enum(["current", "updating", "outdated"]), s.null()),
-  /** Its home folder, as its daemon said; null until it has connected once. */
+  /** Its home folder, as its program said; null until it has connected once. */
   home: s.oneOf(s.string(), s.null()),
   online: s.boolean(),
-  /** What its daemon said it can do when it last connected. */
+  /** What its program said it can do when it last connected. */
   capabilities: s.object({ jobs: s.boolean(), terminals: s.boolean() }),
   createdAt: s.integer(),
 });
@@ -115,7 +115,7 @@ const exited = s.oneOf(
   s.object({ code: s.oneOf(s.integer(), s.null()), signal: s.oneOf(s.string(), s.null()) }),
   s.null(),
 );
-/** A terminal, as its daemon describes it. */
+/** A terminal, as its program describes it. */
 const terminal = s.object({
   id: s.string(),
   cols: s.integer(),
@@ -141,7 +141,7 @@ export const machinesApi = defineApi({
   },
   operations: {
     /**
-     * `settle`: where the server's own computer is starting (its daemon started at most 20 s ago
+     * `settle`: where the server's own computer is starting (its program started at most 20 s ago
      * and not yet connected) and the caller sees it, answered once it is online, or at the end of
      * those 20 s. For an app about to decide that a person has no computer.
      */
@@ -157,7 +157,7 @@ export const machinesApi = defineApi({
       errors: ["NotFound"],
     }),
     /**
-     * A one-time token for a computer to enroll with: the daemon run there with it becomes this
+     * A one-time token for a computer to enroll with: the program run there with it becomes this
      * machine, owned by the member who asked (or, asked by an app as itself, by that app). The
      * same `requestId` gives the same machine, with a new token.
      */
@@ -170,14 +170,14 @@ export const machinesApi = defineApi({
       output: s.object({
         machine,
         token: s.string(),
-        /** The address the daemon is given: `node daemon.cjs <server> --enroll <token>`. */
+        /** The address the program is given: `node daemon.cjs <server> --enroll <token>`. */
         server: s.string(),
       }),
       errors: ["Invalid"],
     }),
     /**
-     * What a person runs on a computer of theirs to pair it: the line that fetches the daemon from
-     * this Machines and starts it. The daemon then prints a code and the page to confirm it on.
+     * What a person runs on a computer of theirs to pair it: the line that fetches the program from
+     * this Machines and starts it. The program then prints a code and the page to confirm it on.
      */
     install: query({
       permission: "use",
@@ -193,7 +193,7 @@ export const machinesApi = defineApi({
     }),
     /**
      * Confirm a pairing code: the computer becomes the member's, shared with nobody unless
-     * `shared` (with every member) says so. Its daemon collects its token at its next poll.
+     * `shared` (with every member) says so. Its program collects its token at its next poll.
      * Only the member's own call from a page (her press), never an app's backend for her.
      */
     "pairing.confirm": mutation({
@@ -219,8 +219,9 @@ export const machinesApi = defineApi({
     }),
     /**
      * Rename, share with every member or not, or make read-only: the member it belongs to; one
-     * that is an app's, that app's backend as itself (not a page, not a member it acts for). Sharing lets the apps of whoever it is shared with run commands there as the user its
-     * daemon runs as, which can read and change whatever that user can: on the server's own
+     * that is an app's, that app's backend as itself (not a page, not a member it acts for).
+     * Sharing lets the apps of whoever it is shared with run commands there as the user its
+     * program runs as, which can read and change whatever that user can: on the server's own
      * computer, the user who started bb box, which can read everything bb box keeps.
      */
     update: mutation({
@@ -237,7 +238,7 @@ export const machinesApi = defineApi({
     /**
      * Share it with one member, or stop: the member it belongs to (or its app's backend as
      * itself). Their apps may then
-     * run commands there as the user its daemon runs as, which can read and change whatever that
+     * run commands there as the user its program runs as, which can read and change whatever that
      * user can.
      */
     share: mutation({
@@ -250,7 +251,7 @@ export const machinesApi = defineApi({
       output: machine,
       errors: ["NotFound", "Denied", "Invalid"],
     }),
-    /** Tell its daemon to update itself now: whoever may change it. `told`: whether it could be. */
+    /** Tell its program to update itself now: whoever may change it. `told`: whether it could be. */
     "daemon.update": mutation({
       permission: "use",
       input: s.object(ref),
@@ -258,7 +259,7 @@ export const machinesApi = defineApi({
       errors: ["NotFound", "Denied"],
     }),
     /**
-     * Forget it and close its daemon's link for good: its member; the workspace's owner, where
+     * Forget it and close its program's link for good: its member; the workspace's owner, where
      * it is a member's and shared with her; an app's, that app's backend as itself.
      */
     delete: mutation({
@@ -298,7 +299,7 @@ export const machinesApi = defineApi({
     }),
 
     /**
-     * A command that outlives the call, kept by the daemon in a folder of the scope's. The same
+     * A command that outlives the call, kept by the program in a folder of the scope's. The same
      * (scope, id) never runs twice: it is followed. A `jobs.stop` that arrives first makes the
      * start `Cancelled`. Refused (`Unavailable`), and not written down, while the computer is
      * offline; refused (`Invalid`) where another member's job has the id. A job is the member's
@@ -362,8 +363,8 @@ export const machinesApi = defineApi({
     }),
     /**
      * Be told when these jobs end, on the topic `jobs` under the calling app's id, rather than
-     * looking. `watching` is false where the machine's daemon cannot say. A watch outlives either
-     * side starting again: Machines asks the daemon again each time it connects.
+     * looking. `watching` is false where the machine's program cannot say. A watch outlives either
+     * side starting again: Machines asks the program again each time it connects.
      */
     "jobs.watch": mutation({
       permission: "use",
@@ -565,7 +566,7 @@ export const machinesApi = defineApi({
     /**
      * A word to look again at one computer: told to each member who may see it, on her own key
      * (her member id, which she alone follows), when what a page shows of it changes (`changed`:
-     * named, shared, made read-only, its daemon, online or offline), and `removed` when it is
+     * named, shared, made read-only, its program, online or offline), and `removed` when it is
      * removed or she may no longer see it. An app's own computer is told to nobody.
      */
     computers: topic({
