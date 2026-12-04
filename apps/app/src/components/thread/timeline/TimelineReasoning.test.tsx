@@ -29,7 +29,7 @@ function Fixture({
   text = "Compare both render paths.",
   nested = false,
 }: {
-  phase: "live" | "completed";
+  phase: "live" | "pending" | "completed";
   id?: string;
   text?: string;
   nested?: boolean;
@@ -57,7 +57,14 @@ function Fixture({
                       reasoningId,
                       completedAt: 13_000,
                     }
-                  : thought,
+                  : {
+                      ...thought,
+                      systemKind: "operation",
+                      operationKind: "reasoning",
+                      detail: text,
+                      status: phase,
+                      completedAt: phase === "completed" ? 13_000 : null,
+                    },
               ]}
               threadRuntimeDisplayStatus="idle"
             />
@@ -74,6 +81,26 @@ afterEach(() => {
 });
 
 describe("reasoning disclosure lifecycle", () => {
+  it.each(["live", "pending", "completed"] as const)(
+    "formats Markdown in expanded %s reasoning",
+    (phase) => {
+      const { container } = render(
+        <Fixture
+          phase={phase}
+          text={"**Review the layout**\n\n- Inspect `spacing`"}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Thinking|Thought/ }));
+
+      expect(container.querySelector("strong")?.textContent).toBe(
+        "Review the layout",
+      );
+      expect(
+        screen.getByRole("listitem").querySelector("code")?.textContent,
+      ).toBe("spacing");
+    },
+  );
+
   it.each([
     { isThinking: false, details: undefined, label: "Working..." },
     { isThinking: true, details: undefined, label: "Thinking…" },
