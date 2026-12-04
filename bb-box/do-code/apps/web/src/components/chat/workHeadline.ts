@@ -2,6 +2,7 @@
 // what happened, in words ("Edited theme.css, Sidebar.tsx and 1 more", "Ran 3 commands", "Read
 // 9 files", "Searched the web"), with the files named so they can be opened.
 import {
+  commandsLabel,
   summarizeToolGroup,
   toolGroupAction,
   type ToolGroupAction,
@@ -93,7 +94,8 @@ function phrase(
       return { verb, files, moreFiles: total - files.length };
     }
     case "command":
-      return counted(`Ran ${plural(entries.length, "command", "commands")}`);
+      // do-code: a command that did nothing is not counted as run.
+      return counted(commandsLabel(entries));
     case "search":
       return counted("Searched the web");
     case "code-search":

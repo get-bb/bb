@@ -13,6 +13,7 @@ import {
   type ToolActivitySource,
 } from "@do-code/shared/types";
 import { extractToolActivityPresentation } from "~/model/work-log/toolPresentation";
+import { TOOL_NOT_RUN } from "./toolNotRun"; // do-code
 import {
   classifyToolActivity,
   collectToolFilePaths,
@@ -56,7 +57,9 @@ export type WorkLogToolLifecycleStatus =
   | "completed"
   | "failed"
   | "declined"
-  | "stopped";
+  | "stopped"
+  // do-code: the call did nothing (`ToolPart.notRun`).
+  | "notRun";
 
 export interface WorkLogEntry {
   readonly questionAnswer?: import("@do-code/shared/types").UserInputAttachmentAnswerPayload;
@@ -177,6 +180,7 @@ export function workEntryIndicatesToolSuccess(entry: WorkLogEntry): boolean {
     status !== "declined" &&
     status !== "inProgress" &&
     status !== "stopped" &&
+    status !== "notRun" &&
     status !== "idle"
   );
 }
@@ -246,6 +250,8 @@ function projectedItemCreatedAt(row: OrchestrationV2ProjectedTurnItem): string {
 function projectedWorkEntryStatus(
   item: OrchestrationV2TurnItem,
 ): NonNullable<WorkLogEntry["toolLifecycleStatus"]> {
+  // do-code: a call that did nothing (refused, no computer, no such tool) did not fail.
+  if (item.toolNonExecutionKind === TOOL_NOT_RUN) return "notRun";
   switch (item.status) {
     case "pending":
     case "running":

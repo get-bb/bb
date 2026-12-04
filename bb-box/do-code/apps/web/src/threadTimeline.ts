@@ -5,6 +5,7 @@
 // the list the timeline draws, with a long thread's window and the pages of its past, is
 // threadTimelineList.ts.
 import { offeredRequest } from "./offeredRequest"; // do-code
+import { TOOL_NOT_RUN } from "./toolNotRun"; // do-code
 import {
   credentialChoices,
   decisionsOf,
@@ -455,6 +456,9 @@ function toolStatus(part: ToolPart, message: ChatMessage): string {
   if (part.status === "done") return "completed";
   // A call a person's Stop ended is marked by the backend (`ToolPart.aborted`).
   if (part.aborted === true) return "interrupted";
+  // A call that did nothing (refused, no computer, no such tool) did not fail: it did not run.
+  // Its item says so (`toolNonExecutionKind`); the work log reads it as not run.
+  if (part.notRun === true) return "cancelled";
   if (part.status === "error") return "failed";
   // A call that never finished ended with its message.
   if (message.status === "aborted") return "interrupted";
@@ -720,7 +724,10 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         push(
           toolItem(
             part,
-            row(id, ordinal, toolStatus(part, message), startedAt, endedAt),
+            {
+              ...row(id, ordinal, toolStatus(part, message), startedAt, endedAt),
+              ...(part.notRun === true ? { toolNonExecutionKind: TOOL_NOT_RUN } : {}),
+            },
             threadId,
             placed.limit,
           ),

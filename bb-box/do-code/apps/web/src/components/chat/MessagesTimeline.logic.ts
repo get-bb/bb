@@ -209,7 +209,9 @@ export function liveWorkEntryLabel(
             ? "Declined"
             : status === "stopped"
               ? "Stopped"
-              : "Ran";
+              : status === "notRun"
+                ? "Did not run"
+                : "Ran";
     return `${verb} ${commandProgramName(command) ?? "command"}`;
   }
   return workEntryDisplayLabel(entry, workspaceRoot);
@@ -225,6 +227,7 @@ export function workEntryIsVisibleInGroup(
       (entry.toolLifecycleStatus === "inProgress" ||
         entry.sourceActivityKind === "task.progress")) ||
     entry.toolLifecycleStatus === "stopped" ||
+    entry.toolLifecycleStatus === "notRun" ||
     !workEntryIndicatesToolNeutralStatus(entry)
   );
 }

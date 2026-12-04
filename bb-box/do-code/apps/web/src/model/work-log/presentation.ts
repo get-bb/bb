@@ -27,7 +27,9 @@ import {
   type KnownToolSummaryCall,
 } from "~/model/knownToolSummary";
 
-export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
+// do-code: "notRun", a call that did nothing (`ToolPart.notRun`): refused, no computer, no such
+// tool. It is said so ("Did not run git"), is not a failure, and is not counted as run.
+export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle" | "notRun";
 
 type CompactionLabelItem = Pick<
   Extract<OrchestrationV2TurnItem, { type: "compaction" }>,
@@ -142,7 +144,9 @@ function knownToolPresentationOf(
             ? `Declined to ${action.toLowerCase()}`
             : status === "stopped"
               ? `Stopped ${running.toLowerCase()}`
-              : running;
+              : status === "notRun"
+                ? `Did not ${action.toLowerCase()}`
+                : running;
 
   return {
     displayName: `${verb} ${detail}`,
@@ -151,7 +155,13 @@ function knownToolPresentationOf(
 }
 
 export function liveActivityToolStatus(status: string | undefined, presentTense: boolean) {
-  if (status === "failed" || status === "declined" || status === "stopped" || status === "idle") {
+  if (
+    status === "failed" ||
+    status === "declined" ||
+    status === "stopped" ||
+    status === "notRun" ||
+    status === "idle"
+  ) {
     return status;
   }
   if (presentTense || status === "inProgress") return "inProgress";
@@ -190,6 +200,8 @@ function workEntryIndicatesToolFailureFromOutput(
   entry: WorkLogPresentationEntry,
   includeCommand: boolean,
 ): boolean {
+  // do-code: what says why a call did not run is not a failure's output.
+  if (entry.toolLifecycleStatus === "notRun") return false;
   if (
     entry.tone === "error" ||
     entry.toolLifecycleStatus === "failed" ||
@@ -329,6 +341,22 @@ export function resolveViewedImageAsset(
   return { resource: media.resource, alt: media.name, srcFragment: media.srcFragment };
 }
 
+/** do-code: the commands of a group that ran; one that did nothing is not counted. */
+export function commandsThatRan<T extends Pick<WorkLogPresentationEntry, "toolLifecycleStatus">>(
+  entries: ReadonlyArray<T>,
+): ReadonlyArray<T> {
+  return entries.filter((entry) => entry.toolLifecycleStatus !== "notRun");
+}
+
+/** do-code: "Ran 2 commands", counting only those that ran; "Did not run 1 command" if none did. */
+export function commandsLabel(
+  entries: ReadonlyArray<Pick<WorkLogPresentationEntry, "toolLifecycleStatus">>,
+): string {
+  const ran = commandsThatRan(entries).length;
+  const count = ran > 0 ? ran : entries.length;
+  return `${ran > 0 ? "Ran" : "Did not run"} ${count} ${count === 1 ? "command" : "commands"}`;
+}
+
 function toolGroupActionCount(
   action: ToolGroupAction,
   entries: ReadonlyArray<WorkLogPresentationEntry>,
@@ -444,10 +472,13 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
     ...(group.knownAction
       ? summarizeKnownToolCalls(group.knownAction, group.entries.map(knownToolSummaryCall))
       : {
-          label: toolGroupActionLabel(
-            group.action,
-            toolGroupActionCount(group.action, group.entries),
-          ),
+          label:
+            group.action === "command"
+              ? commandsLabel(group.entries)
+              : toolGroupActionLabel(
+                  group.action,
+                  toolGroupActionCount(group.action, group.entries),
+                ),
           failedCount: group.entries.filter(workEntryDisplayIndicatesToolFailure).length,
         }),
   }));
