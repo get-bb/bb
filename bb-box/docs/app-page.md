@@ -128,6 +128,10 @@ What to know:
   `useLive(client, topic, key, read, apply)` subscribes, then reads, applies each event, and
   reads again when events were missed. A change is a plain `await client.call(...)` in a
   handler; say its refusal where it happened (`<Refusal>{error.message}</Refusal>`).
+- **Calling off, and leaving**: `client.call(op, input, { signal })` is called off with its
+  signal and rejects with an `AbortError` (a read overtaken by the person's next step, say).
+  `{ keepalive: true }` sends a call that must leave even if the page goes now, as a write made
+  on `pagehide`; past about 64 KB in flight it is sent without keepalive (protocol page 4).
 - **People**: `useMembers()` gives everyone in the workspace, read again when the frame has the
   focus back (a frame is not told when the list changes): names for ids, a list to share with.
 - **Asking first**: `ConfirmDialog` with an `onConfirm` that returns a promise: busy while it

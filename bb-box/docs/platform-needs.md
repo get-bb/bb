@@ -50,6 +50,9 @@ these; Do Code and Machines are on them.
   `opener` (page 4, `allow-popups-to-escape-sandbox`; only where the shell is a secure context);
 - the order of a stop: until its backends have ended, the platform answers what they ask "The
   platform is stopping." and app-kit says nothing of it (page 1, `stopSeconds`);
+- a frame's call that can be called off, and one that leaves as the page goes: `signal` and
+  `keepalive` on app-kit's `call` (page 4, "A frame's call"; app-page.md), for Do Code's
+  hover prefetch and its drafts on `pagehide`;
 - enrolling a machine is the Machines app's, not the platform's
   ([platform-vs-apps.md](platform-vs-apps.md)).
 
@@ -75,8 +78,6 @@ these; Do Code and Machines are on them.
 | A setting for a proxy whose header is not `X-Forwarded-For` | `BB_BOX_TRUST_PROXY` believes the last `X-Forwarded-For` entry, which `tailscale serve`, Caddy and nginx give; a proxy that says it otherwise (`Forwarded`, `CF-Connecting-IP`) is counted as itself | All callers behind such a proxy share one allowance |
 | An app's own settings reached from the shell's Settings (a manifest entry, `settings: { path }`, listed there) | Only the shell's rail has Settings, so Do Code's own settings pages (`/a/do-code/settings/...`) are reached from its palette alone | The palette's "Open settings" |
 | The members as a topic, for frames and backends | Machines and Do Code hold a long wait on `/bb/members/removed` (Machines on `joined` too), and Machines asks `members` again for each change it tells; a page is not told when the list changes | Held waits; a page asks when it shows them |
-| A frame's call that can be called off (`signal` on app-kit's `call`) | Do Code's hover prefetch of a thread, overtaken by that thread's delete, is answered `NotFound` in the console | The answer is let be; nothing shows |
-| A page's last calls as it is left (`keepalive` on app-kit's `call`, or a write the shell holds) | Do Code's drafts: nothing a page sent on `pagehide` reached a backend in any probe run | A draft is written at once when a send empties it or a file is taken out; words typed in the last moment before a reload can be lost |
 | What a frame may load and connect to, declared in the manifest and sent as the frame's policy header (default: itself) | A writer's message makes every reader's browser fetch an address of the writer's choosing (pictures, video, a site's icon); the sandbox does not limit what a frame loads | Nothing |
 | An event's position given to a frame's handler (`handler(event, { position })`), and a topic's position read with a call | Do Code's page reads a thread and then applies its events, dropping what the read already holds | Do Code numbers each item it publishes (`at: { generation, seq }`), and the page reads again on a gap |
 | `init`'s list of APIs kept up to date (an `apis` message when the workspace's apps change) | An app installed while a frame is open is seen only after a reload of the frame | A reload |
