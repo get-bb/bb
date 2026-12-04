@@ -220,10 +220,7 @@ function assertPinnedThreadOrderResult(
 /** Transport re-sends arrive within seconds; this only has to outlast them. */
 const SEND_REPLAY_WINDOW_MS = 60_000;
 
-export function registerThreadActionRoutes(
-  app: Hono,
-  deps: AppDeps,
-): void {
+export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   const { post, patch, del } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
