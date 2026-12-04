@@ -61,7 +61,6 @@ function startServer(directory: string): Server {
       callTool: () => Promise.reject(new Error("not called here")),
     },
     log,
-    permissionModes: new Map(),
     presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),
   });
   return { bridge, harness, deltas, logs };

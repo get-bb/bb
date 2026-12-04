@@ -19,6 +19,18 @@ export interface Machines {
   resolve(name: string): Promise<Machine>;
 }
 
+export function describeAccess(machine: Machine): string {
+  return machine.permissionCeiling === "full"
+    ? "full access"
+    : `limited to ${machine.permissionCeiling} by its owner, so this agent can only read files there`;
+}
+
+export function ceilingRefusal(machine: Machine): string | null {
+  return machine.permissionCeiling === "full"
+    ? null
+    : `The machine "${machine.name}" limits permission mode to ${machine.permissionCeiling}, and this agent only works with full access, so it cannot run commands or change files there. It can still read files there.`;
+}
+
 export const NO_MACHINES_TEXT =
   "No machine is connected to this bb server. A machine has to be enrolled before commands can run or files can be read.";
 

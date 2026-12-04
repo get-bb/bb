@@ -18,7 +18,6 @@ import {
   ECHO_PROVIDER,
 } from "./echo-model.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
-import type { PermissionMode } from "./machines.js";
 import {
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
@@ -46,7 +45,6 @@ interface Run extends RunStart {
 }
 
 export interface PiBridge extends experimental_PluginServerBridge {
-  syncNow(threadId: string): Promise<void>;
   threadDeleted(threadId: string): Promise<void>;
   reconcileAfterLateReopen(): Promise<void>;
   disposed(): boolean;
@@ -56,7 +54,6 @@ export interface PiBridgeArgs {
   harness: ServerHarness;
   host: experimental_PluginServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
-  permissionModes: Map<string, PermissionMode>;
   presenters: ReadonlyMap<string, ToolPresenter>;
 }
 
@@ -336,7 +333,6 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     },
 
     async turnStart(params) {
-      args.permissionModes.set(params.threadId, params.options.permissionMode);
       const conversation = await server.conversationOf(params.threadId);
       if (conversation === undefined) {
         throw new Error(
@@ -413,30 +409,6 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       disposed = true;
       runs.clear();
       await server.close();
-    },
-
-    async syncNow(threadId) {
-      const run = runs.get(threadId);
-      if (disposed || run === undefined) {
-        return;
-      }
-      const harness = await server.current();
-      const conversation = await harness.conversation(
-        run.conversationId,
-        PI_CONTEXT,
-      );
-      if (conversation === undefined) {
-        return;
-      }
-      const watch = await conversation.watch(
-        PI_CONTEXT,
-        windowFrom(run.startEntryId),
-      );
-      const deltas = run.translator.sync(toRunView(watch.value));
-      await watch.stop().catch(() => undefined);
-      if (deltas.length > 0 && !disposed) {
-        host.emit(threadId, deltas);
-      }
     },
 
     async threadDeleted(threadId) {

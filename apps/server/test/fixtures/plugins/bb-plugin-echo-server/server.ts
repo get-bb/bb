@@ -171,6 +171,40 @@ function createBridge(
           ? `answered: ${resolution.answers.flavor?.selected.join(",") ?? ""}`
           : `answered with ${JSON.stringify(resolution)}`;
     }
+    if (/\bapprove\b/u.test(prompt)) {
+      const key = { providerItemId: `command-${ordinal}` };
+      const item = { type: "command" as const, command: "echo hi", cwd: "/" };
+      host.emit(threadId, [{ kind: "item.open", key, item }]);
+      const resolution = await host.requestInteraction({
+        threadId,
+        providerTurnId: null,
+        payload: {
+          kind: "approval",
+          subject: {
+            kind: "command",
+            itemId: key.providerItemId,
+            command: item.command,
+            cwd: item.cwd,
+            actions: [],
+            sessionGrant: null,
+          },
+          reason: "The echo wants to run a command",
+          availableDecisions: ["allow_once", "deny"],
+        },
+      });
+      const allowed =
+        "decision" in resolution && resolution.decision !== "deny";
+      host.emit(threadId, [
+        {
+          kind: "item.close",
+          key,
+          item,
+          status: allowed ? "completed" : "interrupted",
+          ...(allowed ? { exitCode: 0, aggregatedOutput: "hi\n" } : {}),
+        },
+      ]);
+      reply = allowed ? "the command was allowed" : "the command was denied";
+    }
     if (/\bstamp\b/u.test(prompt)) {
       const response = await host.callTool({
         threadId,

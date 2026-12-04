@@ -236,6 +236,60 @@ describe("a provider placed in the bb server", () => {
     expect(settled.status).toBe("resolved");
   });
 
+  for (const answer of [
+    { decision: "deny", reply: "the command was denied" },
+    { decision: "allow_once", reply: "the command was allowed" },
+  ] as const) {
+    it(`an approval answered with ${answer.decision} is settled once: one resolved event and one close of its item`, async () => {
+      const thread = await createThread(harness, "approve this");
+      const pending = await waitFor("a pending approval", async () => {
+        const list = await api<
+          { id: string; status: string; payload: { kind: string } }[]
+        >(harness, "GET", `/threads/${thread.id}/interactions`);
+        return list.find((interaction) => interaction.status === "pending");
+      });
+      expect(pending.payload.kind).toBe("approval");
+
+      const resolving = await api<{ status: string }>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/interactions/${pending.id}/resolve`,
+        answer.decision === "deny"
+          ? { decision: "deny" }
+          : { decision: "allow_once", grantedPermissions: null },
+      );
+      expect(resolving.status).toBe("resolving");
+      await waitForTimeline(harness, thread.id, answer.reply);
+      await waitForStatus(harness, thread.id, "idle");
+
+      const rows = storedRows(harness, thread.id);
+      expect(
+        rows
+          .filter((row) => row.type === "system/interaction/lifecycle")
+          .map((row) => (row.data.interaction as { status: string }).status),
+      ).toEqual(["pending", "resolving", "resolved"]);
+      const closes = rows
+        .filter((row) => row.type === "item/completed")
+        .map((row) => row.data.item as { type?: string; status?: string })
+        .filter((item) => item.type === "commandExecution");
+      expect(closes).toHaveLength(1);
+      expect(closes[0]).toMatchObject(
+        answer.decision === "deny"
+          ? { status: "interrupted", approvalStatus: "denied" }
+          : { status: "completed" },
+      );
+      expect(
+        (
+          await api<{ status: string }>(
+            harness,
+            "GET",
+            `/threads/${thread.id}/interactions/${pending.id}`,
+          )
+        ).status,
+      ).toBe("resolved");
+    });
+  }
+
   it("A6: after a restart a running turn is settled and a new message works", async () => {
     const finished = await createThread(harness, "before restart");
     await waitForTimeline(harness, finished.id, "echo: before restart");

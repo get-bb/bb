@@ -20,7 +20,7 @@ export const providerDeclaration = {
     supportsManualCompaction: false,
     supportsThreadArchive: false,
     supportsThreadRename: false,
-    permissionModes: ["accept-edits", "full"],
+    permissionModes: ["full"],
     reasoningLevels: ["medium"],
   },
   reasoningLevels: [{ id: "medium", label: "Medium" }],

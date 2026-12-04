@@ -20,8 +20,13 @@ import {
   type machineHostContract,
   type machineHostSignals,
 } from "./machine-contract.js";
-import type { Machine, Machines } from "./machines.js";
-import { NO_MACHINES_TEXT } from "./machines.js";
+import {
+  ceilingRefusal,
+  describeAccess,
+  NO_MACHINES_TEXT,
+  type Machine,
+  type Machines,
+} from "./machines.js";
 import type { AgentTool } from "./tools.js";
 import {
   CUT_OFF_CODE,
@@ -66,10 +71,6 @@ function located(call: ToolCallView, path: string): string {
   return `${argument(call, "machine")}:${path}`;
 }
 
-function denied(result: ToolResultView): { approvalStatus?: "denied" } {
-  return result.codes.includes("blocked") ? { approvalStatus: "denied" } : {};
-}
-
 const commandPresenter: ToolPresenter = {
   liveOutput: "command",
   open: (call) => ({
@@ -99,7 +100,6 @@ const commandPresenter: ToolPresenter = {
           : toolEndStatus(result),
       ...(typeof exitCode === "number" ? { exitCode } : {}),
       aggregatedOutput: typeof output === "string" ? output : result.text,
-      ...denied(result),
     };
   },
 };
@@ -122,7 +122,6 @@ const readPresenter: ToolPresenter = {
       },
       status: toolEndStatus(result),
       resultText: result.text,
-      ...denied(result),
     };
   },
 };
@@ -158,10 +157,20 @@ function fileChangePresenter(kindWhenUnknown: "add" | "update"): ToolPresenter {
         },
         status: toolEndStatus(result),
         resultText: result.text,
-        ...denied(result),
       };
     },
   };
+}
+
+function refused(machine: Machine): ToolExecutionResult | null {
+  const refusal = ceilingRefusal(machine);
+  return refusal === null
+    ? null
+    : {
+        output: text(refusal),
+        isError: true,
+        details: { machine: machine.name, refused: "permission-ceiling" },
+      };
 }
 
 function exitLine(result: {
@@ -200,6 +209,7 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
           id: str(),
           name: str(),
           online: bool(),
+          access: str(),
           platform: nullable(str()),
           homeDirectory: nullable(str()),
         }),
@@ -226,6 +236,7 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
             id: machine.id,
             name: machine.name,
             online: machine.online,
+            access: describeAccess(machine),
             platform: about?.platform ?? null,
             homeDirectory: about?.homeDirectory ?? null,
           };
@@ -238,7 +249,7 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
             : described
                 .map(
                   (machine) =>
-                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}`,
+                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}`,
                 )
                 .join("\n"),
         ),
@@ -275,6 +286,10 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
     }),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
       const machine = await machines.resolve(input.machine);
+      const refusal = refused(machine);
+      if (refusal !== null) {
+        return refusal;
+      }
       const timeoutMs = Math.round(
         Math.max(
           1_000,
@@ -417,8 +432,12 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
     parameters: writeParameters,
     replay: "safe",
     structuredOutputSchema: obj({ path: str(), created: bool() }),
-    execute: async (input, _api, context) => {
+    execute: async (input, _api, context): Promise<ToolExecutionResult> => {
       const machine = await machines.resolve(input.machine);
+      const refusal = refused(machine);
+      if (refusal !== null) {
+        return refusal;
+      }
       const result = await client.call(
         "write",
         { path: input.path, content: input.content },
@@ -461,8 +480,12 @@ export function createMachineTools(args: MachineToolsArgs): AgentTool[] {
       "Replace one passage of a text file on a machine. Fails when the passage is missing or occurs more than once.",
     parameters: editParameters,
     structuredOutputSchema: obj({ path: str() }),
-    execute: async (input, _api, context) => {
+    execute: async (input, _api, context): Promise<ToolExecutionResult> => {
       const machine = await machines.resolve(input.machine);
+      const refusal = refused(machine);
+      if (refusal !== null) {
+        return refusal;
+      }
       const result = await client.call(
         "edit",
         { path: input.path, oldText: input.old_text, newText: input.new_text },

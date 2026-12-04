@@ -28,7 +28,6 @@ export interface ToolClose {
   resultText?: string;
   exitCode?: number;
   aggregatedOutput?: string;
-  approvalStatus?: "denied";
 }
 
 export const CUT_OFF_CODE = "cut_off";

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -163,31 +163,6 @@ function started(
     .filter((row) => row.type === "item/started")
     .map((row) => row.data.item as Record<string, unknown>)
     .filter((item) => item.type === itemType);
-}
-
-interface PendingApproval {
-  id: string;
-  status: string;
-  payload: {
-    kind: string;
-    reason: string | null;
-    subject: { kind: string; itemId: string; command: string; cwd: string };
-  };
-}
-
-function pendingApproval(harness: TestAppHarness, threadId: string) {
-  return waitFor(
-    "a pending approval",
-    async () => {
-      const list = await api<PendingApproval[]>(
-        harness,
-        "GET",
-        `/threads/${threadId}/interactions`,
-      );
-      return list.find((interaction) => interaction.status === "pending");
-    },
-    SLOW,
-  );
 }
 
 describe("the server agent's tools on machines", () => {
@@ -418,133 +393,104 @@ describe("the server agent's tools on machines", () => {
     expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
   }, 60_000);
 
-  it("B3: under accept-edits a command waits for approval and runs once it is allowed", async () => {
-    machine = connectMachine(harness, "bee");
-    const file = join(directory, "allowed.txt");
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      [
-        toolLine("write", {
-          machine: "bee",
-          path: join(directory, "edit-needs-no-approval.txt"),
-          content: "written\n",
-        }),
-        toolLine("bash", {
-          machine: "bee",
-          command: `echo allowed > ${file}`,
-        }),
-      ].join("\n"),
-      { permissionMode: "accept-edits" },
-    );
-    const pending = await pendingApproval(harness, thread.id);
-    const rows = storedRows(harness, thread.id);
-    expect(completed(rows, "fileChange")).toHaveLength(1);
-    const open = rows.find(
-      (row) =>
-        row.type === "item/started" &&
-        (row.data.item as { type?: string }).type === "commandExecution",
-    );
-    expect(pending.payload).toMatchObject({
-      kind: "approval",
-      reason: "Run on bee",
-      subject: {
-        kind: "command",
-        command: `echo allowed > ${file}`,
-        itemId: (open?.data.item as { id: string }).id,
-        cwd: "bee:~",
-      },
-    });
-    expect(await getThread(harness, thread.id)).toMatchObject({
-      status: "active",
-    });
-    expect(machine.methods).not.toContain("exec");
-    expect(existsSync(file)).toBe(false);
-
-    await api(
-      harness,
-      "POST",
-      `/threads/${thread.id}/interactions/${pending.id}/resolve`,
-      { decision: "allow_once", grantedPermissions: null },
-    );
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-    expect(await readFile(file, "utf8")).toBe("allowed\n");
+  it("C2: the provider offers full access and nothing else, and a thread asked for another mode is refused", async () => {
     expect(
-      completed(storedRows(harness, thread.id), "commandExecution"),
-    ).toEqual([expect.objectContaining({ status: "completed", exitCode: 0 })]);
-    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-  }, 60_000);
-
-  it("B3: a denied command does not run, its row says so, and the agent goes on", async () => {
-    machine = connectMachine(harness, "bee");
-    const file = join(directory, "denied.txt");
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command: `echo no > ${file}` }),
-      { permissionMode: "accept-edits" },
-    );
-    const pending = await pendingApproval(harness, thread.id);
-    await api(
-      harness,
-      "POST",
-      `/threads/${thread.id}/interactions/${pending.id}/resolve`,
-      { decision: "deny" },
-    );
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-
-    const rows = storedRows(harness, thread.id);
-    expect(machine.methods).not.toContain("exec");
-    expect(existsSync(file)).toBe(false);
-    expect(completed(rows, "commandExecution")).toEqual([
-      expect.objectContaining({
-        command: `echo no > ${file}`,
-        status: "interrupted",
-        approvalStatus: "denied",
+      harness.deps.providerRegistry.getSupportedPermissionModes(PROVIDER_ID),
+    ).toEqual(["full"]);
+    await expect(
+      createServerPlacedThread(harness, PROVIDER_ID, "hello", {
+        permissionMode: "accept-edits",
       }),
-    ]);
-    expect(
-      rows
-        .filter((row) => row.type === "system/interaction/lifecycle")
-        .map((row) => (row.data.interaction as { status: string }).status),
-    ).toEqual(["pending", "resolving", "resolved"]);
-    expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
-      "The tool returned:\n\n<harness>\n[error] Tool call blocked: The user declined to let this command run.\n</harness>",
+    ).rejects.toThrow(
+      "Provider server-agent only supports full permission mode.",
     );
-    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-  }, 60_000);
-
-  it("B3: a machine's permission ceiling makes a full-access thread ask, because the plugin applies it", async () => {
-    machine = connectMachine(harness, "bee");
-    await api(harness, "PATCH", `/hosts/${machine.hostId}/permission-ceiling`, {
-      maxPermissionMode: "accept-edits",
-    });
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command: "echo capped" }),
-      { permissionMode: "full" },
-    );
-    const pending = await pendingApproval(harness, thread.id);
-    expect(pending.payload.subject.command).toBe("echo capped");
-    expect(machine.methods).not.toContain("exec");
-    await api(
-      harness,
-      "POST",
-      `/threads/${thread.id}/interactions/${pending.id}/resolve`,
-      { decision: "allow_once", grantedPermissions: null },
-    );
+    const thread = await createServerPlacedThread(harness, PROVIDER_ID, "hi");
     await waitForStatus(harness, thread.id, "idle", SLOW);
     expect(
-      completed(storedRows(harness, thread.id), "commandExecution"),
-    ).toEqual([
-      expect.objectContaining({
-        status: "completed",
-        aggregatedOutput: "capped\n",
-      }),
-    ]);
-    expect(await timelineText(harness, thread.id)).toContain("capped");
+      storedRows(harness, thread.id).find(
+        (row) => row.type === "client/turn/requested",
+      )?.data.execution,
+    ).toMatchObject({ permissionMode: "full" });
   }, 60_000);
+
+  for (const ceiling of ["accept-edits", "auto"] as const) {
+    it(`C2: on a machine limited to ${ceiling}, bash, write and edit are refused with the reason and nothing is asked; read still works`, async () => {
+      machine = connectMachine(harness, "bee");
+      const kept = join(directory, "kept.txt");
+      const created = join(directory, "created.txt");
+      await writeFile(kept, "left alone\n", "utf8");
+      await api(
+        harness,
+        "PATCH",
+        `/hosts/${machine.hostId}/permission-ceiling`,
+        { maxPermissionMode: ceiling },
+      );
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        [
+          toolLine("machines", {}),
+          toolLine("bash", {
+            machine: "bee",
+            command: `echo capped > ${created}`,
+          }),
+          toolLine("write", { machine: "bee", path: created, content: "no" }),
+          toolLine("edit", {
+            machine: "bee",
+            path: kept,
+            old_text: "left alone",
+            new_text: "changed",
+          }),
+          toolLine("read", { machine: "bee", path: kept }),
+        ].join("\n"),
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+
+      const refusal = `The machine "bee" limits permission mode to ${ceiling}, and this agent only works with full access, so it cannot run commands or change files there. It can still read files there.`;
+      const rows = storedRows(harness, thread.id);
+      expect(machine.methods.filter((method) => method !== "describe")).toEqual(
+        ["read"],
+      );
+      expect(existsSync(created)).toBe(false);
+      expect(await readFile(kept, "utf8")).toBe("left alone\n");
+      expect(completed(rows, "toolCall")).toEqual([
+        expect.objectContaining({
+          tool: "machines",
+          status: "completed",
+          result: expect.stringContaining(
+            `online, limited to ${ceiling} by its owner, so this agent can only read files there`,
+          ),
+        }),
+      ]);
+      expect(completed(rows, "commandExecution")).toEqual([
+        expect.objectContaining({
+          status: "failed",
+          aggregatedOutput: refusal,
+        }),
+      ]);
+      expect(completed(rows, "fileChange")).toEqual([
+        expect.objectContaining({ status: "failed", error: refusal }),
+        expect.objectContaining({ status: "failed", error: refusal }),
+      ]);
+      expect(completed(rows, "fileRead")).toEqual([
+        expect.objectContaining({ status: "completed" }),
+      ]);
+      expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
+        "The tool returned:\n\nleft alone\n",
+      );
+      expect(rows.map((row) => row.type)).not.toContain(
+        "system/interaction/lifecycle",
+      );
+      expect(
+        await api<unknown[]>(
+          harness,
+          "GET",
+          `/threads/${thread.id}/interactions`,
+        ),
+      ).toEqual([]);
+      expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+    }, 60_000);
+  }
 });
 
 type RestartKind = "a clean stop" | "a crash";
