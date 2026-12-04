@@ -214,6 +214,15 @@ uses, never a private one. An app that uses every API (`"uses": ["*"]`, as Do Co
 tokens that reach every app's public API, one installed a moment ago included: call it as soon
 as the install has answered.
 
+## Over MCP
+
+The box is also an MCP server, at `{{BOX_URL}}/mcp` (Streamable HTTP), taking the same token as
+`Authorization: Bearer $BB_BOX_TOKEN` and reaching the same. It has three tools, whatever apps are
+installed: `list_apis` says what the token reaches (as `apis` above), `describe_api` gives one
+API, or one operation of it, with its input and output schemas, and `call_operation` calls an
+operation with its input. A refusal comes back as a tool error that names it and says why. An app
+needs no tools of its own: its API is there as soon as its install has answered.
+
 ## Not available yet
 
 - Building on the box: deploy what runs as it is (no `npm install`, no build command).

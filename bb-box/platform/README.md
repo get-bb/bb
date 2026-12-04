@@ -88,6 +88,7 @@ exit code 1. The same code, built, is in the npm package
 | `/api/w/<workspace>/raw/box/install`, `.../starter.tgz`, `.../guide.md` | Install a packed app, the starter, the guide (page 2, `app.bb.box`)                             |
 | `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe`         | A frame's one event connection and its subscriptions (page 3)                                   |
 | `/api/w/<workspace>/raw/<app-id>/<prefix>/...`                          | A raw route: HTTP or a WebSocket, passed through (page 3)                                       |
+| `/mcp`                                                                  | The box's MCP server: three tools over every API a token that acts as a person reaches (page 2) |
 | `/open/<app-id>/<prefix>/...`                                           | An open route: anyone, passed to the backend with no caller, sandboxed (page 3)                 |
 | `/bb/publish`                                                           | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN`                        |
 | `/bb/revoke`                                                            | A backend ends members' subscriptions to a key, the same way                                    |
@@ -109,7 +110,10 @@ exit code 1. The same code, built, is in the npm package
   or a closed terminal.
 - `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share;
   `src/discovery.ts` what a caller may use (`/apis`, and the catalog as a caller reads it);
-  `src/tokens.ts` the tokens that act as a person (`agent_tokens` in `platform.sqlite`).
+  `src/tokens.ts` the tokens that act as a person (`agent_tokens` in `platform.sqlite`);
+  `src/calls.ts` an operation call's checks 3 to 7 and hop 2, the router's and the MCP server's.
+- `src/mcp.ts` the MCP server's three tools, made from discovery and the catalog;
+  `src/http/mcp.ts` its transport at `/mcp`.
 - `src/box/` the platform's own API, `app.bb.box`: its catalog (`api.ts`), its operations, the
   install route, the starter and the guide (`box.ts`); `src/installs.ts` installing and
   removing apps.
