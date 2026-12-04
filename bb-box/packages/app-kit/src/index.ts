@@ -1,5 +1,6 @@
 /** app-kit for a backend: declare an API, write its catalog, serve it. */
 export { catalogOf, defineApi, mutation, query, topic } from "./api.ts";
+export { apiOf } from "./api-of.ts";
 export type {
   Api,
   ErrorOf,

@@ -94,6 +94,65 @@ export const schema = `
     value text not null
   );
   insert or ignore into platform_meta (name, value) values ('database', lower(hex(randomblob(8))));
+  -- The workspace's apps (docs/installing-apps.md, "What the platform keeps"): the number of the
+  -- live version, none once the app is removed; when that changed and who changed it (no one:
+  -- the platform, at start); the name its last live version had, which a removed app is still
+  -- called by once its files are deleted.
+  create table if not exists apps (
+    id text primary key,
+    name text,
+    live integer,
+    changed_at integer not null,
+    changed_by text
+  );
+  -- Each app's versions, numbered from 1, never reused. The source is 'bb-box' (came with bb
+  -- box, run in place from the apps folder), 'upload' or 'git' (unpacked to versions/<id>/<n>/;
+  -- 'git' was pushed, git_commit is the commit). The state: 'ready' (its files are there),
+  -- 'building' (its build is under way, builds.ts), 'refused' (it was not built or did not go
+  -- live; output says why) or 'gone' (its files are deleted, or the apps folder no longer has
+  -- it). build_output is what its build printed (the last 64 KB). git_commit and build_output
+  -- are added to an older table at start (installs.ts).
+  create table if not exists versions (
+    app text not null references apps (id),
+    n integer not null,
+    source text not null,
+    git_commit text,
+    installed_by text,
+    installed_at integer not null,
+    digest text,
+    state text not null,
+    output text not null default '',
+    build_output text not null default '',
+    primary key (app, n)
+  );
+  -- Tokens that act as a person (tokens.ts): which app asked, for which member, with which label
+  -- (Do Code: the thread), until when (ms since 1970); ended_at once revoked or its app removed.
+  -- A row past its time is deleted at the next token's making.
+  create table if not exists agent_tokens (
+    jti text primary key,
+    app text not null,
+    member text not null,
+    label text not null,
+    issued_at integer not null,
+    expires_at integer not null,
+    ended_at integer
+  );
+  create index if not exists agent_tokens_label on agent_tokens (app, label);
+  -- A person's own tokens (personal-tokens.ts), made in Settings: never the token, only its
+  -- SHA-256 (hash), so that a copy of this file gives no token. Times in ms since 1970;
+  -- last_used_at is written at most once an hour; ended_at once it was ended in Settings. A row
+  -- is deleted 30 days after its token ended or its time was up, or once its member is gone.
+  create table if not exists personal_tokens (
+    id text primary key,
+    hash text not null unique,
+    member text not null,
+    name text not null,
+    made_at integer not null,
+    expires_at integer not null,
+    last_used_at integer,
+    ended_at integer
+  );
+  create index if not exists personal_tokens_member on personal_tokens (member);
 `;
 
 export const open = (file: string) => {

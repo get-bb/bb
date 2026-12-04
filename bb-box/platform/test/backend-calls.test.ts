@@ -5,7 +5,7 @@
  * will call Machines; the tests drive the client through its own operations.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { maxCallsInFlight } from "../src/http/api.ts";
+import { maxCallsInFlight } from "../src/calls.ts";
 import { openEvents } from "./events.ts";
 import {
   appsDir,

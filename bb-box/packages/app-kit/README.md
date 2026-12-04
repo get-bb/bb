@@ -48,6 +48,11 @@ raw: { "/echo": { permission: "read", visibility: "private" } },
 TypeScript type. `catalogOf(helloApi)` is the catalog to write as `api.json`; see
 `apps/hello/scripts/catalog.ts`.
 
+The other way, for a backend in plain JavaScript whose `api.json` is written by hand (the
+starter's, `packages/starter`): `apiOf(JSON.parse(readFileSync("api.json", "utf8")))` is the API
+that `serve`, `publish` and `call` take. app-kit for such an app is two single files that
+`pnpm build` makes, one for a backend and one for a page (`packages/starter/dist/kit`).
+
 ## Serve it (backend)
 
 ```ts
@@ -268,6 +273,7 @@ bb.setTitle("Hello");
 const people = await bb.members(); // [{ id, name, email, role }], everyone here now
 await bb.open("machines", "/pair"); // another app, at its own address; NotFound if not here
 bb.onTheme((theme) => draw(theme)); // "light" or "dark", as the shell is
+bb.onApis((workspaces) => offer(workspaces)); // an app was installed or removed: what is here now
 ```
 
 A page drawn with React takes the session once and reads through a few hooks

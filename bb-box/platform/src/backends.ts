@@ -28,8 +28,11 @@ import { CannotStart } from "./errors.ts";
 import { privateDir, privateFiles } from "./files.ts";
 import { Settings } from "./settings.ts";
 
-// supervise.js beside a built main.js (the package), supervise.ts in the repository.
-const supervisor = fileURLToPath(
+/**
+ * supervise.js beside a built main.js (the package), supervise.ts in the repository. It runs
+ * builds' commands too (builds.ts).
+ */
+export const supervisor = fileURLToPath(
   new URL(
     import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts",
     import.meta.url,
@@ -98,6 +101,12 @@ export type BackendState =
   | { readonly state: "running"; readonly start: string }
   | { readonly state: "stopped" };
 
+/** Why a version did not go live, and what its backend printed while it was tried. */
+export interface NotLive {
+  readonly reason: string;
+  readonly output: string;
+}
+
 export interface BackendsShape {
   /** The port of the app's backend while it is running and healthy. */
   readonly port: (appId: string) => number | undefined;
@@ -132,6 +141,29 @@ export interface BackendsShape {
    * ended, so that what they ask of it while they stop is answered "The platform is stopping."
    */
   readonly stopAll: () => Promise<void>;
+  /**
+   * Starts the backend of an app that is live (installs.ts, at start): started again whenever
+   * it exits, as long as the app is live.
+   */
+  readonly start: (app: App) => void;
+  /**
+   * Stops the app's backend, given its `stopSeconds`, and forgets it (the app is removed).
+   * Frames that follow it are told it stopped.
+   */
+  readonly stop: (appId: string) => Promise<void>;
+  /**
+   * Puts `next` live in place of the version running now (docs/installing-apps.md, "Going
+   * live"): the running backend is stopped first, since both would hold the same data folder;
+   * then `next`'s is started and, the moment it answers `GET /bb/health`, `commit` is called
+   * (it makes `next` the live version) and calls are routed to it. If it exits or does not answer
+   * within `settings.goLiveMs`, it is stopped, the version that ran before is started again, and
+   * the answer says why, with what it printed. An app with no backend in `next` goes live at
+   * once, after the old backend (if any) has stopped.
+   */
+  readonly goLive: (
+    next: App,
+    commit: () => void,
+  ) => Promise<NotLive | undefined>;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()(
@@ -145,7 +177,6 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
       const db = yield* Db;
       const workspace = db.get<{ id: string }>("select id from workspace")!.id;
       const taken = new Set<number>();
-      const installed = apps.all.map((app) => app.id);
       const listeners = new Set<(appId: string, state: BackendState) => void>();
       // Names each start that is routed: new for this run of the platform, then counted.
       const epoch = randomBytes(4).toString("hex");
@@ -182,36 +213,54 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
       const secretsKey = yield* Effect.sync(() =>
         appSecretsKey(settings.dataDir),
       );
-      const backends = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          apps.all
-            .filter((app) => app.backend !== undefined)
-            .map((app) => {
-              const dataDir = join(settings.dataDir, "apps", app.id);
-              privateDir(join(settings.dataDir, "apps"));
-              mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-              const backend = new Backend(
-                app,
-                taken,
-                settings.port,
-                installed,
-                lifecycle,
-                {
-                  BB_APP: app.id,
-                  BB_WORKSPACE: workspace,
-                  BB_PLATFORM_URL: settings.loopbackUrl,
-                  BB_PUBLIC_URL: settings.publicUrl,
-                  BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
-                  BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
-                  BB_DATA_DIR: dataDir,
-                  BB_APP_SECRET: appSecret(secretsKey, app.id),
-                },
-              );
-              void backend.start();
-              return backend;
-            }),
-        ),
-        (all) => Effect.promise(() => stopAll(all)),
+      /** The backend of each app that has one, by app id: the live version's, or one being tried. */
+      const backends = new Map<string, Backend>();
+      /** Set once every backend is being stopped: nothing starts after that. */
+      let closing = false;
+      /** Every installed app's id, and this one's: another app's own variables are not its own. */
+      const installed = (app: App) => [
+        ...new Set([...apps.all.map((one) => one.id), app.id]),
+      ];
+      const make = (app: App, trial?: Trial) => {
+        const dataDir = join(settings.dataDir, "apps", app.id);
+        privateDir(join(settings.dataDir, "apps"));
+        mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+        return new Backend(
+          app,
+          taken,
+          settings.port,
+          () => installed(app),
+          lifecycle,
+          {
+            BB_APP: app.id,
+            BB_WORKSPACE: workspace,
+            BB_PLATFORM_URL: settings.loopbackUrl,
+            BB_PUBLIC_URL: settings.publicUrl,
+            BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
+            BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
+            BB_DATA_DIR: dataDir,
+            BB_APP_SECRET: appSecret(secretsKey, app.id),
+          },
+          trial,
+        );
+      };
+      const start = (app: App) => {
+        if (closing || app.backend === undefined) return;
+        const backend = make(app);
+        backends.set(app.id, backend);
+        void backend.start();
+      };
+      /** Stops the backend running now for this app, and tells frames it stopped if it was routed. */
+      const stopOne = async (appId: string) => {
+        const backend = backends.get(appId);
+        if (backend === undefined) return;
+        const wasRouted = backend.readyPort !== undefined;
+        await backend.stop();
+        if (backends.get(appId) === backend) backends.delete(appId);
+        if (wasRouted && !closing) changed(appId, { state: "stopped" });
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(() => stopAll([...backends.values()])),
       );
       /**
        * Stops every backend, each given the time its app asked for, once: the front door asks
@@ -221,6 +270,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
       let stoppingAll: Promise<void> | undefined;
       const stopAll = (all: ReadonlyArray<Backend>) =>
         (stoppingAll ??= (async () => {
+          closing = true;
           const stopping = Promise.all(all.map((backend) => backend.stop()));
           // Ctrl-C (or SIGTERM) again stops them at once.
           const now = () => all.forEach((backend) => backend.stopNow());
@@ -254,7 +304,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
       );
       const backendForToken = (token: string) => {
         const given = createHash("sha256").update(token).digest();
-        return backends.find((backend) => {
+        return [...backends.values()].find((backend) => {
           if (backend.appToken === undefined) return false;
           const held = createHash("sha256").update(backend.appToken).digest();
           return timingSafeEqual(given, held);
@@ -264,14 +314,13 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
       return Backends.of({
         stopping: stopping.signal,
         stopCalls: () => stopping.abort(),
-        stopAll: () => stopAll(backends),
-        port: (id) =>
-          backends.find((backend) => backend.app.id === id)?.readyPort,
+        stopAll: () => stopAll([...backends.values()]),
+        port: (id) => backends.get(id)?.readyPort,
         appForToken: (token) => backendForToken(token)?.app,
         whenRouted: (token) =>
           backendForToken(token)?.whenRouted ?? Promise.resolve(false),
         state: (id) => {
-          const backend = backends.find((one) => one.app.id === id);
+          const backend = backends.get(id);
           return backend?.readyPort !== undefined &&
             backend.routedStart !== undefined
             ? { state: "running", start: backend.routedStart }
@@ -285,9 +334,60 @@ export class Backends extends Context.Service<Backends, BackendsShape>()(
           endedListeners.add(listener);
           return () => void endedListeners.delete(listener);
         },
+        start,
+        stop: stopOne,
+        goLive: async (next, commit) => {
+          const stopped: NotLive = {
+            reason: "The platform is stopping.",
+            output: "",
+          };
+          if (closing) return stopped;
+          const before = backends.get(next.id)?.app;
+          await stopOne(next.id);
+          if (next.backend === undefined) {
+            commit();
+            return undefined;
+          }
+          if (closing) return stopped;
+          const tried = await new Promise<NotLive | undefined>((settle) => {
+            const backend = make(next, {
+              ms: settings.goLiveMs,
+              commit,
+              settle,
+            });
+            backends.set(next.id, backend);
+            void backend.start();
+          });
+          if (tried === undefined) return undefined;
+          // Not live: the version that ran before runs again, as it was; the answer waits until
+          // it is routed again (or has had the time any start has), so that "live again" is so.
+          if (backends.get(next.id)?.app === next) backends.delete(next.id);
+          if (before !== undefined) {
+            start(before);
+            const again = backends.get(next.id);
+            const until = Date.now() + 30_000;
+            while (
+              again !== undefined &&
+              backends.get(next.id) === again &&
+              again.readyPort === undefined &&
+              !closing &&
+              Date.now() < until
+            ) {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+          }
+          return tried;
+        },
       });
     }),
   );
+}
+
+/** A version being tried (`goLive`): how long it has, what to do once it answers, and the answer. */
+interface Trial {
+  readonly ms: number;
+  readonly commit: () => void;
+  readonly settle: (notLive: NotLive | undefined) => void;
 }
 
 interface Lifecycle {
@@ -312,17 +412,22 @@ class Backend {
   readonly app: App;
   private readonly taken: Set<number>;
   private readonly platformPort: number;
-  /** Every installed app's id: another app's own variables are not this one's. */
-  private readonly installed: ReadonlyArray<string>;
+  /** Every installed app's id, at each start: another app's own variables are not this one's. */
+  private readonly installed: () => ReadonlyArray<string>;
   private readonly env: Record<string, string>;
+  /** While this is a version being tried (`goLive`), until it is routed or has failed. */
+  private trial: Trial | undefined;
+  /** What it printed while it was tried: its last lines. */
+  private readonly printed: string[] = [];
 
   constructor(
     app: App,
     taken: Set<number>,
     platformPort: number,
-    installed: ReadonlyArray<string>,
+    installed: () => ReadonlyArray<string>,
     lifecycle: Lifecycle,
     env: Record<string, string>,
+    trial?: Trial,
   ) {
     this.lifecycle = lifecycle;
     this.app = app;
@@ -330,19 +435,47 @@ class Backend {
     this.platformPort = platformPort;
     this.installed = installed;
     this.env = env;
+    this.trial = trial;
+  }
+
+  /** Ends the trial, if this is one: with why the version did not go live, or (routed) none. */
+  private settle(reason: string | undefined) {
+    const trial = this.trial;
+    if (trial === undefined) return;
+    this.trial = undefined;
+    trial.settle(
+      reason === undefined
+        ? undefined
+        : { reason, output: this.printed.join("\n") },
+    );
+  }
+
+  /** A line it printed: shown with its app's id, and kept while it is tried. */
+  private line(to: NodeJS.WritableStream, line: string) {
+    to.write(`[${this.app.id}] ${line}\n`);
+    if (this.trial === undefined) return;
+    this.printed.push(line.length > 500 ? `${line.slice(0, 500)}...` : line);
+    if (this.printed.length > maxPrintedLines) this.printed.shift();
   }
 
   async start() {
-    if (this.stopped) return;
+    if (this.stopped) return this.settle("It was stopped before it started.");
     let port: number;
     try {
       port = await freePort(this.platformPort + 1, this.taken);
     } catch (error) {
+      if (this.trial !== undefined) {
+        this.stopped = true;
+        return this.settle((error as Error).message);
+      }
       log(this.app.id, `${(error as Error).message} Trying again in 5s.`);
       this.timer = setTimeout(() => void this.start(), 5000);
       return;
     }
-    if (this.stopped) return this.taken.delete(port) && undefined;
+    if (this.stopped) {
+      this.taken.delete(port);
+      return this.settle("It was stopped before it started.");
+    }
     const startedAt = Date.now();
     const appToken = randomBytes(32).toString("base64url");
     this.appToken = appToken;
@@ -360,7 +493,7 @@ class Backend {
           this.app.id,
           this.app.backend!.env,
           { ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
-          this.installed,
+          this.installed(),
         ),
         stdio: ["pipe", "pipe", "pipe"],
         // The supervisor leads a process group of its own, which the backend joins: its id is
@@ -369,8 +502,12 @@ class Backend {
       },
     );
     this.child = child;
-    prefix(child.stdout!, process.stdout, this.app.id);
-    prefix(child.stderr!, process.stderr, this.app.id);
+    createInterface({ input: child.stdout! }).on("line", (line) =>
+      this.line(process.stdout, line),
+    );
+    createInterface({ input: child.stderr! }).on("line", (line) =>
+      this.line(process.stderr, line),
+    );
     let exited = false;
     const gone = (code: number | null) => {
       if (exited) return;
@@ -390,6 +527,16 @@ class Backend {
       this.child = undefined;
       // What that start held open is over, whether or not it was ever routed.
       this.lifecycle.ended(this.app.id);
+      if (this.trial !== undefined) {
+        // A version being tried is not started again: the one before it is.
+        this.stopped = true;
+        const why = this.timedOut
+          ? `It did not answer GET /bb/health within ${this.trial.ms / 1000} s.`
+          : `It exited (code ${code}) before it answered GET /bb/health.`;
+        // Its last lines are read before it is said why: the streams end after the exit.
+        setTimeout(() => this.settle(why), 100);
+        return;
+      }
       if (this.stopped) return;
       if (wasRouted) this.lifecycle.changed(this.app.id, { state: "stopped" });
       this.delay =
@@ -410,24 +557,36 @@ class Backend {
     });
     // A health answer counts only for the child that is running now.
     const current = () => !exited && !this.stopped && this.child === child;
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + (this.trial?.ms ?? 30_000);
     while (current() && Date.now() < deadline) {
       if ((await healthy(port)) && current()) {
+        // A version being tried becomes the live one now, before anything is routed to it.
+        this.trial?.commit();
         this.readyPort = port;
         const start = this.lifecycle.nextStart();
         this.routedStart = start;
         log(this.app.id, `ready on 127.0.0.1:${port}`);
         routed(true);
+        this.settle(undefined);
         this.lifecycle.changed(this.app.id, { state: "running", start });
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (current()) {
-      log(this.app.id, "did not answer /bb/health within 30s; stopping it");
-      child.kill("SIGTERM");
+      log(
+        this.app.id,
+        `did not answer /bb/health within ${(this.trial?.ms ?? 30_000) / 1000}s; stopping it`,
+      );
+      if (this.trial !== undefined) {
+        this.timedOut = true;
+        await this.stop();
+      } else child.kill("SIGTERM");
     }
   }
+
+  /** Set when a version being tried did not answer in time. */
+  private timedOut = false;
 
   kill() {
     this.child?.kill("SIGTERM");
@@ -453,7 +612,11 @@ class Backend {
     this.stopped = true;
     clearTimeout(this.timer);
     const child = this.child;
-    if (child === undefined || child.exitCode !== null) return;
+    if (child === undefined || child.exitCode !== null) {
+      // Not running: a trial not yet started (or between its exit and its answer) ends here.
+      if (child === undefined) this.settle("It was stopped before it started.");
+      return;
+    }
     await new Promise<void>((resolve) => {
       const grace = this.app.backend!.stopSeconds * 1000 + 2000;
       const now = setTimeout(() => child.stdin?.write("now\n"), grace);
@@ -482,17 +645,11 @@ const killGroup = (child: ChildProcess) => {
   }
 };
 
+/** The most lines of a version's output kept while it is tried, for the answer if it fails. */
+const maxPrintedLines = 40;
+
 const log = (id: string, line: string) =>
   process.stdout.write(`[${id}] ${line}\n`);
-
-const prefix = (
-  from: NodeJS.ReadableStream,
-  to: NodeJS.WritableStream,
-  id: string,
-) =>
-  createInterface({ input: from }).on("line", (line) =>
-    to.write(`[${id}] ${line}\n`),
-  );
 
 const healthy = async (port: number) => {
   try {

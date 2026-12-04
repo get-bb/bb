@@ -150,7 +150,16 @@ export interface Session {
   readonly app: { readonly id: string; readonly name: string };
   /** The workspace this app was opened in. */
   readonly home: string;
+  /**
+   * Every workspace, with the operations and topics of each API the app may use there: from
+   * `init`, and kept current as the workspace's apps change (an `apis` message).
+   */
   readonly workspaces: ReadonlyArray<Workspace>;
+  /**
+   * Follows `workspaces`: called each time the shell says the workspace's apps changed (one
+   * installed, replaced or removed), with the list as it is now. Returns a function that stops it.
+   */
+  onApis(listener: (workspaces: ReadonlyArray<Workspace>) => void): () => void;
   /** Where the app should start, from the shell's address: path, query and fragment. */
   readonly path: string;
   /** A client for one API, in the home workspace unless another is named. */
@@ -240,6 +249,10 @@ export const connect = (): Promise<Session> =>
     const navigateListeners = new Set<(path: string) => void>();
     let theme: Theme = "light";
     const themeListeners = new Set<(theme: Theme) => void>();
+    let workspaces: ReadonlyArray<Workspace> = [];
+    const apisListeners = new Set<
+      (workspaces: ReadonlyArray<Workspace>) => void
+    >();
     /** The `open`s the shell has not answered yet, by the number each was asked with. */
     const opening = new Map<
       number,
@@ -301,6 +314,10 @@ export const connect = (): Promise<Session> =>
       } else if (message.type === "navigate") {
         for (const listener of navigateListeners)
           listener(String(message["path"]));
+      } else if (message.type === "apis") {
+        if (!Array.isArray(message["workspaces"])) return;
+        workspaces = message["workspaces"] as Workspace[];
+        for (const listener of apisListeners) run(() => listener(workspaces));
       } else if (message.type === "theme") {
         const next: Theme = message["theme"] === "dark" ? "dark" : "light";
         if (next === theme) return;
@@ -412,6 +429,7 @@ export const connect = (): Promise<Session> =>
 
     const session = (init: Message): Session => {
       const home = String(init["home"]);
+      workspaces = init["workspaces"] as Workspace[];
       const live = events(home, authorized, newToken, setState);
       endEvents = live.end;
       platformAnswered = live.heard;
@@ -419,7 +437,13 @@ export const connect = (): Promise<Session> =>
         me: init["me"] as Me,
         app: init["app"] as Session["app"],
         home,
-        workspaces: init["workspaces"] as Workspace[],
+        get workspaces() {
+          return workspaces;
+        },
+        onApis: (listener) => {
+          apisListeners.add(listener);
+          return () => apisListeners.delete(listener);
+        },
         path: String(init["path"] ?? "/"),
         api: <A extends Api>(
           name: string,

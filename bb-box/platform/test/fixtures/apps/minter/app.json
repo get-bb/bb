@@ -1,0 +1,8 @@
+{
+  "id": "minter",
+  "name": "Minter",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "public" },
+  "api": "api.json",
+  "uses": ["app.bb.box"]
+}

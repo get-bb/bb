@@ -400,9 +400,24 @@ describe("around the router", () => {
       tokens["bea:peer"],
     );
     expect(catalog.status).toBe(200);
-    expect(
-      JSON.parse(readFileSync(join(helloApp, "api.json"), "utf8")),
-    ).toEqual(await catalog.json());
+    // As written, but for what is private to hello, which peer could never use (apis.test.ts).
+    const written = JSON.parse(
+      readFileSync(join(helloApp, "api.json"), "utf8"),
+    );
+    const publicOnly = (items: Record<string, { visibility: string }>) =>
+      Object.fromEntries(
+        Object.entries(items).filter(
+          ([, item]) => item.visibility === "public",
+        ),
+      );
+    expect(await catalog.json()).toEqual({
+      ...written,
+      operations: publicOnly(written.operations),
+      topics: publicOnly(written.topics),
+      raw: written.raw.filter(
+        (route: { visibility: string }) => route.visibility === "public",
+      ),
+    });
     expect((await get(`/api/w/${ws}/catalog/app.bb.hello`)).status).toBe(401);
     expect(
       (await get(`/api/w/${ws}/catalog/app.bb.nope`, tokens["bea:peer"]))

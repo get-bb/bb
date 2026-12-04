@@ -172,12 +172,20 @@ say which computers are offline, and whose.
 
 Deferred, not deleted: the code comes over and waits.
 
-| Left out                                       | Until then                                                |
-| ---------------------------------------------- | --------------------------------------------------------- |
-| Push notifications                             | Notices in the app only                                   |
-| Remote MCP connectors                          | None; their OAuth return needs the platform's open routes |
-| Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser                           |
-| Profile pictures                               | Initials                                                  |
+| Left out                                       | Until then                      |
+| ---------------------------------------------- | ------------------------------- |
+| Push notifications                             | Notices in the app only         |
+| Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
+| Profile pictures                               | Initials                        |
+
+Remote MCP connectors came back on Dec 4, once the platform had open routes. They are the
+server's, as decision 7 says: every thread uses them, and only the owner changes them. A service
+sends a person back from its sign-in to Do Code's open route `/connectors/callback`, which
+identifies nobody and so finishes nothing: it sends the browser on to Settings, Skills and
+connectors, and the page finishes the sign-in as the person who started it
+(`apps/do-code/README.md`, "Connectors"). Before the port the return itself finished it, since
+the browser came back with its session. An MCP App's page and its calls
+(`connectors.appResource`, `connectors.appCallTool`) are not served: no page here shows one.
 
 Deleted (the cut): what Do Code had of its own for reaching computers, now that Machines holds
 them. Its sandboxes (Daytona, Modal, a process on the server), its own pairing and enrolling of
