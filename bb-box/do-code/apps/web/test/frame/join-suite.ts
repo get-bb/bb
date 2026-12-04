@@ -595,6 +595,22 @@ export function joinSuite(engine: Engine, lane?: Lane) {
      * asked for once a minute: a test that reads back until something holds asks often.
      */
     const asAda = (op: string, input: unknown) => asSomeone("ada@example.com", op, input);
+    /**
+     * The files in Ada's drafts as the backend keeps them (`users.kept`): what her next page of
+     * a thread brings back.
+     */
+    const keptDraftFiles = async () => {
+      const kept = (await asAda("users.kept", {})) as {
+        body: { items: { key: string; value: string }[] };
+      };
+      return kept.body.items
+        .filter((item) => item.key.startsWith("do-code:composer-draft:v1:"))
+        .flatMap((item) =>
+          ((JSON.parse(item.value) as { files?: { name: string }[] }).files ?? []).map(
+            (file) => file.name,
+          ),
+        );
+    };
     /** A call to Machines' own API as Ada, as its page makes one. */
     const asAdaToMachines = (op: string, input: unknown) =>
       asSomeone("ada@example.com", op, input, "machines");
@@ -1651,6 +1667,10 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       }
       await composer(ada).press("Enter");
       await idle(ada);
+      // Sent, Ada's draft is kept empty a moment later (a draft waits for the next keystroke).
+      // Her page is left next: left sooner, the next one brings back the draft as it was kept
+      // while the file was on its way, its file one to attach again, which holds a later send.
+      await expect.poll(keptDraftFiles, { timeout: 30_000 }).toEqual([]);
       await beforeLeaving(bea);
       await bea.page.goto(pictureAddress);
       await app(bea)
