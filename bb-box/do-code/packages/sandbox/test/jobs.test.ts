@@ -6,7 +6,6 @@ const open = () => {
   const sandbox = createLocalProcessSandbox();
   return { sandbox, jobs: shellJobs(sandbox, "agent/1") };
 };
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("jobs on a machine with a shell", () => {
   it("answers for a quick command as a plain call would, and leaves nothing behind", async () => {
@@ -106,12 +105,27 @@ describe("jobs on a machine with a shell", () => {
 
   it("calls a job lost when it is neither running nor ended", async () => {
     const { sandbox, jobs } = open();
-    await jobs.start({ id: "l", command: "sleep 300", lifeMs: 600_000 }, { waitMs: 100 });
-    // What a machine that restarted looks like: the folder is there and nothing is running.
     const folder = jobs.log("l").replace("/output.log", "");
-    await sandbox.exec(`kill -KILL $(cat ${folder}/pid); kill -KILL $(cat ${folder}/tpid)`);
-    await sleep(200);
-    expect((await jobs.check(["l", "never"])).l).toEqual({ state: "lost", size: 0 });
+    const childAlive = async () =>
+      (await sandbox.exec('test -s child && kill -0 "$(cat child)"')).exitCode === 0;
+    try {
+      const started = await jobs.start(
+        { id: "l", command: "echo $$ > child; exec sleep 300", lifeMs: 600_000 },
+        { waitMs: 100 },
+      );
+      expect(started.state).toBe("running");
+      await expect.poll(childAlive).toBe(true);
+      // Lose the supervisor without an exit record, just as on restart. Keep timeout
+      // alive: killing it too would orphan sleep and leave dd waiting on its pipe.
+      expect((await sandbox.exec(`kill -KILL "$(cat '${folder}/pid')"`)).exitCode).toBe(0);
+    } finally {
+      // TERM goes to this job's timeout, which signals and reaps its own command.
+      await jobs.stop("l");
+    }
+    await expect.poll(childAlive).toBe(false);
+    await expect
+      .poll(async () => (await jobs.check(["l", "never"])).l)
+      .toEqual({ state: "lost", size: 0 });
     expect((await jobs.check(["never"])).never).toEqual({ state: "lost", size: 0 });
     await jobs.remove(["l"]);
     expect(await sandbox.fs.stat(jobs.log("l"))).toBe(undefined);
