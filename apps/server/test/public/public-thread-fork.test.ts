@@ -7,6 +7,7 @@ import {
   createThreadSection,
   ensurePersonalProject,
   getEnvironment,
+  getOwnerUserId,
   getThread,
   listQueuedThreadMessages,
   pinThread,
@@ -548,6 +549,7 @@ describe("public thread fork route", () => {
       const followUp = seedQueuedMessage(harness.deps, {
         threadId: fork.id,
         content: textInput("Follow up on the fork"),
+        senderUserId: getOwnerUserId(harness.db),
       });
       expect(
         setQueuedThreadMessageGroupBoundary({
@@ -1039,6 +1041,7 @@ describe("public thread fork route", () => {
       const inputGroups = [textInput("First group"), textInput("Second group")];
 
       await sendThreadMessage(harness.deps, {
+        senderUserId: null,
         originPluginId: null,
         environment,
         payload: {
@@ -1162,9 +1165,11 @@ describe("public thread fork route", () => {
 
       await expect(
         sendThreadMessage(harness.deps, {
+          senderUserId: null,
           originPluginId: null,
           beforeAppendInTransaction: ({ tx }) => {
             appendClientTurnEventInTransaction(tx, {
+              senderUserId: null,
               originPluginId: null,
               environmentId: thread.environmentId,
               execution: {

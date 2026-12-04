@@ -18,6 +18,7 @@ import { createQueuedThreadMessage } from "./data/queued-thread-messages.js";
 import { createThread } from "./data/threads.js";
 import { noopNotifier } from "./notifier.js";
 
+import { getOwnerUserId } from "./data/users.js";
 const TURNS_PER_BATCH = 250;
 
 export interface HistoryTurn {
@@ -772,6 +773,7 @@ function appendLiveThread(
   },
 ): LiveTurn {
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: args.projectId,
     environmentId: args.environmentId,
     providerId: args.providerId,
@@ -897,6 +899,7 @@ export function buildHistoryFixture(
   const neighborThreadIds: string[] = [];
   for (let index = 0; index < neighborThreads; index += 1) {
     const neighbor = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: environment.id,
       providerId,
@@ -918,6 +921,7 @@ export function buildHistoryFixture(
     steps: longTurnSteps,
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId,
@@ -948,6 +952,7 @@ export function buildHistoryFixture(
     systemNotice: null,
   };
   const retry = createQueuedThreadMessage(db, noopNotifier, {
+    senderUserId: null,
     ...execution,
     threadId: thread.id,
     content: requestInput(historyTurns + 1),
@@ -960,6 +965,7 @@ export function buildHistoryFixture(
     },
   });
   const queued = createQueuedThreadMessage(db, noopNotifier, {
+    senderUserId: null,
     ...execution,
     threadId: thread.id,
     content: [{ type: "text", text: "Then update the docs.", mentions: [] }],

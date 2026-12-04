@@ -32,6 +32,7 @@ import { getThreadEventRewriteGeneration } from "../../src/data/event-rewrite-ge
 import { THREAD_CONTEXT_CLEAR_OPERATION, turnScope } from "@bb/domain";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function turnInterruptionState(
   db: Parameters<typeof getActiveStoredTurnId>[0],
   threadId: string,
@@ -52,6 +53,7 @@ function setup() {
     source: { type: "local_path", hostId: host.id, path: "/tmp/pruning" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",
@@ -115,6 +117,7 @@ describe("thread pruning", () => {
     const f = setup();
     try {
       const child = createThread(f.db, noopNotifier, {
+        createdByUserId: getOwnerUserId(f.db),
         status: "idle",
         projectId: f.project.id,
         providerId: "codex",
@@ -153,6 +156,7 @@ describe("thread pruning", () => {
     const f = setup();
     try {
       const other = createThread(f.db, noopNotifier, {
+        createdByUserId: getOwnerUserId(f.db),
         status: "idle",
         projectId: f.project.id,
         providerId: "codex",
@@ -504,6 +508,7 @@ describe("thread pruning", () => {
       const other = {
         ...f,
         thread: createThread(f.db, noopNotifier, {
+          createdByUserId: getOwnerUserId(f.db),
           status: "idle",
           projectId: f.project.id,
           providerId: "codex",
@@ -908,6 +913,7 @@ describe("thread pruning", () => {
       seed(f, 2);
       cycle(f, "rate-limits");
       const added = createThread(f.db, noopNotifier, {
+        createdByUserId: getOwnerUserId(f.db),
         status: "idle",
         projectId: f.project.id,
         providerId: "claude",
@@ -1459,6 +1465,7 @@ describe("thread pruning", () => {
     const f = setup();
     try {
       const other = createThread(f.db, noopNotifier, {
+        createdByUserId: getOwnerUserId(f.db),
         status: "idle",
         projectId: f.project.id,
         providerId: "codex",

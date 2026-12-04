@@ -138,6 +138,7 @@ import {
   writeThreadLifecycleStateInTransaction,
 } from "../../src/data/thread-run-state.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const THREADS = "packages/db/src/data/threads.ts";
 const SECTIONS = "packages/db/src/data/thread-sections.ts";
 const RUN_STATE = "packages/db/src/data/thread-run-state.ts";
@@ -236,6 +237,7 @@ const THREAD_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     name: `${THREADS}#createThread`,
     run: (db, fixture, seed) =>
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: fixture.projectId,
         environmentId: fixture.environmentId,
         providerId: "provider-a",

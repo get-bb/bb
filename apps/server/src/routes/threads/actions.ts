@@ -99,6 +99,7 @@ import { archiveThreadAndChildren } from "../../services/threads/thread-archive.
 import {
   attributeToVerifiedCaller,
   getRequestSource,
+  getRequestUser,
 } from "../../request-context.js";
 import {
   requireThreadCommandEnvironment,
@@ -242,11 +243,13 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
         originPluginId: payload.originPluginId,
       }),
     };
+    const senderUserId = getRequestUser(context);
     const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
     if (key === undefined) {
       return context.json(
         await acceptThreadSendRequest(deps, {
           payload: attributedPayload,
+          senderUserId,
           thread,
         }),
       );
@@ -256,6 +259,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     if (result === undefined) {
       result = acceptThreadSendRequest(deps, {
         payload: attributedPayload,
+        senderUserId,
         thread,
       });
       keyedSends.set(id, result);
@@ -280,6 +284,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     const result = await editThreadMessage(deps, {
       environment,
       payload,
+      senderUserId: getRequestUser(context),
       thread,
     });
     return context.json(result);
@@ -301,6 +306,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     );
     const queuedMessage = await createQueuedMessageForThread(deps, {
       payload: { ...payload, senderThreadId },
+      senderUserId: getRequestUser(context),
       thread,
     });
     return context.json(queuedMessage, 201);
@@ -517,7 +523,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.compact, async (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    await compactThreadContext(deps, thread);
+    await compactThreadContext(deps, thread, getRequestUser(context));
     return context.json(operationInProgress());
   });
 

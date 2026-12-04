@@ -99,6 +99,7 @@ import {
 } from "./internal/auth.js";
 import {
   captureRequestSource,
+  captureRequestUser,
   captureTrustedRemoteAddress,
   getRequestSource,
   getTrustedRemoteAddress,
@@ -548,6 +549,7 @@ export function createApp(
       resolvePluginCaller: pluginService.resolveRpcCaller,
       threadTokens: deps.threadTokens,
     });
+    captureRequestUser(context, deps.db);
     return runWithTelemetryRequest(
       {
         appSurface: resolveRequestAppSurface(context),

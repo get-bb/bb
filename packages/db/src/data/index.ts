@@ -52,3 +52,4 @@ export * from "./thread-environment-links.js";
 export * from "./thread-tabs.js";
 export * from "./threads.js";
 export * from "./ui-preferences.js";
+export * from "./users.js";

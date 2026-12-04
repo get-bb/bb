@@ -10,8 +10,10 @@ import {
   type InsertAccessCredentialArgs,
 } from "../../src/data/access-credentials.js";
 import type { DbConnection } from "../../src/connection.js";
+import { getOwnerUserId } from "../../src/data/users.js";
 import { registerCostGroup, scaled, type QueryCostCase } from "./case.js";
 
+const USERS = "packages/db/src/data/users.ts";
 const ACCESS_CREDENTIALS = "packages/db/src/data/access-credentials.ts";
 const BROWSERS_AT_FULL_SCALE = 400;
 const DEVICES_AT_FULL_SCALE = 200;
@@ -27,7 +29,7 @@ interface AccessCredentialsSeed {
 }
 
 function credential(
-  args: Pick<InsertAccessCredentialArgs, "id" | "kind"> &
+  args: Pick<InsertAccessCredentialArgs, "id" | "kind" | "userId"> &
     Partial<InsertAccessCredentialArgs>,
 ): InsertAccessCredentialArgs {
   return {
@@ -54,6 +56,7 @@ function seedAccessCredentials(
     insertAccessCredential(
       db,
       credential({
+        userId: getOwnerUserId(db),
         id: `acc_browser_${index}`,
         kind: "browser",
         tokenHash: `browser-hash-${index}`,
@@ -65,6 +68,7 @@ function seedAccessCredentials(
     insertAccessCredential(
       db,
       credential({
+        userId: getOwnerUserId(db),
         id: `acc_device_${index}`,
         kind: "device",
         dpopJkt: `jkt-${index}`,
@@ -73,6 +77,7 @@ function seedAccessCredentials(
     insertAccessCredential(
       db,
       credential({
+        userId: getOwnerUserId(db),
         id: `acc_device_browser_${index}`,
         kind: "device-browser",
         tokenHash: `device-browser-hash-${index}`,
@@ -86,6 +91,7 @@ function seedAccessCredentials(
     insertAccessCredential(
       db,
       credential({
+        userId: getOwnerUserId(db),
         id: `acc_expired_${index}`,
         kind: "browser",
         tokenHash: `expired-hash-${index}`,
@@ -96,6 +102,7 @@ function seedAccessCredentials(
   insertAccessCredential(
     db,
     credential({
+      userId: getOwnerUserId(db),
       id: "acc_local_browser",
       kind: "local-browser",
       label: "bb desktop",
@@ -117,6 +124,7 @@ const CASES: readonly QueryCostCase<AccessCredentialsSeed>[] = [
       insertAccessCredential(
         db,
         credential({
+          userId: getOwnerUserId(db),
           id: "acc_new_browser",
           kind: "browser",
           tokenHash: "new-browser-hash",
@@ -151,6 +159,10 @@ const CASES: readonly QueryCostCase<AccessCredentialsSeed>[] = [
   {
     name: `${ACCESS_CREDENTIALS}#deleteExpiredAccessCredentials`,
     run: (db) => deleteExpiredAccessCredentials(db, NOW),
+  },
+  {
+    name: `${USERS}#getOwnerUserId`,
+    run: (db) => getOwnerUserId(db),
   },
   {
     name: `${ACCESS_CREDENTIALS}#touchAccessCredential`,

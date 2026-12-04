@@ -3,6 +3,7 @@ import {
   listQueuedThreadMessages,
   setThreadExecutionOverride,
   updateQueuedThreadMessage,
+  getOwnerUserId,
 } from "@bb/db";
 import {
   turnRequestEventDataSchema,
@@ -182,6 +183,7 @@ describe("system notices", () => {
         status: "idle",
       });
       const parent = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "host",
           hostId: host.id,
@@ -555,6 +557,7 @@ describe("notice recovery", () => {
         status: "active",
       });
       const blocker = await createQueuedMessageForThread(harness.deps, {
+        senderUserId: null,
         thread: parent,
         payload: { input: textInput("Behind the turn") },
       });

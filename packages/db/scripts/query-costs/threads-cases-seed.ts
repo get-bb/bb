@@ -39,6 +39,7 @@ import type { HistoryFixture } from "../../src/history-fixture.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { scaled } from "./case.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const THREADS = 10_000;
 const ORCHESTRATOR_CHILDREN = 300;
 const WORKTREE_ENVIRONMENTS = 2_000;
@@ -571,6 +572,7 @@ function insertBulkThreads(
       },
     ];
   });
+  const ownerUserId = getOwnerUserId(db);
   db.transaction(() => {
     for (const chunk of chunks(rows, BULK_ROWS)) {
       db.run(sql`INSERT INTO threads (
@@ -578,7 +580,8 @@ function insertBulkThreads(
           section_id, status, status_changed_at, startup_context,
           parent_thread_id, source_thread_id, lifecycle_owner_thread_id,
           origin_kind, visibility, parent_notifications, archived_at,
-          deleted_at, last_read_at, latest_attention_at, created_at, updated_at
+          deleted_at, last_read_at, latest_attention_at, created_at, updated_at,
+          created_by_user_id
         )
         SELECT
           row.value ->> '$.id', row.value ->> '$.projectId',
@@ -591,7 +594,7 @@ function insertBulkThreads(
           row.value ->> '$.visibility', 'auto', row.value ->> '$.archivedAt',
           row.value ->> '$.deletedAt', row.value ->> '$.updatedAt',
           row.value ->> '$.updatedAt', row.value ->> '$.createdAt',
-          row.value ->> '$.updatedAt'
+          row.value ->> '$.updatedAt', ${ownerUserId}
         FROM json_each(${JSON.stringify(chunk)}) AS row
         ORDER BY row.key`);
     }
@@ -627,6 +630,7 @@ function createRealThreads(
       const owner =
         spec.ownerIndex === null ? undefined : specs[spec.ownerIndex];
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: pick(projectIds, spec.projectIndex),
         environmentId: spec.environmentId,
         providerId: spec.providerId,

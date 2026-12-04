@@ -2,6 +2,7 @@ import {
   markThreadDeleted,
   setDisabledProviderIds,
   upsertProjectExecutionDefaults,
+  getOwnerUserId,
 } from "@bb/db";
 import type {
   PermissionMode,
@@ -413,6 +414,7 @@ describe("thread execution defaults", () => {
       });
 
       const child = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         ...(parent !== null ? { parentThreadId: parent.id } : {}),
         environment: { type: "reuse", environmentId: environment.id },

@@ -40,6 +40,7 @@ import { noopNotifier } from "../../src/notifier.js";
 import { installedPlugins, pluginArtifacts } from "../../src/schema.js";
 import { scaled } from "./case.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const DAY_MS = 86_400_000;
 export const PLUGINS_DATA_DIR = "/Users/query-costs/.bb";
 export const PLUGINS_CACHE_ROOT = `${PLUGINS_DATA_DIR}/plugins/cache`;
@@ -492,6 +493,7 @@ function seedThreads(
   for (let index = 0; index < count; index += 1) {
     ids.push(
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: fixture.projectId,
         environmentId: fixture.environmentId,
         providerId: thread.providerId,

@@ -31,6 +31,7 @@ import {
   rewindQueuedMessageStateMigration,
 } from "./helpers/rewind.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 interface LegacyQueuedRow {
   id: string;
   sendAt?: number | null;
@@ -70,6 +71,7 @@ function rewoundDatabase(): { db: DbConnection; threadId: string } {
   const db = createConnection(":memory:");
   migrate(db);
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: PERSONAL_PROJECT_ID,
     providerId: "test-provider",
     status: "idle",

@@ -66,6 +66,7 @@ import { createThreadForkFromRequest } from "../../services/threads/thread-fork.
 import {
   attributeToVerifiedCaller,
   getRequestSource,
+  getRequestUser,
 } from "../../request-context.js";
 import { requireChildThreadsConfirmation } from "../../services/threads/child-thread-confirmation.js";
 import {
@@ -418,13 +419,16 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
         senderThreadId: payload.senderThreadId,
         originPluginId: payload.originPluginId,
       }),
+      createdByUserId: getRequestUser(context),
       origin: payload.origin,
     });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });
 
   post(routes.fork, async (context, payload) => {
-    const thread = await createThreadForkFromRequest(deps, payload);
+    const thread = await createThreadForkFromRequest(deps, payload, {
+      createdByUserId: getRequestUser(context),
+    });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });
 

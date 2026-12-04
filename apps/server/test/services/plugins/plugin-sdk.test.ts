@@ -11,6 +11,7 @@ import {
   setExperiments,
   setRequireSignIn,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
@@ -590,6 +591,7 @@ describe("plugin bb.sdk against a running server", () => {
       await server.pluginService.installPath(rootDir);
       const api = requireApi(server.pluginService, "meta-owner");
       const thread = createThread(server.db, server.deps.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -695,6 +697,7 @@ describe("plugin bb.sdk against a running server", () => {
       });
       for (const status of ["active", "stopping"] as const) {
         const candidate = createThread(server.db, server.deps.hub, {
+          createdByUserId: getOwnerUserId(server.db),
           projectId: project.id,
           environmentId: environment.id,
           providerId: "codex",
@@ -709,6 +712,7 @@ describe("plugin bb.sdk against a running server", () => {
         ).resolves.toEqual({ status });
       }
       const archived = createThread(server.db, server.deps.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -753,6 +757,7 @@ describe("plugin bb.sdk against a running server", () => {
       });
       server.pluginService.bindSdk({ baseUrl: server.baseUrl });
       const thread = createThread(server.db, server.deps.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -912,6 +917,7 @@ describe("plugin bb.sdk against a running server", () => {
         projectId: project.id,
       });
       const thread = createThread(server.db, server.deps.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -1296,6 +1302,7 @@ describe("plugin bb.sdk against a running server", () => {
       expect(JSON.stringify(allThreads)).not.toContain(launchMarker);
 
       const operable = createThread(server.db, server.deps.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         environmentId: environment.id,
         originPluginId: "spawner",
         pluginMetadata: {

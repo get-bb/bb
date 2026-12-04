@@ -16,6 +16,7 @@ import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 let db: DbConnection;
 
 afterEach(() => {
@@ -30,6 +31,7 @@ function setup(): string {
     source: { type: "local_path", hostId: host.id, path: "/tmp/appended" },
   });
   return createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
   }).id;

@@ -21,6 +21,7 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, {
@@ -41,11 +42,13 @@ function setup() {
     status: "ready",
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: "codex",
   });
   const siblingThread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: "codex",
@@ -269,6 +272,7 @@ describe("pending interactions", () => {
     const otherEnvironment = environmentOn(otherHost.id, "/tmp/interrupt-other");
     const newThread = (environmentId: string) =>
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         environmentId,
         providerId: "codex",

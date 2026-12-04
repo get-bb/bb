@@ -89,6 +89,7 @@ export function postCoalescedSystemNotice<State>(
           threadId: args.threadId,
           content: next.input,
           senderThreadId: null,
+          senderUserId: null,
           model: args.execution.model,
           reasoningLevel: args.execution.reasoningLevel,
           permissionMode: args.execution.permissionMode,

@@ -87,6 +87,7 @@ function enqueue(
     sendAt: null,
     payload: { kind: "inline" },
     systemNotice: null,
+    senderUserId: null,
     ...overrides,
   });
 }
@@ -278,6 +279,7 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
     run: (db, fixture) =>
       db.transaction((tx) =>
         createQueuedThreadMessageInTransaction(tx, {
+          senderUserId: null,
           ...EXECUTION,
           threadId: fixture.threadId,
           content: [

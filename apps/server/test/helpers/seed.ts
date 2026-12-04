@@ -14,6 +14,7 @@ import {
   threads,
   upsertHost,
   threadRunStates,
+  getOwnerUserId,
 } from "@bb/db";
 import {
   HOST_DAEMON_PROTOCOL_VERSION,
@@ -218,6 +219,7 @@ export function seedThread(
   },
 ) {
   return createThread(deps.db, deps.hub, {
+    createdByUserId: getOwnerUserId(deps.db),
     projectId: args.projectId,
     environmentId: args.environmentId ?? null,
     providerId: args.providerId ?? "codex",
@@ -272,12 +274,14 @@ export function seedQueuedMessage(
     reasoningLevel?: string;
     permissionMode?: PermissionMode;
     senderThreadId?: string | null;
+    senderUserId?: string | null;
     serviceTier?: string;
     waitingOn?: QueuedMessageWaitingOn | null;
     sendAt?: number | null;
   },
 ) {
   return createQueuedThreadMessage(deps.db, deps.hub, {
+    senderUserId: args.senderUserId ?? null,
     threadId: args.threadId,
     content: args.content,
     model: args.model ?? "gpt-5",

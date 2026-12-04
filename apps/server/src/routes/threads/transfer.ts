@@ -19,6 +19,7 @@ import {
 } from "../../services/threads/thread-files/thread-transfer.js";
 import { readMultipartFormData } from "../multipart-form-data.js";
 
+import { getRequestUser } from "../../request-context.js";
 const THREAD_FILE_CONTENT_TYPE = "application/zstd";
 export function registerThreadTransferRoutes(app: Hono, deps: AppDeps): void {
   const { get, post } = typedRoutes<PublicApiSchema>(app, {
@@ -88,7 +89,11 @@ export function registerThreadTransferRoutes(app: Hono, deps: AppDeps): void {
         Readable.fromWeb(file.stream() as NodeReadableStream<Uint8Array>),
         createWriteStream(path),
       );
-      return context.json(await importThreadFile(deps, path));
+      return context.json(
+        await importThreadFile(deps, path, {
+          userId: getRequestUser(context),
+        }),
+      );
     } finally {
       await removeWorkDir(workDir);
     }

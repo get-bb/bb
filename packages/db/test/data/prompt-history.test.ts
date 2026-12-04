@@ -14,6 +14,7 @@ import {
 } from "../../src/data/index.js";
 import { noopNotifier } from "../../src/notifier.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 type TestDb = ReturnType<typeof createMigratedConnection>;
 
 function text(text: string): PromptInput {
@@ -32,14 +33,17 @@ function setup() {
     source: { type: "local_path", hostId: host.id, path: "/tmp/second" },
   }).project;
   const firstThread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: firstProject.id,
     providerId: "codex",
   });
   const secondThread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: firstProject.id,
     providerId: "codex",
   });
   const otherProjectThread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: secondProject.id,
     providerId: "codex",
   });

@@ -44,6 +44,7 @@ import { noopNotifier } from "../../src/notifier.js";
 import type { HistoryFixture } from "../../src/history-fixture.js";
 import { scaled } from "./case.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const DAY_MS = 24 * 60 * 60_000;
 const PROVIDER_ID = "provider-a";
 const WORKTREE_PROVIDER = "git-worktree";
@@ -495,6 +496,7 @@ function insertEnvironment(
   };
   if (plan.owned) {
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: plan.projectId,
       providerId: PROVIDER_ID,
       status: "idle",
@@ -528,6 +530,7 @@ function insertEnvironment(
   updatePreparingEnvironment(db, environment);
   if (plan.thread === "none") return { environment, threadId: null };
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: plan.projectId,
     environmentId: environment.id,
     providerId: PROVIDER_ID,
@@ -651,6 +654,7 @@ function seedEnvironments(
   });
   for (let index = 0; index < scaled(200, scale); index += 1) {
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: fixture.projectId,
       environmentId: shared.id,
       providerId: PROVIDER_ID,
@@ -663,6 +667,7 @@ function seedEnvironments(
   }
   for (let index = 0; index < 5; index += 1) {
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: fixture.projectId,
       providerId: PROVIDER_ID,
       status: "starting",

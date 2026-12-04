@@ -12,6 +12,7 @@ import {
   updateHost,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Host, Project } from "@bb/domain";
@@ -145,6 +146,7 @@ describe("entity lookup lifecycle errors", () => {
     const { db, host, project } = setup();
     try {
       const unattachedThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -176,6 +178,7 @@ describe("entity lookup lifecycle errors", () => {
         status: "destroyed",
       });
       const destroyedEnvironmentThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",

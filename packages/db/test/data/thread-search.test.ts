@@ -27,6 +27,7 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 interface SetupResult {
   db: ReturnType<typeof createConnection>;
   project: ReturnType<typeof createProject>["project"];
@@ -116,6 +117,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "titlebackfill",
@@ -210,6 +212,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const activeThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Active thread",
@@ -242,6 +245,7 @@ describe("thread search data", () => {
       });
 
       const archivedThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "archivewriterneedle",
@@ -249,6 +253,7 @@ describe("thread search data", () => {
       archiveThread(db, noopNotifier, archivedThread.id);
 
       const deletedThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "deletedwriterneedle",
@@ -256,12 +261,14 @@ describe("thread search data", () => {
       deleteThread(db, noopNotifier, deletedThread.id);
 
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "hiddenwriterneedle",
         visibility: "hidden",
       });
       const hiddenArchivedThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "hiddenarchivedwriterneedle",
@@ -333,6 +340,7 @@ describe("thread search data", () => {
       const threadIndexesById = new Map<string, number>();
       for (let threadIndex = 0; threadIndex < 5; threadIndex += 1) {
         const thread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           title: `Broad match thread ${threadIndex}`,
@@ -372,16 +380,19 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const titled = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Moss plugins",
       });
       const older = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Weekly planning",
       });
       const newer = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Release notes",
@@ -421,12 +432,14 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const titledWithFallback = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Weekly planning",
         titleFallback: "fallbackneedle in the first prompt",
       });
       const newerMessage = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Release notes",
@@ -466,11 +479,13 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const fullTitle = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Moss plugins",
       });
       const partialTitle = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Moss editor",
@@ -510,11 +525,13 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const titled = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Search the thread list",
       });
       const newerMessage = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Weekly planning",
@@ -560,6 +577,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Weekly planning",
@@ -603,6 +621,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "pairedneedle title",
@@ -653,12 +672,14 @@ describe("thread search data", () => {
       const archivedIds: string[] = [];
       for (let index = 0; index < 4; index += 1) {
         const activeThread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           title: `partitionneedle active ${index}`,
         });
         activeIds.push(activeThread.id);
         const archivedThread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           title: `partitionneedle archived ${index}`,
@@ -696,6 +717,7 @@ describe("thread search data", () => {
         { length: THREAD_SEARCH_COUNTED_MATCHES_MAX + 1 },
         (_, index) =>
           createThread(db, noopNotifier, {
+            createdByUserId: getOwnerUserId(db),
             projectId: project.id,
             providerId: "codex",
             title: `capneedle ${index}`,
@@ -736,6 +758,7 @@ describe("thread search data", () => {
     try {
       const createTitledThread = (title: string) =>
         createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           title,
@@ -827,6 +850,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Long message thread",
@@ -878,6 +902,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Snippet edge thread",
@@ -929,6 +954,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "Emoji thread",
@@ -987,6 +1013,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "alpha split title",
@@ -1019,6 +1046,7 @@ describe("thread search data", () => {
     const { db, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "café planning",

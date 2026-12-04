@@ -306,6 +306,7 @@ async function sendUserMessage(
   text: string,
 ): Promise<void> {
   const delivery = await attemptDispatch(harness.deps, {
+    senderUserId: null,
     systemNotice: null,
     thread: requireThread(harness, threadId),
     payload: {
@@ -1042,6 +1043,7 @@ async function sendNewMessage(
   args: { threadId: string; text: string; sendAt?: number },
 ): Promise<void> {
   await acceptThreadSendRequest(harness.deps, {
+    senderUserId: null,
     payload: {
       input: textInput(args.text),
       mode: "auto",

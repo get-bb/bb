@@ -48,6 +48,7 @@ import {
   threads,
   updateHost,
   updateThread,
+  getOwnerUserId,
 } from "@bb/db";
 import type { JsonValue } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
@@ -733,6 +734,7 @@ describe("core environment orchestration", () => {
         if (admission === "new reuse") {
           await expect(
             createThreadFromRequest(harness.deps, {
+              createdByUserId: getOwnerUserId(harness.db),
               environment: { type: "reuse", environmentId: target.id },
               input: [{ type: "text", text: "Start", mentions: [] }],
               origin: "app",

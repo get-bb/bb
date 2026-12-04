@@ -10,6 +10,7 @@ import {
   noopNotifier,
   threads,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { DbConnection } from "@bb/db";
@@ -89,6 +90,7 @@ export function loadCorpusThreadIntoDb(
     (tx) => {
       tx.insert(threads)
         .values({
+          createdByUserId: getOwnerUserId(tx),
           id: row.id,
           projectId: project.id,
           environmentId: null,

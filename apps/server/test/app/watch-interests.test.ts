@@ -8,6 +8,7 @@ import {
   updateEnvironmentMetadata,
   updateThread,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { eq } from "drizzle-orm";
@@ -307,6 +308,7 @@ describe("WatchInterestCoordinator", () => {
   it("resolves thread-detail subscriptions to the owning thread storage target", () => {
     const { db, environment, host, hub, project, watchInterests } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: environment.id,
       providerId: "codex",
@@ -329,6 +331,7 @@ describe("WatchInterestCoordinator", () => {
     const daemonSocket = createMockHubSocket();
     const socket = createMockHubSocket();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: null,
       providerId: "codex",
@@ -375,6 +378,7 @@ describe("WatchInterestCoordinator", () => {
       });
     const watched = Array.from({ length: 12 }, (_, index) =>
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         environmentId: index % 2 === 0 ? environment.id : otherEnvironment.id,
         providerId: "test-provider",

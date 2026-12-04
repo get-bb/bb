@@ -195,7 +195,7 @@ export function readThreadTableRowsPage(
 
 function existingId(
   db: DbQueryConnection,
-  table: "environments" | "thread_sections" | "threads",
+  table: "environments" | "thread_sections" | "threads" | "users",
   id: ThreadFileValue | undefined,
 ): string | null {
   if (typeof id !== "string") return null;
@@ -226,7 +226,7 @@ function insertRow(
 export function insertHiddenThreadRow(
   db: DbQueryConnection,
   row: ThreadFileTableRow,
-  hiddenAt: number,
+  args: { hiddenAt: number; importedByUserId: string },
 ): boolean {
   if (row.table !== "threads") {
     throw new Error(`Expected a threads row, got ${row.table}`);
@@ -239,7 +239,10 @@ export function insertHiddenThreadRow(
     parent_thread_id: existingId(db, "threads", values.parent_thread_id),
     source_thread_id: existingId(db, "threads", values.source_thread_id),
     lifecycle_owner_thread_id: existingId(db, "threads", values.lifecycle_owner_thread_id),
-    deleted_at: hiddenAt,
+    created_by_user_id:
+      existingId(db, "users", values.created_by_user_id) ??
+      args.importedByUserId,
+    deleted_at: args.hiddenAt,
     storage_deleted_at: null,
   });
 }

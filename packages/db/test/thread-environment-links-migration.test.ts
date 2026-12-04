@@ -8,6 +8,7 @@ import {
   migrate,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "../src/index.js";
 import {
   dropThreadEnvironmentLinksTable,
@@ -26,6 +27,7 @@ it("links every environment a thread holds to that thread as one it made, and le
       source: { type: "local_path", hostId: host.id, path: "/work/app" },
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "bb-harness",
     });

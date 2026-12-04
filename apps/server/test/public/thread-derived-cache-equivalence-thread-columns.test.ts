@@ -1,6 +1,6 @@
 import { eq, getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createThreadSection, threads } from "@bb/db";
+import { createThreadSection, threads, users } from "@bb/db";
 import {
   expectCachedReadsMatchUncachedBuilds,
   PLUGIN_ID,
@@ -63,6 +63,14 @@ const THREAD_COLUMN_CHANGES: {
   sourceThreadId: (context) => ({ sourceThreadId: otherThreadId(context) }),
   originKind: () => ({ originKind: "fork" }),
   originPluginId: () => ({ originPluginId: PLUGIN_ID }),
+  createdByUserId: ({ harness }) => {
+    harness.db
+      .insert(users)
+      .values({ id: "usr_other", displayName: "Teammate" })
+      .onConflictDoNothing()
+      .run();
+    return { createdByUserId: "usr_other" };
+  },
   visibility: () => ({ visibility: "hidden" }),
   parentNotifications: () => ({ parentNotifications: "off" }),
   archivedAt: () => ({ archivedAt: LATER }),

@@ -159,6 +159,7 @@ export function createAutomaticQueuedMessageGroupEligibility(
 
 export interface CreateQueuedMessageForThreadArgs {
   payload: CreateQueuedMessageRequest;
+  senderUserId: string | null;
   thread: Thread;
 }
 
@@ -220,6 +221,7 @@ export async function createQueuedMessageForThread(
           threadId: thread.id,
           content: input,
           senderThreadId,
+          senderUserId: args.senderUserId,
           model: execution.model,
           reasoningLevel: execution.reasoningLevel,
           permissionMode: execution.permissionMode,
@@ -530,6 +532,7 @@ async function sendClaimedQueuedMessageForThread(
       : {}),
     origin: lead.origin,
     originPluginId: lead.originPluginId,
+    senderUserId: lead.senderUserId,
     startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
     trigger: "auto-dispatch",
   });

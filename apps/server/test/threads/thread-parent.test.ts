@@ -1,4 +1,10 @@
-import { createProject, createThread, noopNotifier, upsertHost } from "@bb/db";
+import {
+  createProject,
+  createThread,
+  noopNotifier,
+  upsertHost,
+  getOwnerUserId,
+} from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/errors.js";
@@ -50,6 +56,7 @@ describe("thread parent validation", () => {
       },
     });
     const parentThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: otherProject.id,
       providerId: "codex",
     });
@@ -65,6 +72,7 @@ describe("thread parent validation", () => {
   it("rejects self-parenting", () => {
     const { db, project } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -88,15 +96,18 @@ describe("thread parent validation", () => {
   it("rejects parent assignments that would create a cycle", () => {
     const { db, project } = setup();
     const rootThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const childThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: rootThread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const grandchildThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: childThread.id,
       projectId: project.id,
       providerId: "codex",
@@ -121,15 +132,18 @@ describe("thread parent validation", () => {
   it("allows nesting up to the configured depth cap", () => {
     const { db, project } = setup();
     const rootThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const level2Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: rootThread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const level3Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: level2Thread.id,
       projectId: project.id,
       providerId: "codex",
@@ -148,20 +162,24 @@ describe("thread parent validation", () => {
   it("rejects new children beyond the configured depth cap", () => {
     const { db, project } = setup();
     const rootThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const level2Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: rootThread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const level3Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: level2Thread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const level4Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: level3Thread.id,
       projectId: project.id,
       providerId: "codex",
@@ -185,24 +203,29 @@ describe("thread parent validation", () => {
   it("rejects moves whose existing descendants would exceed the depth cap", () => {
     const { db, project } = setup();
     const rootThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const level2Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: rootThread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const level3Thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: level2Thread.id,
       projectId: project.id,
       providerId: "codex",
     });
     const movingThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       parentThreadId: movingThread.id,
       projectId: project.id,
       providerId: "codex",

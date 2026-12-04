@@ -29,6 +29,7 @@ import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const cases: {
   name: string;
   read: (db: DbQueryConnection, threadId: string) => unknown;
@@ -125,6 +126,7 @@ it.each(cases)(
       const project = ensurePersonalProject(db);
       const makeThread = () =>
         createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           status: "idle",
@@ -297,6 +299,7 @@ it.each(timelineReads)(
       const project = ensurePersonalProject(db);
       const makeThread = () =>
         createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           status: "idle",
@@ -363,6 +366,7 @@ it("keeps output limits apart in cached timeline row reads", () => {
   try {
     const project = ensurePersonalProject(db);
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "idle",

@@ -76,6 +76,7 @@ import { upsertHost } from "../../src/data/hosts.js";
 import type { DbConnection } from "../../src/connection.js";
 import { createMigratedConnection, listEvents } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function turnInterruptionState(
   db: Parameters<typeof getActiveStoredTurnId>[0],
   threadId: string,
@@ -98,6 +99,7 @@ function setup() {
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",
@@ -1115,6 +1117,7 @@ describe("events", () => {
   it("indexes copied messages, including legacy rows without an item kind, when a fork copies events", () => {
     const { db, project, thread } = setup();
     const fork = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -2261,14 +2264,17 @@ describe("events", () => {
   it("lists only the latest goal-state row per thread, legacy and extension rows alike", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const unrelatedStateThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const noStateThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -2505,6 +2511,7 @@ describe("events", () => {
   it("batches latest goal lookups above the SQLite variable limit", () => {
     const { db, project, thread } = setup();
     const finalBatchThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -2543,6 +2550,7 @@ describe("events", () => {
   it("lists only open accepted turn inputs after the latest interruption", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -2605,6 +2613,7 @@ describe("events", () => {
   it("lists client turn request rows by thread/request keys", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -2742,6 +2751,7 @@ describe("events", () => {
   it("lists client turn request ids in range with a storage predicate", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -3176,6 +3186,7 @@ describe("events", () => {
   it("appends stored thread events in one transaction with per-thread sequences", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -3228,6 +3239,7 @@ describe("events", () => {
   it("lists only requested turn keys that have a stored turn/completed", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -3344,14 +3356,17 @@ describe("events", () => {
   it("lists active turn and latest provider state for thread interruption", () => {
     const { db, project, thread } = setup();
     const completedThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const noProviderThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
     const noEventThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -3524,6 +3539,7 @@ describe("events", () => {
   it("returns high-water marks for specific threads", () => {
     const { db, project, thread } = setup();
     const thread2 = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -3986,6 +4002,7 @@ describe("events", () => {
   it("returns latest non-terminal open backgroundTask state rows for a thread", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -4422,6 +4439,7 @@ describe("events", () => {
   it("returns the same counts from chunked and unchunked thread IDs", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -4491,6 +4509,7 @@ describe("events", () => {
       hostId: host.id,
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: environment.id,
       providerId: "claude-code",
@@ -4597,6 +4616,7 @@ describe("events", () => {
   it("notifies on events-appended per thread", () => {
     const { db, project, thread } = setup();
     const thread2 = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -5061,6 +5081,7 @@ describe("stored provider thread identity ownership", () => {
     const threadIds = (args.providerIds ?? ["codex", "codex"]).map(
       (providerId) =>
         createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           environmentId: environment.id,
           providerId,
@@ -5555,6 +5576,7 @@ describe("stored provider thread identity ownership", () => {
       providerOwnsPath: false,
     });
     const other = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       ...(kind === "unknown-host"
         ? {}
@@ -5635,11 +5657,13 @@ describe("stored provider thread identity ownership", () => {
       providerOwnsPath: false,
     });
     const otherHostThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: otherEnvironment.id,
       providerId: "codex",
     });
     const detachedThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });

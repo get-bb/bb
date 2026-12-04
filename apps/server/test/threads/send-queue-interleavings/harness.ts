@@ -707,6 +707,7 @@ class Run {
       const thread = getThread(this.harness.db, this.threadId);
       if (thread === null) throw new Error("Thread vanished");
       const response = await acceptThreadSendRequest(this.harness.deps, {
+        senderUserId: null,
         thread,
         payload: {
           input: textInput(label),
@@ -741,6 +742,7 @@ class Run {
       const thread = getThread(this.harness.db, this.threadId);
       if (thread === null) throw new Error("Thread vanished");
       await createQueuedMessageForThread(this.harness.deps, {
+        senderUserId: null,
         thread,
         payload: { input: textInput(label) },
       });

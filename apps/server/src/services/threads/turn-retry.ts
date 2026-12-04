@@ -336,6 +336,7 @@ async function dispatchRetry(
       retryOf: { requestId: originalRequestId, attempt },
       origin: null,
       originPluginId: null,
+      senderUserId: failed.request.senderUserId ?? null,
       startedOnBehalfOf: null,
       trigger: "user",
     });

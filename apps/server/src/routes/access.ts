@@ -22,7 +22,7 @@ import {
   type RequestAccess,
   type RequestAccessReader,
 } from "../request-access.js";
-import { getTrustedRemoteAddress } from "../request-context.js";
+import { getRequestUser, getTrustedRemoteAddress } from "../request-context.js";
 import type { AccessCredential } from "../services/access/access-service.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
@@ -253,7 +253,9 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   post(routes.createPairing, (context) => {
     assertOwnerRequest(context);
     context.header("cache-control", "no-store");
-    return context.json(deps.access.createPairing());
+    return context.json(
+      deps.access.createPairing({ userId: getRequestUser(context) }),
+    );
   });
 
   const setSessionCookie = (
@@ -401,6 +403,7 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
       );
     }
     const issued = deps.access.createLocalBrowserSession({
+      userId: getRequestUser(context),
       label: payload.label,
       origin: requestOrigin(context, getTrustedRemoteAddress(context)),
     });

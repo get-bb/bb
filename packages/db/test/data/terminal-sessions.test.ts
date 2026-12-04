@@ -16,6 +16,7 @@ import { openSession } from "../../src/data/sessions.js";
 import { createThread } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 type TestDb = ReturnType<typeof createConnection>;
 type TestHost = ReturnType<typeof upsertHost>;
 type TestSession = ReturnType<typeof openSession>;
@@ -171,6 +172,7 @@ function setup(): TerminalSessionFixture {
     mergeBaseBranch: null,
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: "codex",

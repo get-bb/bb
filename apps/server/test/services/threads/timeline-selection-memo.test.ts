@@ -15,6 +15,7 @@ import {
   getLatestThreadSequence,
   noopNotifier,
   threads,
+  getOwnerUserId,
 } from "@bb/db";
 import { pruneThreadEventHistory } from "../../../src/services/system/event-pruning.js";
 import { clearTimelineOrderingContextCache } from "../../../src/services/threads/timeline-context-order.js";
@@ -1237,6 +1238,7 @@ describe("latest timeline selection memo", () => {
         { length: TIMELINE_SELECTION_MEMO_MAX_IDLE_ENTRIES + 2 },
         () =>
           createThread(testThread.db, noopNotifier, {
+            createdByUserId: getOwnerUserId(testThread.db),
             projectId: testThread.projectId,
             providerId: "codex",
             status: "idle",
@@ -1252,6 +1254,7 @@ describe("latest timeline selection memo", () => {
         });
       }
       const active = createThread(testThread.db, noopNotifier, {
+        createdByUserId: getOwnerUserId(testThread.db),
         projectId: testThread.projectId,
         providerId: "codex",
         status: "active",
@@ -1297,6 +1300,7 @@ describe("latest timeline selection memo", () => {
         index += 1
       ) {
         const thread = createThread(testThread.db, noopNotifier, {
+          createdByUserId: getOwnerUserId(testThread.db),
           projectId: testThread.projectId,
           providerId: "codex",
           status: "active",

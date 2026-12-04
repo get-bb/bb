@@ -1,4 +1,9 @@
-import { environments, getEnvironment, getThread } from "@bb/db";
+import {
+  environments,
+  getEnvironment,
+  getThread,
+  getOwnerUserId,
+} from "@bb/db";
 import { listEvents } from "@bb/db/testing";
 import { validatePluginEnvironmentProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { and, eq, ne } from "drizzle-orm";
@@ -193,6 +198,7 @@ function startThread(
   },
 ) {
   return createThreadFromRequest(harness.deps, {
+    createdByUserId: getOwnerUserId(harness.db),
     startedOnBehalfOf: null,
     environment: {
       type: "provider",
@@ -559,6 +565,7 @@ describe("KT2: locate()", () => {
       const failed = getThread(harness.db, thread.id);
       if (failed === null) throw new Error("Missing thread");
       await attemptDispatch(harness.deps, {
+        senderUserId: null,
         systemNotice: null,
         thread: failed,
         payload: { input: textInput("Retry the switch"), mode: "start" },

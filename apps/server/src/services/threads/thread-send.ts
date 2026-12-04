@@ -110,6 +110,7 @@ interface SendThreadMessageArgs {
   };
   originPluginId: string | null;
   payload: SendThreadMessagePayload;
+  senderUserId: string | null;
   systemNotice?: QueuedMessageSystemNotice;
   thread: Thread;
   trigger: SendThreadMessageTrigger;
@@ -167,6 +168,7 @@ interface AppendAndQueueSendThreadMessageArgs {
   queueInTransaction: SendThreadMessageQueueRequest;
   requestId: ClientTurnRequestId;
   senderThreadId: string | null;
+  senderUserId: string | null;
   systemNotice: QueuedMessageSystemNotice | undefined;
   target: TurnRequestTarget;
   thread: Thread;
@@ -425,6 +427,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
   queueInTransaction,
   requestId,
   senderThreadId,
+  senderUserId,
   systemNotice,
   target,
   thread,
@@ -448,6 +451,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
             initiator,
             originPluginId,
             senderThreadId,
+            senderUserId,
             ...(systemNotice !== undefined
               ? {
                   systemMessageKind: systemNotice.kind,
@@ -670,6 +674,7 @@ async function sendThreadMessageWithoutContextClear(
     originPluginId: args.originPluginId,
     ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
     senderThreadId,
+    senderUserId: args.senderUserId,
     ...(args.systemNotice !== undefined
       ? {
           systemMessageKind: args.systemNotice.kind,
@@ -775,6 +780,7 @@ async function sendThreadMessageWithoutContextClear(
       }),
       requestId,
       senderThreadId,
+      senderUserId: args.senderUserId,
       systemNotice: args.systemNotice,
       target,
       thread,
@@ -859,6 +865,7 @@ async function sendThreadMessageWithoutContextClear(
     }),
     requestId,
     senderThreadId,
+    senderUserId: args.senderUserId,
     systemNotice: args.systemNotice,
     target,
     thread,
