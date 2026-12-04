@@ -10,7 +10,10 @@ export interface AgentTool {
 const MAX_WAIT_SECONDS = 600;
 const WAIT_POLL_MS = 250;
 
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function pause(
+  ms: number,
+  signal: AbortSignal | undefined,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted === true) {
       reject(new Error("Aborted"));

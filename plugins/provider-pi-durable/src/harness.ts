@@ -24,11 +24,13 @@ const TEST_SEAM = "__bbPiDurableTestSeam";
 
 interface TestSeam {
   crashOnClose?: boolean;
+  unreachableAfterMs?: number;
+  startWithinMs?: number;
   opening?: () => void;
   opened?: (harness: { fail(error: unknown): void }) => void;
 }
 
-function testSeam(): TestSeam {
+export function testSeam(): TestSeam {
   const seam = (globalThis as Record<string, unknown>)[TEST_SEAM];
   return typeof seam === "object" && seam !== null ? (seam as TestSeam) : {};
 }

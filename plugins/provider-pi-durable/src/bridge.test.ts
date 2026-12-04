@@ -12,6 +12,7 @@ import {
   STORAGE_FILE_NAME,
   type ServerHarness,
 } from "./harness.js";
+import { createStopLedger, type StopLedger } from "./machine-tools.js";
 import { waitTool } from "./tools.js";
 import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 
@@ -32,11 +33,15 @@ interface Server {
   harness: ServerHarness;
   deltas: Map<string, ThreadDelta[]>;
   logs: string[];
+  leftovers: (Readonly<Record<string, unknown>> | undefined)[];
+  stops: StopLedger;
 }
 
 function startServer(directory: string): Server {
   const deltas = new Map<string, ThreadDelta[]>();
   const logs: string[] = [];
+  const leftovers: (Readonly<Record<string, unknown>> | undefined)[] = [];
+  const stops = createStopLedger();
   const log = (message: string, detail?: unknown): void => {
     logs.push(detail === undefined ? message : `${message}: ${String(detail)}`);
   };
@@ -62,8 +67,12 @@ function startServer(directory: string): Server {
     },
     log,
     presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),
+    stops,
+    stopLeftover: (memos) => {
+      leftovers.push(memos);
+    },
   });
-  return { bridge, harness, deltas, logs };
+  return { bridge, harness, deltas, logs, leftovers, stops };
 }
 
 const OPTIONS = { model: null, permissionMode: "full" };
@@ -326,6 +335,13 @@ describe("one pi-durable harness for the whole server", () => {
     await until("the leftover to stop", async () => {
       return (await liveWork(second)).length === 0;
     });
+    expect(second.leftovers).toContainEqual(
+      expect.objectContaining({ "wait.startedAt": expect.any(Number) }),
+    );
+    const conversation = await second.harness.conversationOf("thr_left");
+    expect(
+      conversation !== undefined && second.stops.requested(conversation.id),
+    ).toBe(true);
   });
 
   it("reopens the harness after a storage failure and every running turn carries on", async () => {

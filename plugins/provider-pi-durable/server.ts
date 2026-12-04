@@ -2,38 +2,36 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
 import { createEchoModels } from "./src/echo-model.js";
-import { createServerHarness } from "./src/harness.js";
-import {
-  machineHostContract,
-  machineHostSignals,
-} from "./src/machine-contract.js";
-import { createMachineTools } from "./src/machine-tools.js";
+import { createServerHarness, testSeam } from "./src/harness.js";
+import { machineHostContract } from "./src/machine-contract.js";
+import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
 export default function plugin(bb: BbPluginApi): void {
   const echo = createEchoModels();
   const machines = createMachines(() => bb.sdk.hosts.list());
-  const tools: AgentTool[] = [
-    waitTool,
-    ...createMachineTools({
-      client: bb.hosts.experimental_client({
-        contract: machineHostContract,
-        experimental_signals: machineHostSignals,
-      }),
-      machines,
-    }),
-  ];
-  const toolsExtension = {
-    name: "bb.tools",
-    tools: tools.map((entry) => entry.tool),
-  };
   const log = (message: string, detail?: unknown): void => {
     bb.log.warn(
       detail === undefined
         ? message
         : `${message}: ${detail instanceof Error ? detail.message : String(detail)}`,
     );
+  };
+  const stops = createStopLedger();
+  const machineTools = createMachineTools({
+    client: bb.hosts.experimental_client({ contract: machineHostContract }),
+    machines,
+    stops,
+    log: (message, detail) => {
+      log(message, detail);
+    },
+    waits: testSeam,
+  });
+  const tools: AgentTool[] = [waitTool, ...machineTools.tools];
+  const toolsExtension = {
+    name: "bb.tools",
+    tools: tools.map((entry) => entry.tool),
   };
   const bridges = new Set<PiBridge>();
   bb.events.on("thread.deleted", async ({ thread }) => {
@@ -74,6 +72,8 @@ export default function plugin(bb: BbPluginApi): void {
         presenters: new Map(
           tools.map((entry) => [entry.tool.name, entry.presenter]),
         ),
+        stops,
+        stopLeftover: machineTools.stopLeftover,
       });
       bridges.add(bridge);
       return {
@@ -86,6 +86,7 @@ export default function plugin(bb: BbPluginApi): void {
     },
   });
   bb.onDispose(() => {
+    machineTools.dispose();
     registered.dispose();
   });
 }

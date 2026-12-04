@@ -18,6 +18,7 @@ import {
   ECHO_PROVIDER,
 } from "./echo-model.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
+import type { StopLedger } from "./machine-tools.js";
 import {
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
@@ -55,6 +56,8 @@ export interface PiBridgeArgs {
   host: experimental_PluginServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
   presenters: ReadonlyMap<string, ToolPresenter>;
+  stops?: StopLedger;
+  stopLeftover?(memos: Readonly<Record<string, unknown>> | undefined): void;
 }
 
 export function providerThreadIdFor(conversationId: ConversationId): string {
@@ -300,6 +303,12 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       args.log(
         `thread ${threadId} had work in the agent's storage that bb no longer waits for; it is being stopped`,
       );
+      args.stops?.request(conversationId);
+      for (const task of inspection.tasks) {
+        if (task.record.conversationId === conversationId) {
+          args.stopLeftover?.(task.record.memos);
+        }
+      }
       const conversation = await harness.conversation(
         conversationId,
         PI_CONTEXT,
@@ -340,6 +349,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         );
       }
       const model = modelRefFor(params.options.model);
+      args.stops?.clear(conversation.id);
       await conversation.configure({ model }, PI_CONTEXT);
       const submission = await conversation.submit(
         {
@@ -400,6 +410,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       if (conversation === undefined) {
         return {};
       }
+      args.stops?.request(conversation.id);
       await conversation.abort(PI_CONTEXT);
       await runs.get(params.threadId)?.done;
       return {};
@@ -412,6 +423,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     },
 
     async threadDeleted(threadId) {
+      const conversation = await server.conversationOf(threadId);
+      if (conversation !== undefined) {
+        args.stops?.request(conversation.id);
+      }
       const forgotten = await server.forget(threadId);
       if (forgotten === undefined) {
         return;
