@@ -1515,11 +1515,13 @@ export function createDesktopBrowserViewManager(
       }
     };
     entry.pointerFocusListener = listener;
+    entry.webContents.on("before-mouse-event", listener);
     entry.webContents.on("input-event", listener);
   }
 
   function stopAwaitingPointerFocus(entry: BrowserViewEntry): void {
     if (entry.pointerFocusListener === null) return;
+    entry.webContents.off("before-mouse-event", entry.pointerFocusListener);
     entry.webContents.off("input-event", entry.pointerFocusListener);
     entry.pointerFocusListener = null;
   }

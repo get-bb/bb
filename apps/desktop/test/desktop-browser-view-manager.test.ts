@@ -206,6 +206,10 @@ interface FakeWebContentsEventMap {
   "render-process-gone": FakeRenderProcessGoneListener;
   "found-in-page": FakeFoundInPageListener;
   "input-event": (event: FakeWebContentsEvent, input: { type: string }) => void;
+  "before-mouse-event": (
+    event: FakeWebContentsEvent,
+    input: { type: string },
+  ) => void;
 }
 
 interface FakeDebuggerEventMap {
@@ -480,6 +484,7 @@ const electronMock = vi.hoisted(() => {
       "render-process-gone": [],
       "found-in-page": [],
       "input-event": [],
+      "before-mouse-event": [],
     };
     private title = "";
     private url = "";
@@ -609,6 +614,16 @@ const electronMock = vi.hoisted(() => {
       for (const listener of this.listeners["input-event"]) {
         listener(fakeWebContentsEvent, { type });
       }
+    }
+
+    emitBeforeMouseEvent(type: string): void {
+      for (const listener of this.listeners["before-mouse-event"]) {
+        listener(fakeWebContentsEvent, { type });
+      }
+    }
+
+    listenerCount(event: keyof FakeWebContentsEventMap): number {
+      return this.listeners[event].length;
     }
 
     emitDidStopLoading(): void {
@@ -1995,6 +2010,13 @@ describe("DesktopBrowserCdpAdapter", () => {
       grant: "pressFirst",
     },
     { name: "a press that follows the focus", grant: "focusFirst" },
+    {
+      name: "a child-frame mouse press before focus",
+      grant: "childPressFirst",
+    },
+    { name: "a child-frame mouse press after focus", grant: "childFocusFirst" },
+    { name: "a touch press", grant: "touchFirst" },
+    { name: "a gesture press", grant: "gestureFirst" },
     { name: "an explicit focus", grant: "explicit" },
   ] as const)(
     "lets a reloaded visible tab keep focus from $name",
@@ -2029,10 +2051,18 @@ describe("DesktopBrowserCdpAdapter", () => {
         } else {
           if (grant === "pressFirst")
             view.webContents.emitInputEvent("mouseDown");
+          if (grant === "childPressFirst")
+            view.webContents.emitBeforeMouseEvent("mouseDown");
+          if (grant === "touchFirst")
+            view.webContents.emitInputEvent("touchStart");
+          if (grant === "gestureFirst")
+            view.webContents.emitInputEvent("gestureTapDown");
           view.webContents.nativelyFocused = true;
           view.webContents.emitFocus();
           if (grant === "focusFirst")
             view.webContents.emitInputEvent("mouseDown");
+          if (grant === "childFocusFirst")
+            view.webContents.emitBeforeMouseEvent("mouseDown");
           await vi.advanceTimersByTimeAsync(0);
           expect(focusedPushes()).toBe(1);
         }
@@ -2041,6 +2071,8 @@ describe("DesktopBrowserCdpAdapter", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(focusHostWebContents).not.toHaveBeenCalled();
         expect(focusedPushes()).toBe(grant === "explicit" ? 1 : 2);
+        expect(view.webContents.listenerCount("before-mouse-event")).toBe(0);
+        expect(view.webContents.listenerCount("input-event")).toBe(0);
       } finally {
         manager.destroyAll();
         vi.useRealTimers();
