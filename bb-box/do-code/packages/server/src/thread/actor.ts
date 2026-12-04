@@ -80,7 +80,7 @@ import { readCaller, sentMeta } from "../caller.ts";
 import { DocStore, remoteDoc, serveDocs } from "../docs.ts";
 import { parseModel, threadModels } from "../models.ts";
 import { maskedRecord } from "../audit.ts";
-import { createRealm, type RealmHost, realmLog } from "../realm.ts";
+import { createRealm, type RealmHost, realmLog, type Wake } from "../realm.ts";
 import { callActor, pluginCaller, serveOp, tell } from "../rpc.ts";
 import { DEFAULT_THREAD_TITLE, isSetUp, ThreadDoc, type ThreadRecord } from "./docs.ts";
 import { personStore, SERVER_STORE } from "../store/ids.ts";
@@ -399,6 +399,14 @@ export class ThreadActor implements Actor {
    * still due then is woken for a while later, not at once (`overdue-wake.ts`).
    */
   #ticked = false;
+  /**
+   * What the alarm just looked at that still named a time already passed right after it was
+   * looked at: a plugin's wake-up after its tick, or the settling after the thread tried to
+   * settle. It did not deal with what it was woken for. Only these are put off a while, and not
+   * a time that came due later in the alarm: a pull request tracked meanwhile, a look or a
+   * settling whose time went by while the rest of the alarm ran.
+   */
+  #overdue = new Set<Wake | "settle">();
   /** How many times the wake-up was asked to be set, and the one setting it now. */
   #armAsked = 0;
   #arming: Promise<void> | undefined;
@@ -2846,11 +2854,17 @@ export class ThreadActor implements Actor {
     // the plugin next wants to look, and not kept in memory until then. A plugin that says it
     // is at work and names no time is woken as live work is.
     let elsewhere = false;
+    /** The times judged each right after the alarm looked at it (`#overdue`). */
+    let looked: number | null = null;
+    const judged = (at: number | null, what: Wake | "settle") => {
+      if (this.#ticked && this.#overdue.has(what)) at = afterTick(at, this.#host.now());
+      if (at !== null && (looked === null || at < looked)) looked = at;
+      return at;
+    };
     for (const wake of realm.wakes) {
       try {
         const working = (await wake.working?.()) === true;
-        const next = (await wake.next?.()) ?? null;
-        if (next !== null && (scheduled === null || next < scheduled)) scheduled = next;
+        const next = judged((await wake.next?.()) ?? null, wake);
         if (working && next === null) live = true;
         else if (working) elsewhere = true;
       } catch (error) {
@@ -2859,16 +2873,17 @@ export class ThreadActor implements Actor {
     }
     // A thread at rest wakes once more, when it is due to settle by itself.
     if (!live && !elsewhere && isSetUp(await harness.snapshot(ThreadDoc, context))) {
-      const settleAt = await this.#settleTime();
-      if (settleAt !== null && (scheduled === null || settleAt < scheduled)) scheduled = settleAt;
+      judged(await this.#settleTime(), "settle");
     }
     // And when it is to be looked at, to be compacted while its prompt is still cached.
     const idleAt = await this.#idle.nextWake();
     if (idleAt !== null && (scheduled === null || idleAt < scheduled)) scheduled = idleAt;
     // Everything above was just looked at by the alarm deciding this: a time already passed is
     // something that did not go through (a failed stop, a settle the directory refused), and is
-    // tried again in a while rather than at once (`overdue-wake.ts`).
+    // tried again in a while rather than at once (`overdue-wake.ts`). The plugins' times and the
+    // settling were judged each when the alarm looked at it, above.
     if (this.#ticked) scheduled = afterTick(scheduled, this.#host.now());
+    if (looked !== null && (scheduled === null || looked < scheduled)) scheduled = looked;
     // A wake-up that is still to come is left where it is. Every request comes through here,
     // and one that put it off each time would keep what is looked at on waking from being
     // looked at for as long as requests kept coming.
@@ -3071,17 +3086,28 @@ export class ThreadActor implements Actor {
     // The tasks whose sleep is over are taken up again (`onWake`).
     harness.resume();
     this.#sleepEnds = undefined;
+    this.#overdue = new Set();
     for (const wake of realm.wakes) {
       try {
         await wake.tick();
       } catch (error) {
         this.#report(error);
       }
+      // Asked at once: a plugin that still names a time already passed did not deal with what
+      // it was woken for. One that names a later time did, though that time may go by before the
+      // alarm is set again: the time it takes to set it is not held against the plugin.
+      // (One that cannot say is reported when the alarm is set.)
+      const next = await (async () => wake.next?.())().catch(() => null);
+      if (next != null && next <= this.#host.now()) this.#overdue.add(wake);
     }
     // A run that ended while nobody was watching is told of here at the latest.
     if (isSetUp(await harness.snapshot(ThreadDoc, context))) {
       await this.#rest(harness, realm).catch(this.#report);
       await this.#settleIfDue(harness, realm).catch(this.#report);
+      // Asked at once, as a plugin's time is after its tick: a settling still due did not go
+      // through (it is not at rest, the directory refused).
+      const settleAt = await this.#settleTime();
+      if (settleAt !== null && settleAt <= this.#host.now()) this.#overdue.add("settle");
       // After the queue was drained: a message that started a run holds the compaction off.
       await this.#idle.tick();
       if (await this.#watch(harness, realm).catch((error) => (this.#report(error), false))) return;

@@ -34,7 +34,12 @@ const until = async <T>(
   const end = Date.now() + ms;
   for (;;) {
     const value = await read();
-    if (done(value) || Date.now() > end) return value;
+    if (done(value)) return value;
+    // Said as what it is: what was waited for never came. Handed back, the last value read
+    // failed the next line as something else (a pull request read as "open" there was a thread
+    // that had not settled, and had not heard of it being closed).
+    if (Date.now() > end)
+      throw new Error(`Waited ${ms} ms in vain; last read: ${JSON.stringify(value)}`);
     await wait(50);
   }
 };
