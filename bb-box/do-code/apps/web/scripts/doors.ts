@@ -19,6 +19,15 @@ const modules = [
 ];
 
 type Door = { method: string; path: string };
+// Machines' own now (the Machines app adds, removes, answers and chooses them): never called by
+// this page, and not served by Do Code here. `machines.list` stays: Do Code serves it.
+const LEFT_TO_MACHINES = new Set([
+  "machines.create",
+  "machines.delete",
+  "machines.answerRequest",
+  "machines.setDefault",
+  "machines.kinds",
+]);
 const doors = new Map<string, Door>();
 for (const path of modules) {
   const loaded = (await import(pathToFileURL(path).href)) as Record<string, unknown>;
@@ -28,6 +37,7 @@ for (const path of modules) {
       const op = member as { type?: unknown; name?: unknown; doors?: { http?: Door } };
       if (op?.type !== "op" || typeof op.name !== "string" || op.doors?.http === undefined)
         continue;
+      if (LEFT_TO_MACHINES.has(op.name)) continue;
       doors.set(op.name, { method: op.doors.http.method, path: op.doors.http.path });
     }
   }
