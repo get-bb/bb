@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import type { ThreadTimelineResponse, TimelineRow } from "@bb/server-contract";
 import {
+  appendPendingSteerRows,
   areTimelinePaginationCursorsEqual,
   buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
@@ -330,9 +331,10 @@ export function useThreadTimelineController({
     loadedTimeline.surfaceKey === surfaceKey && loadedTimeline.rows.length > 0
       ? loadedTimeline.rows
       : (latestTimeline?.rows ?? []);
-  const pendingSteers = latestTimeline?.pendingSteers ?? [];
-  const timelineRows =
-    pendingSteers.length === 0 ? loadedRows : [...loadedRows, ...pendingSteers];
+  const timelineRows = appendPendingSteerRows(
+    loadedRows,
+    latestTimeline?.pendingSteers ?? [],
+  );
   const hasResolvedTimeline =
     latestTimelineQuery.data !== undefined || timelineRows.length > 0;
   const timelineQueryState = useConnectionAwareQueryState({

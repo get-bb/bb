@@ -114,6 +114,7 @@ export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   liveCommandsClock?: () => number;
   seedFirstPartyProviders?: boolean;
   restartOn?: { dataDir: string; db: DbConnection };
+  deferProviderRegistrations?: boolean;
   logSink?: (line: string) => void;
   extraProviders?: readonly {
     declaration: PluginProviderDeclaration;
@@ -189,6 +190,7 @@ export async function createTestAppHarness(
     liveCommandsClock,
     seedFirstPartyProviders = true,
     restartOn,
+    deferProviderRegistrations = false,
     logSink,
     ...configOverrides
   } = overrides;
@@ -204,6 +206,7 @@ export async function createTestAppHarness(
   const watchInterests = new WatchInterestCoordinator({ db, hub });
   const sharedPorts = new HostSharedPortCoordinator({ db, hub });
   const providerRegistry = createProviderRegistryService({
+    deferRegistrationsSettled: deferProviderRegistrations,
     readUserProviderPreferences: () => {
       const settings = getAppSettings(db);
       return {

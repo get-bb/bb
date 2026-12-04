@@ -26,6 +26,7 @@ export type {
   PluginServerBridgeThreadStopParams as experimental_PluginServerBridgeThreadStopParams,
   PluginServerBridgeToolCallRequest as experimental_PluginServerBridgeToolCallRequest,
   PluginServerBridgeTurnStartParams as experimental_PluginServerBridgeTurnStartParams,
+  PluginServerBridgeTurnSteerParams as experimental_PluginServerBridgeTurnSteerParams,
 } from "./server-bridge-contract.js";
 export * from "./cli-spec.js";
 export * from "./host-contract.js";

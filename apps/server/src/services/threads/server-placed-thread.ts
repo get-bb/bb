@@ -1,6 +1,7 @@
 import {
   getThread,
   hasStoredProviderTurnCompletedSince,
+  hasStoredTurnCompleted,
   hasStoredThreadInterruptedSince,
   listNonDeletedThreadIdsForProviderInStatuses,
   listThreadIdsWithTurnRequestsForHost,
@@ -54,8 +55,14 @@ interface SendServerPlacedThreadMessageArgs {
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
   retryOf?: TurnRequestRetryMarker;
+  steer: ServerPlacedSteer | null;
   systemNotice: QueuedMessageSystemNotice | null;
   thread: Thread;
+}
+
+export interface ServerPlacedSteer {
+  expectedTurnId: string;
+  mode: "auto" | "steer";
 }
 
 interface SubmitServerPlacedTurnArgs {
@@ -63,9 +70,10 @@ interface SubmitServerPlacedTurnArgs {
   execution: ResolvedThreadExecutionOptions;
   initiator: DispatchAuthor["initiator"];
   input: PromptInput[];
-  kind: "new-turn" | "thread-start";
+  kind: "new-turn" | "steer" | "thread-start";
   providerThreadId: string | null;
   requestId: ClientTurnRequestId;
+  steer: ServerPlacedSteer | null;
   thread: Thread;
 }
 
@@ -83,6 +91,13 @@ export function isServerPlacedProvider(
   return deps.providerRegistry.get(providerId)?.placement === "server";
 }
 
+export function isServerPlacedProviderSteerable(
+  deps: Pick<AppDeps, "providerRegistry">,
+  providerId: string,
+): boolean {
+  return serverBridgeForProvider(deps, providerId)?.steerable === true;
+}
+
 function requireServerBridge(
   deps: Pick<AppDeps, "providerRegistry">,
   providerId: string,
@@ -98,14 +113,24 @@ function requireServerBridge(
   return bridge;
 }
 
-function refusedAnswer(error: unknown, kind: string): TurnRequestAnswer {
+function refusedAnswer(
+  deps: ServerPlacedDeps,
+  error: unknown,
+  args: SubmitServerPlacedTurnArgs,
+): TurnRequestAnswer {
+  const expectedTurnId = args.steer?.expectedTurnId ?? null;
   return {
     kind: "refused",
     code: "provider_request_failed",
-    commandType: kind === "thread-start" ? "thread.start" : "turn.submit",
-    expectedTurnCompleted: false,
+    commandType: args.kind === "thread-start" ? "thread.start" : "turn.submit",
+    expectedTurnCompleted:
+      expectedTurnId !== null &&
+      hasStoredTurnCompleted(deps.db, {
+        threadId: args.thread.id,
+        turnId: expectedTurnId,
+      }),
     message: error instanceof Error ? error.message : String(error),
-    scopeTurnId: null,
+    scopeTurnId: expectedTurnId,
   };
 }
 
@@ -121,7 +146,7 @@ async function submitServerPlacedTurn(
       model: args.execution.model,
       thread,
     });
-    const result = await args.bridge.submitTurn({
+    const turn = {
       clientRequestId: args.requestId,
       dynamicTools: config.dynamicTools,
       input: args.input,
@@ -135,15 +160,27 @@ async function submitServerPlacedTurn(
         }),
         thread,
       }),
-      providerThreadId: args.providerThreadId,
-      providerThreadPrompted: args.providerThreadId !== null,
       threadId: thread.id,
-    });
+    };
+    const result =
+      args.steer === null
+        ? await args.bridge.submitTurn({
+            ...turn,
+            providerThreadId: args.providerThreadId,
+            providerThreadPrompted: args.providerThreadId !== null,
+          })
+        : null;
+    if (args.steer !== null) {
+      await args.bridge.steerTurn({
+        ...turn,
+        expectedTurnId: args.steer.expectedTurnId,
+      });
+    }
     await args.bridge.whenEventsStored();
     answer = {
       kind: "accepted",
       threadStart:
-        args.kind === "thread-start"
+        result !== null && args.kind === "thread-start"
           ? {
               emptyFork: false,
               executionId: args.requestId,
@@ -166,7 +203,7 @@ async function submitServerPlacedTurn(
       { err: error, providerId: thread.providerId, threadId: thread.id },
       "Server-placed provider refused a turn",
     );
-    answer = refusedAnswer(error, args.kind);
+    answer = refusedAnswer(deps, error, args);
   }
   await runThreadLifecycle(deps, thread.id, {
     type: "request.answered",
@@ -182,7 +219,13 @@ export function sendServerPlacedThreadMessage(
   const { thread } = args;
   const bridge = requireServerBridge(deps, thread.providerId);
   const providerThreadId = requireDispatchableProviderThreadId(deps, thread.id);
-  const kind = providerThreadId === null ? "thread-start" : "new-turn";
+  const steer = providerThreadId === null ? null : args.steer;
+  const kind =
+    providerThreadId === null
+      ? "thread-start"
+      : steer === null
+        ? "new-turn"
+        : "steer";
   const requestId = createClientTurnRequestId();
   const queued = appendAndQueueSendThreadMessageInTransaction({
     ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
@@ -222,7 +265,10 @@ export function sendServerPlacedThreadMessage(
     requestId,
     senderThreadId: args.author.senderThreadId,
     systemNotice: args.systemNotice ?? undefined,
-    target: { kind },
+    target:
+      steer === null
+        ? { kind: providerThreadId === null ? "thread-start" : "new-turn" }
+        : { kind: steer.mode, expectedTurnId: steer.expectedTurnId },
     thread,
   });
   deps.hub.notifyThread(
@@ -243,6 +289,7 @@ export function sendServerPlacedThreadMessage(
     kind,
     providerThreadId,
     requestId,
+    steer,
     thread,
   }).catch((error: unknown) => {
     deps.logger.error(

@@ -2799,6 +2799,29 @@ export function listThreadIdsWithHostOfflineQueueWaits(
     .map((row) => row.threadId);
 }
 
+/**
+ * Threads of one provider with live rows parked on a `provisioning` wait.
+ */
+export function listThreadIdsWithProvisioningQueueWaitsForProvider(
+  db: DbQueryConnection,
+  providerId: string,
+): string[] {
+  return db
+    .selectDistinct({ threadId: queuedThreadMessages.threadId })
+    .from(queuedThreadMessages)
+    .innerJoin(threads, eq(threads.id, queuedThreadMessages.threadId))
+    .where(
+      and(
+        eq(threads.providerId, providerId),
+        liveThread,
+        sql`json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = 'provisioning'`,
+        automaticallyDrainableQueuedThreadMessage(),
+      ),
+    )
+    .all()
+    .map((row) => row.threadId);
+}
+
 export function listThreadIdsWithAppUpdateQueueWaits(
   db: DbQueryConnection,
 ): string[] {

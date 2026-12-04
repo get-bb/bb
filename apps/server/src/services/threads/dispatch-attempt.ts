@@ -68,6 +68,7 @@ import {
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import {
   isServerPlacedProvider,
+  isServerPlacedProviderSteerable,
   sendServerPlacedThreadMessage,
 } from "./server-placed-thread.js";
 import { buildExecutionOptions } from "./thread-commands.js";
@@ -453,7 +454,10 @@ async function runDispatchAttempt(
   const respectManualStopPause =
     args.source.kind === "drain" && args.source.respectManualStopPause;
   const attempt = resolveDispatchAttemptKind(thread, payload.mode);
+  await deps.providerRegistry.whenProviderRegistered(thread.providerId);
   const serverPlaced = isServerPlacedProvider(deps, thread.providerId);
+  const heldUntilTurnEnds =
+    serverPlaced && !isServerPlacedProviderSteerable(deps, thread.providerId);
 
   const execution = await buildExecutionOptions(
     deps,
@@ -600,7 +604,7 @@ async function runDispatchAttempt(
 
     if (
       thread.status === "active" &&
-      (serverPlaced ||
+      (heldUntilTurnEnds ||
         attempt === "start-turn" ||
         (run.deliveryMode === "queue" &&
           !isActiveTurnMainRunIdle(deps, currentThread)))
@@ -768,6 +772,17 @@ async function runDispatchAttempt(
             input: resolvedPayload.input,
             senderThreadId,
           });
+    const steeredTurnId =
+      attempt === "join-turn" ? getActiveTurnId(deps, thread.id) : null;
+    if (attempt === "join-turn" && steeredTurnId === null) {
+      return reattemptDispatchForThreadChange(
+        deps,
+        args,
+        getThread(deps.db, thread.id),
+        run,
+        waitOn,
+      );
+    }
     let messageSequence: number;
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
@@ -788,6 +803,13 @@ async function runDispatchAttempt(
         input,
         originPluginId: args.originPluginId,
         ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
+        steer:
+          steeredTurnId === null
+            ? null
+            : {
+                expectedTurnId: steeredTurnId,
+                mode: payload.mode === "auto" ? "auto" : "steer",
+              },
         systemNotice,
         thread,
       });

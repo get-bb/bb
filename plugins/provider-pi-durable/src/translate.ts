@@ -114,12 +114,32 @@ export function withoutHarnessBlock(
     .join("\n");
 }
 
+export const STEER_ENTRY_KIND = "bb.steer";
+
+export interface SteerEntryData {
+  requestId?: string;
+}
+
 export interface TranscriptEntry {
   id: number;
   kind: string;
   byTaskId?: number;
   model?: readonly TranscriptMessage[];
-  data?: { diagnostics?: readonly ToolDiagnosticView[] };
+  data?: { diagnostics?: readonly ToolDiagnosticView[] } & SteerEntryData;
+}
+
+export interface WaitingInput {
+  mode: string;
+  entry?: { kind: string; data?: SteerEntryData };
+}
+
+export function steerRequestIdOf(
+  entry: { kind: string; data?: SteerEntryData } | undefined,
+): string | undefined {
+  return entry?.kind === STEER_ENTRY_KIND &&
+    typeof entry.data?.requestId === "string"
+    ? entry.data.requestId
+    : undefined;
 }
 
 export interface LiveToolSlot {
@@ -154,6 +174,7 @@ export interface RunView {
     runFailure?: { reason: string; detail?: string };
   };
   usageByModel: Readonly<Record<string, TranscriptUsage>>;
+  waiting?: readonly WaitingInput[];
 }
 
 export type RunOutcome =
@@ -298,6 +319,7 @@ export class RunTranslator {
   readonly #items = new Map<string, TextItem | ToolItem>();
   readonly #aliases = new Map<string, string>();
   readonly #seenEntries = new Set<number>();
+  readonly #acceptedSteers = new Set<string>();
   #opened = false;
   #finished = false;
   #lastUsage: TranscriptUsage | null = null;
@@ -371,6 +393,9 @@ export class RunTranslator {
         status: outcome.status === "interrupted" ? "interrupted" : "failed",
       });
     }
+    for (const waiting of view.waiting ?? []) {
+      this.#steer(steerRequestIdOf(waiting.entry), out);
+    }
     if (this.#lastUsage !== null) {
       const last = toBreakdown(this.#lastUsage);
       out.push({
@@ -416,7 +441,20 @@ export class RunTranslator {
     out.push({ kind: "turn.open" });
   }
 
+  #steer(requestId: string | undefined, out: ThreadDelta[]): void {
+    if (requestId === undefined || this.#acceptedSteers.has(requestId)) {
+      return;
+    }
+    this.#acceptedSteers.add(requestId);
+    out.push({
+      kind: "input.accepted",
+      clientRequestId:
+        requestId as DeltaOf<"input.accepted">["clientRequestId"],
+    });
+  }
+
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
+    this.#steer(steerRequestIdOf(entry), out);
     const message = entry.model?.[0];
     if (message === undefined) {
       return;

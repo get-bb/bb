@@ -1,4 +1,7 @@
-import { getOrCreateServerId } from "@bb/db";
+import {
+  getOrCreateServerId,
+  listThreadIdsWithProvisioningQueueWaitsForProvider,
+} from "@bb/db";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   refreshServerAccessOrigins,
@@ -824,14 +827,24 @@ export function createApp(
     serverBridges: {
       create: (args) => createServerBridgeRuntime(deps, args),
       registered: (providerId) => {
-        void recoverServerPlacedThreads(deps, providerId).catch(
-          (error: unknown) => {
+        void recoverServerPlacedThreads(deps, providerId)
+          .then(() => {
+            for (const threadId of listThreadIdsWithProvisioningQueueWaitsForProvider(
+              deps.db,
+              providerId,
+            )) {
+              requestQueuedMessageDispatch(deps, {
+                kind: "workspace-ready",
+                threadId,
+              });
+            }
+          })
+          .catch((error: unknown) => {
             deps.logger.error(
               { err: error, providerId },
               "Failed to reconcile server-placed threads",
             );
-          },
-        );
+          });
       },
     },
     pluginHostArtifacts: deps.pluginHostArtifacts,
