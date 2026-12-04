@@ -1,0 +1,7 @@
+{
+  "id": "life",
+  "name": "Life",
+  "backend": { "start": "node main.mjs", "env": ["LIFE_*"] },
+  "frontend": { "dir": "public" },
+  "api": "api.json"
+}

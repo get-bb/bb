@@ -1,0 +1,815 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`pendingRequestsOf > says what the projection said: a command to approve 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1
+
+rm -rf build",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+        {
+          "decision": "acceptAlways",
+          "label": "Always allow",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "command",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a command to approve, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1
+
+rm -rf build",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+        {
+          "decision": "acceptAlways",
+          "label": "Always allow",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "command",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a file change and a read 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "file-change",
+    },
+    {
+      "detail": "Request r2",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r2",
+      "requestKind": "file-read",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a file change and a read, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "file-change",
+    },
+    {
+      "detail": "Request r2",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r2",
+      "requestKind": "file-read",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a plugin's permission, its only no a 'Not now' 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Install the plugin?",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Install",
+        },
+        {
+          "decision": "decline",
+          "label": "Not now",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a plugin's permission, its only no a 'Not now', during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Install the plugin?",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Install",
+        },
+        {
+          "decision": "decline",
+          "label": "Not now",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question that takes its own words 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Blue",
+              "label": "Blue",
+              "value": "blue",
+            },
+          ],
+          "question": "Which colour?",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question that takes its own words, during a run 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Blue",
+              "label": "Blue",
+              "value": "blue",
+            },
+          ],
+          "question": "Which colour?",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question with choices and a skip 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": true,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Blue",
+              "label": "Blue",
+              "value": "blue",
+            },
+            {
+              "description": "red",
+              "label": "red",
+              "value": "red",
+            },
+          ],
+          "question": "Which colour?
+
+For the header",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question with choices and a skip, during a run 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": true,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Blue",
+              "label": "Blue",
+              "value": "blue",
+            },
+            {
+              "description": "red",
+              "label": "red",
+              "value": "red",
+            },
+          ],
+          "question": "Which colour?
+
+For the header",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question with no choices 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "Question",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a question with no choices, during a run 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "Question",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a request for secrets, which its card answers 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a request for secrets, which its card answers, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a request with no actions and a blank title 1`] = `
+{
+  "approvals": [
+    {
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a request with no actions and a blank title, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a sub-thread's requests 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1
+
+Asked by the sub-agent "Researcher".",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Yes",
+              "label": "Yes",
+              "value": "yes",
+            },
+          ],
+          "question": "Go on?
+
+It is late
+
+Asked by the sub-agent "thr_child".",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: a sub-thread's requests, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1
+
+Asked by the sub-agent "Researcher".",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [
+            {
+              "description": "Yes",
+              "label": "Yes",
+              "value": "yes",
+            },
+          ],
+          "question": "Go on?
+
+It is late
+
+Asked by the sub-agent "thr_child".",
+        },
+      ],
+      "requestId": "q1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: nothing pending 1`] = `
+{
+  "approvals": [],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: nothing pending, during a run 1`] = `
+{
+  "approvals": [],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: one stored credential 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Use your npm token?",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Use it",
+        },
+        {
+          "decision": "decline",
+          "label": "Don't",
+        },
+      ],
+      "requestId": "c1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: one stored credential, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Use your npm token?",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Use it",
+        },
+        {
+          "decision": "decline",
+          "label": "Don't",
+        },
+      ],
+      "requestId": "c1",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: several stored credentials 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": true,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Credentials",
+          "id": "answer",
+          "multiSelect": true,
+          "options": [
+            {
+              "description": "Your variable: npm",
+              "label": "NPM_TOKEN",
+              "value": "npm",
+            },
+            {
+              "description": "The workspace's file",
+              "label": "kube",
+              "value": "kube",
+            },
+          ],
+          "question": "Use these?
+
+For the deploy",
+        },
+      ],
+      "requestId": "c1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: several stored credentials, during a run 1`] = `
+{
+  "approvals": [],
+  "userInputs": [
+    {
+      "dismissible": true,
+      "questions": [
+        {
+          "allowCustomAnswer": false,
+          "header": "Credentials",
+          "id": "answer",
+          "multiSelect": true,
+          "options": [
+            {
+              "description": "Your variable: npm",
+              "label": "NPM_TOKEN",
+              "value": "npm",
+            },
+            {
+              "description": "The workspace's file",
+              "label": "kube",
+              "value": "kube",
+            },
+          ],
+          "question": "Use these?
+
+For the deploy",
+        },
+      ],
+      "requestId": "c1",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: several, out of order and at one time 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+    {
+      "detail": "Request r2",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r2",
+      "requestKind": "permission",
+    },
+    {
+      "detail": "Request r3",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r3",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "First?",
+        },
+      ],
+      "requestId": "q1",
+    },
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "Second?",
+        },
+      ],
+      "requestId": "q2",
+    },
+  ],
+}
+`;
+
+exports[`pendingRequestsOf > says what the projection said: several, out of order and at one time, during a run 1`] = `
+{
+  "approvals": [
+    {
+      "detail": "Request r1",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r1",
+      "requestKind": "permission",
+    },
+    {
+      "detail": "Request r2",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r2",
+      "requestKind": "permission",
+    },
+    {
+      "detail": "Request r3",
+      "options": [
+        {
+          "decision": "accept",
+          "label": "Allow",
+        },
+        {
+          "decision": "decline",
+          "label": "Deny",
+        },
+      ],
+      "requestId": "r3",
+      "requestKind": "permission",
+    },
+  ],
+  "userInputs": [
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "First?",
+        },
+      ],
+      "requestId": "q1",
+    },
+    {
+      "dismissible": false,
+      "questions": [
+        {
+          "allowCustomAnswer": true,
+          "header": "Question",
+          "id": "answer",
+          "multiSelect": false,
+          "options": [],
+          "question": "Second?",
+        },
+      ],
+      "requestId": "q2",
+    },
+  ],
+}
+`;

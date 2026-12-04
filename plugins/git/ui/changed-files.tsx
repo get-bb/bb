@@ -14,7 +14,12 @@ import {
   type WorkspaceChangedFileSelection,
   type WorkspaceChangedFilesSection,
 } from "./workspace-change-summary.js";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import {
+  resolveGitFileTarget,
+  resolveGitFileTargetAtRef,
+} from "./file-target.js";
+import { useEnvironmentDetails, useGitRepos } from "./queries.js";
 import {
   GIT_DIFF_TAB_ID,
   type WorkspaceFileStatus,
@@ -92,6 +97,9 @@ export function useChangedFileActions(
 ): ChangedFileActions {
   const panel = useAppPanel();
   const navigate = useBbNavigate();
+  const environment = useEnvironmentDetails(environmentId);
+  const gitRepos = useGitRepos(environmentId);
+  const repos = useMemo(() => gitRepos ?? [], [gitRepos]);
   const openDiff = useCallback(
     (target: { kind: "file"; path: string } | { kind: "commit"; sha: string }) =>
       panel.openTab({
@@ -107,30 +115,40 @@ export function useChangedFileActions(
   const onOpenChangedFile = useCallback(
     (path: string) => {
       navigate.experimental_openFilePreview({
-        target: { kind: "workspace", environmentId, path },
+        target: resolveGitFileTarget({
+          environmentId,
+          path,
+          repos,
+          environment,
+        }),
         location: null,
       });
     },
-    [environmentId, navigate],
+    [environment, environmentId, navigate, repos],
   );
   const onChangedFileClick = useCallback(
     (selection: WorkspaceChangedFileSelection<WorkspaceFileStatus>) => {
       const open = resolveChangedFileOpen(selection);
-      if (open.kind === "diff") {
-        openDiff({ kind: "file", path: selection.file.path });
+      const path = selection.file.path;
+      const target =
+        open.kind === "diff"
+          ? null
+          : open.ref === undefined
+            ? resolveGitFileTarget({ environmentId, path, repos, environment })
+            : resolveGitFileTargetAtRef({
+                environmentId,
+                path,
+                repos,
+                environment,
+                ref: open.ref,
+              });
+      if (target === null) {
+        openDiff({ kind: "file", path });
         return;
       }
-      navigate.experimental_openFilePreview({
-        target: {
-          kind: "workspace",
-          environmentId,
-          path: selection.file.path,
-          ...(open.ref === undefined ? {} : { experimental_ref: open.ref }),
-        },
-        location: null,
-      });
+      navigate.experimental_openFilePreview({ target, location: null });
     },
-    [environmentId, navigate, openDiff],
+    [environment, environmentId, navigate, openDiff, repos],
   );
   const onCommitClick = useCallback(
     (sha: string) => {

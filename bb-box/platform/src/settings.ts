@@ -1,0 +1,227 @@
+/**
+ * The platform's settings, read once at start from the command line and the environment.
+ *
+ * - data directory: `BB_BOX_DATA`, default `~/.bb-box`
+ * - port: `--port <n>`, else `PORT`, default 4500; it always listens on 127.0.0.1
+ * - public address: `BB_BOX_URL`, default `http://127.0.0.1:<port>`; the `iss` of every token
+ * - more host names it answers to: `BB_BOX_HOSTS`, comma-separated (a tailnet name, say)
+ * - apps directory: `BB_BOX_APPS`, default the `apps/` folder of this workspace
+ * - a proxy in front: `BB_BOX_TRUST_PROXY=1` when every request comes through a proxy on this
+ *   machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve` does);
+ *   open routes then count requests by that address, not the proxy's
+ * - open routes' limit per remote address: `BB_BOX_OPEN_PER_ADDRESS`, how many requests and
+ *   WebSockets one address may hold open at once, from 1 to 256 (default 50)
+ * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300)
+ */
+import { Context, Layer } from "effect";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface SettingsShape {
+  readonly dataDir: string;
+  readonly host: string;
+  readonly port: number;
+  /** The platform's public address, without a trailing slash. */
+  readonly publicUrl: string;
+  /** The address backends reach the platform at. */
+  readonly loopbackUrl: string;
+  /** Extra `Host` values the platform answers to, beside the loopback names and `publicUrl`'s. */
+  readonly extraHosts: ReadonlyArray<string>;
+  readonly appsDir: string;
+  /** Whether the last `X-Forwarded-For` entry of a request from this machine is the caller's. */
+  readonly trustProxy: boolean;
+  /** The shell's built files (`shell/dist`). */
+  readonly shellDir: string;
+  /** How long a frame token lives: five minutes, shorter only in tests. */
+  readonly frameTokenSeconds: number;
+  /** How many open-route requests and WebSockets one remote address may hold open at once. */
+  readonly openPerAddress: number;
+  /**
+   * How long a request to an open route that takes more than 1 MB has, in all, until the backend
+   * has its body and has begun to answer: ten minutes, shorter only in tests.
+   */
+  readonly largeBodyMs: number;
+  /** How long a backend has to begin its answer to an open request that has all come. */
+  readonly openAnswerMs: number;
+  /** No production switch: a smaller deadline is supplied only by the test launcher. */
+  readonly bodyMs: number;
+  readonly publishIdleMs: number;
+}
+
+/** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
+export const defaultOpenPerAddress = 50;
+/** Open routes' limit across every address: no one address may be given more. */
+export const maxOpenTotal = 256;
+
+export class Settings extends Context.Service<Settings, SettingsShape>()(
+  "bb-box/Settings",
+) {
+  static readonly layer = (settings: SettingsShape) =>
+    Layer.succeed(Settings)(settings);
+}
+
+export const readSettings = (
+  argv: ReadonlyArray<string>,
+  env: Record<string, string | undefined>,
+): SettingsShape => {
+  // `--port <n>` or `--port=<n>`; the last one given counts.
+  let portText = env["PORT"];
+  for (let i = 0; i < argv.length; i++) {
+    const given = argv[i]!;
+    if (given !== "--port" && !given.startsWith("--port=")) continue;
+    const value =
+      given === "--port" ? argv[++i] : given.slice("--port=".length);
+    if (value === undefined || value === "") {
+      throw new Error("--port needs a number, as in --port 4500.");
+    }
+    portText = value;
+  }
+  const port =
+    portText === undefined || portText === "" ? 4500 : Number(portText);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(
+      `The port must be a number from 1 to 65535, not "${portText}".`,
+    );
+  }
+  const tokenText = env["BB_BOX_FRAME_TOKEN_SECONDS"];
+  if (
+    tokenText &&
+    !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_FRAME_TOKEN_SECONDS must be a whole number of seconds.`,
+    );
+  }
+  const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
+  if (
+    largeText &&
+    !(Number.isInteger(Number(largeText)) && Number(largeText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`,
+    );
+  }
+  const trust = env["BB_BOX_TRUST_PROXY"] ?? "";
+  if (!["", "0", "1"].includes(trust)) {
+    throw new Error(
+      `BB_BOX_TRUST_PROXY must be 1 (a proxy on this machine is in front, and puts the caller's address last in X-Forwarded-For) or 0, not "${trust}".`,
+    );
+  }
+  const perAddressText =
+    env["BB_BOX_OPEN_PER_ADDRESS"] || String(defaultOpenPerAddress);
+  const openPerAddress = Number(perAddressText);
+  if (
+    !Number.isInteger(openPerAddress) ||
+    openPerAddress < 1 ||
+    openPerAddress > maxOpenTotal
+  ) {
+    throw new Error(
+      `BB_BOX_OPEN_PER_ADDRESS must be a whole number from 1 to ${maxOpenTotal}, not "${perAddressText}".`,
+    );
+  }
+  const loopbackUrl = `http://127.0.0.1:${port}`;
+  const publicUrl = parseUrl(env["BB_BOX_URL"] || loopbackUrl);
+  return {
+    dataDir: env["BB_BOX_DATA"] || join(homedir(), ".bb-box"),
+    host: "127.0.0.1",
+    port,
+    publicUrl,
+    loopbackUrl,
+    extraHosts: (env["BB_BOX_HOSTS"] ?? "")
+      .split(",")
+      .map((name) => name.trim().toLowerCase())
+      .filter((name) => name !== ""),
+    appsDir:
+      env["BB_BOX_APPS"] ||
+      fileURLToPath(new URL("../../apps", import.meta.url)),
+    trustProxy: trust === "1",
+    shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
+    frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
+    openPerAddress,
+    largeBodyMs: Number(largeText || 600) * 1000,
+    openAnswerMs: 60_000,
+    bodyMs: 30_000,
+    publishIdleMs: 30_000,
+  };
+};
+
+const parseUrl = (text: string) => {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error(
+      `BB_BOX_URL must be an address like https://bb.example.com, not "${text}".`,
+    );
+  }
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.pathname !== "/"
+  ) {
+    throw new Error(
+      `BB_BOX_URL must be an http or https address with no path, not "${text}".`,
+    );
+  }
+  return url.origin;
+};
+
+/**
+ * The origin a browser on this `Host` must send to act as the shell, or undefined when the
+ * platform does not answer to that host at all. Loopback names are plain http on the platform's
+ * port; the public host and the extra names take the public address's scheme.
+ */
+export const originFor = (
+  settings: SettingsShape,
+  host: string | undefined,
+) => {
+  if (host === undefined) return undefined;
+  const name = host.toLowerCase();
+  const loopback = [
+    `127.0.0.1:${settings.port}`,
+    `localhost:${settings.port}`,
+    `[::1]:${settings.port}`,
+  ];
+  if (loopback.includes(name)) return `http://${name}`;
+  const pub = new URL(settings.publicUrl);
+  const scheme = pub.protocol;
+  if (name === pub.host) return `${scheme}//${name}`;
+  for (const extra of settings.extraHosts) {
+    if (name === extra || name === `${extra}:${settings.port}`)
+      return `${scheme}//${name}`;
+  }
+  return undefined;
+};
+
+/** Every origin the shell may be loaded from. */
+export const shellOrigins = (settings: SettingsShape) => {
+  const scheme = new URL(settings.publicUrl).protocol;
+  return [
+    `http://127.0.0.1:${settings.port}`,
+    `http://localhost:${settings.port}`,
+    `http://[::1]:${settings.port}`,
+    settings.publicUrl,
+    ...settings.extraHosts.flatMap((name) => [
+      `${scheme}//${name}`,
+      `${scheme}//${name}:${settings.port}`,
+    ]),
+  ];
+};
+
+/**
+ * A line to print at start when the public address is plain http on a name that is not
+ * loopback: browsers treat such a page as not a secure context, so some of what a frame may do
+ * is held back there (docs/protocol/4-frames.md), and sign-in travels unencrypted.
+ */
+export const insecureAddressWarning = (settings: SettingsShape) => {
+  const url = new URL(settings.publicUrl);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const loopback =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "::1" ||
+    /^127\.\d+\.\d+\.\d+$/.test(host);
+  return url.protocol === "http:" && !loopback
+    ? `Warning: ${settings.publicUrl} is plain http on a name that is not this computer's, so browsers do not treat it as secure: passwords travel unencrypted, and a tab an app opens stays in the app's sandbox. Put https in front (tailscale serve does) and set BB_BOX_URL to that address.\n`
+    : "";
+};

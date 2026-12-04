@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -7,7 +8,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDesktopLogger } from "../src/desktop-logger.js";
 import { resolveCurrentLogFile } from "../src/log-viewer.js";
@@ -73,6 +75,42 @@ it("retains the error even when the launcher's stderr is closed", async () => {
   expect(await readFile(join(logDir, "desktop.log"), "utf8")).toContain(
     "startup failure",
   );
+});
+
+it("does not raise an uncaught EPIPE when stderr is a closed pipe", async () => {
+  const logDir = await logDirectory();
+  const loggerUrl = pathToFileURL(
+    resolve(__dirname, "../src/desktop-logger.ts"),
+  ).href;
+  const childScript = `
+    import { createDesktopLogger } from ${JSON.stringify(loggerUrl)};
+    process.once("message", (dir) => {
+      const logger = createDesktopLogger({ logDir: dir });
+      logger.info("Checking for update");
+      logger.warn("Second write after closed pipe");
+      setTimeout(() => process.exit(0), 50);
+    });
+  `;
+  const exitCode = await new Promise<number | null>((resolveExit, reject) => {
+    const child = spawn(
+      process.execPath,
+      ["--experimental-strip-types", "--input-type=module", "-e", childScript],
+      { stdio: ["ignore", "ignore", "pipe", "ipc"] },
+    );
+    const stderrStream = child.stderr;
+    if (!stderrStream) {
+      reject(new Error("expected piped stderr stream"));
+      return;
+    }
+    stderrStream.once("close", () => child.send(logDir));
+    stderrStream.destroy();
+    child.on("error", reject);
+    child.on("exit", resolveExit);
+  });
+  expect(exitCode).toBe(0);
+  const content = await readFile(join(logDir, "desktop.log"), "utf8");
+  expect(content).toContain("Checking for update");
+  expect(content).toContain("Second write after closed pipe");
 });
 
 it("rotates at the byte limit and retains only the four latest archives", async () => {

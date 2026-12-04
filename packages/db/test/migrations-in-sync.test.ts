@@ -13,7 +13,12 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const drizzleKit = join(packageRoot, "node_modules", ".bin", "drizzle-kit");
+const drizzleKitBin = join(
+  packageRoot,
+  "node_modules",
+  "drizzle-kit",
+  "bin.cjs",
+);
 const run = promisify(execFile);
 
 function listFiles(dir: string): string[] {
@@ -43,9 +48,11 @@ describe("drizzle migrations", () => {
       })};\n`,
     );
 
-    const { stdout } = await run(drizzleKit, ["generate", "--config", config], {
-      cwd: packageRoot,
-    });
+    const { stdout } = await run(
+      process.execPath,
+      [drizzleKitBin, "generate", "--config", config],
+      { cwd: packageRoot },
+    );
 
     expect(
       listFiles(out),

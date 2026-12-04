@@ -1,0 +1,5 @@
+{
+  "id": "follower",
+  "name": "Follower",
+  "backend": { "start": "node main.ts" }
+}

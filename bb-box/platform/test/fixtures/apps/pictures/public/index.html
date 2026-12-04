@@ -1,0 +1,8 @@
+<!doctype html>
+<title>Pictures</title>
+<p>Pictures.</p>
+<script>
+  // Opened at /a/pictures/go, the app takes its own frame to one of its non-HTML files.
+  if (location.pathname.endsWith("/go"))
+    setTimeout(() => (location.href = "/apps/pictures/x.svg"), 100);
+</script>

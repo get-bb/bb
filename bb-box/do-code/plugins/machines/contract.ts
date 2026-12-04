@@ -1,0 +1,625 @@
+import { contract, op, service, slot, Type } from "@do-code/plugin";
+import type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol";
+import type { MachineTarget } from "./env.ts";
+import { type SavedComputer, SavedComputerShape } from "./saved.ts";
+
+import type {
+  ConnectorTraits,
+  MachineConnector,
+  MachineOwner,
+  MachineProvider,
+  MachineReport,
+} from "./connector.ts";
+
+export type {
+  ConnectorTraits,
+  DirectConnector,
+  MachineCapabilities,
+  MachineConnector,
+  MachineOwner,
+  MachineProvider,
+  MachineReport,
+} from "./connector.ts";
+
+/** A connector a deployment offers, as it is put to whoever is choosing one. */
+export type MachineKind = {
+  id: string;
+  label: string;
+  description: string;
+  traits: ConnectorTraits;
+  /**
+   * Whether one can be added with `machines.create`. Not so for a kind that is one
+   * thread's alone: every thread already has its own.
+   */
+  addable: boolean;
+};
+
+/**
+ * A machine a thread can work on: a sandbox the app started, or a computer somebody enrolled.
+ * A thread has no machine built in. It works on these, and which it is working on is one of
+ * its resources.
+ */
+export type Machine = {
+  id: string;
+  /** What the agent calls it. Unique among the machines a thread may use. */
+  name: string;
+  /** The id of the connector it came through. `kind` is the same, under its older name. */
+  connector: string;
+  kind: string;
+  /** The connector's traits as they were when the machine was made: the rules go by these. */
+  traits: ConnectorTraits;
+  /** The thread that started it, the person who enrolled it, or the server (`workspace`). */
+  owner: MachineOwner;
+  /** What its provider knows it as, where it has one. */
+  externalId?: string;
+  /** Whoever added or enrolled it. */
+  ownerId: string | null;
+  /**
+   * Somebody's own computer, for what shows machines. It says no more than the traits and the
+   * owner do (`lived-in`, owned by a person), and no rule is written against it.
+   */
+  personal: boolean;
+  /** Whether it has real programs: git, a package manager, a compiler. */
+  realPrograms: boolean;
+  readOnly: boolean;
+  /**
+   * Whether every thread may use it. A machine of the server's always is. A person's machine
+   * that is not serves only the threads its owner starts.
+   */
+  shared: boolean;
+  /** A machine reached through its daemon: whether the daemon is connected right now. */
+  online?: boolean;
+  /** What it said of itself when it connected. */
+  report?: MachineReport;
+  /**
+   * A machine reached through its daemon, where the deployment serves one to compare with:
+   * `current` when its daemon is that one, `updating` when it is not and keeps itself up to
+   * date, `outdated` when it is not and someone has to run the install command there again.
+   */
+  daemon?: "current" | "updating" | "outdated";
+  /**
+   * A computer held by another app (bb box's Machines): the members it is shared with one by
+   * one, told only to whoever may change it, and what sharing it means, in words for a page.
+   */
+  sharedWith?: { id: string; name: string }[];
+  sharing?: string;
+  createdAt: number;
+};
+
+const MachineShape = Type.Unsafe<Machine>(Type.Any());
+
+/**
+ * The machine a thread settled on, once the thread can no longer use it: nothing runs then, and
+ * the thread does not move to another by itself. `name` is what it was called when last seen
+ * (null for a thread settled before names were kept). `reason`: `removed` where it was the
+ * thread's starter's own computer, `unshared` where it was somebody else's that is no longer
+ * shared with them (or was removed by its owner).
+ */
+export type LostMachine = {
+  id: string;
+  name: string | null;
+  reason: "removed" | "unshared";
+};
+
+/** A machine as the agent's `machines` tool lists it. */
+export type ListedMachine = {
+  id: string;
+  name: string;
+  connector: string;
+  traits: string;
+  up: boolean | null;
+  own: boolean;
+  usable: boolean;
+  /** Other live threads with a folder or a worktree on it. */
+  working: { thread: string; title: string; where: string[] }[];
+};
+
+export type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol";
+/** The most entries one listing answers with. */
+export const MAX_DIR_ENTRIES = 2000;
+/** The largest file `readFile` answers with. */
+export const MAX_READ_BYTES = 1024 * 1024;
+/** The largest picture `readMedia` answers with. */
+export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+/** The pictures `readMedia` answers with, by the end of the file's name: ones that cannot run anything. */
+// What kind of picture a path names: shared with the page, which asks for links to them.
+export { MEDIA_TYPES, mediaTypeOf } from "@do-code/protocol";
+export const machines = contract("machines", {
+  kinds: op({
+    scope: "app",
+    input: Type.Object({}),
+    output: Type.Unsafe<{
+      kinds: MachineKind[];
+      default: string;
+      deploymentDefault: string;
+      /** What the deployment names that no connector is called, in a sentence. */
+      misnamed?: string;
+    }>(Type.Any()),
+    description:
+      "The connectors this deployment offers, and the one a thread's own sandbox is started from: the owner's choice where there is one, the deployment's otherwise",
+    doors: { http: { method: "GET", path: "/machines/kinds" } },
+  }),
+  setDefault: op({
+    scope: "app",
+    kind: "write",
+    allow: "owner",
+    input: Type.Object({
+      /** A connector that starts a sandbox for a thread, `none`, or null for the deployment's. */
+      kind: Type.Union([Type.String(), Type.Null()]),
+    }),
+    output: Type.Object({ default: Type.String() }),
+    description:
+      "Choose the connector threads get a sandbox of their own from. The owner's.",
+    doors: { http: { method: "PUT", path: "/machines/default" } },
+  }),
+  list: op({
+    scope: "app",
+    input: Type.Object({}),
+    output: Type.Object({ machines: Type.Array(MachineShape) }),
+    description:
+      "The server's machines, what people share, and the caller's own computers",
+    doors: { http: { method: "GET", path: "/machines" } },
+  }),
+  create: op({
+    scope: "app",
+    kind: "write",
+    // Adding a machine from settings is a person's. The agent adds through its `machines`
+    // tool, where a machine kept for everyone is asked about first.
+    person: true,
+    input: Type.Object({
+      kind: Type.String(),
+      name: Type.Optional(Type.String({ maxLength: 40 })),
+    }),
+    output: MachineShape,
+    description: "Add a machine for every thread",
+    doors: { http: { method: "POST", path: "/machines", status: 201 } },
+  }),
+  delete: op({
+    scope: "app",
+    kind: "write",
+    input: Type.Object({ machineId: Type.String() }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+    description:
+      "Delete a machine at its provider, with everything on it, or remove a paired computer",
+    doors: { http: { method: "DELETE", path: "/machines/:machineId" } },
+  }),
+  /**
+   * The machines a thread may use right now. Asked before every use: what a thread was last
+   * told is what it was told, and this is what is so.
+   */
+  usable: op({
+    scope: "app",
+    internal: true,
+    input: Type.Object({ threadId: Type.String() }),
+    output: Type.Object({
+      machines: Type.Array(
+        Type.Unsafe<
+          Machine & { machineKey: string; home: string | null; given?: boolean }
+        >(Type.Any()),
+      ),
+    }),
+  }),
+
+  /** How one kind of machine comes to exist and is reached. */
+  connector: slot<MachineConnector>({
+    key: "id",
+    description: "A way to a kind of machine",
+  }),
+  /** The slot connectors had before they had traits. What is added here is a direct connector. */
+  provider: slot<MachineProvider>({
+    key: "kind",
+    description: "A kind of machine",
+  }),
+
+  /**
+   * Run a command on a machine with no thread behind it: for a plugin's own upkeep, such as the
+   * git plugin's worktree sweep. Not a computer of someone who is no longer a member.
+   */
+  run: op({
+    scope: "app",
+    kind: "write",
+    internal: true,
+    audit: false,
+    input: Type.Object({
+      machineId: Type.String(),
+      command: Type.String(),
+      cwd: Type.Optional(Type.String()),
+      timeoutMs: Type.Optional(Type.Number()),
+    }),
+    output: Type.Object({
+      exitCode: Type.Number(),
+      output: Type.String(),
+      timedOut: Type.Boolean(),
+    }),
+  }),
+  /** What a thread sees when it looks at machines: what it may use, and what it could ask for. */
+  overview: op({
+    scope: "app",
+    internal: true,
+    input: Type.Object({ threadId: Type.String() }),
+    output: Type.Object({
+      machines: Type.Array(Type.Unsafe<ListedMachine>(Type.Any())),
+    }),
+  }),
+  /** Let a thread onto a machine it asked its owner for. */
+  grant: op({
+    scope: "app",
+    kind: "write",
+    internal: true,
+    input: Type.Object({
+      threadId: Type.String(),
+      /** The computer asked for, as the request saved it. */
+      computer: SavedComputerShape,
+      /** Who is answering. Only the machine's owner is listened to. */
+      by: Type.String(),
+      allow: Type.Boolean(),
+    }),
+    /** `gone`: the computer asked for is no longer one the thread could be let onto. */
+    output: Type.Object({
+      ok: Type.Boolean(),
+      gone: Type.Optional(Type.Boolean()),
+    }),
+  }),
+  /** Answer a thread that asked to use somebody's machine. Only the machine's owner can. */
+  answerRequest: op({
+    scope: "thread",
+    kind: "write",
+    // Answered by the computer's owner, who need not be anyone in the thread that asked: the
+    // operation holds the answer to that person itself.
+    thread: "read",
+    person: true,
+    input: Type.Object({
+      threadId: Type.String(),
+      requestId: Type.String(),
+      action: Type.Union([Type.Literal("allow"), Type.Literal("deny")]),
+    }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+    description:
+      "Allow a thread onto a computer of yours it asked for, or not now",
+    doors: {
+      http: { method: "POST", path: "/machines/:threadId/requests/:requestId" },
+    },
+  }),
+
+  /**
+   * The computer capability: what any plugin uses to run something on a machine a thread may
+   * use. A plugin has no other way onto a machine, so what it does there is these calls.
+   */
+  exec: op({
+    scope: "thread",
+    kind: "write",
+    internal: true,
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      /** The machine's name. Absent: the one the thread is working on. */
+      machine: Type.Optional(Type.String()),
+      command: Type.String(),
+      cwd: Type.Optional(Type.String()),
+      timeoutMs: Type.Optional(Type.Number()),
+      env: Type.Optional(Type.Record(Type.String(), Type.String())),
+      /**
+       * False for a look nobody asked for, such as keeping a list fresh: a sandbox that was
+       * stopped is then left stopped and the call fails, where any other call starts it.
+       */
+      wake: Type.Optional(Type.Boolean()),
+    }),
+    output: Type.Object({
+      exitCode: Type.Number(),
+      output: Type.String(),
+      timedOut: Type.Boolean(),
+      /** The machine it ran on, by name. */
+      machine: Type.String(),
+    }),
+  }),
+  readFile: op({
+    scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
+    // Asked by the app's files panel as the person, who must be able to read the thread.
+    description: "Read a file on a machine the thread may use",
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      path: Type.String(),
+    }),
+    /**
+     * `text` is null when there is no such file, when it is binary, and when it is over the
+     * cap (`MAX_READ_BYTES`): `binary` and `tooLarge` say which. `size` is the file's, in bytes.
+     */
+    output: Type.Object({
+      text: Type.Union([Type.String(), Type.Null()]),
+      size: Type.Optional(Type.Number()),
+      binary: Type.Optional(Type.Boolean()),
+      tooLarge: Type.Optional(Type.Boolean()),
+    }),
+  }),
+  /**
+   * A picture on a machine, for a reply that shows it (`![](path)`). It is a look and not a
+   * use: a machine that was stopped is left stopped and the call fails, since a page that
+   * draws a thread asks for every picture in it.
+   */
+  readMedia: op({
+    scope: "thread",
+    internal: true,
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      path: Type.String(),
+      /** Only what the thread kept of its replies, and no machine: a parent passing on a report. */
+      kept: Type.Optional(Type.Boolean()),
+    }),
+    /**
+     * `data` is the file in base64, null when there is no such file, when its name is not a
+     * picture's (`MEDIA_TYPES`), and when it is over the cap (`MAX_MEDIA_BYTES`).
+     */
+    output: Type.Object({
+      data: Type.Union([Type.String(), Type.Null()]),
+      mimeType: Type.Optional(Type.String()),
+      tooLarge: Type.Optional(Type.Boolean()),
+    }),
+  }),
+  writeFile: op({
+    scope: "thread",
+    kind: "write",
+    internal: true,
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      path: Type.String(),
+      text: Type.String(),
+    }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+  }),
+  /**
+   * A terminal: a shell on a real tty on a machine of the thread's, kept by the machine's
+   * daemon. What it prints is read by offset, so whoever attaches late or again is replayed
+   * from where they were; `GET /api/v1/threads/:threadId/terminals/:terminalId/stream?after=`
+   * is the same reading as a stream of events.
+   */
+  terminalOpen: op({
+    scope: "thread",
+    kind: "write",
+    thread: "write",
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      cols: Type.Number(),
+      rows: Type.Number(),
+      /** Where it starts. Absent: where the thread is working. */
+      cwd: Type.Optional(Type.String()),
+      /** A name to give it, or to attach to if it is open. Absent: one is made up. */
+      terminalId: Type.Optional(
+        Type.String({ pattern: "^[A-Za-z0-9_.-]{1,64}$" }),
+      ),
+      env: Type.Optional(Type.Record(Type.String(), Type.String())),
+    }),
+    output: Type.Unsafe<Terminal>(Type.Any()),
+    description: "Open a terminal on a machine the thread may use",
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals",
+        status: 201,
+      },
+    },
+  }),
+  terminalWrite: op({
+    scope: "thread",
+    kind: "write",
+    thread: "write",
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      terminalId: Type.String(),
+      /** What is typed, as text. */
+      data: Type.String(),
+    }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+    description: "Type into a terminal",
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals/:terminalId/write",
+      },
+    },
+  }),
+  terminalResize: op({
+    scope: "thread",
+    kind: "write",
+    thread: "write",
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      terminalId: Type.String(),
+      cols: Type.Number(),
+      rows: Type.Number(),
+    }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+    description: "Tell a terminal the size of its window",
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals/:terminalId/resize",
+      },
+    },
+  }),
+  terminalClose: op({
+    scope: "thread",
+    kind: "write",
+    thread: "write",
+    audit: false,
+    input: Type.Object({ threadId: Type.String(), terminalId: Type.String() }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+    description: "End a terminal",
+    doors: {
+      http: {
+        method: "DELETE",
+        path: "/threads/:threadId/terminals/:terminalId",
+      },
+    },
+  }),
+  terminalList: op({
+    scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
+    input: Type.Object({ threadId: Type.String() }),
+    output: Type.Object({
+      terminals: Type.Array(Type.Unsafe<Terminal>(Type.Any())),
+    }),
+    description: "A thread's terminals",
+    doors: { http: { method: "GET", path: "/threads/:threadId/terminals" } },
+  }),
+  /** What a terminal printed after byte `after`, waiting up to `waitMs` for more or its end. */
+  terminalRead: op({
+    scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      terminalId: Type.String(),
+      after: Type.Optional(Type.Number()),
+      waitMs: Type.Optional(Type.Number()),
+    }),
+    output: Type.Unsafe<TerminalOutput>(Type.Any()),
+    description: "Read what a terminal printed from an offset on",
+    doors: {
+      http: {
+        method: "GET",
+        path: "/threads/:threadId/terminals/:terminalId/output",
+      },
+    },
+  }),
+  listDir: op({
+    scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
+    // Asked by the app's files panel as the person, who must be able to read the thread.
+    description: "List a directory on a machine the thread may use",
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      /** Absent: where the thread is working. */
+      path: Type.Optional(Type.String()),
+    }),
+    output: Type.Object({
+      /** The directory listed, from the root. */
+      path: Type.String(),
+      entries: Type.Array(Type.Unsafe<DirEntry>(Type.Any())),
+      /** Whether there were more than are listed. */
+      truncated: Type.Boolean(),
+    }),
+  }),
+  stat: op({
+    scope: "thread",
+    internal: true,
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      path: Type.String(),
+    }),
+    /** Null when there is nothing there. */
+    output: Type.Object({
+      path: Type.String(),
+      entry: Type.Union([
+        Type.Unsafe<Omit<DirEntry, "name">>(Type.Any()),
+        Type.Null(),
+      ]),
+    }),
+  }),
+  /** File names under a directory that contain `query`, as paths from that directory. */
+  search: op({
+    scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
+    // Asked by the app's files panel as the person, who must be able to read the thread.
+    description:
+      "Find files by name under a directory on a machine the thread may use",
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.Optional(Type.String()),
+      query: Type.String(),
+      path: Type.Optional(Type.String()),
+      limit: Type.Optional(Type.Number()),
+    }),
+    output: Type.Object({
+      /** The directory searched, from the root. */
+      path: Type.String(),
+      entries: Type.Array(
+        Type.Object({
+          path: Type.String(),
+          kind: Type.Union([Type.Literal("file"), Type.Literal("directory")]),
+        }),
+      ),
+      truncated: Type.Boolean(),
+    }),
+  }),
+  /**
+   * A machine by name, ready to be worked on, or why it cannot be; without a name, the one the
+   * thread is working on. Filled in a thread only. It is for work on a machine that outlasts a
+   * tool call, such as looking in on a command left running: a machine cannot cross an
+   * operation's boundary, so this is a function of the thread's own and no operation. Given
+   * the signal of the call it is for, it fails with `CallStopped` as soon as that call is
+   * stopped, instead of waiting for a sandbox that is still being started or woken.
+   */
+  target: service<
+    (
+      name: string | SavedComputer | undefined,
+      signal?: AbortSignal,
+    ) => Promise<MachineTarget | string>
+  >({
+    description:
+      "A machine a thread may use, by name or as something saved keeps it",
+  }),
+  /**
+   * The computer something saved names, as it is now for the person the thread is for: found
+   * by its id (by its name, given a name or one saved before ids were kept), without starting
+   * it. What is saved about a computer is what this answers, and it is saved again where that
+   * changed (`savedAgain`). One that person can no longer use fails `unavailable`, in words.
+   */
+  find: op({
+    scope: "thread",
+    internal: true,
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      computer: Type.Union([Type.String(), SavedComputerShape]),
+    }),
+    output: Type.Object({
+      id: Type.String(),
+      name: Type.String(),
+      readOnly: Type.Boolean(),
+    }),
+  }),
+  /** The machine a thread is working on, and where on it. */
+  current: op({
+    scope: "thread",
+    // Asked by the app's files panel as the person: the thread's creator, whose machine it is.
+    // Whoever else reads the thread does not reach its machine.
+    thread: "look",
+    description: "The machine a thread works on, and where",
+    input: Type.Object({ threadId: Type.String() }),
+    output: Type.Object({
+      machine: Type.Union([MachineShape, Type.Null()]),
+      cwd: Type.Union([Type.String(), Type.Null()]),
+      home: Type.Union([Type.String(), Type.Null()]),
+      /** The machine it settled on, where it can no longer use it: then `machine` is null. */
+      lost: Type.Union([Type.Unsafe<LostMachine>(Type.Any()), Type.Null()]),
+    }),
+  }),
+  /** Say which machine a thread is working on from now on, and in which directory. */
+  setCurrent: op({
+    scope: "thread",
+    kind: "write",
+    internal: true,
+    input: Type.Object({
+      threadId: Type.String(),
+      machine: Type.String(),
+      cwd: Type.Optional(Type.String()),
+    }),
+    output: Type.Object({ ok: Type.Literal(true) }),
+  }),
+});

@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Leaver</title>
+<p>Leaving.</p>
+<script>
+  // Takes its own frame to another site: http://localhost:<port>/, the port being the last part
+  // of the path, as in /apps/leaver/20959 (see test/browser.test.ts).
+  const port = location.pathname.split("/").pop();
+  setTimeout(() => (location.href = `http://localhost:${port}/`), 100);
+</script>

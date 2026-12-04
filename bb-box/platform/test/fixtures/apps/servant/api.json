@@ -1,0 +1,304 @@
+{
+  "name": "test.bb.servant",
+  "permissions": {
+    "use": {
+      "title": "Use the servant",
+      "grantedTo": "member",
+      "apps": true
+    },
+    "people": {
+      "title": "Talk to the servant",
+      "grantedTo": "member"
+    },
+    "admin": {
+      "title": "Run the servant",
+      "grantedTo": "owner"
+    }
+  },
+  "operations": {
+    "whoami": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        },
+        "required": ["app", "via"]
+      },
+      "errors": []
+    },
+    "wait": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "ms": {
+            "type": "integer"
+          }
+        },
+        "required": ["ms"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "peak": {
+            "type": "integer"
+          }
+        },
+        "required": ["peak"]
+      },
+      "errors": []
+    },
+    "poke": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": ["key"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "string"
+          }
+        },
+        "required": ["position"]
+      },
+      "errors": []
+    },
+    "exit": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "bounce": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          }
+        },
+        "required": ["depth"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "string"
+          }
+        },
+        "required": ["depth", "ended"]
+      },
+      "errors": []
+    },
+    "say": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "people": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "people",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        },
+        "required": ["app", "via"]
+      },
+      "errors": []
+    },
+    "admin": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        },
+        "required": ["app", "via"]
+      },
+      "errors": []
+    },
+    "secret": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    }
+  },
+  "topics": {
+    "jobs": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "poked"
+              },
+              "n": {
+                "type": "integer"
+              }
+            },
+            "required": ["type", "n"]
+          }
+        ]
+      }
+    },
+    "mine": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "own",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "noted"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "news": {
+      "visibility": "public",
+      "permission": "people",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              },
+              "n": {
+                "type": "integer"
+              }
+            },
+            "required": ["type", "n"]
+          }
+        ]
+      }
+    }
+  },
+  "raw": []
+}

@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.web.json",
+  "compilerOptions": {
+    "composite": true,
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "erasableSyntaxOnly": false,
+    "verbatimModuleSyntax": false,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "paths": {
+      "~/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src",
+    "vite",
+    "vite.config.ts",
+    "test",
+    "scripts/warm-dep-cache.ts",
+    "scripts/lib/third-party-licenses.ts"
+  ],
+  "exclude": ["test/frame"]
+}

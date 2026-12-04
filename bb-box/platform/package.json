@@ -1,0 +1,39 @@
+{
+  "name": "@bb-box/platform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "build": "pnpm build:workspace",
+    "typecheck": "tsc -p tsconfig.json && tsc -p shell/tsconfig.json",
+    "test": "vitest run",
+    "build:workspace": "vite build shell"
+  },
+  "dependencies": {
+    "@bb-box/app-kit": "workspace:*",
+    "@effect/platform-node": "4.1.7",
+    "better-auth": "1.7.29",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@bb-box/ui": "workspace:*",
+    "@hugeicons/core-free-icons": "catalog:",
+    "@hugeicons/react": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "@types/node": "^24",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "catalog:",
+    "playwright-core": "1.65.1",
+    "playwright-core-for-webkit": "npm:playwright-core@1.61.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "ws": "8.23.1"
+  }
+}

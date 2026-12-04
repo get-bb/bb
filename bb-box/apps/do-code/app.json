@@ -1,0 +1,17 @@
+{
+  "id": "do-code",
+  "name": "Do Code",
+  "icon": "icon.svg",
+  "backend": {
+    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
+    "env": ["DOCODE_*", "OPENROUTER_API_KEY"],
+    "stopSeconds": 10,
+    "open": [
+      { "prefix": "/pages", "crossOrigin": true },
+      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true }
+    ]
+  },
+  "frontend": { "dir": "dist" },
+  "api": "api.json",
+  "uses": ["app.bb.docode", "app.bb.machines"]
+}

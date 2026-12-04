@@ -10,9 +10,14 @@ import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { DiffFileEntry } from "../../contract.js";
+import { resolveGitFileTarget } from "../file-target.js";
 import { GIT_DIFF_TAB_REFERENCE } from "../diff-tab-target.js";
 import { useMergeBase } from "../merge-base.js";
-import { useGitRepoCount, useGitStatus, useWorkspacePath } from "../queries.js";
+import {
+  useEnvironmentDetails,
+  useGitRepoCount,
+  useGitStatus,
+} from "../queries.js";
 import {
   DEFAULT_DIFF_FILE_FILTERS,
   diffExtensionCounts,
@@ -138,7 +143,8 @@ function EnvironmentDiffTab({
   const navigate = useBbNavigate();
   const status = useGitStatus(environmentId);
   const isLive = useTabVisible();
-  const workspacePath = useWorkspacePath(environmentId);
+  const environment = useEnvironmentDetails(environmentId);
+  const workspacePath = environment?.path ?? null;
   const mergeBase = useMergeBase(environmentId, status.workspace, {
     loadOptions: isLive,
   });
@@ -152,25 +158,6 @@ function EnvironmentDiffTab({
     tabTarget?.target.kind === "file" ? tabTarget.target.path : null;
   const pendingCommitSha =
     tabTarget?.target.kind === "commit" ? tabTarget.target.sha : null;
-
-  const openFileInEditor = useCallback(
-    (path: string) => {
-      navigate.experimental_openFileExternally({
-        target: { kind: "workspace", environmentId, path },
-        location: null,
-      });
-    },
-    [environmentId, navigate],
-  );
-  const openFilePreview = useCallback(
-    (path: string) => {
-      navigate.experimental_openFilePreview({
-        target: { kind: "workspace", environmentId, path },
-        location: null,
-      });
-    },
-    [environmentId, navigate],
-  );
 
   const panelState = useGitDiffPanelState({
     environmentId,
@@ -201,6 +188,40 @@ function EnvironmentDiffTab({
     enabled: isLive,
   });
   const shownFiles = filesQuery.shown;
+  const diffFilesResponse = filesQuery.shown?.result;
+  const diffRepos = useMemo(
+    () =>
+      diffFilesResponse?.outcome === "available" ? diffFilesResponse.repos : [],
+    [diffFilesResponse],
+  );
+  const resolveFileTarget = useCallback(
+    (path: string) =>
+      resolveGitFileTarget({
+        environmentId,
+        path,
+        repos: diffRepos,
+        environment,
+      }),
+    [diffRepos, environment, environmentId],
+  );
+  const openFileInEditor = useCallback(
+    (path: string) => {
+      navigate.experimental_openFileExternally({
+        target: resolveFileTarget(path),
+        location: null,
+      });
+    },
+    [navigate, resolveFileTarget],
+  );
+  const openFilePreview = useCallback(
+    (path: string) => {
+      navigate.experimental_openFilePreview({
+        target: resolveFileTarget(path),
+        location: null,
+      });
+    },
+    [navigate, resolveFileTarget],
+  );
   const isPendingPathSettled =
     pendingScrollPath !== null &&
     isLive &&
@@ -230,7 +251,6 @@ function EnvironmentDiffTab({
     pendingScrollPath,
     shownFiles,
   ]);
-  const diffFilesResponse = filesQuery.shown?.result;
   const shownTarget = filesQuery.shown?.target ?? gitDiffTarget;
   const shownIgnoreWhitespace =
     filesQuery.shown?.ignoreWhitespace ?? gitDiffIgnoreWhitespace;
@@ -359,6 +379,7 @@ function EnvironmentDiffTab({
           onOpenFilePreview={openFilePreview}
           pendingGitDiffScrollPath={pendingScrollPath}
           workspaceRootPath={workspacePath}
+          resolveFileTarget={resolveFileTarget}
         />
       </div>
     </div>

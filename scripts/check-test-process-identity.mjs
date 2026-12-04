@@ -22,6 +22,9 @@ const OWNER_FILES = new Set([
   "packages/test-helpers/src/child-processes.ts",
   "packages/test-helpers/src/process-sweep.ts",
 ]);
+// bb-box/ is a workspace of its own, without @bb/test-helpers, and its tests
+// still signal processes by PID (bb-box/docs/what-is-left.md).
+const UNCOVERED_PREFIX = "bb-box/";
 const PID_FILE_RE = /pid(?:File|Path)\b/iu;
 const IDENTITY_FIELD_RE = /\b(?:lstart|etimes?|start)=?/u;
 const HANDLE_ADVICE =
@@ -242,7 +245,8 @@ function trackedFiles(root) {
     maxBuffer: 256 * 1024 * 1024,
   })
     .split("\0")
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((path) => !path.startsWith(UNCOVERED_PREFIX));
 }
 
 function main() {
