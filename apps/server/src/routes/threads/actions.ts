@@ -96,10 +96,7 @@ import {
   scheduleThreadProvisioningAdvance,
 } from "../../services/threads/thread-provisioning.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
-import {
-  getRequestSource,
-  type ResolvePluginRpcCaller,
-} from "../../request-context.js";
+import { getRequestSource } from "../../request-context.js";
 import {
   requireThreadCommandEnvironment,
   requireThreadHostCommandEnvironment,
@@ -226,7 +223,6 @@ const SEND_REPLAY_WINDOW_MS = 60_000;
 export function registerThreadActionRoutes(
   app: Hono,
   deps: AppDeps,
-  plugins: { resolveRpcCaller: ResolvePluginRpcCaller },
 ): void {
   const { post, patch, del } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
