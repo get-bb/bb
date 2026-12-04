@@ -143,10 +143,7 @@ export function seedAccountPool(
       );
     }
     affinity.putActiveAccount("claude", accountId(0));
-    affinity.putActiveAccount(
-      providerSchema.options[1],
-      accountId(accounts - 1),
-    );
+    affinity.putActiveAccount(providerSchema.options[1], accountId(accounts - 1));
   })();
   return {
     accountId: accountId(0),
