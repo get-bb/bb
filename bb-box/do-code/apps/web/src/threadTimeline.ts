@@ -608,7 +608,7 @@ function toolItem(
           ? `Read ${path ?? "a file"}`
           : part.name === "ls"
             ? `List ${path ?? "a folder"}`
-            : toolTitle(part.name);
+            : toolTitle(part.name, part.args, part.details);
       return {
         ...common,
         ...(title === null ? {} : { title }),
