@@ -144,11 +144,22 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
   // Sent with a message, it is the thread's file, kept as any other is: after its hour too.
   expect((await send(early, "early")).status).toBeLessThan(300);
   expect(await store.head(`ada/${early}`)).toBeUndefined();
+  // Sent to wait behind the reply to "hi", it is the queue's until that run has rested and the
+  // next one takes it: the thread is followed until then, before the clock is moved on.
+  const filed = (state: ThreadState) =>
+    state.messages.find((one) => one.role === "user" && one.files?.length)?.files;
+  await bb.follow(
+    "ada",
+    thread.id,
+    (state) =>
+      filed(state) !== undefined &&
+      !state.busy &&
+      state.queued.length === 0 &&
+      state.messages.at(-1)?.role === "assistant",
+  );
   vi.spyOn(Date, "now").mockReturnValue(due + 1);
   const state = await bb.api<ThreadState>("ada", "GET", `/api/v1/threads/${thread.id}/state`);
-  expect(state.messages.find((one) => one.role === "user" && one.files?.length)?.files).toEqual([
-    { ...file, id: early },
-  ]);
+  expect(filed(state)).toEqual([{ ...file, id: early }]);
   const kept = await bb.op<{ url: string }>("ada", "pages.link", {
     kind: "file",
     threadId: thread.id,
