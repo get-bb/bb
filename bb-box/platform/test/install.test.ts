@@ -477,6 +477,7 @@ describe("after a restart", () => {
         name: "Drawn",
         live: 1,
         comesWithBbBox: true,
+        usesEveryApi: false,
         dependents: [],
         versions: [
           {
@@ -493,6 +494,7 @@ describe("after a restart", () => {
         name: "Loose",
         live: 1,
         comesWithBbBox: true,
+        usesEveryApi: false,
         dependents: [],
         versions: [expect.objectContaining({ n: 1, source: "bb-box" })],
       },

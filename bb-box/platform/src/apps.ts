@@ -4,8 +4,9 @@
  * with a sentence naming the file and the problem.
  *
  * `Apps` is the live set: which version of each app is live, as the router, the shell and the
- * backends see it. It starts empty; installs.ts fills it at start (the apps that come with bb box
- * and those the owner installed) and changes it as apps are installed, replaced and removed.
+ * backends see it. It starts with the platform's own API alone (`box`, served in process by
+ * box/box.ts); installs.ts fills it at start (the apps that come with bb box and those the owner
+ * installed) and changes it as apps are installed, replaced and removed.
  */
 import { Context, Layer } from "effect";
 import { randomBytes } from "node:crypto";
@@ -16,7 +17,9 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { boxApiName, boxAppId, boxCatalog } from "./box/api.ts";
 import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 
@@ -150,8 +153,8 @@ export interface AppsShape {
 
 export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
   static readonly layer = Layer.sync(Apps, () => {
-    const live = new Map<string, App>();
-    let sorted: ReadonlyArray<App> = [];
+    const live = new Map<string, App>([[platformApp.id, platformApp]]);
+    let sorted: ReadonlyArray<App> = [platformApp];
     const epoch = randomBytes(4).toString("hex");
     let changes = 0;
     const listeners = new Set<(change: AppsChange) => void>();
@@ -489,11 +492,15 @@ const checkManifest = (
 const checkCatalog = (
   c: Record<string, unknown>,
   bad: (p: string) => Bad,
+  platform = false,
 ): Catalog => {
   if (typeof c["name"] !== "string" || !apiName.test(c["name"])) {
     throw bad(
       `"name" must be at least three parts of lowercase letters and digits, separated by dots.`,
     );
+  }
+  if (c["name"] === boxApiName && !platform) {
+    throw bad(`"name": ${boxApiName} is bb box's own API.`);
   }
   checkDescription(c, "the API", bad);
   const defs = c["$defs"] ?? {};
@@ -669,3 +676,37 @@ const checkAccess = (
     throw bad(`${at}.permission must name one of the catalog's permissions.`);
   }
 };
+
+/**
+ * The platform's own API as an app of the live set (docs/installing-apps.md, step 2): the id
+ * `box`, which no app may take, with no folder of files, no backend and no page. The router and
+ * the raw routes serve it in process (box/box.ts); it is never installed, replaced or removed.
+ */
+export const platformApp: App = (() => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  let api: Catalog;
+  try {
+    api = checkCatalog(
+      boxCatalog as unknown as Record<string, unknown>,
+      (problem) => new Bad(problem),
+      true,
+    );
+  } catch (error) {
+    throw new Error(
+      `The platform's own catalog is wrong: ${(error as Error).message}`,
+    );
+  }
+  return {
+    id: boxAppId,
+    name: "bb box",
+    dir: here,
+    realDir: here,
+    backend: undefined,
+    frontend: undefined,
+    icon: undefined,
+    api,
+    apiFile: undefined,
+    uses: [],
+    version: 1,
+  };
+})();

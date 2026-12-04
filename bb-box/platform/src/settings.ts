@@ -33,6 +33,11 @@ export interface SettingsShape {
   readonly trustProxy: boolean;
   /** The shell's built files (`shell/dist`). */
   readonly shellDir: string;
+  /**
+   * The built starter (`packages/starter/dist`): `starter.tgz` and `guide.md`, which the
+   * platform's own API serves (box/box.ts).
+   */
+  readonly starterDir: string;
   /** How long a frame token lives: five minutes, shorter only in tests. */
   readonly frameTokenSeconds: number;
   /** How many open-route requests and WebSockets one remote address may hold open at once. */
@@ -143,6 +148,9 @@ export const readSettings = (
       fileURLToPath(new URL("../../apps", import.meta.url)),
     trustProxy: trust === "1",
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
+    starterDir: fileURLToPath(
+      new URL("../../packages/starter/dist", import.meta.url),
+    ),
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,

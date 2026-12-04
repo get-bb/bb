@@ -1,7 +1,9 @@
 /**
  * Calls (docs/protocol/2-calls.md):
  *
- *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2
+ *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2 (or,
+ *                                                    for `app.bb.box`, the platform's own,
+ *                                                    box/box.ts)
  *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog
  *   GET  /api/w/<workspace>/members                  the members, for a frame
  *   GET  /.well-known/jwks.json                      the platform's public keys
@@ -17,6 +19,8 @@ import {
 } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
+import { boxAppId } from "../box/api.ts";
+import { Box } from "../box/box.ts";
 import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
 import {
   backendFailed,
@@ -103,6 +107,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const hub = yield* Hub;
     const settings = yield* Settings;
     const members = yield* Members;
+    const box = yield* Box;
 
     /** Calls in flight from each start of a backend, by its token. */
     const callsInFlight = new Map<string, number>();
@@ -173,6 +178,16 @@ export const ApiRoutes = HttpRouter.use((router) =>
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.
         if (!callers.stillAllowed(caller)) return yield* ended(caller);
+        // The platform's own API: answered here, in process (box/box.ts).
+        if (server.id === boxAppId) {
+          return HttpServerResponse.jsonUnsafe(
+            yield* box.call(
+              operation,
+              input as Record<string, unknown>,
+              caller,
+            ),
+          );
+        }
         // 7: the backend is running.
         const port = backends.port(server.id);
         if (port === undefined) {

@@ -107,6 +107,8 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`name`** is the API's own name, written owner first (`app.bb.hello`): at least three parts,
   lowercase letters and digits, separated by dots. Frontends depend on an
   API by this name, not on the app that serves it. In a workspace, one app serves a given API.
+  `app.bb.box` is the platform's own (page 2, "The platform's own API"): an app that names it is
+  refused.
 - **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
   without being given it: `member` (everyone in the workspace) or `owner`. `"apps": true`
   (optional, `false` unless said) gives it also to a backend that calls, or follows a topic, as

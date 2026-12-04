@@ -347,6 +347,40 @@ topics is page 3, "Following a topic from a backend".
 A mutation that must land once takes a `requestId` in its input and the backend remembers it.
 The platform does not retry on its own.
 
+## The platform's own API: `app.bb.box`
+
+The platform serves one API itself, in its own process, under the app id `box` (which no app
+may take, page 1): installing apps (docs/installing-apps.md). It is in the catalog like any
+app's (`GET /api/w/<workspace>/catalog/app.bb.box`, every item described), an app lists it in
+`uses` to call it, and a call to it is checked by the same steps as any (Hop 1, and "One backend
+calling another"); only, where a call would go to a backend (step 7 and Hop 2), the platform
+answers it. A refusal there is the platform's (`from: "platform"`), with the statuses of the
+installer: `InvalidInput` 400, `Forbidden` 403, `NotFound` 404, `TimedOut` 408, `Conflict` 409
+(with `removes`, the list a removal must name), `NotLive` 422 (with what the backend printed).
+
+| Permission | Who                   | What it covers                                                                |
+| ---------- | --------------------- | ----------------------------------------------------------------------------- |
+| `read`     | every member          | `apps.list`, `guide`, the raw routes `/starter.tgz` and `/guide.md`           |
+| `install`  | the workspace's owner | `apps.makeLive`, `apps.remove`, `apps.installAgain`, the raw route `/install` |
+
+| Operation           | Input                               | Answer                                                                                                                                   |
+| ------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps.list`         | `{}`                                | `{ apps }`: each app's id, name, live version (null once removed), versions newest first, `dependents`, `comesWithBbBox`, `usesEveryApi` |
+| `apps.makeLive`     | `{ "app": "notes", "version": 1 }`  | `{ app, version, message }`                                                                                                              |
+| `apps.remove`       | `{ "app": "notes", "with": [ids] }` | `{ app, version: null, removed, message }`; `with` must be exactly its dependents                                                        |
+| `apps.installAgain` | `{ "app": "do-code" }`              | `{ app, version, message }`: the version that came with bb box, live again                                                               |
+| `guide`             | `{}`                                | `{ guide }`: the guide to writing an app, in Markdown, with this box's address and workspace                                             |
+
+Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
+
+- `POST /install` with an app's folder packed as a `.tgz` as the body: installed as a new
+  version and made live, answered `{ app, version, message }`. The body is read as it arrives,
+  straight into the unpacking, with **no limit of size**; the only deadline is that something of
+  it arrives every 30 seconds (`408 TimedOut`, "Nothing more of the archive arrived for 30
+  seconds. Nothing was installed.", and nothing of it is kept).
+- `GET /starter.tgz`: the starter (`application/gzip`), what an app is begun from.
+- `GET /guide.md`: the guide (`text/markdown`), as the operation `guide` gives it.
+
 ## The platform's own routes
 
 Sign-in, the shell's pages, the member list and invitations are the platform's own and are not

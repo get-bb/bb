@@ -15,18 +15,13 @@ afterEach(cleanUp);
 const guide = () => readFileSync(built("guide.md"), "utf8");
 
 /**
- * What the guide still waits for, each written `{{TODO: ...}}` where it goes. The platform fills
- * in `{{BOX_URL}}` and `{{WORKSPACE}}` as it serves the guide; each of these must be replaced in
- * guide.md, by whoever builds what it names, before the guide is served.
+ * What the guide still waits for, each written `{{TODO: ...}}` alone on its line where it goes,
+ * to be replaced in guide.md by whoever builds what it names. The platform fills in `{{BOX_URL}}`
+ * and `{{WORKSPACE}}` as it serves the guide, and leaves such a line out
+ * (platform/test/box.test.ts sees the guide as served).
  */
 const waitingFor = [
-  "the address of starter.tgz",
-  "the address that takes the packed app",
   "the variables a command in Do Code is given (BB_BOX_URL, BB_BOX_WORKSPACE, BB_BOX_TOKEN), and which threads have them",
-  "the answers an install gives, what each means and what to do about it",
-  "the largest archive the box takes",
-  "check the paragraph above against the installer as built, and say how the owner goes back",
-  "whether a command's token may call a newly installed app's API",
 ];
 
 test("the guide's placeholders are the box's addresses and the known list of what it waits for", () => {

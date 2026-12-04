@@ -15,9 +15,11 @@
 import { Context, Effect, Layer, Semaphore } from "effect";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
   existsSync,
+  openSync,
   readdirSync,
-  readFileSync,
+  readSync,
   renameSync,
   rmSync,
   statSync,
@@ -25,6 +27,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { type App, type AppFolder, Apps, loadApp, loadApps } from "./apps.ts";
 import { Backends } from "./backends.ts";
+import { boxAppId } from "./box/api.ts";
 import { Db } from "./db.ts";
 import { forbidden, invalidInput, notFound, Refused } from "./errors.ts";
 import { privateDir } from "./files.ts";
@@ -60,6 +63,11 @@ export interface AppView {
   readonly problem?: string;
   /** Whether a version of it came with bb box (and so it can be installed again once removed). */
   readonly comesWithBbBox: boolean;
+  /**
+   * Whether its live version may call every public API in the workspace (`"uses": ["*"]`, page 1),
+   * as the person it acts for: shown so that the owner sees which apps reach everything.
+   */
+  readonly usesEveryApi: boolean;
   /** The apps removed with it: those that use its API, and those that use theirs. */
   readonly dependents: ReadonlyArray<string>;
   /** Newest first. */
@@ -131,6 +139,23 @@ interface VersionRow {
   readonly output: string;
 }
 
+/** A file's sha256, read a piece at a time: an app's file may be larger than memory would like. */
+const fileDigest = (file: string) => {
+  const hash = createHash("sha256");
+  const piece = Buffer.alloc(1024 * 1024);
+  const fd = openSync(file, "r");
+  try {
+    for (;;) {
+      const read = readSync(fd, piece, 0, piece.length, null);
+      if (read === 0) break;
+      hash.update(piece.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+};
+
 /**
  * A digest of a folder's files: each file's path, whether it can be run, and its bytes, in the
  * order of their paths; and each folder's path. Two folders with the same digest hold the same
@@ -146,9 +171,7 @@ export const folderDigest = (dir: string) => {
         hash.update(`d ${path}\0`);
         walk(path);
       } else {
-        const content = createHash("sha256")
-          .update(readFileSync(join(dir, path)))
-          .digest("hex");
+        const content = fileDigest(join(dir, path));
         hash.update(
           `f ${(stat.mode & 0o111) === 0 ? "-" : "x"} ${path} ${content}\0`,
         );
@@ -701,6 +724,8 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       const remove = (id: string, along: ReadonlyArray<string>, by: Asker) =>
         Effect.gen(function* () {
           yield* ownerOnly(by);
+          if (id === boxAppId)
+            return yield* notFound("bb box itself cannot be removed.");
           const running = apps.byId(id);
           if (running === undefined && (appRow(id)?.live ?? null) === null) {
             return yield* notFound(`There is no app ${id} installed here.`);
@@ -771,6 +796,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
                   (version) =>
                     version.source === "bb-box" && version.state === "ready",
                 ),
+                usesEveryApi: app?.uses.includes("*") ?? false,
                 dependents: app === undefined ? [] : dependentsOf(row.id),
                 versions: versions.map((version) => ({
                   n: version.n,

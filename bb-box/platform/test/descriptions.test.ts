@@ -156,7 +156,7 @@ describe("descriptions", () => {
   });
 
   test("a description is never checked against a value", () => {
-    const schema = catalogOf(described).operations.list.input;
+    const schema = catalogOf(described).operations["list"]!.input;
     expect(validate(schema, { limit: 2, kind: "short" }, {})).toBeUndefined();
     expect(validate(schema, { limit: 0 }, {})).toBe(
       "`limit` must be at least 1.",

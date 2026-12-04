@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./api": "./src/declare.ts",
     "./address": "./src/address.ts",
     "./frontend": "./src/frontend.ts",
     "./react": "./src/react.ts"
