@@ -10,6 +10,8 @@ import {
   AppError,
   apiOf,
   appToken,
+  BbError,
+  call,
   serve,
   type ServeOptions,
 } from "@bb-box/app-kit";
@@ -61,6 +63,27 @@ serve(
     ) => platform("/bb/token", { member: member ?? caller.id, label }),
     revoke: ({ label }: { label: string }) =>
       platform("/bb/token/revoke", { label }),
+    // The backend's own call, for the caller, with app-kit's `call`: what it reaches.
+    relay: async (
+      input: { api: string; operation: string; input?: object },
+      caller: { id: string },
+    ) => {
+      try {
+        const body = await call(
+          { name: input.api, permissions: {}, operations: {} } as never,
+          input.operation as never,
+          (input.input ?? {}) as never,
+          { member: caller.id },
+        );
+        return { status: 200, body };
+      } catch (error) {
+        if (!(error instanceof BbError)) throw error;
+        return {
+          status: error.status,
+          body: { error: { name: error.name, message: error.message } },
+        };
+      }
+    },
     whoami: (
       _input: unknown,
       caller: {

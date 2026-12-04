@@ -48,9 +48,9 @@ The platform does these checks in order and stops at the first that fails:
 2. `<workspace>` is one this server can reach for this member. In this slice that is only its
    own. Otherwise `UnknownWorkspace`.
 3. An installed app serves `<api-name>` and has `<operation>`. Otherwise `UnknownOperation`.
-4. The calling app (`app`) may use it: the API is in its `uses`, or it serves the API itself; and
-   if the operation is `private`, the calling app is the one that serves it. Otherwise
-   `Forbidden`.
+4. The calling app (`app`) may use it: the API is in its `uses`, its `uses` has `"*"` (every
+   public API, page 1), or it serves the API itself; and if the operation is `private`, the
+   calling app is the one that serves it. Otherwise `Forbidden`.
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON in UTF-8, without a byte order mark, and fits the operation's `input`
    schema (the backend is sent the very bytes that were checked). Otherwise

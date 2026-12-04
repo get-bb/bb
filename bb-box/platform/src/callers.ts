@@ -6,7 +6,7 @@
 import { Context, Effect, Layer } from "effect";
 import { randomBytes } from "node:crypto";
 import { Access, tokenSession } from "./access.ts";
-import { type App, Apps } from "./apps.ts";
+import { type App, Apps, mayUseApi } from "./apps.ts";
 import { Db } from "./db.ts";
 import {
   forbidden,
@@ -313,7 +313,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
           return forbidden("The app holding this token is not installed.");
         const serves = server.id === app.id;
         const apiName = server.api?.name ?? "";
-        if (!serves && !app.uses.includes(apiName)) {
+        if (!mayUseApi(app, apiName)) {
           return forbidden(
             `${app.name} does not list ${apiName} among the APIs it uses.`,
           );

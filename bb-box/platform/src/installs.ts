@@ -25,7 +25,14 @@ import {
   statSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { type App, type AppFolder, Apps, loadApp, loadApps } from "./apps.ts";
+import {
+  type App,
+  type AppFolder,
+  Apps,
+  everyApi,
+  loadApp,
+  loadApps,
+} from "./apps.ts";
 import { Backends } from "./backends.ts";
 import { boxAppId } from "./box/api.ts";
 import { Db } from "./db.ts";
@@ -239,7 +246,10 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       /** Why the live version of an app could not be read at start, by app. */
       const problems = new Map<string, string>();
 
-      /** The apps that use `id`'s API, and those that use theirs, among the live ones. */
+      /**
+       * The apps that use `id`'s API, and those that use theirs, among the live ones. An app that
+       * uses every API (`*`) is not one: it names no API, and goes with none.
+       */
       const dependentsOf = (id: string): string[] => {
         const found = new Set<string>();
         const queue = [id];
@@ -296,6 +306,8 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           }
         }
         for (const name of next.uses) {
+          // Every API (`*`) is not a dependency: it needs nothing to be there.
+          if (name === everyApi) continue;
           const server = apps.serving(name);
           const served =
             next.api?.name === name ||

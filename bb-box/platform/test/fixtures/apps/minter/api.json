@@ -93,6 +93,40 @@
         }
       },
       "errors": []
+    },
+    "relay": {
+      "kind": "mutation",
+      "description": "Calls an operation of any API from the backend, for the caller.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object"
+          }
+        },
+        "required": ["api", "operation"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "object"
+          }
+        },
+        "required": ["status", "body"]
+      },
+      "errors": []
     }
   },
   "topics": {

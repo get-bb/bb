@@ -44,6 +44,7 @@ import {
   Apps,
   defaultOpenBodyBytes,
   type RawRoute,
+  usableServers,
 } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { boxAppId } from "../box/api.ts";
@@ -676,14 +677,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
 
       // ---- A backend's life, told to frames (page 3, "A backend's state") ----------------
 
-      /** The APIs an app's frames may call: those it uses, and its own. */
+      /** The APIs an app's frames may call: those it uses (every API, with `*`), and its own. */
       const usedApis = (appId: string) => {
         const app = apps.byId(appId);
         if (app === undefined) return new Set<string>();
-        return new Set([
-          ...app.uses,
-          ...(app.api === undefined ? [] : [app.api.name]),
-        ]);
+        return new Set(
+          usableServers(app, apps.all).map((server) => server.api!.name),
+        );
       };
       /** What a frame is told of the backend that serves one API. */
       const backendEvent = (server: App) => ({

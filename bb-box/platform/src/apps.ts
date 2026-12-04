@@ -201,6 +201,29 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
 
 class Bad extends Error {}
 
+/**
+ * In `uses`, every public API in the workspace, now and later (docs/protocol/1-manifest.md):
+ * never counted as a dependency, so it neither keeps an app from installing nor goes with
+ * another's removal.
+ */
+export const everyApi = "*";
+
+/**
+ * Whether `app`'s frame, backend and tokens may use the API `name` at all: it serves it, lists
+ * it in `uses`, or uses every API. Which of its items they may use is callers.ts's (`mayUse`):
+ * a private one only the app that serves it, and never with a token.
+ */
+export const mayUseApi = (app: AppFolder, name: string) =>
+  app.api?.name === name ||
+  app.uses.includes(name) ||
+  app.uses.includes(everyApi);
+
+/** The apps serving an API `app` may use (`mayUseApi`), among `all`. */
+export const usableServers = (app: AppFolder, all: ReadonlyArray<App>) =>
+  all.filter(
+    (server) => server.api !== undefined && mayUseApi(app, server.api.name),
+  );
+
 /** The largest input an operation may declare (`maxInputBytes`). */
 export const maxInputCap = 2 * 1024 * 1024;
 
@@ -473,9 +496,13 @@ const checkManifest = (
   const uses = m["uses"] ?? [];
   if (
     !Array.isArray(uses) ||
-    !uses.every((u) => typeof u === "string" && apiName.test(u))
+    !uses.every(
+      (u) => typeof u === "string" && (u === everyApi || apiName.test(u)),
+    )
   ) {
-    throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
+    throw bad(
+      `"uses" must be a list of API names like "app.bb.hello", or "*" for every public API in the workspace.`,
+    );
   }
   return {
     id: m["id"],

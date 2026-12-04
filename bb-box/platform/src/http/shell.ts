@@ -33,7 +33,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 import { randomBytes } from "node:crypto";
-import { type App, Apps } from "../apps.ts";
+import { type App, Apps, usableServers } from "../apps.ts";
 import { Installs } from "../installs.ts";
 import { Auth } from "../auth.ts";
 import {
@@ -363,17 +363,13 @@ export const ShellRoutes = HttpRouter.use((router) =>
       }),
     );
 
-    /** For each API this app may use, the operations and topics it may use there. */
+    /** For each API this app may use (every API, with `*`), the operations and topics there. */
     const apisFor = (app: App) => {
-      const names = new Set([
-        ...app.uses,
-        ...(app.api === undefined ? [] : [app.api.name]),
-      ]);
       const result: Record<string, { operations: string[]; topics: string[] }> =
         {};
-      for (const name of names) {
-        const server = apps.serving(name);
-        if (server?.api === undefined) continue;
+      for (const server of usableServers(app, apps.all)) {
+        if (server.api === undefined) continue;
+        const name = server.api.name;
         const allowed = (item: { visibility: string }) =>
           item.visibility === "public" || server.id === app.id;
         result[name] = {
