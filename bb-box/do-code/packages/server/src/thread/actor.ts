@@ -129,6 +129,7 @@ import { calledIn, deferredTools, keepLoaded, withLoaded } from "./deferred.ts";
 import { afterTick } from "../overdue-wake.ts";
 import { uploadHere } from "../uploads.ts";
 import { HARNESS_CACHE } from "../harness-cache.ts";
+import { largeWindowOverrides } from "./compact-at.ts";
 import type { Drain } from "../drain.ts";
 import {
   CUT_OFF_TEXT,
@@ -667,6 +668,11 @@ export class ThreadActor implements Actor {
             // The summary an idle compaction asks for is asked with the same, so that it is read
             // from the same cache (`idle-compaction.ts`).
             stream: { cacheRetention: CACHE_RETENTION },
+            // A model with a 1M window is compacted at 400,000 tokens, not near its end
+            // (`compact-at.ts`).
+            compaction: {
+              modelOverrides: largeWindowOverrides(() => reach.models),
+            },
             // Once a second (pi-durable's default is ten times a second): see PROGRESS_INTERVAL_MS.
             // A reply that is being written, and a running call's output, are stored as
             // pi-durable stores them, a second after each change: a server that dies comes back
