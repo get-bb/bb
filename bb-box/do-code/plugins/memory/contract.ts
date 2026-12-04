@@ -35,6 +35,12 @@ export const PlaceShape = Type.Object({
     description: "What people call it, for example bb-150k",
   }),
   machine: Type.Optional(field("machine", "The machine it is on, by name")),
+  /**
+   * That machine's id, which the place is matched by, so a rename does not lose it: set where
+   * the place is saved from a thread that may use the machine (`machines.find`), and kept only
+   * with the name it was found by. The name stays, for the agent's words.
+   */
+  machineId: Type.Optional(Type.String({ maxLength: 200 })),
   path: Type.Optional(field("path", "Where it is on that machine")),
   clone: Type.Optional(field("clone", "An address to clone it from")),
   base: Type.Optional(field("base", "The branch to start work from")),

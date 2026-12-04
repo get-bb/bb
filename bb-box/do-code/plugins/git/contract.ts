@@ -6,6 +6,12 @@ import { contract, op, Type } from "@do-code/plugin";
  * ref the work is compared against; a repository somebody already had may have none.
  */
 export type GitData = {
+  /**
+   * The computer's id, which a rename leaves alone: what the work is found by. Absent only in
+   * one written before ids were kept, which is found by its name once and written again.
+   */
+  machineId?: string;
+  /** The computer's name, for showing: kept to the name it has now each time it is used. */
   machine: string;
   /** The working directory: the worktree's, or the repository's top level. */
   path: string;
@@ -46,14 +52,21 @@ export const NO_RULES: WorktreeRules = {
 
 /** What the server knows of a worktree a thread made, kept after the thread is gone. */
 export type IndexedWorktree = {
+  /** The computer's id, which a rename leaves alone: what the index keeps it by. */
   machineId: string;
+  /** The computer's name, for showing: as it was when the worktree was last reached. */
   machine: string;
   path: string;
   repository: string | null;
   branch: string | null;
   base: string | null;
-  /** The thread that made it. Null for one found on a machine that no thread said it made. */
+  /** The thread that made it. */
   threadId: string | null;
+  /**
+   * Who made it: its thread's creator, the only one who sees it on the Worktrees page or removes
+   * it, and as whom the sweep reaches it. Null until its thread notes it again.
+   */
+  createdBy?: string | null;
   createdAt: number;
   /** When its thread was first found gone. */
   threadGoneAt?: number;
@@ -274,12 +287,12 @@ export const git = contract("git", {
     },
   }),
   /**
-   * Every worktree a thread made, and those found under `~/worktrees` on the server's
-   * machines, with what each machine says of them now.
+   * The worktrees the caller's threads made, with what each machine says of them now, looked at
+   * through a thread of theirs, as them. Nobody else's: a thread's reader sees none of them. The
+   * rules are the server's, the same for everyone, and the last sweep's results are the caller's.
    */
   listWorktrees: op({
     scope: "store",
-    allow: "owner",
     audit: false,
     input: Type.Object({
       /** Measure each one's size too, which takes longer. */
@@ -287,19 +300,23 @@ export const git = contract("git", {
     }),
     output: Type.Object({
       worktrees: Type.Array(Type.Unsafe<ListedWorktree>(Type.Any())),
-      /** Machines that could not be asked, with why. */
-      unreachable: Type.Array(Type.Object({ machine: Type.String(), reason: Type.String() })),
+      /** Machines that could not be asked, with why: their worktrees are listed as last known. */
+      unreachable: Type.Array(
+        Type.Object({ machineId: Type.String(), machine: Type.String(), reason: Type.String() }),
+      ),
       rules: Type.Unsafe<WorktreeRules>(Type.Any()),
       lastRun: Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()]),
     }),
-    description: "The worktrees of every thread, on every machine",
+    description: "The worktrees your threads made, on every machine",
     doors: { http: { method: "GET", path: "/worktrees" } },
   }),
-  /** Remove worktrees, each only where nothing in it would be lost. */
+  /**
+   * Remove worktrees the caller's threads made, each only where nothing in it would be lost, done
+   * through a thread of theirs, as them. Anyone else's is not a known worktree.
+   */
   removeWorktrees: op({
     scope: "store",
     kind: "write",
-    allow: "owner",
     input: Type.Object({
       worktrees: Type.Array(Type.Object({ machineId: Type.String(), path: Type.String() }), {
         maxItems: 500,
@@ -326,7 +343,10 @@ export const git = contract("git", {
     description: "When the hourly sweep removes worktrees on its own",
     doors: { http: { method: "PUT", path: "/worktrees/rules" } },
   }),
-  /** Apply the rules now, instead of at the next hourly sweep. */
+  /**
+   * Apply the rules now, instead of at the next hourly sweep: to every thread's worktrees, each
+   * done through a thread of whoever made it, as them. The results told are the caller's own.
+   */
   sweepWorktrees: op({
     scope: "store",
     kind: "write",
@@ -348,8 +368,9 @@ export const git = contract("git", {
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
   /**
-   * A worktree is gone (`path`), or a thread is (`threadId`, with the paths still on its list):
-   * the others it made were taken off its list, which is a person keeping them.
+   * A worktree the thread made is gone (`path`), or the thread is (no `path`, with the paths
+   * still on its list in `tracked`): the others it made were taken off its list, which is a
+   * person keeping them.
    */
   forgetWorktree: op({
     scope: "store",
@@ -357,10 +378,8 @@ export const git = contract("git", {
     internal: true,
     audit: false,
     input: Type.Object({
-      /** The machine, by name, as the thread knows it. */
-      machine: Type.Optional(Type.String()),
+      threadId: Type.String(),
       path: Type.Optional(Type.String()),
-      threadId: Type.Optional(Type.String()),
       tracked: Type.Optional(Type.Array(Type.String())),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),

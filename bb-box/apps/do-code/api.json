@@ -534,6 +534,193 @@
         "Unimplemented"
       ]
     },
+    "git.listWorktrees": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "sizes": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "worktrees": {
+            "type": "array",
+            "items": {}
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "machineId": {
+                  "type": "string"
+                },
+                "machine": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "machineId",
+                "machine",
+                "reason"
+              ]
+            }
+          },
+          "rules": {},
+          "lastRun": {}
+        },
+        "required": [
+          "worktrees",
+          "unreachable",
+          "rules",
+          "lastRun"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "git.removeWorktrees": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "worktrees": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "machineId": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "machineId",
+                "path"
+              ]
+            }
+          }
+        },
+        "required": [
+          "worktrees"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "git.setWorktreeRules": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "object",
+            "properties": {
+              "threadDeleted": {
+                "type": "boolean"
+              },
+              "archivedDays": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3650
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "prMerged": {
+                "type": "boolean"
+              },
+              "idleDays": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "keepAtMost": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "threadDeleted",
+              "archivedDays",
+              "prMerged",
+              "idleDays",
+              "keepAtMost"
+            ]
+          }
+        },
+        "required": [
+          "rules"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "git.status": {
       "kind": "query",
       "visibility": "private",
@@ -581,6 +768,24 @@
           "files"
         ]
       },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "git.sweepWorktrees": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {},
       "errors": [
         "NotFound",
         "Conflict",
@@ -1809,6 +2014,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -1906,6 +2115,10 @@
                 "machine": {
                   "type": "string",
                   "maxLength": 60
+                },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
                 },
                 "path": {
                   "type": "string",
@@ -2012,6 +2225,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -2116,6 +2333,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -2195,6 +2416,10 @@
             "type": "string",
             "maxLength": 60
           },
+          "machineId": {
+            "type": "string",
+            "maxLength": 200
+          },
           "path": {
             "type": "string",
             "maxLength": 300
@@ -2245,6 +2470,10 @@
                 "machine": {
                   "type": "string",
                   "maxLength": 60
+                },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
                 },
                 "path": {
                   "type": "string",
@@ -6448,6 +6677,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1000
+          },
+          "brief": {
+            "type": "boolean"
           }
         },
         "required": [

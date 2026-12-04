@@ -4,13 +4,14 @@ import {
   type Audience,
   type AuditRecord,
   deny,
+  doc,
   fail,
   type PluginDefinition,
   server,
   type StoredAuditRecord,
 } from "@do-code/plugin";
 import type { Json, MemberEvent, Presence, PresenceUpdate } from "@do-code/protocol";
-import type { Actor, ActorHost, ActorNamespace, ActorSocket } from "@do-code/runtime";
+import type { Actor, ActorHost, ActorNamespace, ActorSocket, BlobStore } from "@do-code/runtime";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness, type Report } from "@earendil-works/pi-durable";
@@ -24,6 +25,7 @@ import { afterTick } from "../overdue-wake.ts";
 import { HARNESS_CACHE } from "../harness-cache.ts";
 import type { AppCalls } from "../thread/actor.ts";
 import { storeOwner } from "./ids.ts";
+import { sweepUploads, UPLOAD_SWEEP_MS } from "../uploads.ts";
 
 const context = BACKGROUND_CONTEXT;
 const MAX_ID_CHARS = 100;
@@ -92,7 +94,12 @@ export type StoreActorOptions = {
   readonly people?: () => Promise<readonly string[]>;
   /** The server's owners, by id: who also hears what is about one person and theirs to see. */
   readonly owners?: () => Promise<readonly string[]>;
+  /** Every person's uploads, which the server's store lets go of once their time is up. */
+  readonly uploads?: BlobStore;
 };
+
+/** When the server's store last let go of the uploads whose time was up. */
+const UploadsSwept = doc<{ at: number }>("core.uploadsSwept", () => ({ at: 0 }));
 
 type Opened = {
   harness: Harness;
@@ -245,7 +252,7 @@ export class StoreActor implements Actor {
           ...(this.#options.person === undefined ? {} : { person: this.#options.person }),
           ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
         });
-        this.#implement(realm);
+        this.#implement(realm, docs);
         await realm.start();
         return realm;
       };
@@ -286,8 +293,24 @@ export class StoreActor implements Actor {
       .catch(() => undefined);
   }
 
-  #implement(realm: RealmHost): void {
+  #implement(realm: RealmHost, docs: DocStore): void {
     const core = realm.core;
+    const uploads = this.#options.uploads;
+    if (this.#person === null && uploads !== undefined) {
+      // Every hour: what nobody sent in time goes.
+      const swept = docs.handle(UploadsSwept);
+      realm.wake({
+        tick: async () => {
+          const now = this.#host.now();
+          if (now < (await swept.get()).at + UPLOAD_SWEEP_MS) return;
+          await sweepUploads(uploads, "", now);
+          await swept.update((state) => {
+            state.at = now;
+          });
+        },
+        next: async () => (await swept.get()).at + UPLOAD_SWEEP_MS,
+      });
+    }
     core.implement(server.presence, async (_input, { caller }) => {
       const seen = await this.#presence(await this.#here());
       // The host is nobody's tab: it is told where everyone is.

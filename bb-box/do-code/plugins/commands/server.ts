@@ -27,6 +27,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { createBashTool } from "@earendil-works/pi-durable/tools";
 import { machines } from "../machines/contract.ts";
+import { savedAgain } from "../machines/saved.ts";
 import { MachineEnv, type MachineTarget } from "../machines/env.ts";
 import {
   capText,
@@ -137,8 +138,9 @@ const NUDGE =
   "A command you left running in the background has ended, above. The user has not seen that: carry on with what it was for, or tell them what matters about it in your own words. You do not need to wait for commands that are still running.";
 
 export type JobRecord = {
+  /** The machine it runs on, which it is found by (`machines.target`). */
   machineId: string;
-  /** What the machine was called when it started. */
+  /** What that machine is called, for showing: as it was when last reached. */
   machine: string;
   command: string;
   /** What its folder on the machine is named. */
@@ -430,16 +432,24 @@ export const commandsPlugin = definePlugin({
       }
     };
 
-    /** A job's machine, ready to work on, or why it cannot be worked on. */
+    /**
+     * A job's machine, ready to work on, or why it cannot be worked on: found by its id, as
+     * everything saved about a computer is, and its name saved again where it changed.
+     */
     const machineOf = async (job: JobRecord): Promise<MachineTarget | string> => {
       const resolve = bb.pick(machines.target);
       if (resolve === null) return `"${job.machine}" cannot be reached from here.`;
-      const target = await resolve(job.machine);
+      const saved = { id: job.machineId, name: job.machine };
+      const target = await resolve(saved);
       if (typeof target === "string") return target;
-      // Another machine was given the name since: the command is not on this one.
-      return target.machine.id === job.machineId
-        ? target
-        : `"${job.machine}" is no longer the machine the command was started on.`;
+      if (savedAgain(saved, target.machine)) {
+        await store.update((stored) => {
+          for (const one of Object.values(stored.jobs)) {
+            if (one.machineId === target.machine.id) one.machine = target.machine.name;
+          }
+        });
+      }
+      return target;
     };
 
     const all = async (): Promise<Record<string, JobRecord>> => (await store.get()).jobs;

@@ -1,6 +1,7 @@
 import { contract, op, service, slot, Type } from "@do-code/plugin";
 import type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol";
 import type { MachineTarget } from "./env.ts";
+import { type SavedComputer, SavedComputerShape } from "./saved.ts";
 
 import type {
   ConnectorTraits,
@@ -89,6 +90,7 @@ const MachineShape = Type.Unsafe<Machine>(Type.Any());
 
 /** A machine as the agent's `machines` tool lists it. */
 export type ListedMachine = {
+  id: string;
   name: string;
   connector: string;
   traits: string;
@@ -223,12 +225,14 @@ export const machines = contract("machines", {
     internal: true,
     input: Type.Object({
       threadId: Type.String(),
-      machine: Type.String(),
+      /** The computer asked for, as the request saved it. */
+      computer: SavedComputerShape,
       /** Who is answering. Only the machine's owner is listened to. */
       by: Type.String(),
       allow: Type.Boolean(),
     }),
-    output: Type.Object({ ok: Type.Boolean() }),
+    /** `gone`: the computer asked for is no longer one the thread could be let onto. */
+    output: Type.Object({ ok: Type.Boolean(), gone: Type.Optional(Type.Boolean()) }),
   }),
   /** Answer a thread that asked to use somebody's machine. Only the machine's owner can. */
   answerRequest: op({
@@ -499,9 +503,28 @@ export const machines = contract("machines", {
    * stopped, instead of waiting for a sandbox that is still being started or woken.
    */
   target: service<
-    (name: string | undefined, signal?: AbortSignal) => Promise<MachineTarget | string>
+    (
+      name: string | SavedComputer | undefined,
+      signal?: AbortSignal,
+    ) => Promise<MachineTarget | string>
   >({
-    description: "A machine a thread may use, by name",
+    description: "A machine a thread may use, by name or as something saved keeps it",
+  }),
+  /**
+   * The computer something saved names, as it is now for the person the thread is for: found
+   * by its id (by its name, given a name or one saved before ids were kept), without starting
+   * it. What is saved about a computer is what this answers, and it is saved again where that
+   * changed (`savedAgain`). One that person can no longer use fails `unavailable`, in words.
+   */
+  find: op({
+    scope: "thread",
+    internal: true,
+    audit: false,
+    input: Type.Object({
+      threadId: Type.String(),
+      computer: Type.Union([Type.String(), SavedComputerShape]),
+    }),
+    output: Type.Object({ id: Type.String(), name: Type.String(), readOnly: Type.Boolean() }),
   }),
   /** The machine a thread is working on, and where on it. */
   current: op({

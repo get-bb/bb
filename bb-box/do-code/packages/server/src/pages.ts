@@ -15,14 +15,12 @@ import {
   OpError,
   type PanelRow,
   pages as pagesContract,
-  type PreviewRow,
   threads as threadOps,
 } from "@do-code/plugin";
 import {
   imageOfAttachmentId,
   isUploadId,
   mediaPlaceOf,
-  type Resource,
   type ThreadPanel,
   type ThreadState,
   UPLOAD_LINK_THREAD,
@@ -364,9 +362,6 @@ function opNamed(host: Pick<RealmHost, "kernel">, name: string): Op | undefined 
   return undefined;
 }
 
-/** A message of an error, as a person reads it. */
-const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 /**
  * The `pages` operations: the lists an app frames, each page with a link signed for the caller.
  * Each list is read as the caller, so a thread they may not read has nothing for them.
@@ -424,52 +419,6 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
       now(),
       pagesBase(platform),
     );
-  });
-
-  host.core.implement(pagesContract.previews, async ({ threadId }, { caller }) => {
-    const state = (await host.call(caller, threadOps.state, { threadId })) as ThreadState;
-    const tracked = state.resources.filter((one: Resource) => one.kind === "preview");
-    if (tracked.length === 0) return { previews: [] };
-    const listOp = opNamed(host, "machines.previewList");
-    const openOp = opNamed(host, "machines.previewOpen");
-    type Open = { url: string; machine: string; port: number };
-    // One that is open already is used again: opening is asked for on every look.
-    const open =
-      listOp === undefined
-        ? []
-        : (
-            (await host
-              .call(caller, listOp, { threadId } as never)
-              .catch(() => ({ previews: [] }))) as {
-              previews: Open[];
-            }
-          ).previews;
-    const previews = await Promise.all(
-      tracked.map(async (resource): Promise<PreviewRow> => {
-        const data = resource.data as { port?: number; machine?: string } | null;
-        const port = Number(data?.port);
-        const machine = data?.machine ?? "";
-        const shown = { id: resource.id, title: resource.title, port, machine };
-        const already = open.find(
-          (one) => one.port === port && (machine === "" || one.machine === machine),
-        );
-        if (already !== undefined) return { ...shown, url: already.url, problem: null };
-        if (openOp === undefined) {
-          return { ...shown, url: null, problem: "This deployment cannot open previews." };
-        }
-        return (
-          host.call(caller, openOp, {
-            threadId,
-            port,
-            ...(machine === "" ? {} : { machine }),
-          } as never) as Promise<Open>
-        ).then(
-          (opened) => ({ ...shown, url: opened.url, problem: null }),
-          (error: unknown) => ({ ...shown, url: null, problem: sentence(error) }),
-        );
-      }),
-    );
-    return { previews };
   });
 }
 

@@ -30,7 +30,11 @@ const MAX_CLOSED = 50;
 type StoredRequest = {
   purpose: string | null;
   fields: SecretField[];
-  /** The machine the file is on, by name, and the file's absolute path there. */
+  /**
+   * The machine the file is on: its id, which it is found by when the request is answered
+   * (absent in one asked before ids were kept), and its name, for showing.
+   */
+  machineId?: string;
   machine: string;
   file: string;
   /** Whether the machine has real programs, `chmod` among them. */
@@ -197,7 +201,8 @@ export const secretsPlugin = definePlugin({
       // The name of whoever answered, which is what the others and the agent are told.
       const name = by === null ? null : ((await bb.person(by))?.name ?? null);
       const who = name ?? "A person in this workspace";
-      const { file, machine } = request;
+      const { file } = request;
+      let machine = request.machine;
 
       if (action === DECLINE) {
         if (!(await settle(requestId))) fail("conflict", "That request is no longer open.");
@@ -241,6 +246,19 @@ export const secretsPlugin = definePlugin({
         });
         return fail("unavailable", said);
       };
+      // The machine is found by its id, as everything saved about a computer is.
+      machine = await bb
+        .call(machines.find, {
+          threadId,
+          computer: { id: request.machineId, name: request.machine },
+        })
+        .then(
+          (found) => found.name,
+          (error: unknown) =>
+            unsaved(
+              `${file} on "${request.machine}" could not be reached. ${error instanceof Error ? error.message : String(error)}`,
+            ),
+        );
       // An error from the machine is not passed on: only what this plugin wrote itself is said.
       const read = await bb
         .call(machines.readFile, { threadId, machine, path: file })
@@ -398,14 +416,15 @@ export const secretsPlugin = definePlugin({
             }
 
             const names = fields.map((field) => field.name).join(", ");
-            const key = (request: { fields: SecretField[]; machine: string; file: string }) =>
-              `${request.machine}\n${request.file}\n${request.fields.map((field) => field.name).join(",")}`;
+            const key = (request: StoredRequest) =>
+              `${request.machineId ?? request.machine}\n${request.file}\n${request.fields.map((field) => field.name).join(",")}`;
             const now = bb.now();
             // Made out here: the change below may run more than once.
             const newId = `s${crypto.randomUUID().slice(0, 8)}`;
             const stored: StoredRequest = {
               purpose: line(args.purpose, 300),
               fields,
+              machineId: machine.id,
               machine: machine.name,
               file,
               chmod: machine.realPrograms,

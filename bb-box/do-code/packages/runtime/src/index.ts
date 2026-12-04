@@ -19,6 +19,8 @@ export type BlobMetadata = {
   readonly contentType?: string;
   /** The name the file had where it came from, to save it under again. */
   readonly name?: string;
+  /** When whoever keeps it means to let go of it, if they said. */
+  readonly expiresAt?: number;
 };
 
 export type BlobObject = {
@@ -26,6 +28,7 @@ export type BlobObject = {
   readonly size: number;
   readonly contentType?: string;
   readonly name?: string;
+  readonly expiresAt?: number;
   readonly uploadedAt: number;
 };
 

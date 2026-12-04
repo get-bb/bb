@@ -90,6 +90,8 @@ export type RealmHost = {
   /** Whether work that nobody is waiting for is still going: a listener's, or a plugin's own. */
   busy(): boolean;
   readonly wakes: readonly Wake[];
+  /** Ask to be called again, as the host itself: a wake of core's beside the plugins'. */
+  wake(wake: Omit<Wake, "plugin">): void;
   /**
    * Load every plugin's server part, then run what each asked to run once all are loaded.
    * `between` runs after the parts are loaded and before any of them is started: where a host
@@ -281,6 +283,7 @@ export function createRealm(options: RealmOptions): RealmHost {
       ) as never,
     extensions: () => [...extensions.values()],
     wakes,
+    wake: (wake) => void wakes.push({ plugin: "core", ...wake }),
     async start(between) {
       if (started) return;
       started = true;

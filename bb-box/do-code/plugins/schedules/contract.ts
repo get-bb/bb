@@ -3,8 +3,10 @@ import { contract, op, Type } from "@do-code/plugin";
 /** A command that is run first, with no model, to see whether a run has anything to do. */
 export type ScheduleCheck = {
   command: string;
-  /** The machine it runs on, by name. Null: the one the thread that asked is working on. */
+  /** The machine it runs on, by name, for showing. Null: the one the thread is working on. */
   computer: string | null;
+  /** That machine's id, which it is found by (`machines.find`). Absent in one saved before. */
+  computerId?: string;
   /** What starts the agent: the check printing anything, or printing something new. */
   wake: "output" | "change";
 };
