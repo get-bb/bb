@@ -252,6 +252,45 @@ test("stopping following removals gives up the request waiting on the platform",
   await vi.waitFor(() => expect(removals!.given).toBe(true), { timeout: 2000 });
 });
 
+test("following says nothing once the platform has said it is stopping, until it answers again", async () => {
+  // The platform's side: each ask of `/bb/members/removed` is answered by the next of these.
+  const answers: Array<"stopping" | "cut" | "page"> = ["stopping", "cut", "page", "cut"];
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  /** How many failures had been said when each ask came. */
+  const saidAtAsk: number[] = [];
+  const platform = createServer((request, response) => {
+    saidAtAsk.push(said.mock.calls.length);
+    const answer = answers.shift();
+    if (answer === "cut" || answer === undefined) request.socket.destroy();
+    else if (answer === "page") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ removed: [], cursor: "0" }));
+    } else {
+      response.writeHead(503, { "content-type": "application/json", connection: "close" });
+      response.end(
+        JSON.stringify({
+          error: { name: "Unavailable", message: "The platform is stopping.", from: "platform" },
+        }),
+      );
+    }
+  });
+  await new Promise<void>((resolve) => platform.listen(portBase + 58, "127.0.0.1", resolve));
+  process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${portBase + 58}`;
+  const stop = followRemovals({ onRemoved: () => undefined });
+  try {
+    // Stopping, then cut: neither is said. It answered (the page), so a connection cut after
+    // it is said, as it always was.
+    await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1), { timeout: 8000 });
+    expect(saidAtAsk).toEqual([0, 0, 0, 0]);
+    expect(String(said.mock.calls[0]![0])).toMatch(/^Following removed members: fetch failed/);
+  } finally {
+    stop();
+    said.mockRestore();
+    platform.closeAllConnections();
+    await new Promise((resolve) => platform.close(resolve));
+  }
+}, 15_000);
+
 test("an open socket whose app check or handler fails is refused, and the backend carries on", async () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {

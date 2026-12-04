@@ -390,6 +390,9 @@ export interface Member {
   readonly role: "owner" | "member";
 }
 
+/** The platform answered that it is stopping (`503 Unavailable`): its backends are told next. */
+class PlatformStopping extends Error {}
+
 /** A call of the backend's own to the platform (`/bb/...`), with its app token. */
 const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSignal): Promise<T> => {
   const response = await fetch(`${env("BB_PLATFORM_URL")}${path}`, {
@@ -399,8 +402,17 @@ const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSigna
         ? AbortSignal.timeout(timeoutMs)
         : AbortSignal.any([stop, AbortSignal.timeout(timeoutMs)]),
   });
-  const body = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
-  if (!response.ok) throw new Error(`${path} failed: ${body.error?.message ?? response.status}`);
+  const body = (await response.json().catch(() => ({}))) as T & {
+    error?: { name?: string; message?: string; from?: string };
+  };
+  if (!response.ok) {
+    const message = `${path} failed: ${body.error?.message ?? response.status}`;
+    const stopping =
+      response.status === 503 &&
+      body.error?.name === "Unavailable" &&
+      body.error.from === "platform";
+    throw stopping ? new PlatformStopping(message) : new Error(message);
+  }
   return body;
 };
 
@@ -426,6 +438,9 @@ const followMembers = <K extends "removed" | "joined">(
   const stop = new AbortController();
   void (async () => {
     let failures = 0;
+    // Once the platform has said it is stopping, not reaching it is what comes next (its
+    // backends are told to stop after it closes), not a failure to report; until it answers.
+    let platformStopping = false;
     while (!stopped) {
       try {
         const answer = await platformGet<
@@ -435,9 +450,12 @@ const followMembers = <K extends "removed" | "joined">(
         if (answer[kind].length > 0) await onPage(answer[kind], answer.cursor);
         cursor = answer.cursor;
         failures = 0;
+        platformStopping = false;
       } catch (error) {
         if (stopped) return;
-        console.error(`Following ${kind} members: ${(error as Error).message}`);
+        if (error instanceof PlatformStopping) platformStopping = true;
+        if (!platformStopping)
+          console.error(`Following ${kind} members: ${(error as Error).message}`);
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
           wake = () => {

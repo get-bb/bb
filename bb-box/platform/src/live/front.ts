@@ -323,6 +323,9 @@ const refuse = (response: ServerResponse, error: Refused) =>
   send(response, error.status, {
     error: { name: error.name, message: error.message, from: "platform" },
   });
+/** What a request is answered once the platform has begun to stop. */
+const stoppingRefusal = () =>
+  new Refused({ status: 503, name: "Unavailable", message: "The platform is stopping." });
 
 /**
  * Refuses a request whose body may still be coming: the rest is read and dropped for a while,
@@ -826,25 +829,29 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const some = "removed" in now ? now.removed.length > 0 : now.joined.length > 0;
         if (some || wait === "0") return answer(now);
         let done = false;
-        const finish = (answered: boolean) => {
+        const finish = (how: "answered" | "stopping" | "gone") => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           stop();
           waiting.delete(end);
-          if (answered) answer();
-          else response.destroy();
+          if (how === "answered") return answer();
+          if (how === "gone") return void response.destroy();
+          // At the stop the backend is told so, as a request taken after it would be, rather
+          // than having its connection cut: app-kit then knows not to report it as a failure.
+          response.shouldKeepAlive = false;
+          refuse(response, stoppingRefusal());
         };
-        const end = () => finish(false);
+        const end = () => finish("stopping");
         const stop = (kind === "removed" ? members.onRemoved : members.onJoined)(
-          safe(() => finish(true)),
+          safe(() => finish("answered")),
         );
         const timer = setTimeout(
-          safe(() => finish(true)),
+          safe(() => finish("answered")),
           Math.min(Number(wait), 25) * 1000,
         );
         waiting.add(end);
-        response.on("close", () => finish(false));
+        response.on("close", () => finish("gone"));
       };
 
       // ---- Ending subscriptions ------------------------------------------------------------
@@ -1786,11 +1793,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               refuseAndDrain(
                 request,
                 response,
-                new Refused({
-                  status: 503,
-                  name: "Unavailable",
-                  message: "The platform is stopping.",
-                }),
+                stoppingRefusal(),
                 isOpenPath(request) ? refuseOpen : refuse,
               );
               return true;
