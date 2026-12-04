@@ -210,7 +210,7 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
 
     // Its data deleted, for good: gone from the list; board's is its own.
     await row("notes")
-      .getByRole("button", { name: "Delete the data of notes" })
+      .getByRole("button", { name: "Delete the data of Notes" })
       .click();
     await dialog
       .getByText("cannot be brought back", { exact: false })

@@ -165,7 +165,7 @@ try {
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
 
-      await act(page, "ledger", "Delete data", "Delete the data of ledger");
+      await act(page, "Ledger", "Delete data", "Delete the data of Ledger");
       await page.getByRole("alertdialog").waitFor();
       await page.waitForTimeout(400);
       await shot(page, `${name}-delete-data`);

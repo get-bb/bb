@@ -96,9 +96,11 @@ export const schema = `
   insert or ignore into platform_meta (name, value) values ('database', lower(hex(randomblob(8))));
   -- The workspace's apps (docs/installing-apps.md, "What the platform keeps"): the number of the
   -- live version, none once the app is removed; when that changed and who changed it (no one:
-  -- the platform, at start).
+  -- the platform, at start); the name its last live version had, which a removed app is still
+  -- called by once its files are deleted.
   create table if not exists apps (
     id text primary key,
+    name text,
     live integer,
     changed_at integer not null,
     changed_by text

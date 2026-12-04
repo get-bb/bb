@@ -79,10 +79,6 @@ const together = (names: ReadonlyArray<string>) =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
-/** Whether the list says the app may use every public API in the workspace. */
-const usesEverything = (app: InstalledApp) =>
-  app.usesEverything === true || (app.uses?.includes("*") ?? false);
-
 /** What is under way on an app, said in its row while its buttons wait. */
 type Doing = "Going live" | "Removing" | "Installing" | "Deleting data";
 
@@ -303,7 +299,7 @@ export function AppsSection({
                     {app.problem !== undefined && (
                       <Mark tone="error">Not running</Mark>
                     )}
-                    {usesEverything(app) && <Mark>Uses every API</Mark>}
+                    {app.usesEveryApi && <Mark>Uses every API</Mark>}
                   </>
                 }
                 lines={[

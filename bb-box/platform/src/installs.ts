@@ -237,6 +237,18 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           by,
           id,
         );
+      /** The name an app last went live with: what a removed app is called by. */
+      const keepName = (id: string, name: string) =>
+        db.run("update apps set name = ? where id = ?", name, id);
+      /** What an app is called: as it runs, as it came with bb box, as it last ran, or its id. */
+      const nameOf = (id: string) =>
+        apps.byId(id)?.name ??
+        bundled.get(id)?.name ??
+        db.get<{ name: string | null }>(
+          "select name from apps where id = ?",
+          id,
+        )?.name ??
+        id;
       const ensureApp = (id: string, by: string | null) =>
         db.run(
           "insert or ignore into apps (id, live, changed_at, changed_by) values (?, null, ?, ?)",
@@ -365,6 +377,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           ensureApp(app.id, by);
           return backends.goLive(app, () => {
             setLive(app.id, n, by);
+            keepName(app.id, app.name);
             problems.delete(app.id);
             apps.put(app);
           });
@@ -513,6 +526,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             Date.now(),
           );
           setLive(folder.id, 1, null);
+          keepName(folder.id, folder.name);
           live.set(folder.id, { ...folder, version: 1 });
         }
         for (const [id, sentence] of problems)
@@ -748,7 +762,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           if (running === undefined && (appRow(id)?.live ?? null) === null) {
             return yield* notFound(`There is no app ${id} installed here.`);
           }
-          const app = { name: running?.name ?? bundled.get(id)?.name ?? id };
+          const app = { name: nameOf(id) };
           const others = dependentsOf(id);
           const named = [...new Set(along)].sort();
           if (
@@ -793,7 +807,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       const deleteData = (id: string, by: Asker) =>
         Effect.gen(function* () {
           yield* ownerOnly(by);
-          const name = apps.byId(id)?.name ?? bundled.get(id)?.name ?? id;
+          const name = nameOf(id);
           if (
             apps.byId(id) !== undefined ||
             (appRow(id)?.live ?? null) !== null
@@ -837,7 +851,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
             return [
               {
                 id: row.id,
-                name: app?.name ?? bundled.get(row.id)?.name ?? row.id,
+                name: nameOf(row.id),
                 live: row.live,
                 ...(problem === undefined ? {} : { problem }),
                 comesWithBbBox: versions.some(

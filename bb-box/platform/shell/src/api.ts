@@ -51,9 +51,8 @@ export interface InstalledApp {
   versions: VersionInfo[];
   /** Whether its data folder is there (kept after a removal). */
   dataKept?: boolean;
-  /** Whether it may use every public API in the workspace (`"uses": ["*"]`), when the list says. */
-  usesEverything?: boolean;
-  uses?: string[];
+  /** Whether it may use every public API in the workspace (`"uses": ["*"]`). */
+  usesEveryApi: boolean;
 }
 /** What a change to the apps did, in the platform's sentence. */
 export interface Done {

@@ -58,7 +58,9 @@ describe("a removed app's data", () => {
       (await ada.call("DELETE", "/shell/apps/notes", { with: ["board"] }))
         .status,
     ).toBe(200);
+    // Still called by its name, though the files that said it are deleted.
     expect(await listed(ada, "notes")).toMatchObject({
+      name: "Notes",
       live: null,
       comesWithBbBox: false,
       dataKept: true,
@@ -85,7 +87,7 @@ describe("a removed app's data", () => {
     expect(deleted.body).toEqual({
       app: "notes",
       version: null,
-      message: "The data of notes is deleted.",
+      message: "The data of Notes is deleted.",
     });
     expect(existsSync(data("notes"))).toBe(false);
     // Board's is its own, and kept.
@@ -96,7 +98,7 @@ describe("a removed app's data", () => {
       (await ada.call("DELETE", "/shell/apps/notes/data")).body.error,
     ).toMatchObject({
       name: "NotFound",
-      message: "There is no data of notes kept here.",
+      message: "There is no data of Notes kept here.",
     });
     // Not an app's id: never a folder outside `<data>/apps`.
     expect(
