@@ -534,9 +534,11 @@ export const threads = contract("threads", {
       planId: Type.Optional(Type.String({ maxLength: 100 })),
       /**
        * Where its sender would have the thread work: a repository and a machine picked before
-       * writing (the protocol's `WhereHint`). A hint: it is told to the model with the message
-       * and shown under it, and starts or sets nothing. Read leniently; one that says nothing
-       * is dropped. A message that waits in the queue does not carry one.
+       * writing (the protocol's `WhereHint`). It is told to the model with the message and shown
+       * under it. A computer named by its id (`machineId`) puts the thread on it, and is taken
+       * only with the thread's first message: on a later one it is refused with `conflict`,
+       * since a thread's computer is then changed by its agent. Read leniently; one that says
+       * nothing is dropped. A message that waits in the queue does not carry one.
        */
       where: Type.Optional(Type.Unsafe<WhereHint>(Type.Any())),
     }),
@@ -1171,6 +1173,15 @@ export const threadHost = contract("threadHost", {
       signal?: AbortSignal,
     ): Promise<{ credential?: Credential; missing: string }>;
   }>({ description: "What a thread's runs sign in to model providers with" }),
+  /**
+   * Puts a thread on the computer its first message names (`where.machineId`, picked before the
+   * message was written), in the folder named, and gives back the hint with the computer's name
+   * now. Asked once a message has been taken as new and found good, and only for a thread's
+   * first message; a computer the thread may not use is refused there, in words.
+   */
+  place: service<{ bind(where: WhereHint): Promise<WhereHint> }>({
+    description: "Puts a new thread on the computer its first message was written for",
+  }),
   /** The thread's list of resources, and word when it changes. */
   resources: service<{
     list(): Promise<Resource[]>;

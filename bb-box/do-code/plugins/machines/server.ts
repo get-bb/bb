@@ -1,4 +1,4 @@
-import { definePlugin, doc, fail, OpError, threadHost, threads, timeline } from "@do-code/plugin";
+import { definePlugin, doc, fail, OpError, threadHost, timeline } from "@do-code/plugin";
 import {
   defineExtension,
   defineTool,
@@ -18,7 +18,6 @@ import {
   messageFilePrefix,
   type PendingRequest,
   SAVE_ATTACHMENT_TOOL,
-  whereHintOf,
 } from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
 import { isMember, readableFrom, readConfig } from "@do-code/server";
@@ -1499,16 +1498,21 @@ export const machinesPlugin = definePlugin({
     });
 
     // A computer picked for the thread before a message was written (`where.machineId`, by the
-    // new thread's picker): the thread is put on it, in the folder picked, before the message
-    // runs, and the message keeps the name it has now. One the person can no longer use refuses
-    // the message, in words.
-    bb.on(threads.send, async (input, next) => {
-      const where = whereHintOf(input.where);
-      if (where?.machineId === undefined) return next(input);
-      const target = await resolve({ id: where.machineId, name: where.machine ?? where.machineId });
-      if (typeof target === "string") return fail("unavailable", target);
-      await settle(target.machine.id, where.path ?? null);
-      return next({ ...input, where: { ...where, machine: target.machine.name } });
+    // new thread's picker): the thread is put on it, in the folder picked, before its first
+    // message runs, and the message keeps the name it has now. One the person can no longer use
+    // refuses the message, in words. Asked by the thread once the message is known to be new
+    // and good, so a message sent again or refused moves nothing.
+    bb.add(threadHost.place, {
+      async bind(where) {
+        if (where.machineId === undefined) return where;
+        const target = await resolve({
+          id: where.machineId,
+          name: where.machine ?? where.machineId,
+        });
+        if (typeof target === "string") return fail("unavailable", target);
+        await settle(target.machine.id, where.path ?? null);
+        return { ...where, machine: target.machine.name };
+      },
     });
   },
 });

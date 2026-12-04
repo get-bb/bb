@@ -271,6 +271,14 @@ export class ThreadQueue {
     return undefined;
   }
 
+  /** Whether `threads.send` has taken any message in this thread yet. */
+  async acceptedAny(): Promise<boolean> {
+    const row = await this.#sql.get<{ key: string }>(
+      "SELECT key FROM docode_sent WHERE key LIKE 'r:%' LIMIT 1",
+    );
+    return row !== undefined;
+  }
+
   async accept(keys: readonly string[], result: unknown): Promise<void> {
     for (const key of keys) {
       await this.#sql.run(

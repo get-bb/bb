@@ -1088,13 +1088,27 @@ export class ThreadActor implements Actor {
         input.timezone !== undefined && isValidTimezone(input.timezone) ? input.timezone : null;
       const images = this.#images(input.images, doc.model);
       const files = await this.#files(input.files, caller.user);
-      const where = whereHintOf(input.where);
+      const hint = whereHintOf(input.where);
       // Carrying out a plan: the plan is done with and the thread stops planning, before the
       // message that says so starts its run.
       const plan =
         input.planId === undefined
           ? undefined
           : await this.#implementPlan(harness, realm, input.planId);
+      // The computer picked for a new thread: the thread is put on it now that its first
+      // message is known to be new and good, and before that message runs. Not later: then
+      // the thread's computer is its agent's to change.
+      let where = hint;
+      if (hint?.machineId !== undefined) {
+        if (await this.#queue.acceptedAny()) {
+          fail(
+            "conflict",
+            "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+          );
+        }
+        const place = realm.kernel.pick(threadHost.place);
+        if (place !== null) where = await place.bind(hint);
+      }
       // A person writing here themselves brings the thread back from settled, for them and for
       // everyone. A queued message starting later, a report or a schedule is not that.
       // It is written down while the message is taken, which does not wait for it; the call

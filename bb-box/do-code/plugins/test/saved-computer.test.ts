@@ -270,7 +270,8 @@ describe("what is saved about a computer is its id", () => {
     });
 
     // One the person cannot use is said so, and the message is not sent.
-    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
+    const other = await newThread(bb);
+    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${other.id}/messages`, {
       text: "here",
       requestId: "gone",
       where: { machineId: "own-nothing", machine: "old-box" },
@@ -279,6 +280,77 @@ describe("what is saved about a computer is its id", () => {
     expect(((await gone.json()) as { error: string }).error).toContain(
       'This thread can no longer use "old-box"',
     );
+  });
+
+  describe("the computer picked is taken with the thread's first message alone", () => {
+    const on = async (threadId: string) =>
+      (
+        await bb.op<{ machine: { name: string } | null }>("sawyer", "machines.current", {
+          threadId,
+        })
+      ).machine?.name ?? null;
+    const send = (threadId: string, body: object) =>
+      bb.request("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, body);
+    /** A new thread's first message, picking `name`'s computer, run to its end. */
+    const launch = async (name: string) => {
+      const desk = await ownComputer(bb, name);
+      const thread = await newThread(bb);
+      const body = {
+        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+        requestId: `launch-${name}`,
+        where: { machineId: desk.machine.id, machine: name },
+      };
+      const sent = await send(thread.id, body);
+      expect(sent.status, await sent.clone().text()).toBeLessThan(300);
+      await bb.follow("sawyer", thread.id, (next) => settled(next) && toolsOf(next).length > 0);
+      expect(await on(thread.id)).toBe(name);
+      return { thread, desk, body, answer: await sent.json() };
+    };
+
+    it("not from one refused: the next is still the first", async () => {
+      const desk = await ownComputer(bb, "desk-b1");
+      const thread = await newThread(bb);
+      const before = await on(thread.id);
+      expect(before).not.toBe("desk-b1");
+      const where = { machineId: desk.machine.id, machine: "desk-b1" };
+      // Its file is not on the server.
+      const refused = await send(thread.id, {
+        text: "here",
+        requestId: "refused",
+        where,
+        files: [{ id: `u${"f".repeat(32)}`, name: "plan.md", mimeType: "text/markdown", size: 3 }],
+      });
+      expect(refused.status).toBe(400);
+      expect(await on(thread.id)).toBe(before);
+      const first = await send(thread.id, { text: "here", requestId: "first", where });
+      expect(first.status, await first.clone().text()).toBeLessThan(300);
+      expect(await on(thread.id)).toBe("desk-b1");
+    });
+
+    it("not from the first sent again after its agent moved it", async () => {
+      const { thread, body, answer } = await launch("desk-b2");
+      await ownComputer(bb, "desk-b3");
+      await callTool(bb, thread.id, "machines", { action: "use", name: "desk-b3" });
+      expect(await on(thread.id)).toBe("desk-b3");
+      const again = await send(thread.id, body);
+      expect(await again.json()).toEqual(answer);
+      expect(await on(thread.id)).toBe("desk-b3");
+    });
+
+    it("not from a later message, which is refused", async () => {
+      const { thread } = await launch("desk-b4");
+      const other = await ownComputer(bb, "desk-b5");
+      const later = await send(thread.id, {
+        text: "there",
+        requestId: "later",
+        where: { machineId: other.machine.id, machine: "desk-b5" },
+      });
+      expect(later.status).toBe(409);
+      expect(((await later.json()) as { error: string }).error).toBe(
+        "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+      );
+      expect(await on(thread.id)).toBe("desk-b4");
+    });
   });
 
   it("a place is matched by its computer's id after a rename, and saved again with the name it has now", async () => {
