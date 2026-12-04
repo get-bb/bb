@@ -3,7 +3,8 @@
 How a workspace's set of apps changes while the platform runs: installing an
 app, replacing it with a new version, going back to an older one, and removing
 it. This is the first of the large pieces in [what-is-left.md](what-is-left.md).
-Written 2026-12-04. Step 1 is being built; the later steps are the plan.
+Written 2026-12-04. Step 1 is built (below, with what was decided as it was
+built); the later steps are the plan.
 
 The earlier box prototype (`~/projects/box`, `docs/shape.md` there, idea 5) is
 the reference: every app a git repository on the server, a push built before
@@ -175,7 +176,9 @@ Two tables in `platform.sqlite`:
   files, whether it is ready, refused or gone, and the build's output.
 
 Old versions of an app the owner installed are pruned: the live one and the
-four before it are kept.
+four newest others are kept (newest, not the four numbered below the live
+one: after going back to version 2 of 7, versions 3 to 7 are still there to
+go forward to).
 
 ## Steps
 
@@ -195,6 +198,64 @@ four before it are kept.
 No page in Settings yet, and no build. Installing is written as the
 platform's own service with thin routes over it, so that step 2 can offer the
 same operations as an API.
+
+**Built.** `platform/src/installs.ts` is the service (list, dependents,
+install, make live, remove, install again); `platform/src/unpack.ts` reads the
+archive; `platform/src/http/shell.ts` has the routes:
+
+| Route                                         | What it does                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GET /shell/apps?after=&wait=`                | Every member: the rail's apps, each with its live `version`; waits up to 25 s for the list to change |
+| `GET /shell/apps/installed`                   | Every app, its versions (newest first) and its dependents                                            |
+| `POST /shell/apps` with a `.tgz`              | Installs it: a new app, or a new version of the app its `app.json` names, live                       |
+| `POST /shell/apps/<id>/live` `{ "version" }`  | Makes a version that is there live                                                                   |
+| `POST /shell/apps/<id>/again`                 | Makes the version that came with bb box live again                                                   |
+| `DELETE /shell/apps/<id>` `{ "with": [ids] }` | Removes it and exactly the dependents named; `409 Conflict` with `removes` (the list) if not         |
+
+All but the first are the owner's, with the shell's cookie and origin. Each
+answers `{ app, version, message }`, or a refusal of one sentence:
+`InvalidInput` (400) for the archive, the manifest and the checks against the
+workspace, `NotLive` (422) for a version whose backend did not answer, with
+what it printed after "It printed:", `TimedOut` (408) for an upload that
+stopped arriving, `Conflict` (409) for a removal that named another list.
+
+Decided as it was built:
+
+- **No limit of size** (the owner's decision, after the brief asked for one):
+  see "Installing and replacing", step 1. The upload is read as it arrives and
+  unpacked into a folder of its own before the operation waits its turn, so a
+  second upload never stalls behind a first that is going live.
+- **The apps of the apps folder are taken as they are at start.** A fresh app
+  there is installed without the checks against the workspace, only refused
+  if an app the owner installed already serves its API. Apps there may use an
+  API nothing serves, or each other's (the platform's tests do both), as they
+  could before installs. Installed by upload, two apps that use each other
+  cannot both go in: the first is refused for using an API nothing serves.
+- **"Gone" waits for a readable apps folder.** If a folder of the apps folder
+  is refused at start, no app is marked gone that start: the refused folder
+  may be the one.
+- **A version that does not go live** is recorded as refused, with the
+  sentence and what its backend printed, and its files are deleted; its number
+  is used. Going back to a version that then does not start leaves that
+  version as it was (ready), since it may start another time. The answer waits
+  until the version before is routed again (or has had the 30 s any start has),
+  so "is live again" is true when it is said.
+- **A version being tried can call.** Its backend may call other apps while it
+  starts, before it is live; those calls are checked against its own manifest
+  (`uses`), not the live version's.
+- **One operation at a time**, and once begun it runs to its end even if the
+  person who asked has gone, so there is never half a change.
+- **A removed app's frames** are closed by the shell; their event connections
+  are also ended by the platform, with `NotFound`, and no new token is given
+  for it.
+- **A digest for uploads only.** A version that came with bb box has none (its
+  files are the package's and change with it), so uploading the same files as
+  it makes a new version.
+- **A removed app the owner installed leaves the list** (nothing of it is
+  left to make live), but its record stays, so installing it again numbers
+  its version after the last.
+- **The archive** holds the app's folder at its top, or inside one folder
+  (`package/`, as `npm pack` makes it).
 
 ### Step 2: an agent in Do Code deploys an app
 

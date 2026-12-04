@@ -20,11 +20,15 @@ person has used them end to end.
 In a suggested order. Each is a piece of work of its own, with a design to
 settle first.
 
-1. **Installing apps.** Two apps are bundled; `BB_BOX_APPS` points the platform
-   at a folder instead. Not built: installing an app by pushing it, versions,
-   previews of a version before it is live, and the git hosting both need. This
-   is what makes it a platform and not one product. The plan, and what of it is
-   built, is in [installing-apps.md](installing-apps.md).
+1. **Installing apps.** Step 1 is built: the set of apps changes while the
+   platform runs. Do Code and Machines come installed, as ordinary apps; the
+   owner installs a `.tgz`, replaces an app, goes back to an older version and
+   removes an app with its dependents, through the shell's routes, and open
+   pages follow. Not built: a page for it in Settings, the platform's own API
+   for it and an agent in Do Code that deploys (step 2), builds on the server
+   and a command (step 3), previews and git hosting (step 4). This is what
+   makes it a platform and not one product. The plan, and what of it is built,
+   is in [installing-apps.md](installing-apps.md).
 2. **Callers that are not a browser.** No command line, no API tokens, no
    webhooks in, and no MCP server made from the catalog. The catalog is served
    as JSON and nothing reads it but pages.
