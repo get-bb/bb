@@ -176,7 +176,7 @@ function GitDiffFileFilterInput({
         autoCorrect="off"
         spellCheck={false}
         className={cn(
-          "h-8 rounded-lg border-border pl-12 pr-8 text-xs focus-visible:ring-0 max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-base",
+          "h-8 rounded-lg border-border pl-12 pr-8 text-xs focus-visible:border-border focus-visible:ring-0 max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-base",
         )}
         placeholder="Filter files, e.g. *.md, docs/**, !*.test.ts"
         value={value}
