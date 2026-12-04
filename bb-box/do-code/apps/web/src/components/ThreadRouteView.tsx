@@ -8,6 +8,7 @@ import { resolveDraftPromotionNavigationTarget, threadHasStarted } from "./ChatV
 import { waitForDraftHeroTransition } from "./chat/draftHeroTransition";
 import { ShellMain } from "./shell/ShellMain";
 import { ThreadNoAccess, useTeammateThread } from "./docode/people/hooks"; // do-code
+import { accessOf, usePeople } from "./docode/people/store"; // do-code
 import {
   finalizePromotedDraftThreadByRef,
   markPromotedDraftThreadByRef,
@@ -124,6 +125,14 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     draftThreadExists: draftThread !== null,
   });
   const serverThreadStarted = threadHasStarted(serverThreadShell);
+  // do-code: an archived thread is its creator's to open (marked archived, with Unarchive); to
+  // anyone else it is not here, as one not theirs to open is. Nothing is drawn until whose it is
+  // is known.
+  const people = usePeople();
+  const archivedFor =
+    target.kind === "server" && renderState === "archived"
+      ? accessOf(people, target.threadRef.threadId)
+      : null;
   const environmentHasAnyThreads = environmentThreadRefs.length > 0 || environmentHasDraftThreads;
 
   useEffect(() => {
@@ -198,7 +207,11 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
         />
       );
     }
-  } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
+  } else if (
+    renderState === "ready" ||
+    (renderState === "loading" && serverThreadShell !== null) ||
+    archivedFor === "write"
+  ) {
     view = (
       <ChatView
         key={nextChatViewKey?.key}
@@ -209,6 +222,6 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   }
 
   // do-code: a thread this person may not read says so, in place of a blank page.
-  if (doCodeTeammate === "no-access") view = <ThreadNoAccess />;
+  if (doCodeTeammate === "no-access" || archivedFor === "read") view = <ThreadNoAccess />;
   return <ShellMain>{view}</ShellMain>;
 }

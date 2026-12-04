@@ -182,7 +182,7 @@ describe("threadRoutes", () => {
   });
 
   it.each(["missing", "archived"] as const)(
-    "redirects an unlisted thread only after detail confirms it is %s",
+    "says an unlisted thread is %s only after detail confirms it",
     (outcome) => {
       const route = {
         bootstrapComplete: isThreadRouteSnapshotAuthoritative("live"),
@@ -207,7 +207,7 @@ describe("threadRoutes", () => {
               ? { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "deleted" }
               : { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "live", held: { archived: true } },
         }),
-      ).toBe("missing");
+      ).toBe(outcome);
     },
   );
 });

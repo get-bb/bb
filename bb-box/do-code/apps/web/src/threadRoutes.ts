@@ -19,7 +19,11 @@ type DraftThreadRouteState = {
   promotedTo?: ScopedThreadRef | null;
 };
 
-export type ThreadRouteRenderState = "loading" | "ready" | "missing";
+/**
+ * `archived`: there, but archived (the shell no longer lists it). do-code: its creator opens it,
+ * marked archived; anyone else is told it is not here.
+ */
+export type ThreadRouteRenderState = "loading" | "ready" | "missing" | "archived";
 
 export function isThreadRouteSnapshotAuthoritative(
   status: EnvironmentShellStatus | null | undefined,
@@ -55,7 +59,7 @@ export function resolveThreadRouteRenderState(input: {
   if (held === undefined) {
     return "loading";
   }
-  return held.archived ? "missing" : "ready";
+  return held.archived ? "archived" : "ready";
 }
 
 export function buildThreadRouteParams(ref: ScopedThreadRef): { threadId: ThreadId } {

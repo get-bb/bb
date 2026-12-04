@@ -173,6 +173,7 @@ import {
   PaperclipIcon,
   ChevronDownIcon,
   WifiOffIcon,
+  ArchiveIcon,
 } from "~/lib/icons";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
@@ -691,7 +692,7 @@ export default function ChatView(props: ChatViewProps) {
   const canReadTerminal = useEnvironmentScope(AuthTerminalReadScope) && doCodeAccess !== "read"; // do-code
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
-  const { settleThread, pinThread, confirmAndUnpinThread } = useThreadActions();
+  const { settleThread, pinThread, confirmAndUnpinThread, unarchiveThread } = useThreadActions();
   const routeThreadRef = scopeThreadRef(threadId);
   const routeThreadKey = scopedThreadKey(routeThreadRef);
   const currentRouteThreadKeyRef = useRef<string | null>(routeThreadKey);
@@ -1442,6 +1443,38 @@ export default function ChatView(props: ChatViewProps) {
               <Button label="Reconnect" size="sm" variant="ghost" onClick={retryConnectionNow} />
             ) : null}
           </>
+        ),
+      });
+    }
+    // do-code: an archived thread, opened by its address: its creator's alone (anyone else is
+    // told it is not here), and brought back from here.
+    if (serverChat.summary?.archivedAt != null && canOperateThread && serverThread !== null) {
+      const archivedRef = scopeThreadRef(serverThread.id);
+      items.push({
+        id: "thread-archived",
+        variant: "default",
+        icon: <ArchiveIcon />,
+        title: "Archived",
+        description: "This thread is not in your list of threads.",
+        actions: (
+          <Button
+            label="Unarchive"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              void unarchiveThread(archivedRef).then((result) => {
+                if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+                const error = squashAtomCommandFailure(result);
+                toastManager.add(
+                  stackedThreadToast({
+                    type: "error",
+                    title: "Could not unarchive the thread",
+                    description: error instanceof Error ? error.message : undefined,
+                  }),
+                );
+              });
+            }}
+          />
         ),
       });
     }
