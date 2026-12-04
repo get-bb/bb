@@ -9,12 +9,12 @@ it when it ships.
 
 ## Required before this merges
 
-| Item | State |
-| --- | --- |
-| A message sent while the agent is working: steer the running turn, or queue for after it | in progress |
-| Sub-threads: the agent is told how to start a child thread, and is woken when it finishes | in progress |
-| Tools other plugins register with `bb.agents.registerTool`, ask-user-question included | in progress |
-| A first run against a real model provider (sign-in, a request, token renewal) | not done; every proof so far used a stand-in |
+| Item                                                                                      | State                                        |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------- |
+| A message sent while the agent is working: steer the running turn, or queue for after it  | in progress                                  |
+| Sub-threads: the agent is told how to start a child thread, and is woken when it finishes | in progress                                  |
+| Tools other plugins register with `bb.agents.registerTool`, ask-user-question included    | in progress                                  |
+| A first run against a real model provider (sign-in, a request, token renewal)             | not done; every proof so far used a stand-in |
 
 ## Follow-ups
 
