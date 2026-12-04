@@ -473,6 +473,7 @@ Returns: `UiPreferenceResponse<Key>`
 
 ```ts
 {
+  bbHarness?: boolean;
   compactExpiredCache?: boolean;
   inlineVisEmbedAssets?: boolean;
   performanceDiagnostics?: boolean;
@@ -483,7 +484,7 @@ Returns: `UiPreferenceResponse<Key>`
 }
 ```
 
-Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; }`
+Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; }`
 
 ## system.updateGeneralSettings
 
