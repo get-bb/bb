@@ -154,3 +154,38 @@ export function getRequestSource(context: {
   }
   return source;
 }
+
+interface CallerAttribution {
+  senderThreadId: string | undefined;
+  originPluginId: string | undefined;
+}
+
+export function attributeToVerifiedCaller(
+  logger: { warn(fields: object, message: string): void },
+  source: RequestSource,
+  claim: CallerAttribution,
+): CallerAttribution {
+  if (
+    source.kind === "agent" &&
+    claim.senderThreadId !== undefined &&
+    claim.senderThreadId !== source.threadId
+  ) {
+    logger.warn(
+      { claimedSenderThreadId: claim.senderThreadId, source },
+      "Request named a sender thread other than the verified caller",
+    );
+    return { ...claim, senderThreadId: source.threadId };
+  }
+  if (
+    source.kind === "plugin" &&
+    claim.originPluginId !== undefined &&
+    claim.originPluginId !== source.pluginId
+  ) {
+    logger.warn(
+      { claimedOriginPluginId: claim.originPluginId, source },
+      "Request named an origin plugin other than the verified caller",
+    );
+    return { ...claim, originPluginId: source.pluginId };
+  }
+  return claim;
+}

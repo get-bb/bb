@@ -239,7 +239,9 @@ prompts, provider or host payloads, or model input.
 
 `threads.spawn` takes `prompt` (a string) or `input` (structured prompt
 inputs) — never both. `threads.spawn` and `threads.fork` auto-fill attribution:
-`origin: "plugin"` and `originPluginId: <your id>` unless you set them. Seeding
+`origin: "plugin"` unless you set another origin, and for that origin
+`originPluginId` is always your id; the server rejects naming another plugin
+by using yours instead. Seeding
 `pluginMetadata` always attributes the new thread to your plugin, overriding an
 explicit `origin` or `originPluginId`. Your `bb.events` handlers get no event
 for a thread your `spawn` or `fork` may have created until that call returns;

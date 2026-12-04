@@ -279,7 +279,7 @@ describe("plugin bb.sdk bind gate", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("preserves no-context spawn and fork attribution", async () => {
+  it("attributes no-context spawns and forks to the calling plugin, even when they name another", async () => {
     const rootDir = await writePlugin(workDir, {
       name: "bb-plugin-metadata-attribution",
       serverSource: `export default function plugin() {}`,
@@ -329,7 +329,7 @@ describe("plugin bb.sdk bind gate", () => {
       });
       expect(requests[1]).toMatchObject({
         origin: "plugin",
-        originPluginId: "legacy-plugin",
+        originPluginId: "metadata-attribution",
       });
 
       await operation({ origin: "sdk" });

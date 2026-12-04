@@ -96,7 +96,10 @@ import {
   scheduleThreadProvisioningAdvance,
 } from "../../services/threads/thread-provisioning.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
-import { getRequestSource } from "../../request-context.js";
+import {
+  attributeToVerifiedCaller,
+  getRequestSource,
+} from "../../request-context.js";
 import {
   requireThreadCommandEnvironment,
   requireThreadHostCommandEnvironment,
@@ -232,16 +235,29 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   const keyedSends = new Map<string, Promise<SendMessageResponse>>();
   post(routes.send, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const attributedPayload = {
+      ...payload,
+      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
+        senderThreadId: payload.senderThreadId,
+        originPluginId: payload.originPluginId,
+      }),
+    };
     const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
     if (key === undefined) {
       return context.json(
-        await acceptThreadSendRequest(deps, { payload, thread }),
+        await acceptThreadSendRequest(deps, {
+          payload: attributedPayload,
+          thread,
+        }),
       );
     }
     const id = `${thread.id} ${key}`;
     let result = keyedSends.get(id);
     if (result === undefined) {
-      result = acceptThreadSendRequest(deps, { payload, thread });
+      result = acceptThreadSendRequest(deps, {
+        payload: attributedPayload,
+        thread,
+      });
       keyedSends.set(id, result);
       result.then(
         () => {
@@ -278,8 +294,13 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.createQueuedMessage, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const { senderThreadId } = attributeToVerifiedCaller(
+      deps.logger,
+      getRequestSource(context),
+      { senderThreadId: payload.senderThreadId, originPluginId: undefined },
+    );
     const queuedMessage = await createQueuedMessageForThread(deps, {
-      payload,
+      payload: { ...payload, senderThreadId },
       thread,
     });
     return context.json(queuedMessage, 201);
