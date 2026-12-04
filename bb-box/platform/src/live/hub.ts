@@ -295,9 +295,11 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           }
           write(":\n\n");
           trailed++;
+          // A timer that ran late (a busy machine) may find the next mark passed too: that
+          // trailer goes out next, in a write of its own, not with a negative delay.
           trailer =
             trailed < trailersMs.length
-              ? setTimeout(trail, trailersMs[trailed]! - quiet)
+              ? setTimeout(trail, Math.max(0, trailersMs[trailed]! - quiet))
               : undefined;
         };
         const send = (text: string) => {
