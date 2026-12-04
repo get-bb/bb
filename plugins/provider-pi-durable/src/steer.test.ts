@@ -365,6 +365,41 @@ describe("a message for a turn that is running", () => {
     ).toHaveLength(1);
   });
 
+  it("withdraws a waiting steer with the work bb no longer waits for after a restart, so the model never reads a message bb did not show", async () => {
+    const first = await started();
+    await say(first, '/tool wait {"seconds":30}', "creq_first");
+    await until("the tool to run", () => toolRunning(first));
+    await steer(first, "bb gave up on this", "creq_steer");
+    seam().crashOnClose = true;
+    await first.bridge.dispose?.();
+    seam().crashOnClose = false;
+
+    const second = boot();
+    await expect(
+      second.bridge.recoverThreads?.({ threads: [] }),
+    ).resolves.toEqual({ inFlight: [] });
+    await until("the leftover work to stop", async () => {
+      const inspection = await (
+        await second.harness.current()
+      ).inspect(PI_CONTEXT);
+      return (
+        inspection.tasks.length === 0 && inspection.submissions.length === 0
+      );
+    });
+    expect(second.logs.join("\n")).toContain(
+      `thread ${THREAD} had work in the agent's storage that bb no longer waits for`,
+    );
+    await say(second, "a fresh start", "creq_next");
+    await until("the next turn", () => count(second, "turn.boundary") === 1);
+    expect(outline(second)).toEqual([
+      "accepted creq_next",
+      "open",
+      "said echo: a fresh start",
+      "boundary completed",
+    ]);
+    expect(await entryKinds(second)).not.toContain(STEER_ENTRY_KIND);
+  }, 30_000);
+
   it("emits a recovered turn that was already steered from its start, with the steer once in its place", async () => {
     const first = await started();
     await say(first, '/tool wait {"seconds":2}', "creq_first");

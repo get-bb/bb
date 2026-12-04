@@ -21,117 +21,26 @@ import {
   storedRows,
   waitFor,
   waitForStatus,
-  type StoredRow,
 } from "../helpers/server-placed.js";
+import {
+  acceptedAt,
+  completedAt,
+  queued,
+  requestOf,
+  sendAs,
+  textOf,
+  timeline,
+  toolRunning,
+  userTexts,
+  type NestedRow,
+  type QueuedMessage,
+} from "../helpers/steer.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
 
 const SLOW = 30_000;
-
-interface TimelineRow {
-  kind: string;
-  role?: string;
-  text?: string;
-  initiator?: string;
-  systemMessageKind?: string;
-  turnRequest?: { kind: string; status: string };
-}
-
-interface NestedRow extends TimelineRow {
-  children?: NestedRow[] | null;
-}
-
-interface Timeline {
-  rows: TimelineRow[];
-  pendingSteers: TimelineRow[];
-}
-
-interface QueuedMessage {
-  id: string;
-  updatedAt: number;
-  content: { type: string; text?: string }[];
-  state: string;
-  waitingOn: { kind: string } | null;
-}
-
-type SendResult =
-  | { delivery: "sent"; messageSequence: number | null }
-  | { delivery: "queued"; queuedMessage: QueuedMessage };
-
-function timeline(harness: TestAppHarness, threadId: string) {
-  return api<Timeline>(harness, "GET", `/threads/${threadId}/timeline`);
-}
-
-function sendAs(
-  harness: TestAppHarness,
-  threadId: string,
-  mode: string,
-  text: string,
-) {
-  return api<SendResult>(harness, "POST", `/threads/${threadId}/send`, {
-    input: textInput(text),
-    mode,
-  });
-}
-
-function queued(harness: TestAppHarness, threadId: string) {
-  return api<QueuedMessage[]>(
-    harness,
-    "GET",
-    `/threads/${threadId}/queued-messages`,
-  );
-}
-
-function textOf(message: QueuedMessage): string {
-  return message.content.map((item) => item.text ?? "").join("");
-}
-
-function requestOf(rows: StoredRow[], text: string): StoredRow {
-  const row = rows.find(
-    (candidate) =>
-      candidate.type === "client/turn/requested" &&
-      JSON.stringify(candidate.data.input).includes(text),
-  );
-  if (row === undefined) {
-    throw new Error(`no request for "${text}" was stored`);
-  }
-  return row;
-}
-
-function acceptedAt(rows: StoredRow[], requestId: unknown): number[] {
-  return rows.flatMap((row, index) =>
-    row.type === "turn/input/accepted" && row.data.clientRequestId === requestId
-      ? [index]
-      : [],
-  );
-}
-
-function completedAt(
-  rows: StoredRow[],
-  matches: (item: Record<string, unknown>) => boolean,
-): number {
-  return rows.findIndex(
-    (row) =>
-      row.type === "item/completed" &&
-      matches(row.data.item as Record<string, unknown>),
-  );
-}
-
-function userTexts(view: Timeline): string[] {
-  return view.rows
-    .filter((row) => row.kind === "conversation" && row.role === "user")
-    .map((row) => String(row.text));
-}
-
-function toolRunning(harness: TestAppHarness, threadId: string): boolean {
-  return storedRows(harness, threadId).some(
-    (row) =>
-      row.type === "item/toolCall/progress" &&
-      String(row.data.message).startsWith("waited 1s"),
-  );
-}
 
 const DIRECT_WORK = [
   toolLine("wait", { seconds: 3 }),

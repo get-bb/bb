@@ -395,6 +395,18 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           args.stopLeftover?.(task.record.memos);
         }
       }
+      for (const submission of inspection.submissions) {
+        if (
+          submission.conversationId === conversationId &&
+          submission.status === "queued"
+        ) {
+          await harness.abortSubmission(
+            submission.id,
+            PI_CONTEXT,
+            conversationId,
+          );
+        }
+      }
       const conversation = await harness.conversation(
         conversationId,
         PI_CONTEXT,
