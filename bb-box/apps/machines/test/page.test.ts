@@ -17,6 +17,7 @@ import { machinesApp, stopDaemons } from "./helpers.ts";
 let platform: Running;
 let browser: Browser;
 let ada: Page;
+let bea: Page;
 
 const frame = (page: Page): FrameLocator => page.frameLocator("iframe.app-frame");
 
@@ -31,6 +32,17 @@ beforeAll(async () => {
   await ada.getByLabel("Password").fill("correct horse");
   await ada.getByRole("button", { name: "Create account" }).click();
   await ada.getByRole("navigation", { name: "Apps" }).waitFor();
+  // Bea, a member with no computer, by an invitation link.
+  await ada.goto(`${platform.url}/settings`);
+  await ada.getByRole("button", { name: "Create an invitation link" }).click();
+  const link = await ada.getByLabel("Invitation link").inputValue();
+  bea = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await bea.goto(link);
+  await bea.getByLabel("Name").fill("Bea Hopper");
+  await bea.getByLabel("Email").fill("bea@example.com");
+  await bea.getByLabel("Password").fill("correct horse");
+  await bea.getByRole("button", { name: "Create account" }).click();
+  await bea.getByRole("navigation", { name: "Apps" }).waitFor();
 });
 
 afterAll(async () => {
@@ -59,5 +71,48 @@ describe("Machines' page", () => {
       .evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBe(0);
     await ada.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("an empty list is a quiet line with a row's room round it, not a squashed pill", async () => {
+    // Bea has none: one quiet line in the box, with a row's room round it, not a squashed pill.
+    await bea.goto(`${platform.url}/a/machines/`);
+    const empty = frame(bea).getByText("No computers yet", { exact: false });
+    await empty.waitFor({ timeout: 30_000 });
+    // Where its words are drawn (not its element), against the box round it.
+    const { line, box } = await empty.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const words = range.getBoundingClientRect();
+      const round = element.closest(".bbx-group-box")!.getBoundingClientRect();
+      return {
+        line: { x: words.x, y: words.y, height: words.height },
+        box: { x: round.x, y: round.y, height: round.height },
+      };
+    });
+    expect(line.y - box.y).toBeGreaterThanOrEqual(10);
+    expect(box.y + box.height - (line.y + line.height)).toBeGreaterThanOrEqual(10);
+    expect(line.x - box.x).toBeGreaterThanOrEqual(12);
+  });
+
+  test("the server's own computer says what it is, not that someone paired it", async () => {
+    await ada.goto(`${platform.url}/a/machines/`);
+    const server = frame(ada).locator('[data-machine-row="server"]');
+    await server.waitFor({ timeout: 30_000 });
+    await expect.poll(async () => (await server.textContent()) ?? "").toContain("home ");
+    expect(await server.textContent()).not.toContain("Paired on");
+    expect(await server.textContent()).toContain("The computer bb box runs on");
+  });
+
+  test("the Share dialog says what sharing lets others do in a person's words, without daemon", async () => {
+    await ada.goto(`${platform.url}/a/machines/`);
+    const server = frame(ada).locator('[data-machine-row="server"]');
+    await server.waitFor({ timeout: 30_000 });
+    await server.getByRole("button", { name: "Share server" }).click();
+    const dialog = frame(ada).locator('[data-share-dialog="server"]');
+    await dialog.waitFor();
+    const said = (await dialog.textContent()) ?? "";
+    expect(said).toContain("as the user its program was started by");
+    expect(said).not.toMatch(/daemon/i);
+    await dialog.getByRole("button", { name: "Done" }).click();
   });
 });

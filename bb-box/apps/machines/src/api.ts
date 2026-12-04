@@ -25,7 +25,8 @@ const machine = s.object({
   sharedWith: s.array(s.string()),
   /**
    * What sharing it means, in words for a page to show beside the choice: commands from the
-   * threads of whoever it is shared with run there as the user its daemon runs as.
+   * threads of whoever it is shared with run there as the user its program was started by. In a
+   * person's words: no "daemon".
    */
   sharing: s.string(),
   readOnly: s.boolean(),

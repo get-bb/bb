@@ -39,6 +39,13 @@ export const addedOn = (createdAt: number): string =>
     day: "numeric",
   });
 
+/**
+ * How a computer came to be here: the day it was paired, or for the server's own, which nobody
+ * paired (Machines enrolls it as bb box starts), what it is.
+ */
+export const cameInWords = (machine: Pick<Machine, "server" | "createdAt">): string =>
+  machine.server ? "The computer bb box runs on" : `Paired on ${addedOn(machine.createdAt)}`;
+
 /** What its daemon said it can do, as one line; null before it has connected once. */
 export function capabilitiesInWords(machine: Machine): string | null {
   if (machine.home === null) return null;

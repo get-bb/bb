@@ -30,7 +30,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import type { MachinesApi } from "../api.ts";
 import {
-  addedOn,
+  cameInWords,
   capabilitiesInWords,
   NAME_HINT,
   nameOf,
@@ -177,7 +177,7 @@ export function Computers({
                 }
                 lines={[
                   whereInWords(machine),
-                  `Paired on ${addedOn(machine.createdAt)}`,
+                  cameInWords(machine),
                   machine.readOnly
                     ? "Threads can read files here but not change them or run commands."
                     : capabilitiesInWords(machine),
