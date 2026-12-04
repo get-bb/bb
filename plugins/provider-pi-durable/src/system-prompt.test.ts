@@ -35,9 +35,20 @@ describe("the server agent's system prompt", () => {
       expect(prompt).toContain("`codemode`");
       expect(prompt).toContain("`tools.bb` calls bb itself");
       expect(prompt).toContain("A script survives a restart of the server");
+      expect(prompt).toContain(
+        "start a thread under this one from a script: `tools.bb` with the method `threads.spawn` and `parentThreadId` set to this thread's own id",
+      );
+      expect(prompt).toContain("do not wait for it and do not poll it");
     }
     const direct = systemPromptFor("direct");
-    for (const absent of ["codemode", "script", "bb-sdk"]) {
+    for (const absent of [
+      "codemode",
+      "script",
+      "bb-sdk",
+      "threads.spawn",
+      "parentThreadId",
+      "thread under this one",
+    ]) {
       expect(direct, absent).not.toContain(absent);
     }
     expect(direct).not.toMatch(/tools\.\w/u);

@@ -32,6 +32,9 @@ const SCRIPTS = `Scripts
 - There is no file system, network or timer inside a script: everything goes through \`tools\`.
 - \`tools.bb\` calls bb itself: threads, projects, machines, environments, plugins, skills and settings, as \`await tools.bb({ method: "threads.list", args: { ... } })\`. It exists only inside a script. The names and arguments are in the skill "${BB_SKILL_NAME}": read it before the first call, then the page of the area you need. \`{ method: "self" }\` returns this thread's own \`{ threadId, projectId }\`. The calls have the reach of bb's owner and nothing asks before a delete, so change only what the task is about.`;
 
+const CHILD_THREADS = `Threads under this one
+To hand a piece of work to another agent, start a thread under this one from a script: \`tools.bb\` with the method \`threads.spawn\` and \`parentThreadId\` set to this thread's own id. bb sends you a message in this thread when that thread finishes, fails or is stuck on a question, with what it said, whether you are working or idle by then. So do not wait for it and do not poll it: go on with other work, or end your turn.`;
+
 const SKILLS = `Skills
 A skill is a set of instructions for one kind of task: read it before doing that task. \`skill\` with no arguments lists the skills and where the files of each are; with \`name\` it returns one's text, and with \`name\` and \`file\` another of its files. Files marked "${INSTRUCTIONS_ONLY}" are on no machine you can reach: use the text, and do not try to run them. A project's own skills live in .bb/skills of its checkout: pass \`machine\` and \`directory\` to see them.`;
 
@@ -43,6 +46,7 @@ export function systemPromptFor(mode: CodeMode): string {
     CALLING[mode],
     MACHINES,
     mode === "direct" ? null : SCRIPTS,
+    mode === "direct" ? null : CHILD_THREADS,
     SKILLS,
     HOW,
   ]
