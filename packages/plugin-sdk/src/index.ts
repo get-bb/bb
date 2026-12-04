@@ -12,6 +12,8 @@ export * from "./backend-contract.js";
 export type {
   PluginProviderPlacement as experimental_PluginProviderPlacement,
   PluginServerBridge as experimental_PluginServerBridge,
+  PluginServerBridgeAttachment as experimental_PluginServerBridgeAttachment,
+  PluginServerBridgeAttachmentRequest as experimental_PluginServerBridgeAttachmentRequest,
   PluginServerBridgeFactory as experimental_PluginServerBridgeFactory,
   PluginServerBridgeHost as experimental_PluginServerBridgeHost,
   PluginServerBridgeInteractionRequest as experimental_PluginServerBridgeInteractionRequest,

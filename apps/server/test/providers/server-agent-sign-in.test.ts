@@ -204,6 +204,7 @@ describe("the server agent: signing in to model providers", () => {
 
   function thread(prompt: string, model: string | undefined, extra = {}) {
     return createServerPlacedThread(harness, PROVIDER_ID, prompt, {
+      title: "Stand-in requests are turns only",
       ...(model === undefined ? {} : { model }),
       ...extra,
     });
@@ -808,6 +809,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",
@@ -851,7 +853,7 @@ describe("the server agent: signing in to model providers", () => {
         tools: (body?.tools ?? []).map((tool) => tool.name).sort(),
       };
     };
-    const inScripts = /Available: ([a-z, ]+)\./u
+    const inScripts = /Available: ([a-z_, ]+)\./u
       .exec(JSON.stringify(standIn.requests[1]?.body.messages))?.[1]
       ?.split(", ")
       .sort();
@@ -861,6 +863,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",
@@ -875,6 +878,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "save_attachment",
       "skill",
       "wait",
       "write",

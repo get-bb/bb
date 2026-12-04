@@ -1,5 +1,7 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { aiServiceDeclaration } from "./src/ai-service.js";
+import { createAttachments } from "./src/attachments.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
 import { largeWindowOverrides } from "./src/compact-at.js";
@@ -51,6 +53,7 @@ export default function plugin(bb: BbPluginApi): void {
     providers: signIns.providers,
     store: signIns.store,
   });
+  bb.experimental_aiServices.register(aiServiceDeclaration(agentModels));
   const stops = createStopLedger();
   const settings = bb.settings.define(codeModeSettings);
   const scripts = createScriptLedger();
@@ -59,7 +62,12 @@ export default function plugin(bb: BbPluginApi): void {
   const hostClient = bb.hosts.experimental_client({
     contract: machineHostContract,
   });
+  const attachments = createAttachments({
+    threadOf: (conversationId) => threadOf(conversationId),
+    models: () => agentModels.models,
+  });
   const machineTools = createMachineTools({
+    attachments,
     client: hostClient,
     machines,
     stops,
@@ -105,6 +113,7 @@ export default function plugin(bb: BbPluginApi): void {
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),
+    hooks: [attachments.hook],
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
@@ -148,6 +157,7 @@ export default function plugin(bb: BbPluginApi): void {
         log,
       });
       harnesses.add(server);
+      attachments.use(host);
       const bridge: PiBridge = createPiBridge({
         harness: server,
         host,
@@ -163,6 +173,7 @@ export default function plugin(bb: BbPluginApi): void {
           contextWindowOf: agentModels.contextWindowOf,
         },
         nested,
+        messageFor: attachments.messageFor,
         pluginTools: createPluginTools({
           callTool: (request) => host.callTool(request),
           threadOf: (conversationId) => server.threadOf(conversationId),

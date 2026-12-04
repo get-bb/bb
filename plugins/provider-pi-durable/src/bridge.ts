@@ -21,6 +21,7 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
+import type { MessageOf } from "./attachments.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
@@ -71,6 +72,7 @@ export interface PiBridgeArgs {
   nested?: NestedCalls;
   pluginTools?: PluginTools;
   agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
+  messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
 }
 
 export interface TurnAgentInput {
@@ -104,14 +106,6 @@ function contextWindowFor(model: ModelRef): number | null {
 
 function promptText(input: TurnStartParams["input"]): string {
   return input.map((item) => (item.type === "text" ? item.text : "")).join("");
-}
-
-function piInputFor(params: TurnStartParams) {
-  return {
-    type: "input" as const,
-    content: promptText(params.input),
-    requestId: params.clientRequestId,
-  };
 }
 
 function toRunView(view: ConversationView): RunView {
@@ -183,6 +177,18 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     }));
   const windowOf = args.agent?.contextWindowOf ?? contextWindowFor;
   let disposed = false;
+
+  async function piInputFor(params: TurnStartParams, model: ModelRef) {
+    const message = await args.messageFor?.(params, model);
+    return {
+      input: {
+        type: "input" as const,
+        content: message?.content ?? promptText(params.input),
+        requestId: params.clientRequestId,
+      },
+      warnings: message?.warnings ?? [],
+    };
+  }
 
   function presentersOf(
     conversationId: ConversationId,
@@ -449,11 +455,12 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         `The conversation of thread ${params.threadId} is not in this server's storage`,
       );
     }
+    const message = await piInputFor(params, settingsFor(params.options).model);
     for (let attempt = 0; attempt < STEER_ATTEMPTS; attempt += 1) {
       try {
         await conversation.submit(
           {
-            ...piInputFor(params),
+            ...message.input,
             whenBusy: "steer",
             whenIdle: "reject",
             onAbort: "keep",
@@ -464,6 +471,16 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           },
           PI_CONTEXT,
         );
+        if (message.warnings.length > 0) {
+          host.emit(
+            params.threadId,
+            message.warnings.map((warning) => ({
+              kind: "provider.warning" as const,
+              ...warning,
+              vouchedTurn: true,
+            })),
+          );
+        }
         return;
       } catch (error) {
         if (!isNamed(error, "ConversationIdle")) {
@@ -527,9 +544,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         PI_CONTEXT,
       );
       await args.pluginTools?.remember(await server.current(), conversation);
+      const message = await piInputFor(params, model);
       const submission = await conversation.submit(
         {
-          ...piInputFor(params),
+          ...message.input,
           whenBusy: "reject",
         },
         PI_CONTEXT,
@@ -549,6 +567,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           presenterFor: presentersOf(conversation.id),
           startEntryId: record.entry,
           nested: args.nested?.of(conversation.id),
+          warnings: message.warnings,
         }),
         startEntryId: record.entry,
       });

@@ -17,6 +17,7 @@ describe("the server agent's system prompt", () => {
         "inside the bb server itself",
         "`machines` lists them",
         "take a required `machine`",
+        "`save_attachment` puts one on a machine",
         "`skill` with no arguments lists the skills",
         "Work the way a careful engineer would",
       ]) {
@@ -74,8 +75,8 @@ describe("the server agent's system prompt", () => {
 
   it("is short", () => {
     expect(systemPromptFor("direct").length).toBeLessThan(1_800);
-    expect(systemPromptFor("code-only").length).toBeLessThan(3_800);
-    expect(systemPromptFor("both").length).toBeLessThan(3_800);
+    expect(systemPromptFor("code-only").length).toBeLessThan(3_900);
+    expect(systemPromptFor("both").length).toBeLessThan(3_900);
   });
 
   it("adds a paragraph on plugin tools only for a thread that has some, and what bb sends as instructions after its own text", () => {

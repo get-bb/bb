@@ -112,6 +112,29 @@ export interface PluginServerBridgeToolCallRequest {
   signal?: AbortSignal;
 }
 
+/** A file attached to a message of a thread, asked for by its input's
+ * `path`. */
+export interface PluginServerBridgeAttachmentRequest {
+  threadId: string;
+  /** The `path` of a `localImage` or `localFile` input item that is not on a
+   * machine. */
+  path: string;
+  /** Read from this byte on; 0 when absent. */
+  offset?: number;
+  /** Read at most this many bytes; the rest of the file when absent. */
+  length?: number;
+}
+
+export interface PluginServerBridgeAttachment {
+  /** The name the file had when it was attached. */
+  name: string;
+  mimeType: string | null;
+  /** The size of the whole file. */
+  sizeBytes: number;
+  /** The bytes asked for. */
+  bytes: Uint8Array;
+}
+
 /**
  * What core hands a server-placed bridge. The directions a host bridge writes
  * to stdout arrive here as function calls.
@@ -133,6 +156,13 @@ export interface PluginServerBridgeHost {
   /** Say that what `listModels` answers has changed, so that open model
    * pickers ask again. */
   modelsChanged(): void;
+  /** The bytes of a file attached to one of the thread's messages. A host
+   * bridge finds such a file on its machine; a server bridge has none, so
+   * core reads it from where it keeps attachments. Rejects for a path that
+   * is not an attachment of the thread's project. */
+  readAttachment(
+    request: PluginServerBridgeAttachmentRequest,
+  ): Promise<PluginServerBridgeAttachment>;
 }
 
 /**
