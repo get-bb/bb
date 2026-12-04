@@ -158,13 +158,17 @@ function improveFlowchartLabelContrast(container: HTMLDivElement) {
     property: "color" | "fill";
     color: "black" | "white";
   }[] = [];
-  for (const node of flowchart.querySelectorAll("g.node")) {
-    const shape = node.querySelector<SVGElement>(".label-container[style]");
+  for (const group of flowchart.querySelectorAll("g.node, g.cluster")) {
+    const shape = group.querySelector<SVGElement>(
+      group.classList.contains("cluster")
+        ? ":scope > rect[style]"
+        : ".label-container[style]",
+    );
     if (!shape?.style.fill) continue;
 
     const label =
-      node.querySelector<HTMLElement>("foreignObject .nodeLabel") ??
-      node.querySelector<SVGTextElement>(".label text");
+      group.querySelector<HTMLElement>("foreignObject .nodeLabel") ??
+      group.querySelector<SVGTextElement>(":is(.label, .cluster-label) text");
     if (!label) continue;
     const property = label instanceof HTMLElement ? "color" : "fill";
     if (label.style.getPropertyValue(property)) continue;
