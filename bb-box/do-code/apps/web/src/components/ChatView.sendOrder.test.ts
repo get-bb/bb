@@ -55,3 +55,16 @@ describe("ChatView's send", () => {
     expect(body.match(/\bgiveBackStable\(/gu)).toHaveLength(2);
   });
 });
+
+describe("ChatView's Resume", () => {
+  it("lets a held queue go and sends nothing of its own then (resumeThread.ts)", () => {
+    const start = source.indexOf("const onResume = async () => {");
+    expect(start).toBeGreaterThan(-1);
+    const body = source.slice(start, source.indexOf("\n  const on", start + 1));
+    // It sent "Continue where you left off." as the person's words, then let the held queue go:
+    // four messages for three. How it resumes is resumeThread's, tested there.
+    expect(body).not.toContain("Continue where you left off.");
+    expect(body).toMatch(/\bhowToResume\(\{ resumableRunId, hasHeldQueuedRuns \}\)/u);
+    expect(body).toMatch(/\bresumeThread\(how,/u);
+  });
+});

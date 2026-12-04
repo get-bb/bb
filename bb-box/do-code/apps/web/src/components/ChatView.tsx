@@ -18,6 +18,7 @@ import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { flag, sendLine, type Flag, type Pressed } from "./chat/sendWhenFree";
 import { giveBackToComposer, type GivenBack } from "./chat/giveBack"; // do-code
+import { howToResume, resumeThread } from "./chat/resumeThread"; // do-code
 import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
@@ -3954,9 +3955,10 @@ export default function ChatView(props: ChatViewProps) {
   }, [activeThreadId, composerRef]);
 
   const onResume = async () => {
+    const how = howToResume({ resumableRunId, hasHeldQueuedRuns });
     if (
       !activeThread ||
-      (resumableRunId === null && !hasHeldQueuedRuns) ||
+      how === null ||
       isSendBusy ||
       isResuming ||
       isConnecting ||
@@ -3970,24 +3972,22 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef.current = true;
     setResumingThreadKeys((current) => new Set(current).add(routeThreadKey));
     setThreadError(threadId, null);
-    // Commands settle into a result, so this always runs.
-    const resume = async () => {
-      if (resumableRunId === null) {
-        return resumeThreadQueue({ threadId });
-      }
-      const model = composerRef.current?.getSendContext().model;
-      const turnResult = await sendToThread({
-        threadId,
-        messageId: newMessageId(),
-        text: "Continue where you left off.",
-        attachments: [],
-        delivery: "auto",
-        ...(model ? { model } : {}),
-      });
-      if (turnResult._tag === "Failure" || !hasHeldQueuedRuns) return turnResult;
-      return resumeThreadQueue({ threadId });
-    };
-    const result = await resume();
+    // Commands settle into a result, so this always runs. A held queue is let go and nothing
+    // more: its first message starts the run (resumeThread).
+    const result = await resumeThread(how, {
+      letQueueGo: () => resumeThreadQueue({ threadId }),
+      continueRun: (text) => {
+        const model = composerRef.current?.getSendContext().model;
+        return sendToThread({
+          threadId,
+          messageId: newMessageId(),
+          text,
+          attachments: [],
+          delivery: "auto",
+          ...(model ? { model } : {}),
+        });
+      },
+    });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
