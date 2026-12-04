@@ -3473,8 +3473,8 @@ export class ThreadActor implements Actor {
         const outcome = part(state.outcome);
         return {
           id: row.id,
-          // The column holds the kind as JSON text; the record has it plain.
-          kind: text(whole.kind, 80) ?? row.kind.replace(/^"|"$/g, ""),
+          // pi-durable 1.8.0 keeps the column as plain text, as the record has it.
+          kind: text(whole.kind, 80) ?? row.kind,
           status: row.status,
           abortRequested: row.abort_requested === 1,
           background: row.background === 1,
