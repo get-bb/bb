@@ -1779,17 +1779,22 @@ code {
   text-decoration: none;
 }
 
-/* File links are Chips and own their color and focus ring. */
+/* do-code: a link is the text's own ink, underlined (no blue in bb box), and its globe with it.
+   File links are Chips and own their color and focus ring. */
 .chat-markdown a:not(.chat-markdown-file-link) {
-  color: var(--info-foreground);
+  color: inherit;
+}
+
+.chat-markdown a:not(.chat-markdown-file-link, [data-markdown-image-link]) {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
 }
 
 .chat-markdown a:not(.chat-markdown-file-link, [data-markdown-image-link]):hover,
 .chat-markdown a:not(.chat-markdown-file-link, [data-markdown-image-link]):focus-visible {
-  background-image: radial-gradient(circle, currentcolor 0.75px, transparent 1px);
-  background-position: left bottom;
-  background-repeat: repeat-x;
-  background-size: 4px 2px;
+  text-decoration-color: currentcolor;
 }
 
 :is(.chat-markdown, .composer-tiptap) blockquote {

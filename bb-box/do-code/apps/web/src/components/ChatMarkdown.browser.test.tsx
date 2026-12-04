@@ -490,6 +490,27 @@ describe("ChatMarkdown favicon privacy", () => {
   });
 });
 
+// do-code: no blue in bb box. A link in a message is the text's own ink, underlined, in light and
+// dark, and so is the globe beside it.
+describe("ChatMarkdown links", () => {
+  it.each(["light", "dark"])("are ink and underlined, globe too, in %s", async (mode) => {
+    setup();
+    document.documentElement.classList.toggle("dark", mode === "dark");
+    try {
+      await using screen = await renderText("See [the docs](http://localhost:3000/docs) here.");
+      const paragraph = screen.container.querySelector("p")!;
+      const link = screen.container.querySelector("a")!;
+      const globe = link.querySelector("svg")!;
+      expect(globe).not.toBeNull();
+      const ink = getComputedStyle(paragraph).color;
+      expect([getComputedStyle(link).color, getComputedStyle(globe).color]).toEqual([ink, ink]);
+      expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
+  });
+});
+
 describe("ChatMarkdown streaming", () => {
   it("runs only a complete single-line shell block after a click", async () => {
     setup();
