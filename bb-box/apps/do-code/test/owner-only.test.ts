@@ -4,7 +4,10 @@
  * workspace models, the server's credentials, thread behaviour, the server's tool rules, usage,
  * worktree rules) and another person's schedule, called by a member, is refused, and nothing
  * changes. What a member keeps for herself (her memory, her skills, her rules, her credentials,
- * her model sign-ins) is hers to change. Ada is the owner, Bea a member.
+ * her model sign-ins) is hers to change. Ada is the owner, Bea a member. The list is checked
+ * against every operation the workspace's Settings pages call (web `lib/doors.generated.ts`):
+ * what they call and this app does not serve (connectors, API tokens, webhooks, MCP clients) is
+ * refused to everyone, and is not here.
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -82,6 +85,9 @@ test("a member is refused every change of what the owner keeps for everyone, and
     // Settings, Workspace models: the server's sign-ins.
     ["modelAccess.setKey", { scope: "workspace", provider: "anthropic", key: "sk-bea" }],
     ["modelAccess.startSignIn", { scope: "workspace", provider: "anthropic", kind: "key" }],
+    // The step a sign-in under way has come to, which the page reads while it waits: a read,
+    // but it carries the sign-in's link and code, so it is the owner's alone as well.
+    ["modelAccess.signIn", { scope: "workspace", provider: "anthropic" }],
     ["modelAccess.completeSignIn", { scope: "workspace", provider: "anthropic", code: "x" }],
     ["modelAccess.cancelSignIn", { scope: "workspace", provider: "anthropic" }],
     ["modelAccess.signOut", { scope: "workspace", provider: "anthropic" }],
