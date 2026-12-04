@@ -23,13 +23,17 @@ import {
   setPluginSettingsValues,
 } from "../../src/data/plugin-storage.js";
 import {
-  markInstalledPluginRemoved,
+  deleteInstalledPlugin,
   setInstalledPluginLastFailure,
   upsertInstalledPlugin,
   type PluginExactResolution,
   type PluginProvenance,
   type PluginSourceIntent,
 } from "../../src/data/plugins.js";
+import {
+  recordUserPluginRemoval,
+  upsertPluginSourceInstall,
+} from "../../src/data/plugin-source-installs.js";
 import { createThread, getThread } from "../../src/data/threads.js";
 import type { HistoryFixture } from "../../src/history-fixture.js";
 import { noopNotifier } from "../../src/notifier.js";
@@ -356,7 +360,6 @@ function seedPlugins(
       rootDir: active?.path ?? rootDirOf(spec),
       version: active?.npmResolvedVersion ?? "1.0.0",
       enabled: index % 9 !== 4,
-      enabledFollowsDefault: spec.provenance.kind === "builtin",
     });
     if (index % 13 === 6) {
       setInstalledPluginLastFailure(db, spec.id, {
@@ -681,7 +684,22 @@ export function seedPluginsWorld(
       .filter((spec) => spec.sourceIntent.kind === "npm")
       .map((spec) => spec.id);
     const removed = npmIds.slice(-scaled(5, scale));
-    for (const id of removed) markInstalledPluginRemoved(db, id);
+    for (const id of removed) {
+      deleteInstalledPlugin(db, id);
+      recordUserPluginRemoval(db, id, seededAt);
+    }
+    for (const spec of specs) {
+      if (spec.sourceIntent.kind !== "builtin") continue;
+      upsertPluginSourceInstall(db, {
+        pluginId: spec.id,
+        sourceId: "bb",
+        sourceName: "bb",
+        installedBy: spec.provenance.kind === "builtin" ? "source" : "user",
+        releaseIntegrity: null,
+        releaseCommit: null,
+        updatedAt: seededAt,
+      });
+    }
     const pathIds = specs
       .filter((spec) => spec.sourceIntent.kind === "path")
       .map((spec) => spec.id);

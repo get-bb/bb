@@ -49,7 +49,6 @@ async function execute(
           rootDir: request.rootDir,
           version: "0.1.0",
           enabled: true,
-          enabledFollowsDefault: false,
           provenance: { kind: "direct" },
           sourceIntent: {
             kind: "git",

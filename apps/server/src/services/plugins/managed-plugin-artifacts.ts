@@ -14,6 +14,7 @@ import {
   type PluginArtifactRow,
   type PluginExactResolution,
   type PluginGitSelector,
+  type PluginInstalledBy,
   type PluginProvenance,
   type PluginSourceIntent,
 } from "@bb/db";
@@ -53,6 +54,7 @@ import {
 } from "./install-sources.js";
 import { readPluginManifest, type PluginManifest } from "./manifest.js";
 import type { PluginServiceDeps } from "./plugin-service-internal.js";
+import type { PluginStabilization } from "./plugin-activation.js";
 import { logPluginBuildWarnings, type PluginEventLog } from "./plugin-log.js";
 import {
   createNpmResolverRun,
@@ -73,7 +75,16 @@ export interface InstallRegistrationIdentity {
   sourceIntent: PluginSourceIntent;
 }
 
+export interface PluginOfferedBy {
+  sourceId: string;
+  sourceName: string;
+  installedBy: PluginInstalledBy;
+  releaseIntegrity: string | null;
+  releaseCommit: string | null;
+}
+
 export interface RegisterInstalledArgs extends InstallRegistrationIdentity {
+  offeredBy: PluginOfferedBy | null;
   rootDir: string;
   source: string;
   exactResolution: PluginExactResolution;
@@ -86,6 +97,7 @@ export interface RegisterInstalledArgs extends InstallRegistrationIdentity {
 
 export interface InstallContext {
   provenance: PluginProvenance;
+  offeredBy: PluginOfferedBy | null;
   expectedPluginId?: string;
   expectedGitCommit?: string;
   npmRegistry?: string;
@@ -95,6 +107,7 @@ export interface InstallContext {
 
 interface ActivateManagedUpdateArgs {
   row: InstalledPluginRow;
+  stabilization: PluginStabilization;
   rootDir: string;
   manifest: PluginManifest;
   source: string;
@@ -470,6 +483,7 @@ export function createManagedPluginArtifacts(
   } = context;
   const directInstallContext: InstallContext = {
     provenance: { kind: "direct" },
+    offeredBy: null,
   };
 
   function npmResolverRun(listedRegistry: string | undefined) {
@@ -1044,6 +1058,7 @@ export function createManagedPluginArtifacts(
         const reusable = await reusableArtifact(existingArtifact, targetRoot);
         if (reusable !== undefined) {
           return registerInstalled({
+            offeredBy: context.offeredBy,
             rootDir: targetRoot,
             source,
             ...cachedRegistrationIdentity,
@@ -1115,6 +1130,7 @@ export function createManagedPluginArtifacts(
           resetExisting: true,
         });
         return await registerInstalled({
+          offeredBy: context.offeredBy,
           rootDir: stagedTargetRoot,
           source,
           ...stagedRegistrationIdentity,
@@ -1267,6 +1283,7 @@ export function createManagedPluginArtifacts(
       const reusable = await reusableArtifact(existingArtifact, prefix);
       if (reusable !== undefined) {
         return await registerInstalled({
+          offeredBy: context.offeredBy,
           rootDir,
           source,
           ...registrationIdentity,
@@ -1336,6 +1353,7 @@ export function createManagedPluginArtifacts(
           resetExisting: true,
         });
         return await registerInstalled({
+          offeredBy: context.offeredBy,
           rootDir,
           source,
           ...registrationIdentity,
@@ -1373,6 +1391,7 @@ export function createManagedPluginArtifacts(
     row: InstalledPluginRow;
     commit: string;
     promote: boolean;
+    stabilization: PluginStabilization;
     activationSelector?: PluginGitSelector;
     activationSource?: string;
     artifactLocked?: boolean;
@@ -1451,6 +1470,7 @@ export function createManagedPluginArtifacts(
         });
       }
       await activateManagedUpdate({
+        stabilization: args.stabilization,
         row: args.row,
         rootDir: targetRoot,
         manifest,
@@ -1575,6 +1595,7 @@ export function createManagedPluginArtifacts(
           resetExisting: true,
         });
         await activateManagedUpdate({
+          stabilization: args.stabilization,
           row: args.row,
           rootDir: targetRoot,
           manifest,
@@ -1650,6 +1671,7 @@ export function createManagedPluginArtifacts(
       if (reusable !== undefined) {
         const manifest = await readPluginManifest(targetRoot);
         await activateManagedUpdate({
+          stabilization: "await",
           row: args.row,
           rootDir: targetRoot,
           manifest,
@@ -1721,6 +1743,7 @@ export function createManagedPluginArtifacts(
           resetExisting: false,
         });
         await activateManagedUpdate({
+          stabilization: "await",
           row: args.row,
           rootDir: targetRoot,
           manifest,

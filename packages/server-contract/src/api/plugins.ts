@@ -228,6 +228,12 @@ export type PluginCapabilitySummary = z.infer<
   typeof pluginCapabilitySummarySchema
 >;
 
+export const installedPluginOfferedBySchema = z.object({
+  sourceId: z.string(),
+  sourceName: z.string(),
+  installedBy: z.enum(["source", "user"]),
+});
+
 export const installedPluginSchema = z.object({
   id: z.string(),
   source: z.string(),
@@ -237,6 +243,7 @@ export const installedPluginSchema = z.object({
   isOrphanedBuiltin: z.boolean(),
   catalogEntryId: z.string().optional(),
   catalogMarketplaceName: z.string().optional(),
+  offeredBy: installedPluginOfferedBySchema.nullable().default(null),
   publisherLabel: z.string().nullable().default(null),
   sourceDisplay: z.string(),
   sourceNotice: z.string().nullable().default(null),

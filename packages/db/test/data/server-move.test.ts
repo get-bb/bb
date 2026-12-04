@@ -9,7 +9,7 @@ import {
   listPluginArtifacts,
   listPluginMarketplaces,
   listPluginStateSnapshots,
-  markInstalledPluginRemoved,
+  deleteInstalledPlugin,
   noopNotifier,
   rerootServerOwnedPluginPaths,
   swapServerHostRoles,
@@ -47,7 +47,6 @@ function pathPlugin(
     rootDir,
     version: "1.0.0",
     enabled: true,
-    enabledFollowsDefault: false,
   };
 }
 
@@ -336,7 +335,7 @@ describe("server move data helpers", () => {
 
   it("lists path-installed plugin sources that are still installed", () => {
     seedPluginPaths(db);
-    markInstalledPluginRemoved(db, "sibling-prefix");
+    deleteInstalledPlugin(db, "sibling-prefix");
 
     expect(
       listPathInstalledPluginSources(db).sort((left, right) =>

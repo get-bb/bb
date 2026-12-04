@@ -9,6 +9,26 @@ export function dropPluginEnabledFollowsDefaultColumn(db: DbConnection): void {
   }
 }
 
+export function rewindPluginSourceInstalls(db: DbConnection): void {
+  const names = new Set(
+    db.$client
+      .prepare<[], { name: string }>("PRAGMA table_info(plugins)")
+      .all()
+      .map((column) => column.name),
+  );
+  if (names.size === 0 || names.has("removed_at")) return;
+  db.$client.exec(`
+    DROP TABLE IF EXISTS plugin_source_installs;
+    DROP TABLE IF EXISTS user_plugin_choices;
+    ALTER TABLE plugins ADD COLUMN removed_at integer;
+  `);
+  if (!names.has("enabled_follows_default")) {
+    db.$client.exec(
+      "ALTER TABLE plugins ADD COLUMN enabled_follows_default integer DEFAULT false NOT NULL",
+    );
+  }
+}
+
 export function rewindThreadPruningWork(db: DbConnection): void {
   db.$client.exec(`
     DROP TABLE IF EXISTS thread_pruning_work;
@@ -209,6 +229,7 @@ export function rewindQueuedMessageRecheckAtMigration(db: DbConnection): void {
   dropQueuedMessageRecheckAtColumn(db);
   dropProjectFolderSchema(db);
   dropServerAccessRouteTables(db);
+  rewindPluginSourceInstalls(db);
   dropAccessCredentialsTable(db);
 }
 

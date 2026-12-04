@@ -15,6 +15,7 @@ import {
   dropQueuedMessageDeliveryColumns,
   dropPluginFailureLabelColumns,
   dropAccessCredentialsTable,
+  rewindPluginSourceInstalls,
   dropPluginMarketplaceEnabledColumn,
   rewindMachineTeardownRecoveryColumns,
   dropEnvironmentHoldColumns,
@@ -67,6 +68,7 @@ function upgradeDatabase(overrides: AppKeybindingOverrides | undefined) {
   migrate(db);
   dropIdleLifecycleIndexes(db);
   rewindThreadPruningWork(db);
+  rewindPluginSourceInstalls(db);
   dropPluginEnabledFollowsDefaultColumn(db);
   dropQueuedMessageEditHeldUntilColumn(db);
   dropMarketplaceSourceGitSubdirectoryColumn(db);

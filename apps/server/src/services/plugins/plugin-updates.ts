@@ -532,6 +532,7 @@ export function createPluginUpdates(
         row,
         commit: candidate.commit,
         promote: false,
+        stabilization: "await",
       });
       const result: GitCandidateProbeResult =
         probed.outcome === "valid"
@@ -570,6 +571,7 @@ export function createPluginUpdates(
       row: args.row,
       commit: remote.candidate.version,
       promote: false,
+      stabilization: "await",
     });
     if (staged.outcome === "invalid") {
       return { outcome: "unavailable", detail: staged.detail };
@@ -930,6 +932,7 @@ export function createPluginUpdates(
               row: activationRow,
               commit: resolution.candidate.version,
               promote: true,
+              stabilization: "await",
               activationSelector: activationSelectorForCandidate({
                 selector: intent.selector,
                 candidateCommit: resolution.candidate.version,

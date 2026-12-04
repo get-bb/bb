@@ -403,7 +403,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     const scenarios = [
       { js: "export default {};", owned, keyed },
@@ -556,7 +555,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("oldie");
 
@@ -600,7 +598,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("devy");
     const before = harness.pluginService
@@ -667,12 +664,11 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("split");
     const bundleOf = () =>
-      harness.pluginService.list().find((plugin) => plugin.id === "split")
-        ?.app.bundle;
+      harness.pluginService.list().find((plugin) => plugin.id === "split")?.app
+        .bundle;
     const first = bundleOf();
     if (first === null || first === undefined) throw new Error("no bundle");
     const base = `/api/v1/plugin-app-assets/${first.hash}`;
@@ -685,7 +681,9 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
         (await stat(join(dist, "chunks", "chunk-SHARED.js"))).size,
     );
 
-    const chunk = await harness.app.request(`${BASE}${base}/chunks/Panel-AAAA.js`);
+    const chunk = await harness.app.request(
+      `${BASE}${base}/chunks/Panel-AAAA.js`,
+    );
     expect(chunk.status).toBe(200);
     expect(chunk.headers.get("content-type")).toContain("text/javascript");
     expect(chunk.headers.get("cache-control")).toBe(
@@ -711,7 +709,9 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     await harness.pluginService.reload("split");
     const second = bundleOf();
     expect(second?.hash).not.toBe(first.hash);
-    const stale = await harness.app.request(`${BASE}${base}/chunks/Panel-AAAA.js`);
+    const stale = await harness.app.request(
+      `${BASE}${base}/chunks/Panel-AAAA.js`,
+    );
     expect(stale.status).toBe(404);
     const fresh = await harness.app.request(
       `${BASE}${second?.lazyChunkUrls[0] ?? ""}`,
@@ -774,7 +774,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("meta");
     const before = harness.pluginService
@@ -811,7 +810,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     const badMetas = [
       { sdkMajor: -1, sdkVersion: "0.0.0" },
@@ -877,7 +875,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("gated");
     const bundle = harness.pluginService
@@ -904,7 +901,6 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       rootDir,
       version: "0.1.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     await harness.pluginService.reload("bare");
 

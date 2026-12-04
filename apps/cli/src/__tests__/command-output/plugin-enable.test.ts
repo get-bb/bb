@@ -7,7 +7,15 @@ import {
 } from "../helpers/command-output-harness.js";
 import { registerPluginCommands } from "../../commands/plugin.js";
 
-const enableResponse = (status: string, statusDetail: string | null) =>
+const enableResponse = (
+  status: string,
+  statusDetail: string | null,
+  offeredBy: {
+    sourceId: string;
+    sourceName: string;
+    installedBy: "source" | "user";
+  } | null = null,
+) =>
   Response.json(
     {
       ...(status === "error"
@@ -21,6 +29,7 @@ const enableResponse = (status: string, statusDetail: string | null) =>
         provenance: "direct",
         publisherLabel: null,
         isOrphanedBuiltin: false,
+        offeredBy,
         sourceDisplay: "path · /plugins/boom",
         sourceNotice: null,
         updateState: {},
@@ -93,5 +102,23 @@ describe("bb plugin enable", () => {
       "  source: path:/plugins/boom",
     ]);
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("names the source that installed the plugin and how", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      enableResponse("running", null, {
+        sourceId: "bb",
+        sourceName: "bb",
+        installedBy: "source",
+      }),
+    );
+
+    await runCommand(["plugin", "enable", "boom"], register);
+
+    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
+      "boom@0.0.1  running",
+      "  source: path:/plugins/boom",
+      "  offered by: bb (installed automatically)",
+    ]);
   });
 });

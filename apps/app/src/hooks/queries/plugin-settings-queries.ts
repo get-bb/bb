@@ -62,6 +62,7 @@ export interface PluginListItem {
   provenance: PluginProvenance;
   source: string;
   isOrphanedBuiltin: boolean;
+  offeredBy: InstalledPlugin["offeredBy"];
   catalogEntryId: string | null;
   catalogMarketplaceName: string | null;
   categoryId?: InstalledPlugin["categoryId"];
@@ -125,6 +126,7 @@ export function toPluginListItem(plugin: InstalledPlugin): PluginListItem {
     provenance: plugin.provenance,
     source: plugin.source,
     isOrphanedBuiltin: plugin.isOrphanedBuiltin,
+    offeredBy: plugin.offeredBy,
     catalogEntryId: plugin.catalogEntryId ?? null,
     catalogMarketplaceName: plugin.catalogMarketplaceName ?? null,
     categoryId: plugin.categoryId,

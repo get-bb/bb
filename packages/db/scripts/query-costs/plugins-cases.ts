@@ -66,13 +66,10 @@ import {
 import {
   deleteInstalledPlugin,
   getInstalledPlugin,
-  getInstalledPluginRegistration,
   listInstalledPlugins,
   listInstalledPluginsFromMarketplace,
   listUnnormalizedPluginRegistrations,
-  markInstalledPluginRemoved,
   normalizeInstalledPluginRegistration,
-  restoreRemovedInstalledPlugin,
   setInstalledPluginDirectProvenance,
   setInstalledPluginEnabled,
   setInstalledPluginLastFailure,
@@ -80,6 +77,17 @@ import {
   setInstalledPluginUpdateState,
   upsertInstalledPlugin,
 } from "../../src/data/plugins.js";
+import {
+  clearUserPluginChoices,
+  deletePluginSourceInstall,
+  getPluginSourceInstall,
+  getUserPluginChoice,
+  listPluginSourceInstalls,
+  listUserPluginChoices,
+  recordUserPluginEnabledChoice,
+  recordUserPluginRemoval,
+  upsertPluginSourceInstall,
+} from "../../src/data/plugin-source-installs.js";
 import { eq } from "drizzle-orm";
 import { pluginArtifacts } from "../../src/schema.js";
 import { registerCostGroup, type QueryCostCase } from "./case.js";
@@ -92,6 +100,7 @@ import {
 
 const PLUGINS = "packages/db/src/data/plugins.ts";
 const ARTIFACTS = "packages/db/src/data/plugin-artifacts.ts";
+const SOURCE_INSTALLS = "packages/db/src/data/plugin-source-installs.ts";
 const MARKETPLACES = "packages/db/src/data/plugin-marketplaces.ts";
 const SCHEDULES = "packages/db/src/data/plugin-schedules.ts";
 const SNAPSHOTS = "packages/db/src/data/plugin-state-snapshots.ts";
@@ -125,11 +134,6 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
   {
     name: `${PLUGINS}#getInstalledPlugin`,
     run: (db, _fixture, seed) => getInstalledPlugin(db, seed.npmPluginId),
-  },
-  {
-    name: `${PLUGINS}#getInstalledPluginRegistration`,
-    run: (db, _fixture, seed) =>
-      getInstalledPluginRegistration(db, seed.removedPluginId),
   },
   {
     name: `${PLUGINS}#listUnnormalizedPluginRegistrations`,
@@ -192,7 +196,6 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
         rootDir: seed.npmArtifact.path,
         version: seed.npmArtifact.version,
         enabled: true,
-        enabledFollowsDefault: false,
       }),
   },
   {
@@ -243,14 +246,53 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
     run: (db, _fixture, seed) => deleteInstalledPlugin(db, seed.npmPluginId),
   },
   {
-    name: `${PLUGINS}#restoreRemovedInstalledPlugin`,
-    run: (db, _fixture, seed) =>
-      restoreRemovedInstalledPlugin(db, seed.removedPluginId),
+    name: `${SOURCE_INSTALLS}#listPluginSourceInstalls`,
+    run: (db) => listPluginSourceInstalls(db),
   },
   {
-    name: `${PLUGINS}#markInstalledPluginRemoved`,
+    name: `${SOURCE_INSTALLS}#getPluginSourceInstall`,
+    run: (db, _fixture, seed) => getPluginSourceInstall(db, seed.npmPluginId),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#upsertPluginSourceInstall`,
     run: (db, _fixture, seed) =>
-      markInstalledPluginRemoved(db, seed.npmPluginId),
+      upsertPluginSourceInstall(db, {
+        pluginId: seed.gitPluginId,
+        sourceId: "query-costs",
+        sourceName: "Query costs",
+        installedBy: "source",
+        releaseIntegrity: "0123456789abcdef0123456789abcdef01234567",
+        releaseCommit: "89abcdef0123456789abcdef0123456789abcdef",
+        updatedAt: 1,
+      }),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#deletePluginSourceInstall`,
+    run: (db, _fixture, seed) =>
+      deletePluginSourceInstall(db, seed.gitPluginId),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#listUserPluginChoices`,
+    run: (db) => listUserPluginChoices(db),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#getUserPluginChoice`,
+    run: (db, _fixture, seed) => getUserPluginChoice(db, seed.removedPluginId),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#recordUserPluginRemoval`,
+    run: (db, _fixture, seed) =>
+      recordUserPluginRemoval(db, seed.npmPluginId, 1),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#recordUserPluginEnabledChoice`,
+    run: (db, _fixture, seed) =>
+      recordUserPluginEnabledChoice(db, seed.npmPluginId, false, 1),
+  },
+  {
+    name: `${SOURCE_INSTALLS}#clearUserPluginChoices`,
+    run: (db, _fixture, seed) =>
+      clearUserPluginChoices(db, seed.removedPluginId),
   },
   {
     name: `${ARTIFACTS}#createPluginArtifact`,

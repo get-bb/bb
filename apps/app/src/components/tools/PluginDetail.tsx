@@ -689,6 +689,13 @@ export function PluginDetail({
             <PluginDetailMetadataItem label="Version">
               <span className="font-mono">{plugin.version}</span>
             </PluginDetailMetadataItem>
+            {plugin.offeredBy === null ? null : (
+              <PluginDetailMetadataItem label="Installed by">
+                {plugin.offeredBy.installedBy === "source"
+                  ? `${plugin.offeredBy.sourceName}, automatically`
+                  : `You, from ${plugin.offeredBy.sourceName}`}
+              </PluginDetailMetadataItem>
+            )}
           </PluginDetailMetadata>
           {hasReleaseUpdate ? (
             <div className="space-y-1">

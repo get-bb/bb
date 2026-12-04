@@ -11,6 +11,7 @@ import {
 } from "../src/index.js";
 import {
   dropPluginEnabledFollowsDefaultColumn,
+  rewindPluginSourceInstalls,
   dropIdleLifecycleIndexes,
   rewindThreadPruningWork,
   dropMarketplaceSourceGitSubdirectoryColumn,
@@ -131,6 +132,7 @@ it.each([false, true])(
 
       dropIdleLifecycleIndexes(db);
       rewindThreadPruningWork(db);
+      rewindPluginSourceInstalls(db);
       dropPluginEnabledFollowsDefaultColumn(db);
       dropQueuedMessageEditHeldUntilColumn(db);
       dropMarketplaceSourceGitSubdirectoryColumn(db);

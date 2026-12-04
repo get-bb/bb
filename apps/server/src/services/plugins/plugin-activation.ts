@@ -25,10 +25,13 @@ import {
   garbageCollectPluginArtifacts,
   pluginArtifactStorageRoot,
   removePluginStateSnapshot,
+  removeUnusedPluginArtifacts,
 } from "./plugin-artifact-gc.js";
 import type { PluginRuntimeStatus } from "@bb/server-contract";
 import type { PluginServiceDeps } from "./plugin-service-internal.js";
 import type { PluginManifest } from "./manifest.js";
+
+export type PluginStabilization = "await" | "watch";
 
 export class PluginActivationRolledBackError extends Error {
   constructor(message: string) {
@@ -54,6 +57,7 @@ interface PluginActivationContext {
   >;
   withArtifactLock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   withLifecycleLock: <T>(id: string, fn: () => Promise<T>) => Promise<T>;
+  withRegistrationLock: <T>(fn: () => Promise<T>) => Promise<T>;
   disposeOne: (id: string) => Promise<void>;
   loadOne: (row: InstalledPluginRow) => Promise<string | null>;
   restoreRegistration: (row: InstalledPluginRow) => void;
@@ -86,6 +90,7 @@ export function createPluginActivation(context: PluginActivationContext) {
     statusListeners,
     withArtifactLock,
     withLifecycleLock,
+    withRegistrationLock,
     disposeOne,
     loadOne,
     restoreRegistration,
@@ -99,6 +104,7 @@ export function createPluginActivation(context: PluginActivationContext) {
   } = context;
   const logger = deps.logger;
   const startedAt = now();
+  const stabilizationWatches = new Set<() => void>();
 
   function requireRollbackMetadata(snapshot: PluginStateSnapshotRow) {
     if (
@@ -191,6 +197,123 @@ export function createPluginActivation(context: PluginActivationContext) {
     }
   }
 
+  async function removeSnapshotQuietly(
+    snapshot: PluginStateSnapshotRow,
+  ): Promise<void> {
+    try {
+      await removePluginStateSnapshot(deps.db, snapshot);
+    } catch (error) {
+      logger.warn(
+        `plugin snapshot cleanup failed for ${snapshot.id}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  async function settleStabilization(args: {
+    pluginId: string;
+    artifactId: string;
+    snapshot: PluginStateSnapshotRow;
+    candidateVersion: string;
+    candidateLabel: string;
+    sourceFingerprint: string;
+    failure: string | null;
+  }): Promise<void> {
+    const rolledBack = await withRegistrationLock(async () => {
+      const restored = await withLifecycleLock(args.pluginId, async () => {
+        stabilizingPluginIds.delete(args.pluginId);
+        const current = getInstalledPlugin(deps.db, args.pluginId);
+        if (
+          args.failure === null ||
+          current?.activeArtifactId !== args.artifactId
+        ) {
+          await removeSnapshotQuietly(args.snapshot);
+          return false;
+        }
+        if (
+          !setPluginStateSnapshotRollbackPending(deps.db, args.snapshot.id, {
+            candidateVersion: args.candidateVersion,
+            candidateLabel: args.candidateLabel,
+            sourceFingerprint: args.sourceFingerprint,
+            bbVersion: deps.appVersion,
+            sdkVersion: PLUGIN_SDK_VERSION,
+            detail: args.failure,
+            updatedAt: now(),
+          })
+        ) {
+          throw new Error(
+            `plugin rollback snapshot ${args.snapshot.id} could not be marked pending`,
+          );
+        }
+        await recoverRollbackWithinLifecycle(args.snapshot.id);
+        return true;
+      });
+      await removeUnusedPluginArtifacts({
+        db: deps.db,
+        dataDir: deps.dataDir,
+        pluginId: args.pluginId,
+        warn: (message) => logger.warn(message),
+      });
+      await runArtifactGc();
+      return restored;
+    });
+    if (!rolledBack) return;
+    logger.warn(
+      `plugin ${args.pluginId} ${args.candidateLabel} failed after activation and was rolled back: ${args.failure}`,
+    );
+    await syncCliSkill();
+    notifyPluginsChanged();
+  }
+
+  function watchStabilization(args: {
+    pluginId: string;
+    artifactId: string;
+    snapshot: PluginStateSnapshotRow;
+    candidateVersion: string;
+    candidateLabel: string;
+    sourceFingerprint: string;
+  }): void {
+    let settled = false;
+    let cancelWindow = () => {};
+    let listeners = statusListeners.get(args.pluginId);
+    if (listeners === undefined) {
+      listeners = new Set();
+      statusListeners.set(args.pluginId, listeners);
+    }
+    const pluginListeners = listeners;
+    const stopWatching = () => {
+      settled = true;
+      cancelWindow();
+      pluginListeners.delete(listener);
+      if (pluginListeners.size === 0) statusListeners.delete(args.pluginId);
+      stabilizationWatches.delete(stopWatching);
+    };
+    const finish = (failure: string | null) => {
+      if (settled) return;
+      stopWatching();
+      void settleStabilization({ ...args, failure }).catch((error) => {
+        logger.warn(
+          `plugin ${args.pluginId} stabilization check failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    };
+    function listener(status: PluginRuntimeStatus, detail: string | null) {
+      if (status === "error") finish(detail ?? "plugin entered error status");
+    }
+    pluginListeners.add(listener);
+    stabilizationWatches.add(stopWatching);
+    cancelWindow = scheduleStabilizationWindow(stabilizationWindowMs, () =>
+      finish(null),
+    );
+    const currentStatus = statuses.get(args.pluginId);
+    if (currentStatus?.status === "error") {
+      listener(currentStatus.status, currentStatus.detail);
+    }
+  }
+
+  function stopStabilizationWatches(): void {
+    for (const stop of [...stabilizationWatches]) stop();
+  }
+
   async function activateManagedUpdate(args: {
     row: InstalledPluginRow;
     rootDir: string;
@@ -199,6 +322,7 @@ export function createPluginActivation(context: PluginActivationContext) {
     sourceIntent: PluginSourceIntent;
     exactResolution: PluginExactResolution;
     artifactId: string;
+    stabilization: PluginStabilization;
     beforePersist?: () => Promise<void>;
   }): Promise<void> {
     const provenance = provenanceForRow(args.row);
@@ -238,6 +362,7 @@ export function createPluginActivation(context: PluginActivationContext) {
         throw error;
       }
       let pointerWritten = false;
+      let watching = false;
       let candidateLabel = candidateVersion;
       try {
         reportPluginUpdatePhase("activating");
@@ -262,7 +387,6 @@ export function createPluginActivation(context: PluginActivationContext) {
           rootDir: args.rootDir,
           version: args.manifest.version,
           enabled: args.row.enabled,
-          enabledFollowsDefault: args.row.enabledFollowsDefault,
         });
         pointerWritten = true;
         const current = getInstalledPlugin(deps.db, args.row.id);
@@ -273,7 +397,17 @@ export function createPluginActivation(context: PluginActivationContext) {
         if (immediate?.status === "error") {
           throw new Error(immediate.detail ?? "plugin failed to load");
         }
-        if (stabilizationWindowMs > 0) {
+        if (args.stabilization === "watch") {
+          watchStabilization({
+            pluginId: args.row.id,
+            artifactId: args.artifactId,
+            snapshot,
+            candidateVersion,
+            candidateLabel,
+            sourceFingerprint: sourceFingerprint(args.row),
+          });
+          watching = true;
+        } else if (stabilizationWindowMs > 0) {
           reportPluginUpdatePhase("checking");
           const failure = await new Promise<string | null>((resolveFailure) => {
             let cancelWindow = () => {};
@@ -339,15 +473,9 @@ export function createPluginActivation(context: PluginActivationContext) {
           `activation of ${args.manifest.version} failed and was rolled back: ${detail}; run apply update again to retry explicitly`,
         );
       } finally {
-        stabilizingPluginIds.delete(args.row.id);
+        if (!watching) stabilizingPluginIds.delete(args.row.id);
       }
-      try {
-        await removePluginStateSnapshot(deps.db, snapshot);
-      } catch (error) {
-        logger.warn(
-          `plugin snapshot cleanup failed for ${snapshot.id}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
+      if (!watching) await removeSnapshotQuietly(snapshot);
     });
     await syncCliSkill();
     notifyPluginsChanged();
@@ -368,5 +496,6 @@ export function createPluginActivation(context: PluginActivationContext) {
     activateManagedUpdate,
     recoverIncompletePluginRollbacks,
     runArtifactGc,
+    stopStabilizationWatches,
   };
 }
