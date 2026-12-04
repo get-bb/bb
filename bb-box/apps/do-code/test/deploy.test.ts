@@ -52,11 +52,12 @@ let serverName: string;
 let beaHome: string;
 
 beforeAll(async () => {
+  // Do Code, Machines, the prober and three apps the threads deploy: six backends at once.
   ({
     platform,
     workspace: ws,
     ...people
-  } = await withTwo(withComputer(echoEnv)));
+  } = await withTwo({ ...withComputer(echoEnv), wide: true }));
   await platform.waitFor(/\[do-code\] ready/, 60_000);
   // The server's computer is Ada's; shared with every member, so a thread of Bea's may be there.
   serverName = (await serversComputer(platform, people.ada, ws, true)).name;

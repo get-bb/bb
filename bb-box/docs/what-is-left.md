@@ -75,6 +75,13 @@ settle first.
 - Only frontends are sandboxed. A backend runs as the platform's user, can read
   its data folder and its signing key, and listens on a loopback port anyone on
   the machine may call (a short-lived caller token stands in the way).
+- A backend is ready when its port answers `GET /bb/health`, and nothing in
+  the answer says it is the backend's. A program that takes the port in the
+  moment between the platform finding it free and the backend listening there
+  is sent the app's calls, caller tokens with them, until the backend gives up
+  and exits (the platform then starts it on another port). Closing it means
+  the answer must prove who gives it: a change to the protocol, and to every
+  backend already installed.
 - A frontend has no origin of its own, so no `localStorage`, service worker or
   worker loaded by address. Do Code keeps what a page stores through the
   platform.
