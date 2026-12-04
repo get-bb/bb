@@ -246,7 +246,10 @@ removals after it. The platform keeps every removal, so a removal made while
 the backend was not running (or not asking) is answered the next time it asks from the cursor
 it kept; a backend keeps the cursor with what it has done about the removals, and asks again
 from it when it starts. With `wait` (up to 25 seconds) and no removal yet, the answer waits
-until there is one or the time is up. A cursor of another database (its data was started over),
+until there is one or the time is up; if the platform begins to stop meanwhile, it is
+`503 Unavailable` ("The platform is stopping."), as any request is once the stop has begun, and
+the backend is told to stop soon after. app-kit says nothing about not reaching the platform
+after that answer, until it answers again. A cursor of another database (its data was started over),
 a bare number from before cursors named their database, or one past the last removal reads
 from the start; anything else that is not a cursor this platform makes (`<16 hex
 digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does all of this.
