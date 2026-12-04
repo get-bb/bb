@@ -102,6 +102,14 @@ describe("the install", () => {
     expect(manifest.scripts).toBeUndefined();
     expect(manifest.private).toBe(true);
   });
+
+  test("has a README that says how to start it, where the data is, and the settings for a proxy", () => {
+    const readme = readFileSync(join(installed, "node_modules", packageName, "README.md"), "utf8");
+    for (const words of ["Node 24", "BB_BOX_DATA", "--port", "BB_BOX_URL", "BB_BOX_TRUST_PROXY"])
+      expect(readme).toContain(words);
+    expect(readme).toContain("Do Code");
+    expect(readme).toContain("Machines");
+  });
 });
 
 describe("the command", () => {
@@ -110,6 +118,8 @@ describe("the command", () => {
     expect(help.code).toBe(0);
     expect(help.out).toContain(`Usage: ${packageName} [--port <n>]`);
     expect(help.out).toContain("BB_BOX_DATA");
+    // Both bundled apps, by name.
+    expect(help.out).toContain("Do Code and Machines");
     const version = run(["--version"]);
     expect(version.code).toBe(0);
     const manifest = JSON.parse(

@@ -87,7 +87,18 @@ export const api = {
     call("POST", "/shell/auth/sign-in/email", input),
   signOut: () => call("POST", "/shell/auth/sign-out", {}),
   me: () => call<Me>("GET", "/shell/me"),
-  members: () => call<{ members: Person[] }>("GET", "/shell/members"),
+  /**
+   * Everyone in the workspace. Given `after` (the version an earlier answer named), the answer
+   * waits up to 25 seconds for the list to be another than that one.
+   */
+  members: (after?: string, signal?: AbortSignal) =>
+    call<{ members: Person[]; version: string }>(
+      "GET",
+      `/shell/members${after === undefined ? "" : `?after=${encodeURIComponent(after)}&wait=25`}`,
+      undefined,
+      undefined,
+      signal,
+    ),
   invite: () => call<{ token: string; path: string }>("POST", "/shell/invitations"),
   remove: (id: string) => call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/shell/apps"),

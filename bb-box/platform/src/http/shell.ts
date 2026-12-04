@@ -17,6 +17,7 @@ import { type App, Apps } from "../apps.ts";
 import { Auth } from "../auth.ts";
 import { forbidden, notFound, type Refused, removed, unauthenticated } from "../errors.ts";
 import { Keys } from "../keys.ts";
+import { FrontDoor } from "../live/front.ts";
 import { type Member, Members } from "../members.ts";
 import { Settings } from "../settings.ts";
 import {
@@ -37,6 +38,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const apps = yield* Apps;
     const keys = yield* Keys;
     const settings = yield* Settings;
+    const front = yield* FrontDoor;
     const shell = shellRoute(settings);
 
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
@@ -110,8 +112,38 @@ export const ShellRoutes = HttpRouter.use((router) =>
       Effect.succeed({ me: view(member), workspace: members.workspace() }),
     );
 
-    yield* route("GET", "/shell/members", () =>
-      Effect.succeed({ members: members.list().map(view) }),
+    // With `after` (the version of the list the page has) and `wait` (seconds, 25 at most), the
+    // answer waits until the list is another than that one: someone joined or was removed.
+    yield* route("GET", "/shell/members", (_member, request) =>
+      Effect.gen(function* () {
+        const query = urlOf(request).searchParams;
+        const after = query.get("after");
+        const given = query.get("wait") ?? "";
+        const wait = /^\d{1,3}$/.test(given) ? Math.min(Number(given), 25) : 0;
+        if (after === members.version() && wait > 0) {
+          yield* Effect.callback<void>((resume) => {
+            const ends: Array<() => void> = [];
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              for (const end of ends) end();
+              resume(Effect.void);
+            };
+            const timer = setTimeout(finish, wait * 1000);
+            ends.push(
+              () => clearTimeout(timer),
+              members.onJoined(finish),
+              members.onRemoved(finish),
+            );
+            ends.push(front.untilStop(finish));
+            return Effect.sync(finish);
+          });
+          // Asked again after the wait: a person removed (or signed out) meanwhile is told so.
+          yield* signedIn(request);
+        }
+        return { members: members.list().map(view), version: members.version() };
+      }),
     );
 
     yield* route(

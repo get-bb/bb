@@ -54,6 +54,12 @@ import { openLimits } from "./limits.ts";
 export interface FrontDoorShape {
   /** Serves these routes on `server`, and closes what they hold when the server closes. */
   readonly install: (server: Server) => void;
+  /**
+   * Calls `end` as the server closes (at once if it has), for a request elsewhere that waits
+   * (the shell's members, with `wait`): the server's close waits for every request in flight.
+   * The function it returns forgets `end`.
+   */
+  readonly untilStop: (end: () => void) => () => void;
 }
 
 /** One published event (a JSON body, or one line of ndjson) may be at most this many bytes. */
@@ -522,8 +528,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const access = yield* Access;
       const members = yield* Members;
       const keys = yield* Keys;
-      /** Backends waiting for a removal (`/bb/members/removed` with `wait`). */
+      /** Requests waiting for a change (`/bb/members/removed` with `wait`, say), ended at the stop. */
       const waiting = new Set<() => void>();
+      let closed = false;
       const publishing = new Set<IncomingMessage>();
 
       /** A publish request with items in, or waiting on, a start's held queue. */
@@ -1863,6 +1870,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const close = server.close.bind(server);
         server.close = ((callback?: (error?: Error) => void) => {
           stopping = true;
+          closed = true;
           access.closeAll();
           // Backends' own event connections, and their calls and asks in flight, end now too: a
           // backend's follow or a call it holds would keep the server's drain waiting 20 s.
@@ -1884,7 +1892,16 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         }) as typeof server.close;
       };
 
-      return FrontDoor.of({ install });
+      const untilStop = (end: () => void) => {
+        if (closed) {
+          end();
+          return () => undefined;
+        }
+        waiting.add(end);
+        return () => void waiting.delete(end);
+      };
+
+      return FrontDoor.of({ install, untilStop });
     }),
   );
 }

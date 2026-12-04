@@ -3,8 +3,10 @@
 A workspace for a team and its agents, run by one command on your own computer. A workspace is a
 set of apps: each app is a backend with a declared API and, if it has one, a frontend shown in
 the workspace's page. Apps use each other's public APIs, and every call carries who made it. The
-package holds one app, Do Code (a coding agent that lives on the server, its threads shared by
-everyone in the workspace). It is not published.
+package holds two apps: Do Code (a coding agent that lives on the server, its threads shared by
+everyone in the workspace) and Machines (the computers its threads run commands on, the server's
+own among them). It is not published; the tarball has a README of its own
+(`package/src/README.md`).
 
 ## Run it
 

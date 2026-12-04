@@ -69,6 +69,11 @@ export interface MembersShape {
     | undefined;
   /** Runs `listener` after each member joins; the function it returns stops it. */
   readonly onJoined: (listener: () => void) => () => void;
+  /**
+   * Names the list as it is now: it changes with every join and every removal, and never comes
+   * back (it is made of this database's name and its records' sequence numbers).
+   */
+  readonly version: () => string;
 }
 
 /** How many removals (or joins) one answer holds at most. */
@@ -222,6 +227,12 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
         const page = since("member_joined", "joined_at", "j", after);
         return page && { joined: page.members, cursor: page.cursor };
       };
+      const version = () => {
+        const last = (table: string) =>
+          db.get<{ seq: string | null }>(`select cast(max(seq) as text) as seq from ${table}`)
+            ?.seq ?? "0";
+        return `${database}.${last("member_joined")}.${last("member_removed")}`;
+      };
       const joinedListeners = new Set<() => void>();
       const stopFollowingAuth = auth.onCreated(() => {
         for (const listener of joinedListeners) listener();
@@ -246,6 +257,7 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
           listeners.add(listener);
           return () => void listeners.delete(listener);
         },
+        version,
       });
     }),
   );

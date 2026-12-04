@@ -9,6 +9,9 @@ that one change.
   they sit in the repository. The one difference from the repository is the backend's
   manifest, which starts `src/main.js`. Do Code's page is the built `apps/do-code/dist`.
   `third-party-licenses.txt` lists what is inside, Do Code's page's packages included.
+- `src/README.md` is the package's README, for whoever installs it: how to start it, the data
+  folder, ports, and the settings for reaching it through a proxy. Keep it to what a person
+  running it needs.
 - `src/bin.cjs` is the command. It is plain CommonJS so that any Node can say it needs Node 24;
   then `src/cli.ts`: `--help`, `--version`, the claim on the data folder (one copy per folder),
   then the platform.

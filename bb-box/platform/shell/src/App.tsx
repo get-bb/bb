@@ -389,8 +389,13 @@ function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
 
 function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [members, setMembers] = useState<Person[]>([]);
-  const [link, setLink] = useState<string | undefined>(undefined);
+  /** The invitation link made here, and whether someone has used it since. */
+  const [link, setLink] = useState<{ url: string; token: string; used: boolean } | undefined>(
+    undefined,
+  );
   const [error, setError] = useState<string | undefined>(undefined);
+  /** Why the list cannot be followed right now, while it cannot. */
+  const [unfollowed, setUnfollowed] = useState<string | undefined>(undefined);
   /** Who the owner asked to remove, while the question is open. */
   const [removing, setRemoving] = useState<Person | undefined>(undefined);
   const isOwner = me.me.role === "owner";
@@ -413,13 +418,47 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
     [act],
   );
 
+  // The list follows who joins and who is removed: each read after the first waits until the
+  // list is another than the one shown.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const stop = new AbortController();
+    void (async () => {
+      let version: string | undefined;
+      while (!stop.signal.aborted) {
+        try {
+          const page = await api.members(version, stop.signal);
+          setMembers(page.members);
+          setUnfollowed(undefined);
+          version = page.version;
+        } catch (failure) {
+          if (stop.signal.aborted) return;
+          if (failure instanceof CallFailed && failure.status === 401) return onSignedOut();
+          setUnfollowed(messageOf(failure));
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+      }
+    })();
+    return () => stop.abort();
+  }, [onSignedOut]);
+
+  // Once someone has joined, the link shown may be the one they used: it works once.
+  useEffect(() => {
+    if (link === undefined || link.used) return;
+    let current = true;
+    void api
+      .signUpState({ kind: "invitation", token: link.token })
+      .then((state) => {
+        if (current && state.signUp !== "invitation") setLink({ ...link, used: true });
+      })
+      .catch(() => undefined);
+    return () => void (current = false);
+  }, [members, link]);
 
   return (
     <Section title="Members" description="Everyone in this workspace.">
-      {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
+      {(error ?? unfollowed) && (
+        <Banner status="error" role="alert" title={error ?? unfollowed} collapsible={false} />
+      )}
       <Group title="People" list>
         {members.map((person) => (
           <ListRow
@@ -460,15 +499,23 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
                 // search for the invitation link's field by its label would also find.
                 onClick={() =>
                   act(async () => {
-                    setLink(location.origin + (await api.invite()).path);
+                    const { token, path } = await api.invite();
+                    setLink({ url: location.origin + path, token, used: false });
                   })
                 }
               />
             }
           />
-          {link && (
+          {link && !link.used && (
             <UnderRow>
-              <CopyLine label="Invitation link" value={link} />
+              <CopyLine label="Invitation link" value={link.url} />
+            </UnderRow>
+          )}
+          {link?.used && (
+            <UnderRow>
+              <Text as="p" type="body" color="secondary">
+                This link has been used. Create another to invite someone else.
+              </Text>
             </UnderRow>
           )}
         </Group>
