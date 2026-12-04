@@ -84,6 +84,25 @@ for (const engine of engines) {
       if (shots && engine === "chromium")
         await page.screenshot({ path: `/tmp/bbn-web-${name}.png` });
     };
+    /**
+     * On a phone, open the drawer from the main view's toggle, knowing first that it stands
+     * closed. A drawer that was closed keeps its own toggle in the page, before the main view's,
+     * until its exit has ended: pressing "the first toggle" then pressed that one, which was
+     * leaving, and waited on it after it was hidden.
+     */
+    const openDrawer = async () => {
+      const shown = app().getByRole("button", { name: "Toggle main sidebar" }).filter({
+        visible: true,
+      });
+      await expect.poll(() => shown.count()).toBe(1);
+      expect(await shown.getAttribute("aria-pressed")).toBe("false");
+      await shown.click();
+      await expect
+        .poll(() =>
+          app().locator("[data-slot=sidebar][data-mobile=true]").getAttribute("data-open"),
+        )
+        .toBe("");
+    };
 
     beforeAll(async () => {
       platform = await startPlatform({ apps: appsDir(doCodeApp()), port });
@@ -136,13 +155,23 @@ for (const engine of engines) {
 
     test("on a phone, one Escape closes the drawer opened from the toggle; its Settings opens Do Code's", async () => {
       await page.setViewportSize({ width: 390, height: 844 });
+      try {
+        await onAPhone();
+      } finally {
+        // Back to the desktop, whatever happened: the tests after this one are on it.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto(`${platform.url}/a/do-code/`);
+        await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
+        await settled();
+      }
+    });
+    const onAPhone = async () => {
       await page.goto(`${platform.url}/a/do-code/`);
       const drawer = app().locator("[data-slot=sidebar][data-mobile=true]");
-      await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
+      await openDrawer();
       await app().getByRole("navigation", { name: "Inbox" }).waitFor();
       // The pointer stays where it opened it, over the drawer's own toggle, as the drawer comes
       // to rest. That toggle's tooltip once opened there and took the first Escape.
-      await expect.poll(() => drawer.getAttribute("data-open")).toBe("");
       await expect
         .poll(() =>
           appFrame().evaluate(
@@ -164,18 +193,13 @@ for (const engine of engines) {
       await settled();
 
       // The drawer's foot has Do Code's Settings too: it opens them, and the drawer closes.
-      await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
-      await expect.poll(() => drawer.getAttribute("data-open")).toBe("");
+      await openDrawer();
       await drawer.locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
       await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
       await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
       await settled();
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${platform.url}/a/do-code/`);
-      await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
-      await settled();
-    });
+    };
 
     test("opens its settings from the footer's link, and Back returns to the threads", async () => {
       const frameDocument = await appFrame().evaluate(() => performance.timeOrigin);
@@ -271,7 +295,7 @@ for (const engine of engines) {
       await page.emulateMedia({ colorScheme: "light" });
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${platform.url}/a/do-code/`);
-      await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
+      await openDrawer();
       await app().getByRole("navigation", { name: "Inbox" }).waitFor();
       await page.mouse.move(200, 700);
       await page.waitForTimeout(800); // the drawer slides in, and the toggle's tooltip goes

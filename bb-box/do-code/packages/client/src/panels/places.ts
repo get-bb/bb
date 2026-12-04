@@ -105,7 +105,13 @@ export function createPlaces(options: { call: Call; looks: Looks }) {
             () => undefined,
           );
     if (cache.size > 200) cache.clear();
-    cache.set(key, { at: Date.now(), place });
+    const entry = { at: Date.now(), place };
+    cache.set(key, entry);
+    // A place not found is not kept: the page may not hold where the thread works yet (its row
+    // can say so before its state does), and the next lookup should see it once it does.
+    void place.then((found) => {
+      if (found === undefined && cache.get(key) === entry) cache.delete(key);
+    });
     return place;
   };
   const needPlace = async (key: string): Promise<Place> => {

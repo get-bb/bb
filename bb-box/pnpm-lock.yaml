@@ -150,7 +150,7 @@ packageExtensionsChecksum: sha256-bF8eNTKvjXonPB8GPYpnXxqA0L85h1ebX4mg+1qM9Ww=
 patchedDependencies:
   '@earendil-works/pi-ai@1.7.0': a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924
   '@effect/vitest@4.1.5': 78875d7920cfc710feed7e07e016ac9ff899acffcf40cb6342f11c08f28aa2b7
-  '@legendapp/list@3.3.5': e6383c516a0d67b65333d6fd38d2203734bf24b054b0b0767b034189205aed32
+  '@legendapp/list@3.3.5': 58ce2a9e93163039d7027460ce2a114ef826fde478179930522cf600c1e0968b
   '@pierre/diffs@1.5.2': 2ec81ba1e8ce4681095a3473c2bf78e630417740c622720ef624febb467c25fc
   mdast-util-math@3.0.0: afe6b2c89e1eaddfd3c90cf2723f12c9a17d513e65beff51653781486013251c
   micromark-extension-gfm-table@2.1.2: 9ad23a530e45d9f83cba1da8654fe16d5af8b59d5c73d5c7a7c91fd25b9be1d8
@@ -391,7 +391,7 @@ importers:
         version: 1.1.10(react@19.3.1)
       '@legendapp/list':
         specifier: catalog:web
-        version: 3.3.5(patch_hash=e6383c516a0d67b65333d6fd38d2203734bf24b054b0b0767b034189205aed32)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.3.5(patch_hash=58ce2a9e93163039d7027460ce2a114ef826fde478179930522cf600c1e0968b)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@noble/hashes':
         specifier: catalog:web
         version: 2.4.0
@@ -6208,7 +6208,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@legendapp/list@3.3.5(patch_hash=e6383c516a0d67b65333d6fd38d2203734bf24b054b0b0767b034189205aed32)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@legendapp/list@3.3.5(patch_hash=58ce2a9e93163039d7027460ce2a114ef826fde478179930522cf600c1e0968b)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       use-sync-external-store: 1.7.0(react@19.3.1)

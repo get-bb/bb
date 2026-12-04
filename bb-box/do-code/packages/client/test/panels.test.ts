@@ -294,6 +294,39 @@ describe("the open thread's repository", () => {
   });
 });
 
+describe("a repository the page does not hold yet", () => {
+  beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("is not said to be no repository: it is looked at again once the page holds where the thread works", async () => {
+    // The thread's row already says it works in the repository (the card follows that place),
+    // while the open thread's state, which the page reads where it works from, still has only
+    // its computer: the tool call that tracked the repository is not in it yet.
+    let resources = [resourcesOf()[0]!];
+    const { asked, follow } = world({
+      known: (threadId) => ({
+        summary: stored(threadId),
+        state: { resources } as never,
+      }),
+    });
+    const open = follow(REPOSITORY, "thread");
+    await vi.advanceTimersByTimeAsync(100);
+    // Meanwhile what the row says stands: a repository, on its branch.
+    expect(open.seen.map((status) => [status.repository, status.branch])).toEqual([[true, "main"]]);
+    // The state catches up, and nothing is told of it (the run had already ended).
+    resources = resourcesOf();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(open.seen.map((status) => [status.repository, status.files.length])).toEqual([
+      [true, 0],
+      [true, 1],
+    ]);
+    // Once it is held, nothing looks by the clock.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked.gitStatus).toBe(1);
+    open.stop();
+  });
+});
+
 describe("an open Diff panel", () => {
   beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
   afterEach(() => void vi.useRealTimers());

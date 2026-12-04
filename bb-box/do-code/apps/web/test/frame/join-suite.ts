@@ -362,6 +362,48 @@ const sendUntilSent = async (one: Someone, text: string) => {
   }
   throw new Error(`"${text}" stayed in the composer.`);
 };
+/**
+ * Holds the answer to `one`'s next `threads.send` until `release`: the message reaches the
+ * backend at once, and the run it starts is shown, while the page still waits for the answer, as
+ * it did for seconds on a loaded machine.
+ */
+const holdNextSendAnswer = async (one: Someone) => {
+  const sends = "**/app.bb.docode/threads.send";
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let answered: Promise<void> | undefined;
+  await one.page.route(sends, (route) => {
+    if (answered !== undefined) return route.continue();
+    answered = (async () => {
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    })();
+    return answered;
+  });
+  return {
+    release: async () => {
+      release();
+      await answered;
+      await one.page.unroute(sends);
+    },
+  };
+};
+/**
+ * Press a toggle of the page's (a panel's, the terminal drawer's) to turn it `on` or off: first
+ * it is known to stand the other way, then it is seen to have turned. A press made while it
+ * already stood as asked would turn it back.
+ */
+const turn = async (one: Someone, name: string, on: boolean) => {
+  const toggle = app(one).getByRole("button", { name, exact: true });
+  await expect
+    .poll(() => toggle.getAttribute("aria-pressed"), { timeout: 30_000 })
+    .toBe(String(!on));
+  await toggle.click();
+  await expect
+    .poll(() => toggle.getAttribute("aria-pressed"), { timeout: 30_000 })
+    .toBe(String(on));
+};
 /** The thread is at rest: nothing to stop. */
 const idle = async (one: Someone, timeout = 30_000) => {
   await app(one).getByRole("button", { name: "Stop generation" }).waitFor({
@@ -768,7 +810,7 @@ export function joinSuite(engine: Engine) {
       };
       ada.page.on("response", reading);
       try {
-        await app(ada).getByRole("button", { name: "Toggle terminal drawer" }).click();
+        await turn(ada, "Toggle terminal drawer", true);
         const terminal = app(ada).getByRole("textbox", { name: "Terminal input" }).first();
         await terminal.waitFor({ state: "attached", timeout: 30_000 });
         // The shell's prompt first: what is typed before it is up is typed at nothing.
@@ -799,7 +841,7 @@ export function joinSuite(engine: Engine) {
       await quiet(ada);
 
       // The Files panel lists the repository, and opens a file.
-      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      await turn(ada, "Toggle right panel", true);
       const surface = (name: RegExp) => app(ada).getByRole("button", { name }).first();
       await surface(/^Files/).click();
       await app(ada)
@@ -810,7 +852,7 @@ export function joinSuite(engine: Engine) {
       await shot(ada, "/tmp/bbx-c-files.png");
       // The Repository panel: what changed against the base, opened from the card's Changes
       // (shown while the right panel is closed), as a person does.
-      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      await turn(ada, "Toggle right panel", false);
       await app(ada).locator("[data-thread-detail='changes']").first().waitFor({ timeout: 30_000 });
       await shot(ada, "/tmp/bbx-c2-card-repo.png");
       await app(ada).locator("[data-thread-detail='changes']").first().click();
@@ -833,7 +875,8 @@ export function joinSuite(engine: Engine) {
       for (const name of ["Toggle terminal drawer", "Toggle right panel"])
         expect(await app(bea).getByRole("button", { name }).count()).toBe(0);
       await shot(bea, "/tmp/bbx-c-bea-repository.png");
-      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      // The card's Changes opened the right panel: she puts it away.
+      await turn(ada, "Toggle right panel", false);
     });
 
     test("what is drawn is served here: the thread's menu, a row's menu, the composer", async () => {
@@ -1013,9 +1056,13 @@ export function joinSuite(engine: Engine) {
 
     test("a second message while the first is answered is queued, and taken once; stop stops", async () => {
       stall.on();
+      // The first message's answer is held: its run is shown, with Stop, before the page has it.
+      // A message pressed then is sent once the answer is in, not dropped.
+      const answer = await holdNextSendAnswer(ada);
       await send(ada, "Say it back.\n/stall");
       await busy(ada);
       await send(ada, "And one more thing", "ControlOrMeta+Enter");
+      await answer.release();
       // Waiting while the first is answered.
       await app(ada).getByLabel("1 queued message").waitFor({ timeout: 30_000 });
       // What may be done to it is served here: changed, sent now, taken out.
@@ -1405,7 +1452,14 @@ export function joinSuite(engine: Engine) {
     /** A file saved by `press`: its name and its bytes, as the browser downloaded them. */
     const saving = async (one: Someone, press: () => Promise<void>) => {
       const downloaded = one.page.waitForEvent("download", { timeout: 30_000 });
-      await press();
+      try {
+        await press();
+      } catch (error) {
+        // The press failed, so no download comes: the wait for it would end later as an error
+        // of its own, unhandled, and one failure would be reported as two.
+        downloaded.catch(() => undefined);
+        throw error;
+      }
       const download = await downloaded;
       const path = await download.path();
       return { name: download.suggestedFilename(), bytes: readFileSync(path) };
@@ -1667,8 +1721,13 @@ export function joinSuite(engine: Engine) {
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       await composer(ada).fill("A picture, private soon.");
+      const posted = ada.requests.posts("/open/do-code/uploads/");
       await attach(ada, [{ name: "secret.png", mimeType: "image/png", buffer: PIXEL }]);
-      await expect.poll(() => uploading(ada), { timeout: 30_000 }).toBe(false);
+      // Sent once it is up: until then the page holds the send ("Attachment still uploading"),
+      // and an Enter is not taken. No progress drawn is not that: it is so before the upload
+      // has begun (once, on a loaded machine, Enter came then and the draft stayed a draft).
+      await expect.poll(() => ada.requests.posts("/open/do-code/uploads/") - posted).toBe(1);
+      await expect.poll(() => app(ada).locator("[data-composer-send]").isEnabled()).toBe(true);
       await composer(ada).press("Enter");
       await expect
         .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
@@ -1912,6 +1971,10 @@ export function joinSuite(engine: Engine) {
       await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
       await app(ada).getByRole("button", { name: "Duplicate Do Code" }).click({ timeout: 30_000 });
       const editor = app(ada).getByRole("dialog", { name: "Create theme" });
+      // The editor is there first, as anything the page opens is waited for; then its name,
+      // which it opens with. (A poll alone has a second for both: on a loaded machine the
+      // editor took longer to open, with the right name in it.)
+      await editor.getByLabel("Theme name").waitFor({ timeout: 30_000 });
       await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
       await editor.getByRole("button", { name: "Create theme" }).click();
       const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });

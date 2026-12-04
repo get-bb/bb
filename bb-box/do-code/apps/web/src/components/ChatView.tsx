@@ -11,6 +11,7 @@ import { formatFilePathForClipboard } from "~/model/mediaActions";
 import { resolvePathLinkTarget } from "@do-code/shared/fileLinks";
 import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { flag, sendWhenFree, type Flag } from "./chat/sendWhenFree";
 import {
   isThreadWokeUnseen,
   resolveBackgroundDraftWorkspaceOptions,
@@ -442,14 +443,21 @@ type EnvironmentUnavailableState = {
 const draftSendStateByRouteKey = new Map<
   string,
   {
-    readonly sendInFlight: { current: boolean };
+    /** do-code: a send of the page's is on its way, unanswered. */
+    readonly sendInFlight: Flag;
+    /** do-code: as the page was last drawn, a send of its own is not yet acknowledged. */
+    readonly sendBusy: Flag;
     readonly uncertainSubmissions: { current: Map<string, ThreadId> };
   }
 >();
 function draftSendState(routeKey: string) {
   let state = draftSendStateByRouteKey.get(routeKey);
   if (!state) {
-    state = { sendInFlight: { current: false }, uncertainSubmissions: { current: new Map() } };
+    state = {
+      sendInFlight: flag(),
+      sendBusy: flag(),
+      uncertainSubmissions: { current: new Map() },
+    };
     draftSendStateByRouteKey.set(routeKey, state);
   }
   return state;
@@ -888,7 +896,7 @@ export default function ChatView(props: ChatViewProps) {
   const [timelineOverflows, setTimelineOverflows] = useState(false);
   const attachmentPreviewHandoffByMessageIdRef = useRef<Record<string, string[]>>({});
   const attachmentPreviewPromotionInFlightByMessageIdRef = useRef<Record<string, true>>({});
-  const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
+  const { sendInFlight: sendInFlightRef, sendBusy: sendBusyRef } = draftSendState(routeThreadKey);
   const [resumingThreadKeys, setResumingThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -4722,6 +4730,28 @@ export default function ChatView(props: ChatViewProps) {
   const onEnvModeChangeStable = useStableCallback(onEnvModeChange);
 
   const onComposerSendStable = useStableCallback(onSend);
+  // do-code: what the composer sends with. A send pressed while the last one is unanswered or
+  // not yet acknowledged is made once it is, not dropped by `onSend` (sendWhenFree.ts). Whether it
+  // is acknowledged is said as the page is drawn; leaving the thread lets a waiting send go.
+  const sendHeld = isSendBusy && !sendQueuesBehindSetup;
+  useLayoutEffect(() => {
+    sendBusyRef.current = sendHeld;
+    return () => {
+      sendBusyRef.current = false;
+    };
+  });
+  const onComposerSendWhenFree = useStableCallback(
+    (...[event, dispatchMode, submissionIntent]: Parameters<typeof onSend>) => {
+      const pressedIn = currentRouteThreadKeyRef.current;
+      return sendWhenFree({
+        inFlight: sendInFlightRef,
+        busy: sendBusyRef,
+        event,
+        stillHere: () => currentRouteThreadKeyRef.current === pressedIn,
+        send: (pressed) => onComposerSendStable(pressed, dispatchMode, submissionIntent),
+      });
+    },
+  );
   const onComposerResumeStable = useStableCallback(onResume);
   const queuedRunsControl =
     isServerThread && activeThread ? (
@@ -5309,7 +5339,7 @@ export default function ChatView(props: ChatViewProps) {
                               onPageScrollKeyDown={onComposerPageScrollKeyDownStable}
                               onPageScrollKeyUp={onComposerPageScrollKeyUpStable}
                               onPageScrollRelease={onComposerPageScrollReleaseStable}
-                              onSend={onComposerSendStable}
+                              onSend={onComposerSendWhenFree}
                               onResume={onComposerResumeStable}
                               onInterrupt={onInterruptStable}
                               onImplementPlanInNewThread={onImplementPlanInNewThreadStable}

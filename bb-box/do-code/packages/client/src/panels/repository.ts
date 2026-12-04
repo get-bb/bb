@@ -62,6 +62,21 @@ export const NOT_REPOSITORY: RepositoryStatus = {
 const PANEL_EVERY_MS = 10_000;
 /** How long after something happened the look is: several things close together are one look. */
 const SETTLE_MS = 250;
+/**
+ * How soon a place the page does not hold yet is looked for again, doubling each time up to the
+ * last, and how many times: its thread's row can name it before the open thread's state does.
+ */
+const NOT_HELD_RETRY_MS = 1_000;
+const NOT_HELD_RETRY_MAX_MS = 8_000;
+const NOT_HELD_TRIES = 8;
+
+/** The place is not where its thread works, as far as the page knows yet: a look not made. */
+class PlaceNotHeld extends Error {
+  constructor() {
+    super("Where this thread works is not known here yet.");
+    this.name = "PlaceNotHeld";
+  }
+}
 
 const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const same = (a: RepositoryStatus, b: RepositoryStatus) => JSON.stringify(a) === JSON.stringify(b);
@@ -92,7 +107,9 @@ export function createRepository(options: { call: Call; places: Places; looks: L
 
   /** The state at a place. A look that is not a person's asking (`wake` false) starts no machine. */
   const statusOf = async (place: Place | undefined, wake = true): Promise<RepositoryStatus> => {
-    if (place === undefined || !place.git || place.resourceId === null) return NOT_REPOSITORY;
+    // Not "no repository": what the thread's row says of it stands until the page holds it.
+    if (place === undefined) throw new PlaceNotHeld();
+    if (!place.git || place.resourceId === null) return NOT_REPOSITORY;
     const status = await gitStatus(place, wake);
     if (status.state.missing) return NOT_REPOSITORY;
     const files = status.files.map((file) => ({
@@ -212,11 +229,17 @@ export function createRepository(options: { call: Call; places: Places; looks: L
       let last: RepositoryStatus | undefined;
       /** The machine was found stopped: nothing looks by the clock until something happens. */
       let stopped = false;
+      /**
+       * Looks that found the place not held by the page yet, in a row: until it is, the follower
+       * looks again on anything it is told and soon by the clock, a few times.
+       */
+      let notHeld = 0;
       for (let first = true; !ended.aborted; first = false) {
         const why = new Set(told);
         told.clear();
         let status: RepositoryStatus | undefined;
-        if ((first || why.has("work") || why.has("time")) && !atRest(threadId)) {
+        const again = notHeld > 0 && notHeld <= NOT_HELD_TRIES && why.size > 0;
+        if ((first || again || why.has("work") || why.has("time")) && !atRest(threadId)) {
           // Things that happen together (a tool call ends, the run rests) are one look.
           if (why.has("work")) {
             await pause(SETTLE_MS, ended);
@@ -224,11 +247,14 @@ export function createRepository(options: { call: Call; places: Places; looks: L
             told.delete("work");
             stopped = false;
           }
+          let missing = false;
           status = await lookAt(key, threadId).catch((error) => {
-            if (/\bis stopped\b/.test(sentence(error))) stopped = true;
+            if (error instanceof PlaceNotHeld) missing = true;
+            else if (/\bis stopped\b/.test(sentence(error))) stopped = true;
             return undefined;
           });
           if (ended.aborted) return;
+          notHeld = missing ? notHeld + 1 : 0;
         }
         // What another look on this place has just seen; what is held is only for a first look
         // that could not be made.
@@ -238,8 +264,16 @@ export function createRepository(options: { call: Call; places: Places; looks: L
           last = status;
           listener(status);
         }
+        const byClock =
+          follower === "panel" && !stopped && !atRest(threadId) ? PANEL_EVERY_MS : undefined;
         await wait(
-          follower === "panel" && !stopped && !atRest(threadId) ? PANEL_EVERY_MS : undefined,
+          notHeld > 0 && notHeld <= NOT_HELD_TRIES
+            ? Math.min(
+                NOT_HELD_RETRY_MS * 2 ** (notHeld - 1),
+                NOT_HELD_RETRY_MAX_MS,
+                byClock ?? Infinity,
+              )
+            : byClock,
         );
       }
     })().finally(stopHeeding);
