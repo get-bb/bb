@@ -1,11 +1,12 @@
 /**
- * A dialog with a task in it (renaming a computer, sharing it): a title and a line under it, what
- * it asks, and its buttons at the foot; a form when `onSubmit` is given. Do Code's (its web app's
- * settingsDialog.tsx), as `@bb-box/ui` has only the question asked before something is undone.
+ * A dialog with a task in it (renaming something, sharing it): a title and a line under it, what
+ * it asks, and its buttons at the foot. A form when `onSubmit` is given, so Enter does it. For
+ * the question asked before something is undone, `ConfirmDialog`.
  */
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import type { ReactNode } from "react";
+import type { DataAttributes } from "./page.tsx";
 
 export function TaskDialog({
   title,
@@ -15,17 +16,17 @@ export function TaskDialog({
   onClose,
   onSubmit,
   children,
-  ...rest
+  ...data
 }: {
   readonly title: string;
   readonly subtitle?: ReactNode;
   readonly width?: number;
-  /** The actions, Cancel first and the one that does it last. */
+  /** The buttons, Cancel first and the one that does it last. */
   readonly footer: ReactNode;
   readonly onClose: () => void;
   readonly onSubmit?: () => void;
   readonly children: ReactNode;
-} & { readonly [data: `data-${string}`]: string }) {
+} & DataAttributes) {
   const close = (open: boolean) => {
     if (!open) onClose();
   };
@@ -38,23 +39,23 @@ export function TaskDialog({
       }
       content={
         <LayoutContent>
-          <div className="mx-dialog-body">{children}</div>
+          <div className="bbx-task-body">{children}</div>
         </LayoutContent>
       }
       footer={
         <LayoutFooter hasDivider={false}>
-          <div className="mx-dialog-foot">{footer}</div>
+          <div className="bbx-task-foot">{footer}</div>
         </LayoutFooter>
       }
     />
   );
   return (
-    <Dialog isOpen onOpenChange={close} width={width} purpose="form" {...rest}>
+    <Dialog isOpen onOpenChange={close} width={width} purpose="form" {...data}>
       {onSubmit === undefined ? (
         layout
       ) : (
         <form
-          className="mx-dialog-form"
+          className="bbx-task-form"
           onSubmit={(event) => {
             event.preventDefault();
             onSubmit();

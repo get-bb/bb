@@ -399,6 +399,8 @@ describe("raw routes at the edges", () => {
         "x-custom": "kept",
         "content-type": "text/plain",
         "bb-caller": "forged",
+        // Said only by the platform, and only to an open route.
+        "bb-remote-address": "192.0.2.66",
       },
       "the body",
     );
@@ -417,6 +419,7 @@ describe("raw routes at the edges", () => {
     expect(seen.headers["content-type"]).toBe("text/plain");
     expect(seen.headers["authorization"]).toBeUndefined();
     expect(seen.headers["cookie"]).toBeUndefined();
+    expect(seen.headers["bb-remote-address"]).toBeUndefined();
     expect(seen.headers["host"]).not.toContain(String(platform.port));
     // What app-kit verified, with op raw:/echo, from the platform's token and not the forged one.
     expect(seen.caller).toMatchObject({ name: "Ada", role: "owner", app: "echo", via: "browser" });

@@ -14,10 +14,21 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Client, Me } from "@bb-box/app-kit/frontend";
 import { useCall } from "@bb-box/app-kit/react";
-import { ConfirmDialog, Group, ListRow, Mark, Page, Row } from "@bb-box/ui";
+import {
+  ConfirmDialog,
+  CopyLine,
+  EmptyRow,
+  Group,
+  ListRow,
+  Mark,
+  Page,
+  Refusal,
+  Row,
+  TaskDialog,
+  UnderRow,
+} from "@bb-box/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import type { MachinesApi } from "../api.ts";
-import { TaskDialog } from "./TaskDialog.tsx";
 import {
   addedOn,
   capabilitiesInWords,
@@ -124,16 +135,10 @@ export function Computers({
 
   return (
     <Page title="Computers" description={RUNS_AS}>
-      {list.error !== undefined && (
-        <p role="alert" className="bbx-refusal">
-          {list.error.message}
-        </p>
-      )}
+      {list.error !== undefined && <Refusal>{list.error.message}</Refusal>}
       {list.data === undefined ? null : mine.length === 0 ? (
         <Group title="Your computers">
-          <Text as="p" type="body" color="secondary" className="mx-empty">
-            No computers yet. Connect one below to let your threads work on it.
-          </Text>
+          <EmptyRow>No computers yet. Connect one below to let your threads work on it.</EmptyRow>
         </Group>
       ) : (
         <Group title="Your computers" list>
@@ -168,11 +173,7 @@ export function Computers({
                     : machine.daemon === "outdated"
                       ? "The program on this computer is out of date and does not update itself. Run the install command below on it again."
                       : null,
-                  rowError?.id === machine.id ? (
-                    <span role="alert" className="bbx-refusal">
-                      {rowError.message}
-                    </span>
-                  ) : null,
+                  rowError?.id === machine.id ? <Refusal inline>{rowError.message}</Refusal> : null,
                 ]}
                 end={
                   <>
@@ -369,11 +370,7 @@ function ShareDialog({
           />
         ))
       )}
-      {error !== undefined && (
-        <p role="alert" className="bbx-refusal">
-          {error}
-        </p>
-      )}
+      {error !== undefined && <Refusal>{error}</Refusal>}
     </TaskDialog>
   );
 }
@@ -391,7 +388,6 @@ function Connect({
 }) {
   const install = useCall(machines, "install", {});
   const command = install.data?.command;
-  const [copied, setCopied] = useState(false);
   const [code, setCode] = useState("");
   const typed = code.trim();
 
@@ -407,24 +403,14 @@ function Connect({
         description="It needs Node.js 20 or newer. Run it as the user whose files threads should work with: commands run as that user. It prints a link and a code: open the link while signed in and confirm."
       />
       {install.error !== undefined && (
-        <p role="alert" className="bbx-refusal mx-line">
-          {install.error.message}
-        </p>
+        <UnderRow>
+          <Refusal>{install.error.message}</Refusal>
+        </UnderRow>
       )}
       {command !== undefined && (
-        <div className="mx-line mx-command">
-          <code aria-label="Command to connect a computer">{command}</code>
-          <Button
-            size="sm"
-            label={copied ? "Copied" : "Copy"}
-            onClick={() =>
-              void navigator.clipboard?.writeText(command).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              )
-            }
-          />
-        </div>
+        <UnderRow>
+          <CopyLine label="Command to connect a computer" value={command} />
+        </UnderRow>
       )}
       <Row
         title="Pairing code"
@@ -509,11 +495,7 @@ function RenameDialog({
         value={name}
         onChange={(value) => setName(value.slice(0, 40))}
       />
-      {error !== undefined && (
-        <p role="alert" className="bbx-refusal">
-          {error}
-        </p>
-      )}
+      {error !== undefined && <Refusal>{error}</Refusal>}
     </TaskDialog>
   );
 }

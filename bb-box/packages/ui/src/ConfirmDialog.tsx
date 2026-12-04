@@ -3,6 +3,7 @@ import { Dialog } from "@astryxdesign/core/Dialog";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { Refusal } from "./page.tsx";
 
 /**
  * The question asked before something is done that cannot be undone (removing a person, a
@@ -72,11 +73,7 @@ export function ConfirmDialog({
           <Text type="body" color="secondary" id={descriptionId}>
             {description}
           </Text>
-          {refusal !== undefined && (
-            <p role="alert" className="bbx-refusal">
-              {refusal}
-            </p>
-          )}
+          {refusal !== undefined && <Refusal>{refusal}</Refusal>}
         </div>
         <div className="bbx-confirm-actions">
           <Button variant="ghost" label="Cancel" isDisabled={busy} onClick={close} data-autofocus />

@@ -211,3 +211,45 @@ test("a connection that has sent nothing yet does not hold the stop", async () =
   expect(Date.now() - started).toBeLessThan(10_000);
   await closed;
 });
+
+test("a request on a connection kept from before the stop is refused, and the connection closed", async () => {
+  const platform = await startPlatform({ apps: appsDir(fixture("apps", "plain")) });
+  await platform.waitFor(/\[plain\] ready/);
+  const socket = connect(platform.port, "127.0.0.1");
+  socket.on("error", () => {});
+  await new Promise((resolve) => socket.once("connect", resolve));
+  let got = "";
+  socket.on("data", (chunk) => (got += chunk.toString("latin1")));
+  const closed = new Promise((resolve) => socket.once("close", resolve));
+  const body = JSON.stringify({ email: "nobody@example.com", password: "wrong" });
+  const host = `127.0.0.1:${platform.port}`;
+  // A request in flight across the stop keeps its connection: Node sends `100 Continue` just
+  // before the platform takes the request, so once it is here the request is counted.
+  socket.write(
+    `POST /shell/auth/sign-in/email HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${platform.url}\r\n` +
+      `Content-Type: application/json\r\nContent-Length: ${body.length}\r\n` +
+      `Expect: 100-continue\r\n\r\n`,
+  );
+  await waitUntil(() => got.includes("HTTP/1.1 100 Continue"));
+  const stopped = platform.stop("SIGTERM");
+  // The platform is stopping once it takes no new connection (both happen as it closes).
+  const refused = () =>
+    new Promise<boolean>((resolve) => {
+      const probe = connect(platform.port, "127.0.0.1");
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(false);
+      });
+      probe.once("error", () => resolve(true));
+    });
+  await waitUntil(refused);
+  // The rest of the first request, and a second one behind it, in one write.
+  socket.write(`${body}GET /shell/sign-up HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+  await closed;
+  await stopped;
+  const [first, second] = got.split("HTTP/1.1 ").slice(2);
+  expect(first).toMatch(/^401 /);
+  expect(second).toMatch(/^503 /);
+  expect(second).toMatch(/\r\nConnection: close\r\n/);
+  expect(second).toContain('"name":"Unavailable"');
+});

@@ -403,7 +403,17 @@ Those are the channels the platform scrubs, because they are where its own token
 cannot know what an app's own header, the query or the body holds, and passes them as they are.
 The member's cookie never goes, nor does anything that says
 who is signed in (`Tailscale-User-Login` and the rest, which `tailscale serve` sets and anyone on
-the machine can forge): the backend must treat every caller as a stranger. A body may be at
+the machine can forge): the backend must treat every caller as a stranger. What it is told of the
+stranger is where they connected from: `BB-Remote-Address`, set by the platform to the address
+its own limits count (below: the connection's, or with `BB_BOX_TRUST_PROXY` the one the proxy
+saw), with whatever the caller sent under that name removed, here and on every other route (a
+raw route or a call never gets one). So an app can bound what one caller does (pairing attempts
+per address, say) on an address nobody but the platform chose. Count it as the platform does: an
+IPv6 address by its `/64` (app-kit's `addressKey`). Behind a proxy on this machine
+(`tailscale serve`, Caddy, nginx) every connection is the proxy's, so without
+`BB_BOX_TRUST_PROXY=1` every caller is `127.0.0.1` and a bound per address is one bound for all;
+the setting is off by default, since with it anyone on this machine can say where they come
+from. A body may be at
 most 1 MB, or what the route's manifest entry says (`maxBodyBytes`, page 1, up to 64 MB): a
 larger `Content-Length` is `InvalidInput` naming the limit; a chunked body that passes it is
 cut off. The body goes to the backend as it arrives, never held whole by the platform, so a

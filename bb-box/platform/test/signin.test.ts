@@ -356,6 +356,22 @@ describe("the guard", () => {
     expect(statuses.filter((status) => status === 401).length).toBeLessThanOrEqual(10);
   });
 
+  test("behind a proxy the platform is told to trust, sign-ins count the address it saw", async () => {
+    const { platform } = await withTwo({ env: { BB_BOX_TRUST_PROXY: "1" } });
+    const signIn = (from: string, password: string) =>
+      raw(
+        platform.port,
+        "POST",
+        "/shell/auth/sign-in/email",
+        { origin: platform.url, "x-forwarded-for": from, ...json },
+        JSON.stringify({ email: "ada@example.com", password }),
+      );
+    for (let i = 0; i < 10; i++) expect((await signIn("192.0.2.7", `wrong ${i}`)).status).toBe(401);
+    expect((await signIn("192.0.2.7", "correct horse")).status).toBe(429);
+    // Someone else behind the same proxy, for the same email, still has their own allowance.
+    expect((await signIn("198.51.100.9", "correct horse")).status).toBe(200);
+  });
+
   test("bodies over 64 KB are refused, and shell answers are never cached", async () => {
     const { ada } = await withTwo();
     const big = JSON.stringify({ email: "ada@example.com", password: "x".repeat(70 * 1024) });

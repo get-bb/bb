@@ -23,10 +23,11 @@
  * sees an upgrade. Every request also gets the body deadline (30 seconds from the headers to the
  * end of the body), except an ndjson publish, which has an idle limit instead.
  */
+import { remoteAddressHeader } from "@bb-box/app-kit/address";
 import { Context, Effect, Layer } from "effect";
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
 import { request as httpRequest } from "node:http";
-import { connect, isIP, type Socket } from "node:net";
+import { connect, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { Access } from "../access.ts";
 import { type App, Apps, defaultOpenBodyBytes, type RawRoute } from "../apps.ts";
@@ -46,6 +47,7 @@ import { isPlainPath } from "../http/guard.ts";
 import { Keys } from "../keys.ts";
 import { maxOpenTotal, originFor, Settings } from "../settings.ts";
 import { Members } from "../members.ts";
+import { remoteAddress } from "../remote.ts";
 import { type EventConnection, Hub } from "./hub.ts";
 import { openLimits } from "./limits.ts";
 
@@ -119,9 +121,16 @@ const cors = {
 };
 
 /** Request headers never passed to a backend, beside the hop-by-hop ones. */
-const notPassed = new Set(["authorization", "cookie", "host", "bb-caller", "expect"]);
+const notPassed = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "bb-caller",
+  "expect",
+  remoteAddressHeader,
+]);
 /** On an open route `Authorization` does go through: the app checks its own tokens. */
-const notPassedOpen = new Set(["cookie", "host", "bb-caller", "expect"]);
+const notPassedOpen = new Set(["cookie", "host", "bb-caller", "expect", remoteAddressHeader]);
 /**
  * Answer headers that would change how a browser treats the platform's whole address, never
  * passed from a backend (on an open route, only `openKept` is passed at all).
@@ -1446,19 +1455,12 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
        * in front and says so (`BB_BOX_TRUST_PROXY`), the last address of `X-Forwarded-For` on
        * a request from this machine, which is the one that proxy saw.
        */
-      const remoteOf = (request: IncomingMessage) => {
-        const peer = request.socket.remoteAddress ?? "unknown";
-        const forwarded = one(request.headers["x-forwarded-for"]);
-        if (
-          !settings.trustProxy ||
-          !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer) ||
-          forwarded === undefined
-        ) {
-          return peer;
-        }
-        const last = forwarded.split(",").at(-1)!.trim();
-        return isIP(last) === 0 ? peer : last;
-      };
+      const remoteOf = (request: IncomingMessage) =>
+        remoteAddress(
+          request.socket.remoteAddress,
+          one(request.headers["x-forwarded-for"]),
+          settings.trustProxy,
+        );
 
       /** Takes one request from the address's allowance; the function it returns gives back its place. */
       const admitOpen = (address: string): Refused | (() => void) =>
@@ -1474,11 +1476,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       /**
        * What of a request's headers an open route passes on: as any route's, less the cookie,
        * an `Authorization` that holds a platform token however it is written, and on a request
-       * that is not an upgrade any WebSocket header. (An upgrade's offer is filtered in
-       * `openUpgrade`.)
+       * that is not an upgrade any WebSocket header (an upgrade's offer is filtered in
+       * `openUpgrade`); and who connected, as the limits count it (`remoteOf`), in a header of the
+       * platform's own.
        */
       const openRequestHeaders = (request: IncomingMessage, upgrade: boolean) => {
         const headers = passHeaders(request.headers, notPassedOpen);
+        headers[remoteAddressHeader] = remoteOf(request);
         if (wordsOf(one(headers["authorization"]) ?? "").some(platformToken)) {
           delete headers["authorization"];
         }

@@ -9,7 +9,7 @@
  * - `/oauth/provider` stands for another site's sign-in (the tests reach it at another host
  *   name), and `/oauth/return` is where that site sends the browser back.
  */
-import { appToken, serve } from "@bb-box/app-kit";
+import { appToken, remoteAddress, serve } from "@bb-box/app-kit";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { doorApi } from "./api.ts";
@@ -215,6 +215,7 @@ serve(
               path,
               cookie: request.headers.cookie ?? null,
               protocols: request.headers["sec-websocket-protocol"] ?? null,
+              remote: remoteAddress(request) ?? null,
               hello: true,
             }),
           );

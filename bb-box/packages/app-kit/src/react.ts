@@ -7,6 +7,7 @@
  *   createRoot(root).render(<SessionProvider session={bb}><App /></SessionProvider>)
  *
  *   const { data, error, loading, reload } = useCall(hello, "greeting", {})
+ *   const members = useMembers().data ?? []
  *   const count = useLive(hello, "counter", undefined, () => hello.call("count", {}),
  *     (now, event) => ({ value: Math.max(now.value, event.value) }))
  *
@@ -25,7 +26,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Api, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
-import type { BackendState, Client, ConnectionState, Session, Theme } from "./frontend.ts";
+import type { BackendState, Client, ConnectionState, Me, Session, Theme } from "./frontend.ts";
 
 const SessionContext = createContext<Session | undefined>(undefined);
 
@@ -106,6 +107,46 @@ export function useCall<A extends Api, K extends OperationName<A>>(
     };
   }, [client, operation, asked, times]);
   const reload = useCallback(() => setTimes((n) => n + 1), []);
+  return { ...read, reload };
+}
+
+/**
+ * Everyone in the workspace (`bb.members()`: docs/protocol/4-frames.md, "The members"), read when
+ * first used and again when the frame has the focus back or is shown again, since a frame is not
+ * told when the list changes. A failed read keeps what the last one gave, beside its `error`.
+ */
+export function useMembers(): Read<Me[]> & { readonly reload: () => void } {
+  const session = useSession();
+  const [read, setRead] = useState<Read<Me[]>>({
+    data: undefined,
+    error: undefined,
+    loading: true,
+  });
+  const [times, setTimes] = useState(0);
+  const reload = useCallback(() => setTimes((n) => n + 1), []);
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [reload]);
+  useEffect(() => {
+    let current = true;
+    setRead((before) => ({ ...before, loading: true }));
+    session.members().then(
+      (data) => current && setRead({ data, error: undefined, loading: false }),
+      (failure: unknown) =>
+        current && setRead((before) => ({ ...before, error: asError(failure), loading: false })),
+    );
+    return () => {
+      current = false;
+    };
+  }, [session, times]);
   return { ...read, reload };
 }
 

@@ -4,14 +4,25 @@ An app's page is a web page the shell shows in a frame beside its rail (protocol
 looks like the shell, light or dark as the shell is, when it is drawn with:
 
 - **`@bb-box/ui`**: `UiProvider` (Astryx with the neutral theme, Inter, the shell's tokens and
-  base styles) and the few pieces the shell's own pages are made of: `Sheet`, `Page`, `Section`,
-  `Group`, `Row`, `ListRow`, `Mark`, `ConfirmDialog`. Everything else is Astryx's own component,
-  imported from `@astryxdesign/core/<Name>` (its docs: `node_modules/@astryxdesign/core/docs.mjs`).
-- **`@bb-box/app-kit/react`**: `SessionProvider` and the hooks `useSession`, `useTheme`,
-  `useConnection`, `useBackend`, `useCall` and `useLive`, over `@bb-box/app-kit/frontend`
-  (`connect`, calls, subscriptions, `navigate`, `open`).
+  base styles) and the pieces the shell's and Machines' pages are made of:
+  - a page: `Sheet`, `Page` (its title and a line under it), `Section`;
+  - a group of rows: `Group`, `Row` (a setting with what can be done on the right), `ListRow`
+    (one thing of a list, with marks, lines, actions and a menu), `UnderRow` (a line that
+    belongs to the row above), `EmptyRow` (what a group says while it is empty);
+  - `Mark` (a quiet state beside a name), `CopyLine` (a command or a link, with Copy),
+    `Refusal` (what was refused, where it happened);
+  - `ConfirmDialog` (the question before something is undone) and `TaskDialog` (a dialog with
+    a task in it: fields, and buttons at the foot).
 
-`apps/hello` is the smallest one. A third app's page is these files.
+  `Page`, `ListRow` and `TaskDialog` put `data-*` attributes on their element, for a page's
+  tests. Everything else is Astryx's own component, imported from `@astryxdesign/core/<Name>`
+  (its docs: `node_modules/@astryxdesign/core/docs.mjs`).
+- **`@bb-box/app-kit/react`**: `SessionProvider` and the hooks `useSession`, `useTheme`,
+  `useConnection`, `useBackend`, `useCall`, `useLive` and `useMembers`, over
+  `@bb-box/app-kit/frontend` (`connect`, calls, subscriptions, `navigate`, `open`).
+
+`apps/hello` is the smallest one; `apps/machines` is a whole app's. A third app's page is these
+files.
 
 `package.json` (the versions are the workspace catalog's, so there is one Astryx and one React):
 
@@ -116,9 +127,12 @@ What to know:
 - **Reading**: `useCall(client, operation, input)` gives `{ data, error, loading, reload }`.
   `useLive(client, topic, key, read, apply)` subscribes, then reads, applies each event, and
   reads again when events were missed. A change is a plain `await client.call(...)` in a
-  handler; show its refusal where it happened (`error.message`).
+  handler; say its refusal where it happened (`<Refusal>{error.message}</Refusal>`).
+- **People**: `useMembers()` gives everyone in the workspace, read again when the frame has the
+  focus back (a frame is not told when the list changes): names for ids, a list to share with.
 - **Asking first**: `ConfirmDialog` with an `onConfirm` that returns a promise: busy while it
-  runs, closed when it is done, its refusal said in the dialog when it fails. A toast is
+  runs, closed when it is done, its refusal said in the dialog when it fails. A task (rename,
+  share) is a `TaskDialog`: give `onSubmit` and it is a form, so Enter does it. A toast is
   Astryx's: `useToast()` from `@astryxdesign/core/Toast`.
 - **Moving**: within the app, keep the route in memory and tell the shell with `bb.navigate`
   (follow `bb.onNavigate` for Back and Forward); to another app, `bb.open("machines", "/pair")`.

@@ -168,15 +168,6 @@ body {
 .remove-gap {
   width: 84px;
 }
-.invitation {
-  display: flex;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-.invitation > :first-child {
-  flex: 1;
-  min-width: 0;
-}
 
 /* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
    reach of a thumb, as at the foot of Do Code's phone sidebar. */

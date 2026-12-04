@@ -15,18 +15,25 @@ export function Sheet({ children }: { readonly children: ReactNode }) {
   return <div className="bbx-sheet">{children}</div>;
 }
 
-/** A page's title (a level-1 heading) and a line under it, over its sections, scrolling. */
+/** `data-*` attributes a piece puts on its element, for a page's tests to find it by. */
+export type DataAttributes = { readonly [data: `data-${string}`]: string | undefined };
+
+/**
+ * A page's title (a level-1 heading) and a line under it, over its sections, scrolling.
+ * `data-*` attributes go on the page's element.
+ */
 export function Page({
   title,
   description,
   children,
+  ...data
 }: {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly children: ReactNode;
-}) {
+} & DataAttributes) {
   return (
-    <div className="bbx-page">
+    <div className="bbx-page" {...data}>
       <div className="bbx-page-inner">
         <div className="bbx-page-head">
           <Heading level={1}>{title}</Heading>
@@ -150,8 +157,7 @@ export function ListRow({
   readonly end?: ReactNode;
   /** The menu's items, as Astryx's `MoreMenu` takes them; its label is "More actions for <name>". */
   readonly menu?: MoreMenuProps["items"];
-  readonly [data: `data-${string}`]: string | undefined;
-}) {
+} & DataAttributes) {
   const shown = lines.filter((line) => line !== null && line !== undefined && line !== false);
   return (
     <ListItem
@@ -192,6 +198,43 @@ export function ListRow({
         )
       }
     />
+  );
+}
+
+/** What a group says while it has nothing in it yet ("No computers yet."), in place of rows. */
+export function EmptyRow({ children }: { readonly children: ReactNode }) {
+  return (
+    <Text as="p" type="body" color="secondary" className="bbx-empty">
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * A line in a group that belongs to the row above it (a command to run, a link just made, what
+ * went wrong with it): under that row, with no divider between.
+ */
+export function UnderRow({ children }: { readonly children: ReactNode }) {
+  return <div className="bbx-under">{children}</div>;
+}
+
+/**
+ * What was refused, said where it happened: in the error color, announced (`role="alert"`).
+ * Kept in the page while there is nothing to say, so that it is announced when there is; drawn
+ * only then. `inline`: in a line of text (a row's lines), not a paragraph of its own.
+ */
+export function Refusal({
+  inline = false,
+  children,
+}: {
+  readonly inline?: boolean;
+  readonly children?: ReactNode;
+}) {
+  const Element = inline ? "span" : "p";
+  return (
+    <Element role="alert" className="bbx-refusal">
+      {children === false ? null : children}
+    </Element>
   );
 }
 
