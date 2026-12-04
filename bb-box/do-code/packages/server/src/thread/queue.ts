@@ -83,6 +83,9 @@ export class ThreadQueue {
     await this.#sql.exec(
       "CREATE TABLE IF NOT EXISTS docode_sent (key TEXT PRIMARY KEY, result TEXT NOT NULL)",
     );
+    await this.#sql.exec(
+      "CREATE TABLE IF NOT EXISTS docode_steers (submission TEXT PRIMARY KEY, message TEXT NOT NULL)",
+    );
     // A queue made before messages carried files has no column for them.
     const columns = await this.#sql.all<{ name: string }>(
       "SELECT name FROM pragma_table_info('docode_queue')",
@@ -185,6 +188,68 @@ export class ThreadQueue {
     await this.#sql.transaction(async (tx) => {
       for (const [position, one] of order.entries()) {
         await tx.run("UPDATE docode_queue SET position = ? WHERE id = ?", position, one);
+      }
+    });
+  }
+
+  /**
+   * A message sent into the run that is going, kept until the run has taken it: a run that is
+   * stopped first leaves it untaken, and it is put back here (`takeBack`).
+   */
+  async steered(submission: string, message: Omit<QueuedMessage, "held">): Promise<void> {
+    await this.#sql.run(
+      "INSERT OR REPLACE INTO docode_steers (submission, message) VALUES (?, ?)",
+      submission,
+      JSON.stringify(message),
+    );
+  }
+
+  /** The messages sent into a run that it may not have taken yet, in the order they were sent. */
+  async steers(): Promise<{ submission: string; message: Omit<QueuedMessage, "held"> }[]> {
+    const rows = await this.#sql.all<{ submission: string; message: string }>(
+      "SELECT submission, message FROM docode_steers ORDER BY rowid",
+    );
+    return rows.map((row) => ({
+      submission: row.submission,
+      message: JSON.parse(row.message) as Omit<QueuedMessage, "held">,
+    }));
+  }
+
+  /**
+   * Put messages a run did not take first in the queue, in the order given, and forget them as
+   * steers, at once. Held if `held`, else if the queue is.
+   */
+  async takeBack(
+    taken: readonly string[],
+    back: readonly { submission: string; message: Omit<QueuedMessage, "held"> }[],
+    held: boolean,
+  ): Promise<void> {
+    await this.#sql.transaction(async (tx) => {
+      const first = await tx.get<{ position: number | null; held: number | null }>(
+        "SELECT MIN(position) AS position, MAX(held) AS held FROM docode_queue",
+      );
+      const start = Number(first?.position ?? 0) - back.length;
+      const hold = held || Number(first?.held ?? 0) === 1;
+      if (held) await tx.run("UPDATE docode_queue SET held = 1");
+      for (const [index, { submission, message }] of back.entries()) {
+        await tx.run(
+          `INSERT OR IGNORE INTO docode_queue (id, position, text, images, files, user_id, author, timezone, created_at, held)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          message.id,
+          start + index,
+          message.text,
+          JSON.stringify(message.images),
+          message.files.length === 0 ? null : JSON.stringify(message.files),
+          message.userId,
+          message.author === undefined ? null : JSON.stringify(message.author),
+          message.timezone,
+          message.createdAt,
+          hold ? 1 : 0,
+        );
+        await tx.run("DELETE FROM docode_steers WHERE submission = ?", submission);
+      }
+      for (const submission of taken) {
+        await tx.run("DELETE FROM docode_steers WHERE submission = ?", submission);
       }
     });
   }

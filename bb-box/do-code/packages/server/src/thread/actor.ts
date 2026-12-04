@@ -70,6 +70,7 @@ import {
   type LiveState,
   type Report,
   type Submission,
+  type SubmissionId,
   type TaskId,
   type ToolRegistration,
   ToolTask,
@@ -413,6 +414,7 @@ export class ThreadActor implements Actor {
   readonly #people = new Map<string, { id: string; name: string }>();
   /** The messages that wait to start runs of their own. */
   readonly #queue: ThreadQueue;
+  #takingBack: Promise<void> = Promise.resolve();
   /** Open event streams, each told when the queue changes. */
   readonly #queueListeners = new Set<() => void>();
   /** Whether the queue's next message is being started, so that it is started once. */
@@ -1196,6 +1198,7 @@ export class ThreadActor implements Actor {
         await this.#replace({ harness, realm });
         return { ok: true as const };
       }
+      await this.#takeBack(harness, realm, input.holdQueue === true);
       await this.#rest(harness, realm);
       return { ok: true as const };
     });
@@ -1513,6 +1516,19 @@ export class ThreadActor implements Actor {
       },
       context,
     );
+    // A run stopped before it takes this in leaves it untaken: it goes back to the queue then.
+    if (message.intent === "steer") {
+      await this.#queue.steered(String(submission.id), {
+        id: message.clientId ?? `q_${crypto.randomUUID()}`,
+        text: message.text,
+        images: [...message.images],
+        files,
+        userId: message.userId,
+        ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
+        timezone: message.timezone,
+        createdAt: message.queuedAt ?? now,
+      });
+    }
     // Its first message's first line, at once; a model's few words follow when they come.
     const untitled = doc.title === DEFAULT_THREAD_TITLE;
     const title = untitled ? titleFrom(message.text) || DEFAULT_THREAD_TITLE : doc.title;
@@ -1601,6 +1617,7 @@ export class ThreadActor implements Actor {
     if (this.#draining) return;
     this.#draining = true;
     try {
+      await this.#takeBack(harness, realm, false);
       if (!(await this.#creatorHere(harness))) return;
       const next = await this.#queue.first();
       if (next === undefined || next.held) return;
@@ -1621,6 +1638,32 @@ export class ThreadActor implements Actor {
     } finally {
       this.#draining = false;
     }
+  }
+
+  /**
+   * Messages sent into a run that ended without taking them in (it was stopped first) go back to
+   * the queue, first and in the order they were sent, held if `held`: nothing lost. One the run
+   * placed in its transcript, or is yet to, is not: nothing sent twice.
+   */
+  #takeBack(harness: Harness, realm: RealmHost, held: boolean): Promise<void> {
+    const taking = this.#takingBack.then(async () => {
+      const steers = await this.#queue.steers();
+      if (steers.length === 0) return;
+      const taken: string[] = [];
+      const back: typeof steers = [];
+      for (const steer of steers) {
+        const id = Number(steer.submission) as SubmissionId;
+        const status = await (await harness.submission(id, context))?.status(context);
+        if (status?.status === "queued") continue;
+        if (status?.status === "unanswered" && status.entry === undefined) back.push(steer);
+        else taken.push(steer.submission);
+      }
+      if (taken.length === 0 && back.length === 0) return;
+      await this.#queue.takeBack(taken, back, held);
+      if (back.length > 0) await this.#queueChanged(harness, realm);
+    });
+    this.#takingBack = taking.catch(() => undefined);
+    return taking;
   }
 
   /** The queue changed: the open streams show it, and so does a list. */

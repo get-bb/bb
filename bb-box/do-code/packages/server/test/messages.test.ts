@@ -523,6 +523,65 @@ describe("a thread's queue", () => {
     );
     expect(users(state)[1]).toMatchObject({ clientId: "s-1", intent: "queued" });
   });
+
+  it("takes back a steer the run had not taken when it is stopped: queued first, through a reload, sent once", async () => {
+    const thread = await held("taken-back");
+    await send(thread.id, "steer one", { messageId: "st-1" });
+    await send(thread.id, "queued between", { delivery: "queue", messageId: "st-2" });
+    await send(thread.id, "steer two", { messageId: "st-3" });
+    const steering = await bb.follow("sawyer", thread.id, (state) => state.queued.length === 3);
+    expect(steering.queued).toMatchObject([
+      { id: "st-1", mode: "steer" },
+      { id: "st-3", mode: "steer" },
+      { id: "st-2", mode: "followUp" },
+    ]);
+
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, { holdQueue: true });
+    const stopped = await bb.follow("sawyer", thread.id, (state) => !state.busy);
+    // Where they were shown and would have gone: ahead of what was queued.
+    expect(stopped.queued.map((one) => [one.id, one.mode, one.held])).toEqual([
+      ["st-1", "followUp", true],
+      ["st-3", "followUp", true],
+      ["st-2", "followUp", true],
+    ]);
+    expect(users(stopped)).toHaveLength(1);
+    await bb.evict();
+    expect((await stateOf(thread.id)).queued.map((one) => one.id)).toEqual([
+      "st-1",
+      "st-3",
+      "st-2",
+    ]);
+
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/queue/resume`);
+    const state = await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => atRest(state) && state.queued.length === 0 && users(state).length === 4,
+    );
+    expect(
+      users(state)
+        .slice(1)
+        .map((one) => [one.clientId, said(one)]),
+    ).toEqual([
+      ["st-1", "steer one"],
+      ["st-3", "steer two"],
+      ["st-2", "queued between"],
+    ]);
+  });
+
+  it("sends a steer the run had not taken next, after a stop that does not hold the queue", async () => {
+    const thread = await held("steer-on");
+    await send(thread.id, "steer on", { messageId: "so-1" });
+    await bb.follow("sawyer", thread.id, (state) => state.queued.length === 1);
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`);
+    const state = await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => atRest(state) && users(state).length === 2,
+    );
+    expect(users(state)[1]).toMatchObject({ clientId: "so-1", intent: "queued" });
+    expect(state.queued).toEqual([]);
+  });
 });
 
 describe("what a list shows of a thread", () => {
