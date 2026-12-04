@@ -311,6 +311,61 @@ const openRoute =
       .pipe(response);
   };
 
+/** The longest code and state a service's return may carry here, and an error's name. */
+const RETURN_LIMITS = { code: 4096, state: 1024, error: 100 };
+
+/**
+ * The return from a connector's sign-in at its service (`/connectors/callback`, the address Do
+ * Code registers with the service): the person's browser, with the service's `code` and `state`.
+ * Nothing is finished here, as nobody here is known: the browser is sent on into Do Code's page,
+ * Settings, Skills and connectors, at the platform's own address, where the person who started
+ * the sign-in finishes it as themselves (`connectors.authorize`). The store checks the state, and
+ * that whoever finishes is who set out, as it always has; a state it is not waiting for, or one
+ * used once already, is refused there. A service that says the person did not sign in is sent on
+ * with its error's name.
+ */
+const connectorReturn = async (
+  request: IncomingMessage,
+  response: ServerResponse,
+  _caller: null,
+  path: string,
+) => {
+  const plain = (status: number, text: string) => {
+    response.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
+    response.end(`${text}\n`);
+  };
+  if (path !== "/callback") return plain(404, "Nothing here.");
+  if (request.method !== "GET") return plain(405, "Only GET is answered here.");
+  const query = new URL(request.url ?? "/", "http://backend").searchParams;
+  const one = (name: keyof typeof RETURN_LIMITS) => {
+    const values = query.getAll(name);
+    return values.length === 1 &&
+      values[0] !== "" &&
+      values[0]!.length <= RETURN_LIMITS[name]
+      ? values[0]!
+      : undefined;
+  };
+  const state = one("state");
+  const code = one("code");
+  const error = one("error");
+  const sent = new URLSearchParams();
+  if (state !== undefined && code !== undefined) {
+    sent.set("connector_code", code);
+    sent.set("connector_state", state);
+  } else if (error !== undefined && /^[A-Za-z0-9_.-]+$/.test(error)) {
+    sent.set("connector_error", error);
+  } else {
+    return plain(400, "This is not the return from a service's sign-in.");
+  }
+  // On into the app, at the address the person came back to; never anywhere the request names.
+  response.writeHead(303, {
+    location: `/a/${env("BB_APP")}/settings/skills?${sent}`,
+    "cache-control": "no-store",
+    "content-type": "text/plain; charset=utf-8",
+  });
+  response.end("On to Do Code.\n");
+};
+
 const server = serve(api, handlers as never, {
   maySubscribe: {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
@@ -318,6 +373,7 @@ const server = serve(api, handlers as never, {
   open: {
     "/pages": { http: openRoute("pages") },
     "/uploads": { http: openRoute("uploads") },
+    "/connectors": { http: connectorReturn },
   },
 });
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */

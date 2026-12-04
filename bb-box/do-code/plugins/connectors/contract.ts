@@ -239,6 +239,8 @@ export const connectors = contract("connectors", {
   answer: op({
     scope: "thread",
     kind: "write",
+    // Answering is acting in the thread: its creator's alone.
+    thread: "write",
     person: true,
     // What is typed goes to the server's credentials and nowhere else.
     secret: ["values"],

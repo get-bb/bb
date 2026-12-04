@@ -57,6 +57,7 @@ import {
   startStandIn,
   type StandIn,
 } from "./standIn.ts";
+import { fakeMcp } from "../../../../plugins/test/fake-mcp.ts";
 import { watchNotServed, watchRequests, watchStorage } from "./watch.ts";
 
 /**
@@ -568,6 +569,8 @@ export function joinSuite(engine: Engine, lane?: Lane) {
     extended = cases("extended");
   (engines.includes(engine) ? describe : describe.skip)(engine, () => {
     let standIn: StandIn | undefined;
+    /** The stand-in MCP servers connectors are added for, closed with the platform. */
+    const mcps: Awaited<ReturnType<typeof fakeMcp>>[] = [];
     let platform: Running;
     let browser: Browser;
     let ada: Someone;
@@ -733,6 +736,9 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           OPENROUTER_API_KEY: "",
           DOCODE_ECHO_TOKENS_PER_SECOND: "300",
           DOCODE_ECHO_STALL_WHILE: stallFile,
+          // The stand-in MCP servers a connector is added for are on this machine's loopback
+          // address, which a deployment refuses unless told otherwise.
+          DOCODE_ALLOW_PRIVATE_HOSTS: "1",
           HOME: home,
         },
       });
@@ -2518,10 +2524,10 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           "api",
         ];
         // A part that is not served yet, though it is to be, says so in one line where it would be:
-        // remote connectors. (API, with none of its parts served, is one sentence of its own,
-        // checked with the Inbox. Worktrees are served: each person's own, and the rules the
-        // owner's.)
-        const NOT_YET = ["skills"];
+        // none now that connectors are. (API, with none of its parts served, is one sentence of
+        // its own, checked with the Inbox. Worktrees are served: each person's own, and the rules
+        // the owner's.)
+        const NOT_YET: string[] = [];
         const notYet: string[] = [];
         for (const name of pages) {
           const before = ada.errors.length;
@@ -2958,6 +2964,130 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       },
     );
 
+    settings(
+      "Ada adds a connector with a token and one that signs her in, in Settings; the sign-in comes back to the page; Bea changes none; Ada removes one",
+      async () => {
+        const [docs, calendar] = await Promise.all([
+          fakeMcp({ token: "s3cret-token" }),
+          fakeMcp({ oauth: true }),
+        ]);
+        mcps.push(docs, calendar);
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/skills`);
+        const add = app(ada).getByRole("button", { name: "Add connector" });
+        await add.waitFor({ timeout: 30_000 });
+        await app(ada)
+          .getByText("No connectors.", { exact: false })
+          .waitFor({ timeout: 30_000 });
+        expect(await shown(ada, "This is not available here yet.")).toBe(0);
+        const row = (one: Someone, name: string) =>
+          app(one).locator(`[data-connector="${name}"]`);
+        const status = (one: Someone, name: string) =>
+          row(one, name).locator("[data-connector-status]");
+
+        // One reached with a token: connected at once, its tools counted.
+        const form = async (name: string, url: string, token = "") => {
+          await app(ada).getByLabel("Name", { exact: true }).fill(name);
+          await app(ada).getByLabel("MCP server address").fill(url);
+          await app(ada).getByLabel("Access token").fill(token);
+          await add.click();
+        };
+        await form("Docs", docs.url, "s3cret-token");
+        await expect
+          .poll(() => status(ada, "Docs").getAttribute("data-connector-status"))
+          .toBe("connected");
+        expect(await status(ada, "Docs").innerText()).toBe(
+          "Connected, 3 tools",
+        );
+        // The token is written, never shown again: the form is empty once it is added.
+        expect(await app(ada).getByLabel("Access token").inputValue()).toBe("");
+        expect(await shown(ada, "s3cret-token")).toBe(0);
+
+        // One whose service signs people in: a link to its page, opened in a tab of its own.
+        await form("Calendar", calendar.url);
+        await expect
+          .poll(() =>
+            status(ada, "Calendar").getAttribute("data-connector-status"),
+          )
+          .toBe("needs_auth");
+        await shot(ada, "/tmp/bbn-connectors-1-sign-in.png");
+        const [tab] = await Promise.all([
+          ada.context.waitForEvent("page"),
+          app(ada).getByRole("link", { name: "Sign in to Calendar" }).click(),
+        ]);
+        // The service sends the tab back to Do Code's open route, which sends it on to this page,
+        // in the shell: the page finishes the sign-in as Ada, and takes it out of the address.
+        await tab
+          .frameLocator("iframe.app-frame")
+          .locator("[data-connector-signed-in]")
+          .waitFor({ timeout: 30_000 });
+        expect(
+          await tab
+            .frameLocator("iframe.app-frame")
+            .locator("[data-connector-signed-in]")
+            .innerText(),
+        ).toBe("Signed in to Calendar.");
+        expect(calendar.authorized).toHaveLength(1);
+        expect(new URL(calendar.authorized[0]!).pathname).toBe(
+          "/open/do-code/connectors/callback",
+        );
+        await expect
+          .poll(() => {
+            const at = new URL(tab.url());
+            return `${at.pathname}${at.search}`;
+          })
+          .toBe("/a/do-code/settings/skills");
+        await expect
+          .poll(() =>
+            tab
+              .frameLocator("iframe.app-frame")
+              .locator('[data-connector="Calendar"] [data-connector-status]')
+              .getAttribute("data-connector-status"),
+          )
+          .toBe("connected");
+        await tab.close();
+        // Ada's own page shows it connected once it reads the list again.
+        await beforeLeaving(ada);
+        await ada.page.reload();
+        await expect
+          .poll(() =>
+            status(ada, "Calendar").getAttribute("data-connector-status"),
+          )
+          .toBe("connected");
+        await shot(ada, "/tmp/bbn-connectors-2-connected.png");
+
+        // Bea sees both, and can change neither: the server's connectors are the owner's.
+        await beforeLeaving(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/settings/skills`);
+        await expect
+          .poll(() =>
+            status(bea, "Calendar").getAttribute("data-connector-status"),
+          )
+          .toBe("connected");
+        expect(
+          await app(bea)
+            .getByRole("button", { name: "Add connector" })
+            .isDisabled(),
+        ).toBe(true);
+        expect(
+          await app(bea)
+            .getByRole("button", { name: "Remove Docs" })
+            .isDisabled(),
+        ).toBe(true);
+        await shot(bea, "/tmp/bbn-connectors-3-member.png");
+
+        // Ada removes Docs.
+        await app(ada).getByRole("button", { name: "Remove Docs" }).click();
+        await app(ada)
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Remove", exact: true })
+          .click();
+        await row(ada, "Docs").waitFor({ state: "detached", timeout: 30_000 });
+        expect(await row(ada, "Calendar").count()).toBe(1);
+        await quiet(ada);
+      },
+    );
+
     test("drew nothing in blue, on any screen looked at", () => {
       expect(bluesSeen).toEqual([]);
     });
@@ -3042,6 +3172,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       await browser?.close();
       await platform?.stop();
       await standIn?.close();
+      await Promise.all(mcps.map((mcp) => mcp.close()));
     });
   });
 }
