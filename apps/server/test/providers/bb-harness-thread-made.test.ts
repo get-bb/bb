@@ -45,7 +45,6 @@ import {
   completedTurns,
   createServerPlacedThread,
   send,
-  timelineText,
   waitFor,
   waitForStatus,
 } from "../helpers/server-placed.js";
