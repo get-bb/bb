@@ -152,9 +152,10 @@ describe("the bb SDK from a script of the server agent", () => {
       sent: "sent",
       mode: "both",
     });
-    expect((await getThread(harness, threadId)).title).toBe(
-      "Renamed by its own script",
-    );
+    expect(
+      (await api<{ title: string }>(harness, "GET", `/threads/${threadId}`))
+        .title,
+    ).toBe("Renamed by its own script");
     await waitForStatus(harness, result.child, "idle", SLOW);
     expect(JSON.stringify(storedRows(harness, result.child))).toContain(
       `[bb message from thread:${threadId}]\\n\\nfrom the script`,

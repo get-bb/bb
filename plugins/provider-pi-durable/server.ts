@@ -1,3 +1,4 @@
+import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
@@ -18,6 +19,7 @@ import {
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
 export default function plugin(bb: BbPluginApi): void {
@@ -35,8 +37,11 @@ export default function plugin(bb: BbPluginApi): void {
   const scripts = createScriptLedger();
   const nested = createNestedCalls();
   const codeMode = createCodeMode({ hooks: nested.hooks, scripts });
+  const hostClient = bb.hosts.experimental_client({
+    contract: machineHostContract,
+  });
   const machineTools = createMachineTools({
-    client: bb.hosts.experimental_client({ contract: machineHostContract }),
+    client: hostClient,
     machines,
     stops,
     log: (message, detail) => {
@@ -49,19 +54,35 @@ export default function plugin(bb: BbPluginApi): void {
     },
   });
   const harnesses = new Set<ServerHarness>();
-  const bbTool = createBbTool({
-    sdk: () => bb.sdk,
-    threadOf: async (conversationId) => {
-      for (const harness of harnesses) {
-        const threadId = await harness.threadOf(conversationId);
-        if (threadId !== undefined) {
-          return threadId;
-        }
+  const threadOf = async (
+    conversationId: ConversationId,
+  ): Promise<string | undefined> => {
+    for (const harness of harnesses) {
+      const threadId = await harness.threadOf(conversationId);
+      if (threadId !== undefined) {
+        return threadId;
       }
-      return undefined;
+    }
+    return undefined;
+  };
+  const bbTool = createBbTool({ sdk: () => bb.sdk, threadOf });
+  const skillTool = createSkillTool({
+    skills: () => bb.sdk.skills,
+    projectOf: async (conversationId) => {
+      const threadId = await threadOf(conversationId);
+      return threadId === undefined
+        ? undefined
+        : (await bb.sdk.threads.get({ threadId })).projectId;
     },
+    machines,
+    client: hostClient,
   });
-  const tools: AgentTool[] = [waitTool, ...machineTools.tools, bbTool];
+  const tools: AgentTool[] = [
+    waitTool,
+    ...machineTools.tools,
+    bbTool,
+    skillTool,
+  ];
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),

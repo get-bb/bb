@@ -266,7 +266,7 @@ describe("a script of the server agent across a server restart", () => {
   it("E3: a crash after a script's call of the bb SDK: the call is not made again, so the thread it started exists once, and the script goes on with what the call returned", async () => {
     const code = [
       `const me = await tools.bb({ method: "self" });`,
-      `const child = await tools.bb({ method: "threads.spawn", args: { projectId: me.projectId, providerId: "${SERVER_AGENT_PROVIDER_ID}", prompt: "hello child", environment: { type: "project-default" }, parentThreadId: me.threadId } });`,
+      `const child = await tools.bb({ method: "threads.spawn", args: { projectId: me.projectId, providerId: "${SERVER_AGENT_PROVIDER_ID}", prompt: "hello child", environment: { type: "project-default" }, parentThreadId: me.threadId, parentNotifications: "off" } });`,
       `let spun = 0;`,
       `for (let i = 0; i < 60000000; i++) { spun += i % 7; }`,
       `const children = await tools.bb({ method: "threads.list", args: { parentThreadId: me.threadId, limit: 50 } });`,

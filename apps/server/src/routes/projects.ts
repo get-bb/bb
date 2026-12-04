@@ -116,6 +116,7 @@ import { assertUsableHostId } from "../services/hosts/primary-host.js";
 import { listProviderLiveCommands } from "../services/providers/provider-live-commands.js";
 import {
   resolveProjectCommandWorkspace,
+  resolveProjectSkillWorkspace,
   resolveProjectWorkspaceTarget,
 } from "../services/projects/project-workspace.js";
 
@@ -888,7 +889,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     environmentId: string | null,
   ) => {
     requirePublicProject(deps.db, projectId);
-    return resolveProjectCommandWorkspace(deps, {
+    return resolveProjectSkillWorkspace(deps, {
       projectId,
       environmentId: environmentId ?? undefined,
     });

@@ -149,3 +149,22 @@ export function resolveProjectCommandWorkspace(
       })?.path ?? null,
   };
 }
+
+export interface ProjectSkillWorkspace {
+  hostId: string | null;
+  cwd: string | null;
+}
+
+export function resolveProjectSkillWorkspace(
+  deps: Pick<AppDeps, "config" | "db" | "hub">,
+  args: ResolveProjectWorkspaceArgs,
+): ProjectSkillWorkspace {
+  if (
+    args.environmentId === undefined &&
+    args.hostId === undefined &&
+    resolvePrimaryHostId(deps) === null
+  ) {
+    return { hostId: null, cwd: null };
+  }
+  return resolveProjectCommandWorkspace(deps, args);
+}
