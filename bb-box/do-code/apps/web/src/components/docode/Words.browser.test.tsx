@@ -19,6 +19,9 @@ import { GitHubSettings } from "./GitHubSettings";
 import { accountTitle } from "./ModelSignInsPage";
 import { MonthLine, PullRequestRow } from "./NewThreadOverview";
 import { RepositoryTile } from "./RepositoryTile";
+import { ModelIcon } from "../chat/ModelIcon";
+import { licenseLine } from "../settings/OpenSourceLicenses";
+import { themeEditorHint } from "../settings/ThemeEditorPanel";
 
 const ready = () =>
   useMeStore.setState({ status: "ready", error: null, me: { id: "user_1" } as never });
@@ -98,5 +101,38 @@ describe("No dots", () => {
     expect(text).not.toContain("·");
     expect(text).toContain("9messages this month");
     expect(text).toContain("3PRs merged");
+  });
+
+  it("a gateway's model is drawn with its maker's initials", async () => {
+    await using screen = await render(
+      <ModelIcon model="openrouter/x-ai/grok-5" fallbackName="Do Code" />,
+      { router: false },
+    );
+    expect(screen.container.textContent).toBe("XA");
+  });
+
+  it("a license's line on Open source licenses", () => {
+    const entry = { license: "MIT", bundles: ["web", "server"] } as const;
+    expect(licenseLine(entry)).toBe("MIT in Web and Server");
+    expect(licenseLine({ license: "ISC", bundles: ["web"] })).toBe("ISC in Web");
+    expect(licenseLine({ license: "ISC", bundles: [] })).toBe("ISC");
+  });
+
+  it("the theme editor's hint", () => {
+    expect(themeEditorHint({ inspecting: true, role: null, uses: null })).toBe(
+      "Select an element, or press Esc to cancel",
+    );
+    expect(themeEditorHint({ inspecting: false, role: "Background", uses: 3 })).toBe(
+      "Background, used 3 times",
+    );
+    expect(themeEditorHint({ inspecting: false, role: "Accent", uses: 1 })).toBe(
+      "Accent, used once",
+    );
+    expect(themeEditorHint({ inspecting: false, role: "Accent", uses: null })).toBe(
+      "Accent, not used",
+    );
+    expect(themeEditorHint({ inspecting: false, role: null, uses: null })).toBe(
+      "Select a color below",
+    );
   });
 });

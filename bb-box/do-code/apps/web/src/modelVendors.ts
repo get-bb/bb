@@ -9,7 +9,7 @@ export type ModelMaker = "anthropic" | "openai" | "google";
 export type ModelVendor = {
   /** The provider id in the slug. */
   readonly id: string;
-  /** The row's second line: "Anthropic", "OpenAI Codex", "Anthropic · OpenRouter". */
+  /** The row's second line: "Anthropic", "OpenAI Codex", "Anthropic via OpenRouter". */
   readonly label: string;
   readonly maker: ModelMaker | null;
 };
@@ -96,7 +96,7 @@ export function modelVendor(slug: string | null | undefined): ModelVendor | null
   const id = parts[0]!.toLowerCase();
   if (GATEWAYS.has(id) && parts.length >= 3) {
     const maker = parts[1]!.toLowerCase();
-    return { id, label: `${nameOf(maker)} · ${nameOf(id)}`, maker: MAKERS[maker] ?? null };
+    return { id, label: `${nameOf(maker)} via ${nameOf(id)}`, maker: MAKERS[maker] ?? null };
   }
   return { id, label: nameOf(id), maker: MAKERS[id] ?? null };
 }

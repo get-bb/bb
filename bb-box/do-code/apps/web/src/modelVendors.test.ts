@@ -25,12 +25,12 @@ describe("modelVendor", () => {
   it("names a gateway's model after its maker and the gateway, with the maker's glyph", () => {
     expect(modelVendor("openrouter/anthropic/claude-sonnet-5.5")).toEqual({
       id: "openrouter",
-      label: "Anthropic · OpenRouter",
+      label: "Anthropic via OpenRouter",
       maker: "anthropic",
     });
     expect(modelVendor("openrouter/moonshotai/kimi-k3")).toEqual({
       id: "openrouter",
-      label: "Moonshot AI · OpenRouter",
+      label: "Moonshot AI via OpenRouter",
       maker: null,
     });
   });
