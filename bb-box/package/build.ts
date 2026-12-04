@@ -17,8 +17,9 @@
  *                                   runs on this computer and serves to others), icon.svg,
  *                                   dist/ (its page)
  *   packages/starter/dist/          what an agent starts an app from (packages/starter/README.md):
- *                                   starter.tgz, guide.md, kit/ (app-kit as two single files, and
- *                                   bb-box.css); not the unpacked starter/, whose package.json
+ *                                   starter.tgz, guide.md, kit/ (app-kit as two single files,
+ *                                   bb-box.css and bb-box.js for a page, and Inter); not the
+ *                                   unpacked starter/, whose package.json
  *                                   would be a package in the install
  *   README.md                       for whoever installed it (package/src/README.md)
  *   third-party-licenses.txt        the licenses of the code inside the files

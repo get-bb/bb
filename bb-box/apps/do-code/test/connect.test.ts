@@ -155,7 +155,7 @@ const deploy = [
   "mkdir jot && tar -xzf starter.tgz -C jot && cd jot",
   `sed -i 's/"id": "notes"/"id": "jot"/; s/"name": "Notes"/"name": "Jot"/' app.json`,
   "sed -i 's/app\\.local\\.notes/app.local.jot/' api.json public/app.js",
-  "sed -i 's/by: caller.name,/by: `${caller.name} via ${caller.via} from ${caller.app}`,/' server.js",
+  "sed -i 's/^      caller.name,$/      `${caller.name} via ${caller.via} from ${caller.app}`,/' server.js",
   "grep -c 'caller.via' server.js",
   "tar -czf ../jot.tgz .",
   `curl -sS -X POST --data-binary @../jot.tgz ${BEARER} -H "Content-Type: application/gzip" ${API}/raw/box/install"`,
@@ -222,6 +222,8 @@ describe("the box's own tools", () => {
     ).toEqual([
       ["list", true],
       ["add", true],
+      ["edit", true],
+      ["delete", true],
     ]);
 
     const described = await call(ada, adas, "box_describe_api", {
@@ -249,7 +251,7 @@ describe("the box's own tools", () => {
     // The app's backend saw Ada, by an agent, through Do Code.
     expect(answerOf(added.tool).note).toMatchObject({
       text: "From the tools",
-      by: "Ada via agent from do-code",
+      author: { name: "Ada via agent from do-code" },
     });
     // The model was shown the answer.
     expect(added.answer).toContain("Ada via agent from do-code");
@@ -291,7 +293,9 @@ describe("the box's own tools", () => {
       operation: "add",
       input: { text: "Bea's" },
     });
-    expect(answerOf(added.tool).note.by).toBe("Bea via agent from do-code");
+    expect(answerOf(added.tool).note.author.name).toBe(
+      "Bea via agent from do-code",
+    );
   });
 
   test("cannot call Do Code's own operations", async () => {

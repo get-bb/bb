@@ -33,6 +33,8 @@ test("the starter, the guide and the kit are in the package", () => {
     "kit/app-kit.js",
     "kit/app-kit-frontend.js",
     "kit/bb-box.css",
+    "kit/bb-box.js",
+    "kit/inter.woff2",
   ])
     expect(existsSync(join(shipped, file)), file).toBe(true);
 });

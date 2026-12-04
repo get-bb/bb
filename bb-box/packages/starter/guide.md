@@ -75,14 +75,17 @@ curl -sS -o starter.tgz -H "Authorization: Bearer $BB_BOX_TOKEN" \
 mkdir my-app && tar -xzf starter.tgz -C my-app
 ```
 
-It is a small working app, a list of notes, with no build step and nothing to install. Its
-`AGENTS.md` says what each file is and how to extend it. Rename it first: `id` and `name` in
-`app.json`, the API's `name` in `api.json` (`app.local.<id>`), and that API name in
-`public/app.js`.
+It is a small Notes, finished, with no build step and nothing to install: everyone writes notes,
+edits and deletes their own (the owner deletes any, after being asked), sees who wrote each and
+when, and sees others' changes arrive as they happen. Its data is in SQLite. Copy its shape, its
+look and its ways of doing things; its `AGENTS.md` says what each file is and how to extend it.
+Rename it first: `id` and `name` in `app.json`, the API's `name` in `api.json`
+(`app.local.<id>`), and that API name in `public/app.js`.
 
 app-kit, bb box's library for apps, is inside it as single files: `vendor/app-kit.js` for the
-backend and `public/vendor/app-kit-frontend.js` for the page, with `public/vendor/bb-box.css`
-for the shell's look. Do not edit them.
+backend and `public/vendor/app-kit-frontend.js` for the page; beside it the kit for a page's
+look, `public/vendor/bb-box.css` and `public/vendor/bb-box.js` (below, "The page's look"), with
+Inter, the shell's face. Do not edit them.
 
 ## The API
 
@@ -95,7 +98,9 @@ for the shell's look. Do not edit them.
 - `operations`, by name (`list`, `notes.add`): `kind` (`query` reads, `mutation` writes),
   `visibility` (`public`, or `private` for the app's own page and backend only), `permission`,
   `input` and `output` schemas, and `errors`, the names of the errors it may answer with.
-- `topics` (live events) and `raw` (plain HTTP routes) are there too; the starter has none.
+- `topics`: what the backend publishes as it happens, for open pages to follow (below, "Live
+  changes"). The starter's `changes` says each note added, edited or deleted.
+- `raw` (plain HTTP routes, for files and sockets) is there too; the starter has none.
 
 Schemas are a fixed subset of JSON Schema: `type`, `properties`, `required`, `items`, `enum`,
 `const`, `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, `$ref` to `#/$defs/...` with
@@ -130,9 +135,17 @@ the shape `serve` takes. A handler gets the input, already checked against its s
 caller (`id`, `name`, `email`, `role`), and returns the output. `throw new AppError(name,
 message)` answers with a declared error. The box restarts a backend that exits.
 
-Keep data in `BB_DATA_DIR`, never in the app's folder: a new version replaces the folder. Node's
-own SQLite (`node:sqlite`) is there for more than a file. A dependency is installed by the
-box's build (above, `"build": ["npm install"]`), or sent inside the folder.
+Keep data in `BB_DATA_DIR`, never in the app's folder: a new version replaces the folder. Use
+Node's own SQLite (`import { DatabaseSync } from "node:sqlite"`), as the starter does: one file,
+changed a row at a time, with nothing to install. Its `changes` list is how the tables change
+from one version to the next: each change runs once, in order, and the file counts how many it
+has had; add a change at the end, never edit one that has shipped. A version older than the
+data stops at start, and the box keeps the newer one live. A dependency is installed by the box's
+build (above, `"build": ["npm install"]`), or sent inside the folder.
+
+Who may do what beyond the permission (only whoever wrote a note edits it) is the backend's to
+check: answer with an error the operation declares (`throw new AppError("NotYours", "Only whoever
+wrote a note can edit it.")`), and the page shows its sentence.
 
 Check that it starts before you deploy:
 
@@ -159,6 +172,141 @@ can reach nothing of the box's. So:
 - Draw light or dark as the shell does: `bb.onTheme`. `bb-box.css` follows `data-theme` on
   `<html>`, as the starter sets it.
 - `bb.open("other-app", "/path")` shows another app; `bb.members()` lists the workspace.
+
+### Live changes
+
+A shared app shows what others do without being loaded again. The backend publishes each change
+on a topic its `api.json` declares, as it makes it:
+
+```js
+await publish(api, "changes", undefined, { type: "added", note });
+```
+
+The page subscribes first and reads second, so that nothing done in between is missed; events
+that arrive before the list has are applied after it, in order. When events were missed (the
+platform started again), `onGone` reads the whole list again:
+
+```js
+await notes.subscribe("changes", undefined, (event) => apply(event), {
+  onGone: read,
+});
+await read();
+```
+
+An event says the whole new state of one thing (the note as it is now, or the id of the one
+deleted), so applying it twice does no harm.
+
+### The page's look
+
+`bb-box.css` draws the page as the shell draws its own (Settings), in light, in dark and on a
+phone. Use its classes, and write no CSS of your own for what they cover: no `<style>`, no
+`style=`, no colours.
+
+| For          | Classes                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page     | `bb-sheet` on `<main>`, `bb-page` inside it; `bb-head` round the `<h1>` and the line under it; `bb-section` round an `<h2>` head and its groups           |
+| A list       | `bb-group` (a `<ul>`) of `bb-row`s: `bb-row-text` on the left (`bb-row-title`, then lines), `bb-row-end` with the row's buttons on the right              |
+| Words        | `bb-muted`; `bb-small` for who and when, and hints; `bb-text` for what a person wrote, its line breaks kept                                               |
+| Fields       | `bb-field` round a `<label>`, a `bb-small` hint, the control and its `bb-refusal`; `<input>`, `<select>`, `<textarea>` (it grows as it fills); `bb-check` |
+| Buttons      | `<button>` is a quiet tint; `bb-primary` the main thing to do; `bb-quiet` a row's actions and Cancel; `bb-danger` what cannot be undone                   |
+| A form's end | `bb-actions`: its buttons on the right, what was refused on the left                                                                                      |
+| States       | `bb-empty` in place of rows, `bb-loading` on it while they come; `bb-refusal` (`role="alert"`) and `bb-notice` (`role="status"`), hidden while empty      |
+| Figures      | `bb-table` inside a `bb-group`, `bb-number` on a cell of figures                                                                                          |
+
+`bb-box.js` has the helpers a page wants: `el("li", { class: "bb-row" }, ...children)` makes an
+element (text is never read as HTML); `when(at)` is a `<time>` that says "2 hours ago" and keeps
+saying it as time passes (`inWords(at)` the words alone); `ask({ title, text, action, run })`
+asks in a dialog before doing what cannot be undone, and does it; `busy(form, work)` keeps a
+form's buttons waiting while it is sent; `isSend(event)` is Ctrl+Enter (on a Mac, Cmd+Enter).
+
+Every page has these states; draw each so that it looks meant:
+
+- **Loading:** the group says so (`bb-empty bb-loading`), only if it takes a moment.
+- **Empty:** `bb-empty` says there is nothing yet ("No notes yet.").
+- **Refused:** the error's `message`, in a `bb-refusal` where it happened: under the form's
+  field, in the row being edited, in the dialog. The person's words stay.
+- **Could not read:** in place of the list, the refusal and Try again.
+- **Lost connection:** `bb.onState` says `reconnecting`, or the API's `onBackend` says
+  `stopped`: a `bb-notice` says so until it is back.
+
+And these rules: light or dark as the shell (`bb.onTheme`); ask with `ask`, never `confirm()` or
+`alert()`; every action a `<button>`, Escape to cancel, Ctrl+Enter to send several lines; plain
+words, and a comma, never "·", between things on one line; times in words; nothing blue.
+
+A list with a detail: rows that are buttons, and the detail as a route of its own.
+
+```html
+<ul class="bb-group" aria-label="Rooms">
+  <li>
+    <button class="bb-row" data-id="r1">
+      <span class="bb-row-text"
+        ><span class="bb-row-title">Kitchen</span
+        ><span class="bb-small">3 people</span></span
+      >
+    </button>
+  </li>
+</ul>
+```
+
+`bb.navigate("/rooms/r1")` on a click; draw the detail from `bb.onNavigate` (and `bb.path` at
+first), with a `bb-quiet` button back to the list.
+
+A form with a few kinds of field:
+
+```html
+<form class="bb-stack">
+  <div class="bb-field">
+    <label for="title">Title</label><input id="title" name="title" />
+  </div>
+  <div class="bb-field">
+    <label for="room">Room</label>
+    <span class="bb-small">Where it happens.</span>
+    <select id="room" name="room">
+      <option>Kitchen</option>
+    </select>
+  </div>
+  <label class="bb-check"
+    ><input type="checkbox" name="private" /> Only me</label
+  >
+  <div class="bb-actions">
+    <p class="bb-refusal" role="alert"></p>
+    <button class="bb-primary">Save</button>
+  </div>
+</form>
+```
+
+A table of figures:
+
+```html
+<div class="bb-group">
+  <table class="bb-table">
+    <tr>
+      <th>Month</th>
+      <th class="bb-number">Spent</th>
+    </tr>
+    <tr>
+      <td>November</td>
+      <td class="bb-number">1,240.00</td>
+    </tr>
+  </table>
+</div>
+```
+
+### The page's code
+
+`public/app.js` reads top to bottom: connect and name the API; who may do what; one function that
+makes a thing's row, and one per thing done to it (edit, delete); the list (put a thing in, take
+one out, show them all, say when there are none); the form; live changes (subscribe, then read);
+the connection's state. The backend decides; the page leaves out what would be refused and says
+what was.
+
+### Looking at it
+
+From a thread you cannot see the page: it runs only in the shell's frame, and a thread has no
+browser there. What you can check: `node --check` on each script, that the backend starts ("Check
+that it starts"), each operation called with your token once it is deployed, and the page's
+files served at `{{BOX_URL}}/apps/<id>/`. So keep to the kit and the starter's patterns, which
+are drawn and tested, and ask the person to open the app and say how it looks.
 
 ## Calling other apps
 

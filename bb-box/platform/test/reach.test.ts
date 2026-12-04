@@ -152,7 +152,10 @@ describe('"uses": ["*"]', () => {
       },
     );
     expect(added.status).toBe(200);
-    expect(added.body.note).toMatchObject({ text: "From an agent", by: "Ada" });
+    expect(added.body.note).toMatchObject({
+      text: "From an agent",
+      author: { name: "Ada" },
+    });
     expect(
       (await callWith(platform, token, workspace, "app.local.jot", "list")).body
         .notes,

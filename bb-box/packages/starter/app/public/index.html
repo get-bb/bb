@@ -16,24 +16,27 @@
   <body>
     <main class="bb-sheet">
       <div class="bb-page">
-        <div class="bb-stack">
+        <header class="bb-head">
           <h1>Notes</h1>
-          <p class="bb-muted" id="who"></p>
-        </div>
-        <form class="bb-stack" id="add">
-          <div class="bb-line">
-            <input
-              name="text"
-              aria-label="New note"
-              placeholder="Write a note"
-              maxlength="500"
-              required
-            />
-            <button>Add</button>
+          <p class="bb-muted">Short notes for everyone in this workspace.</p>
+        </header>
+        <form id="new-note" class="bb-stack">
+          <textarea
+            name="text"
+            aria-label="New note"
+            placeholder="Write a note"
+            maxlength="10000"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          ></textarea>
+          <div class="bb-actions">
+            <p class="bb-refusal" role="alert"></p>
+            <button class="bb-primary" disabled>Add note</button>
           </div>
-          <p class="bb-refusal" id="refusal" role="alert"></p>
         </form>
-        <ul class="bb-group" id="notes" aria-label="Notes"></ul>
+        <p id="notice" class="bb-notice" role="status"></p>
+        <ul id="notes" class="bb-group" aria-label="Notes">
+          <li class="bb-empty bb-loading">Loading notes</li>
+        </ul>
       </div>
     </main>
   </body>

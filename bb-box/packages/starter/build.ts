@@ -6,6 +6,9 @@
  *                             nothing to install
  *   kit/app-kit-frontend.js   app-kit for a page: one browser module, no bundler needed
  *   kit/bb-box.css            bb box's look for a page without React, light and dark
+ *   kit/bb-box.js             the small helpers such a page wants (elements, times in words,
+ *                             a dialog that asks)
+ *   kit/inter.woff2           Inter, the shell's face, which bb-box.css loads, and its licence
  *   starter/                  the starter app (`app/` here) with the kit in its vendor folders
  *   starter.tgz               the same folder packed, as an install takes it
  *   guide.md                  the guide, with this box's addresses still to fill in
@@ -26,6 +29,14 @@ import { build } from "rolldown";
 import { pack } from "./pack.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
+/** What a page is given, in its `vendor/`. */
+const pageKit = [
+  "app-kit-frontend.js",
+  "bb-box.css",
+  "bb-box.js",
+  "inter.woff2",
+  "inter-license.txt",
+];
 const root = join(here, "../..");
 const out = join(here, "dist");
 const kit = join(root, "packages/app-kit");
@@ -75,7 +86,17 @@ for (const { input, file, platform, banner } of files) {
     write: true,
   });
 }
-cpSync(join(here, "kit/bb-box.css"), join(out, "kit/bb-box.css"));
+// The page's look and helpers, as written, and Inter, the shell's face, from the package the
+// shell has it from (latin, variable weight), with its licence.
+for (const file of ["bb-box.css", "bb-box.js"])
+  cpSync(join(here, "kit", file), join(out, "kit", file));
+// @bb-box/ui depends on it, for the shell and the apps built with React.
+const inter = join(root, "packages/ui/node_modules/@fontsource-variable/inter");
+cpSync(
+  join(inter, "files/inter-latin-wght-normal.woff2"),
+  join(out, "kit/inter.woff2"),
+);
+cpSync(join(inter, "LICENSE"), join(out, "kit/inter-license.txt"));
 
 // The starter: its own files, and the kit where its backend and its page import it from.
 const starter = join(out, "starter");
@@ -83,7 +104,7 @@ cpSync(join(here, "app"), starter, { recursive: true });
 mkdirSync(join(starter, "vendor"));
 mkdirSync(join(starter, "public/vendor"));
 cpSync(join(out, "kit/app-kit.js"), join(starter, "vendor/app-kit.js"));
-for (const file of ["app-kit-frontend.js", "bb-box.css"])
+for (const file of pageKit)
   cpSync(join(out, "kit", file), join(starter, "public/vendor", file));
 writeFileSync(join(out, "starter.tgz"), pack(starter));
 cpSync(join(here, "guide.md"), join(out, "guide.md"));
