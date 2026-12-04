@@ -872,6 +872,9 @@ importers:
       '@bb-box/platform':
         specifier: workspace:*
         version: link:../platform
+      '@bb-box/starter':
+        specifier: workspace:*
+        version: link:../packages/starter
       '@types/node':
         specifier: ^24
         version: 24.19.4
