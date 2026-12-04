@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
+    "check:built": "pnpm format:check && pnpm lint && pnpm -r --if-present --filter '!./do-code/**' typecheck && pnpm test",
     "check:package": "pnpm build && node package/check.ts",
     "pack:package": "pnpm build && npm pack ./package/dist --pack-destination package",
-    "build": "pnpm -r --if-present --filter '!./do-code/**' build",
+    "build": "pnpm --filter @do-code/daemon build && pnpm -r --if-present build:workspace",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings",

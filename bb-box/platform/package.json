@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "start": "node src/main.ts",
-    "build": "vite build shell",
+    "build": "pnpm build:workspace",
     "typecheck": "tsc -p tsconfig.json && tsc -p shell/tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:workspace": "vite build shell"
   },
   "dependencies": {
     "@bb-box/app-kit": "workspace:*",

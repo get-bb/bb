@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/catalog.ts && vite build",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "pnpm build:workspace",
+    "typecheck": "tsc -p tsconfig.json",
+    "build:workspace": "node scripts/catalog.ts && vite build"
   },
   "dependencies": {
     "@astryxdesign/core": "catalog:",

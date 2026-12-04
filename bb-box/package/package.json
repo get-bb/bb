@@ -6,8 +6,9 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "node build.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "pnpm build:workspace",
+    "typecheck": "tsc -p tsconfig.json",
+    "build:workspace": "node build.ts"
   },
   "devDependencies": {
     "@bb-box/do-code": "workspace:*",

@@ -26,4 +26,10 @@ const run = (what: string, args: string[], cwd: string) => {
 
 for (const dir of packages) run(`${dir} types`, ["run", "typecheck"], join(here, dir));
 for (const dir of packages) run(`${dir} tests`, ["run", "test"], join(here, dir));
-run("apps/web in the frame", ["run", "test:frame"], join(here, "apps/web"));
+run(
+  "apps/web in the frame",
+  process.argv.includes("--built")
+    ? ["exec", "vp", "test", "run", "--config", "test/frame/vite.config.ts"]
+    : ["run", "test:frame"],
+  join(here, "apps/web"),
+);
