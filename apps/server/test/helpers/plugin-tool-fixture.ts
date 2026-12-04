@@ -19,6 +19,7 @@ export interface ToolFixtureOptions {
   description?: string;
   withExtraWhenTitled?: string;
   loadDelayMs?: number;
+  configureReadsHost?: boolean;
 }
 
 function source(options: ToolFixtureOptions): string {
@@ -128,6 +129,7 @@ function source(options: ToolFixtureOptions): string {
       bb.agents.contributeInstructions?.(() => "The tool fixture is installed.");
       bb.agents.configure((context: any) => {
         say("configure " + JSON.stringify({ thread: context.thread.id, title: context.thread.title, environment: context.environment, host: context.host, provider: context.provider, project: context.project.id }));
+        ${options.configureReadsHost === true ? 'say("configure-host " + context.host.name);' : ""}
         const all = ["${FIXTURE_TOOLS.note}", "${FIXTURE_TOOLS.fail}", "${FIXTURE_TOOLS.dashed}", "${FIXTURE_TOOLS.slow}", "${FIXTURE_TOOLS.ask}", "${FIXTURE_TOOLS.collides}"];
         const selected = ${JSON.stringify(options.withExtraWhenTitled ?? null)};
         return {

@@ -89,6 +89,7 @@ describe("the server agent: tools that other plugins register", () => {
       description?: string;
       withExtraWhenTitled?: string;
       loadDelayMs?: number;
+      configureReadsHost?: boolean;
     } = {},
   ): Promise<string> {
     const root = await writeToolFixture(directory, { log, ...options });
@@ -559,6 +560,38 @@ describe("the server agent: tools that other plugins register", () => {
       });
     }
   }, 120_000);
+
+  it("G1: a plugin whose configure reads the host without a check contributes nothing to a thread with no host, and the thread still works", async () => {
+    await installFixture({ configureReadsHost: true });
+    await installServerAgent(harness, "direct");
+    const thread = await createServerPlacedThread(
+      harness,
+      SERVER_AGENT_PROVIDER_ID,
+      [
+        toolLine(FIXTURE_TOOLS.note, { text: "not offered" }),
+        toolLine("wait", { seconds: 1 }),
+      ].join("\n"),
+    );
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+    expect(said().filter((entry) => !entry.startsWith("configure "))).toEqual(
+      [],
+    );
+    dump("g1-configure-reads-host", {
+      rows: completedItems(harness, thread.id),
+      logLines,
+    });
+    expect(
+      tools(thread.id).find((item) => item.tool === FIXTURE_TOOLS.note),
+    ).toMatchObject({
+      status: "failed",
+      error: `Tool ${FIXTURE_TOOLS.note} is not available`,
+    });
+    expect(
+      tools(thread.id).find((item) => item.tool === "wait"),
+    ).toMatchObject({ status: "completed" });
+    expect(warned("agent configure").length).toBeGreaterThan(0);
+  }, 90_000);
 
   it("G1: the real ask-user-question and workflows plugins load beside the server agent and their tools are offered, as their configure selects them", async () => {
     await installBuiltin("ask-user-question");
