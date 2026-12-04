@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  deleteInstalledPlugin,
   getDisabledProviderIds,
   getInstalledPlugin,
   getPluginKvValue,
@@ -234,9 +235,36 @@ describe("retired bundled plugins", () => {
     expect(getInstalledPlugin(db, "retired")).toBeUndefined();
   });
 
-  it("keeps the handed-over settings for a successor that is not installed yet", async () => {
+  it("reinstalls a removed store successor the user installed and hands it the retired plugin's settings", async () => {
     await restart({ successorAutoInstall: false });
     expect(await service.remove("successor")).toBe(true);
+    insertRetiredBuiltin(db, {
+      rootDir: join(workDir, "gone"),
+      enabled: true,
+    });
+    setPluginSettingsValues(db, "retired", {
+      agents: JSON.stringify("[kept]"),
+    });
+
+    await restart({ successorAutoInstall: false });
+
+    expect(state("successor")).toEqual({ enabled: true, status: "running" });
+    expect(
+      service.list().find((plugin) => plugin.id === "successor")?.offeredBy,
+    ).toEqual({ sourceId: "bb", sourceName: "bb", installedBy: "user" });
+    expect(getPluginSettingsValues(db, "successor")).toEqual({
+      agents: JSON.stringify("[kept]"),
+    });
+    expect(getInstalledPlugin(db, "retired")).toBeUndefined();
+
+    await restart({ successorAutoInstall: false });
+    expect(state("successor")).toEqual({ enabled: true, status: "running" });
+  });
+
+  it("keeps the handed-over settings for a store successor that was never installed", async () => {
+    await restart({ successorAutoInstall: false });
+    await service.stop();
+    deleteInstalledPlugin(db, "successor");
     insertRetiredBuiltin(db, {
       rootDir: join(workDir, "gone"),
       enabled: true,
@@ -245,8 +273,10 @@ describe("retired bundled plugins", () => {
       agents: JSON.stringify("[waiting]"),
     });
 
-    await restart({ successorAutoInstall: false });
+    service = createService({ successorAutoInstall: false });
+    await service.start();
 
+    expect(state("successor")).toBeNull();
     expect(getInstalledPlugin(db, "retired")).toBeUndefined();
     expect(getPluginSettingsValues(db, "retired")).toEqual({});
     expect(getPluginSettingsValues(db, "successor")).toEqual({

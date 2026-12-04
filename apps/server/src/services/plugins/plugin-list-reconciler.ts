@@ -13,18 +13,31 @@ import {
   upsertInstalledPlugin,
   upsertPluginSourceInstall,
   type InstalledPluginRow,
+  type PluginInstalledBy,
 } from "@bb/db";
 import { builtinPluginSource } from "./builtin-registry.js";
 import {
   bundledReleaseProvenance,
+  type BundledPluginRelease,
   planPluginList,
   planRetirements,
   type PluginListState,
   type PluginListStep,
+  type PluginOffer,
   type PluginOfferSource,
   type PluginRetirementStep,
 } from "./plugin-list-plan.js";
 import type { PluginServiceDeps } from "./plugin-service-internal.js";
+
+interface ReleaseWrite {
+  sourceId: string;
+  sourceName: string;
+  pluginId: string;
+  install: PluginOffer["install"];
+  release: BundledPluginRelease;
+  enabled: boolean;
+  installedBy: PluginInstalledBy;
+}
 
 interface PluginListReconcilerContext {
   deps: Pick<PluginServiceDeps, "db" | "logger">;
@@ -78,20 +91,37 @@ export function createPluginListReconciler(
         retirement.successorPluginId,
       );
       const choice = getUserPluginChoice(deps.db, retirement.successorPluginId);
-      if (
-        (successor === undefined && choice?.removedAt != null) ||
-        (successor !== undefined && !successor.enabled)
-      ) {
+      if (successor !== undefined) {
+        if (!successor.enabled) {
+          recordUserPluginEnabledChoice(
+            deps.db,
+            successor.id,
+            true,
+            Date.now(),
+          );
+          setInstalledPluginEnabled(deps.db, successor.id, true);
+          enabledSuccessor = true;
+        }
+      } else if (choice?.removedAt != null) {
         recordUserPluginEnabledChoice(
           deps.db,
           retirement.successorPluginId,
           true,
           Date.now(),
         );
-        if (successor !== undefined) {
-          setInstalledPluginEnabled(deps.db, successor.id, true);
+        const offer = step.successorOffer;
+        if (offer !== undefined && offer.release.kind === "bundled") {
+          writeRelease({
+            sourceId: step.sourceId,
+            sourceName: step.sourceName,
+            pluginId: offer.pluginId,
+            install: offer.install,
+            release: offer.release,
+            enabled: true,
+            installedBy: offer.install === "automatic" ? "source" : "user",
+          });
+          enabledSuccessor = true;
         }
-        enabledSuccessor = true;
       }
     }
     await context.deleteRetiredPluginData(row);
@@ -104,9 +134,7 @@ export function createPluginListReconciler(
     );
   }
 
-  function writeRelease(
-    step: Extract<PluginListStep, { kind: "install" | "change-release" }>,
-  ): void {
+  function writeRelease(step: ReleaseWrite): void {
     upsertInstalledPlugin(deps.db, {
       id: step.pluginId,
       source: builtinPluginSource(step.release.name),
@@ -127,7 +155,7 @@ export function createPluginListReconciler(
       pluginId: step.pluginId,
       sourceId: step.sourceId,
       sourceName: step.sourceName,
-      installedBy: step.kind === "install" ? "source" : step.installedBy,
+      installedBy: step.installedBy,
       updatedAt: Date.now(),
     });
   }
@@ -166,7 +194,10 @@ export function createPluginListReconciler(
         if (step.kind === "set-enabled") {
           setInstalledPluginEnabled(deps.db, step.pluginId, step.enabled);
         } else {
-          writeRelease(step);
+          writeRelease({
+            ...step,
+            installedBy: step.kind === "install" ? "source" : step.installedBy,
+          });
         }
       } catch (error) {
         logger.warn(

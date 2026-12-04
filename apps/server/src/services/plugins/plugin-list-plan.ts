@@ -36,7 +36,9 @@ export interface PluginOfferSource {
 
 export interface PluginRetirementStep {
   sourceId: string;
+  sourceName: string;
   retirement: PluginRetirement;
+  successorOffer: PluginOffer | undefined;
 }
 
 export type PluginListStep =
@@ -138,7 +140,14 @@ export function planRetirements(
       ) {
         continue;
       }
-      steps.push({ sourceId: source.id, retirement });
+      steps.push({
+        sourceId: source.id,
+        sourceName: source.displayName,
+        retirement,
+        successorOffer: source.offers.find(
+          (offer) => offer.pluginId === retirement.successorPluginId,
+        ),
+      });
     }
   }
   return steps;
