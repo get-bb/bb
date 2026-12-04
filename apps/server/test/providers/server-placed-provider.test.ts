@@ -1,10 +1,21 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { environments, events, getThread as readThread, hosts } from "@bb/db";
+import { environments, getThread as readThread, hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { textInput } from "../helpers/prompt-input.js";
+import {
+  api,
+  completedTurns,
+  createServerPlacedThread,
+  getThread,
+  send,
+  storedRows,
+  storedTypes,
+  waitFor,
+  waitForStatus,
+  waitForTimeline,
+} from "../helpers/server-placed.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -22,20 +33,6 @@ interface BridgeLogEntry {
   detail?: unknown;
 }
 
-interface ThreadBody {
-  id: string;
-  status: string;
-  environmentId: string | null;
-  projectId: string;
-  providerId: string;
-}
-
-interface StoredRow {
-  type: string;
-  turnId: string | null;
-  data: Record<string, unknown>;
-}
-
 function bridgeLog(): BridgeLogEntry[] {
   const globals = globalThis as { __echoServerBridgeLog?: BridgeLogEntry[] };
   globals.__echoServerBridgeLog ??= [];
@@ -48,129 +45,8 @@ function bridgeCalls(threadId: string): string[] {
     .map((entry) => entry.call);
 }
 
-function storedRows(harness: TestAppHarness, threadId: string): StoredRow[] {
-  return harness.db
-    .select({ type: events.type, turnId: events.turnId, data: events.data })
-    .from(events)
-    .where(eq(events.threadId, threadId))
-    .orderBy(events.sequence)
-    .all()
-    .map((row) => ({
-      type: row.type,
-      turnId: row.turnId,
-      data: JSON.parse(row.data) as Record<string, unknown>,
-    }));
-}
-
-function storedTypes(harness: TestAppHarness, threadId: string): string[] {
-  return storedRows(harness, threadId).map((row) => row.type);
-}
-
-async function waitFor<T>(
-  what: string,
-  read: () =>
-    | T
-    | null
-    | undefined
-    | false
-    | Promise<T | null | undefined | false>,
-  timeoutMs = 5_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value !== null && value !== undefined && value !== false) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out waiting for ${what}`);
-    }
-    await new Promise((done) => setTimeout(done, 10));
-  }
-}
-
-async function api<T>(
-  harness: TestAppHarness,
-  method: "GET" | "POST",
-  path: string,
-  body?: unknown,
-): Promise<T> {
-  const response = await harness.app.request(`/api/v1${path}`, {
-    method,
-    ...(body === undefined
-      ? {}
-      : {
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`${method} ${path} -> ${response.status}: ${text}`);
-  }
-  return JSON.parse(text) as T;
-}
-
-function getThread(harness: TestAppHarness, threadId: string) {
-  return api<ThreadBody>(harness, "GET", `/threads/${threadId}`);
-}
-
-async function timelineText(
-  harness: TestAppHarness,
-  threadId: string,
-): Promise<string> {
-  return JSON.stringify(
-    await api<unknown>(harness, "GET", `/threads/${threadId}/timeline`),
-  );
-}
-
 function createThread(harness: TestAppHarness, prompt: string) {
-  return api<ThreadBody>(harness, "POST", "/threads", {
-    origin: "app",
-    projectId: PERSONAL_PROJECT_ID,
-    providerId: PROVIDER_ID,
-    input: textInput(prompt),
-    environment: { type: "project-default" },
-  });
-}
-
-function send(harness: TestAppHarness, threadId: string, prompt: string) {
-  return api<{ delivery: string }>(
-    harness,
-    "POST",
-    `/threads/${threadId}/send`,
-    {
-      input: textInput(prompt),
-      mode: "auto",
-    },
-  );
-}
-
-function waitForStatus(
-  harness: TestAppHarness,
-  threadId: string,
-  status: string,
-) {
-  return waitFor(`thread ${threadId} to be ${status}`, async () => {
-    const thread = await getThread(harness, threadId);
-    return thread.status === status ? thread : null;
-  });
-}
-
-function waitForTimeline(
-  harness: TestAppHarness,
-  threadId: string,
-  text: string,
-) {
-  return waitFor(`"${text}" in the timeline`, async () =>
-    (await timelineText(harness, threadId)).includes(text),
-  );
-}
-
-function completedTurns(harness: TestAppHarness, threadId: string): string[] {
-  return storedRows(harness, threadId)
-    .filter((row) => row.type === "turn/completed")
-    .map((row) => String(row.data.status));
+  return createServerPlacedThread(harness, PROVIDER_ID, prompt);
 }
 
 async function installEchoServer(harness: TestAppHarness): Promise<void> {

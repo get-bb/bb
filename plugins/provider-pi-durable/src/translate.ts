@@ -1,0 +1,524 @@
+import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+
+type DeltaOf<Kind extends ThreadDelta["kind"]> = Extract<
+  ThreadDelta,
+  { kind: Kind }
+>;
+export type ItemShape = DeltaOf<"item.open">["item"];
+type ItemStatus = DeltaOf<"item.close">["status"];
+type UsageBreakdown = DeltaOf<"usage">["total"];
+
+export interface ToolCallView {
+  callId: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ToolResultView {
+  text: string;
+  isError: boolean;
+  details: unknown;
+  durationMs: number | undefined;
+}
+
+export interface ToolClose {
+  item: ItemShape;
+  status: ItemStatus;
+  resultText?: string;
+  exitCode?: number;
+  aggregatedOutput?: string;
+  approvalStatus?: "denied";
+}
+
+export interface ToolPresenter {
+  liveOutput: "command" | "progress" | "none";
+  open(call: ToolCallView): ItemShape;
+  close(call: ToolCallView, result: ToolResultView): ToolClose;
+}
+
+export interface TranscriptBlock {
+  type: string;
+  text?: string;
+  thinking?: string;
+  id?: string;
+  name?: string;
+  arguments?: Record<string, unknown>;
+}
+
+export interface TranscriptUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  reasoning?: number;
+  totalTokens: number;
+}
+
+export interface TranscriptMessage {
+  role: string;
+  content?: unknown;
+  stopReason?: string;
+  errorMessage?: string;
+  usage?: TranscriptUsage;
+  toolCallId?: string;
+  isError?: boolean;
+  details?: unknown;
+  durationMs?: number;
+}
+
+export interface TranscriptEntry {
+  id: number;
+  kind: string;
+  byTaskId?: number;
+  model?: readonly TranscriptMessage[];
+}
+
+export interface LiveToolSlot {
+  callId: string;
+  name: string;
+  status: string;
+  output?: string;
+}
+
+export interface RunView {
+  entries: readonly TranscriptEntry[];
+  live: {
+    run?: { taskId: number };
+    generation?: { message?: TranscriptMessage };
+    tools?: readonly LiveToolSlot[];
+    runFailure?: { reason: string; detail?: string };
+  };
+  usageByModel: Readonly<Record<string, TranscriptUsage>>;
+}
+
+export type RunOutcome =
+  | { status: "completed" }
+  | { status: "interrupted" }
+  | { status: "failed"; message: string };
+
+interface TextItem {
+  kind: "text";
+  channel: "agentMessage" | "reasoningText";
+  emitted: string;
+  closed: boolean;
+}
+
+interface ToolItem {
+  kind: "tool";
+  call: ToolCallView;
+  presenter: ToolPresenter;
+  output: string;
+  closed: boolean;
+}
+
+export const DEFAULT_TOOL_PRESENTER: ToolPresenter = {
+  liveOutput: "progress",
+  open: (call) => ({ type: "tool", tool: call.name, args: call.arguments }),
+  close: (call, result) => ({
+    item: {
+      type: "tool",
+      tool: call.name,
+      args: call.arguments,
+      ...(result.isError ? { error: result.text } : { result: result.text }),
+      ...(result.durationMs === undefined
+        ? {}
+        : { durationMs: result.durationMs }),
+    },
+    status: result.isError ? "failed" : "completed",
+    resultText: result.text,
+  }),
+};
+
+function blocksOf(message: TranscriptMessage): TranscriptBlock[] {
+  return Array.isArray(message.content)
+    ? (message.content as TranscriptBlock[])
+    : [];
+}
+
+export function messageText(message: TranscriptMessage): string {
+  if (typeof message.content === "string") {
+    return message.content;
+  }
+  return blocksOf(message)
+    .map((block) => (block.type === "text" ? (block.text ?? "") : ""))
+    .join("");
+}
+
+function toBreakdown(usage: TranscriptUsage): UsageBreakdown {
+  return {
+    totalTokens: usage.totalTokens,
+    inputTokens: usage.input + usage.cacheRead + usage.cacheWrite,
+    cachedInputTokens: usage.cacheRead,
+    cacheReadInputTokens: usage.cacheRead,
+    cacheWriteInputTokens: usage.cacheWrite,
+    outputTokens: usage.output,
+    reasoningOutputTokens: usage.reasoning ?? 0,
+  };
+}
+
+function sumUsage(
+  usageByModel: Readonly<Record<string, TranscriptUsage>>,
+): TranscriptUsage {
+  const total: TranscriptUsage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    reasoning: 0,
+    totalTokens: 0,
+  };
+  for (const usage of Object.values(usageByModel)) {
+    total.input += usage.input;
+    total.output += usage.output;
+    total.cacheRead += usage.cacheRead;
+    total.cacheWrite += usage.cacheWrite;
+    total.reasoning = (total.reasoning ?? 0) + (usage.reasoning ?? 0);
+    total.totalTokens += usage.totalTokens;
+  }
+  return total;
+}
+
+export interface RunTranslatorArgs {
+  clientRequestId: string | null;
+  contextWindow: number | null;
+  presenterFor: (toolName: string) => ToolPresenter;
+  startEntryId: number;
+}
+
+export class RunTranslator {
+  readonly #args: RunTranslatorArgs;
+  readonly #items = new Map<string, TextItem | ToolItem>();
+  readonly #aliases = new Map<string, string>();
+  readonly #seenEntries = new Set<number>();
+  #opened = false;
+  #finished = false;
+  #lastUsage: TranscriptUsage | null = null;
+
+  constructor(args: RunTranslatorArgs) {
+    this.#args = args;
+  }
+
+  get finished(): boolean {
+    return this.#finished;
+  }
+
+  sync(view: RunView): ThreadDelta[] {
+    if (this.#finished) {
+      return [];
+    }
+    const out: ThreadDelta[] = [];
+    this.#open(out);
+    for (const entry of view.entries) {
+      if (entry.id <= this.#args.startEntryId) {
+        continue;
+      }
+      if (this.#seenEntries.has(entry.id)) {
+        continue;
+      }
+      this.#seenEntries.add(entry.id);
+      this.#entry(entry, view, out);
+    }
+    const partial = view.live.generation?.message;
+    const generationTask = view.live.run?.taskId;
+    if (partial !== undefined && generationTask !== undefined) {
+      this.#assistant(generationTask, partial, false, out);
+    }
+    for (const slot of view.live.tools ?? []) {
+      this.#toolOutput(slot, out);
+    }
+    return out;
+  }
+
+  finish(view: RunView, outcome: RunOutcome): ThreadDelta[] {
+    if (this.#finished) {
+      return [];
+    }
+    const out = this.sync(view);
+    for (const [key, item] of this.#items) {
+      if (item.closed) {
+        continue;
+      }
+      if (item.kind === "text") {
+        this.#closeText(key, item, item.emitted, out);
+        continue;
+      }
+      item.closed = true;
+      out.push({
+        kind: "item.close",
+        key: { providerItemId: key },
+        ...item.presenter.close(item.call, {
+          text:
+            outcome.status === "interrupted"
+              ? "Interrupted"
+              : "The call did not finish",
+          isError: true,
+          details: null,
+          durationMs: undefined,
+        }),
+        status: outcome.status === "interrupted" ? "interrupted" : "failed",
+      });
+    }
+    if (this.#lastUsage !== null) {
+      const last = toBreakdown(this.#lastUsage);
+      out.push({
+        kind: "usage",
+        total: toBreakdown(sumUsage(view.usageByModel)),
+        last,
+        modelContextWindow: this.#args.contextWindow,
+      });
+      out.push({
+        kind: "contextWindow",
+        used: last.inputTokens + last.outputTokens,
+        size: this.#args.contextWindow,
+        estimated: false,
+        attach: "currentOrLast",
+      });
+    }
+    out.push({
+      kind: "turn.boundary",
+      status: outcome.status,
+      ...(outcome.status === "failed"
+        ? { error: { message: outcome.message } }
+        : {}),
+    });
+    this.#finished = true;
+    return out;
+  }
+
+  #open(out: ThreadDelta[]): void {
+    if (this.#opened) {
+      return;
+    }
+    this.#opened = true;
+    if (this.#args.clientRequestId !== null) {
+      out.push({
+        kind: "input.accepted",
+        clientRequestId: this.#args
+          .clientRequestId as DeltaOf<"input.accepted">["clientRequestId"],
+      });
+    }
+    out.push({ kind: "turn.open" });
+  }
+
+  #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
+    const message = entry.model?.[0];
+    if (message === undefined) {
+      return;
+    }
+    if (entry.kind === "pi.assistant" && entry.byTaskId !== undefined) {
+      const retried =
+        message.stopReason === "aborted" &&
+        (view.live.run?.taskId === entry.byTaskId ||
+          view.entries.some(
+            (later) =>
+              later.id > entry.id &&
+              later.kind === "pi.assistant" &&
+              later.byTaskId === entry.byTaskId,
+          ));
+      this.#assistant(entry.byTaskId, message, !retried, out);
+      if (message.usage !== undefined && message.stopReason !== "aborted") {
+        this.#lastUsage = message.usage;
+      }
+      return;
+    }
+    if (entry.kind === "pi.tool-result" && message.toolCallId !== undefined) {
+      this.#toolResult(message.toolCallId, message, out);
+    }
+  }
+
+  #assistant(
+    generationTask: number,
+    message: TranscriptMessage,
+    settled: boolean,
+    out: ThreadDelta[],
+  ): void {
+    const blocks = blocksOf(message);
+    blocks.forEach((block, index) => {
+      const complete = settled || index < blocks.length - 1;
+      if (block.type === "text") {
+        this.#text(
+          `message:${generationTask}:${index}`,
+          "agentMessage",
+          block.text ?? "",
+          complete,
+          out,
+        );
+        return;
+      }
+      if (block.type === "thinking") {
+        this.#text(
+          `reasoning:${generationTask}:${index}`,
+          "reasoningText",
+          block.thinking ?? "",
+          complete,
+          out,
+        );
+        return;
+      }
+      if (
+        block.type === "toolCall" &&
+        settled &&
+        message.stopReason !== "aborted" &&
+        block.id !== undefined &&
+        block.name !== undefined
+      ) {
+        this.#toolCall(
+          {
+            callId: block.id,
+            name: block.name,
+            arguments: block.arguments ?? {},
+          },
+          out,
+        );
+      }
+    });
+  }
+
+  #text(
+    baseKey: string,
+    channel: TextItem["channel"],
+    text: string,
+    complete: boolean,
+    out: ThreadDelta[],
+  ): void {
+    let key = this.#aliases.get(baseKey) ?? baseKey;
+    let item = this.#items.get(key);
+    if (item !== undefined && item.kind !== "text") {
+      return;
+    }
+    const continues =
+      item === undefined ||
+      (!item.closed &&
+        (text.startsWith(item.emitted) || item.emitted.startsWith(text))) ||
+      (item.closed && item.emitted === text);
+    if (!continues && item !== undefined) {
+      if (!item.closed) {
+        this.#closeText(key, item, item.emitted, out);
+      }
+      let suffix = 2;
+      while (this.#items.has(`${baseKey}~${suffix}`)) {
+        suffix += 1;
+      }
+      key = `${baseKey}~${suffix}`;
+      this.#aliases.set(baseKey, key);
+      item = undefined;
+    }
+    if (item === undefined) {
+      if (text.length === 0) {
+        return;
+      }
+      item = { kind: "text", channel, emitted: "", closed: false };
+      this.#items.set(key, item);
+      out.push({
+        kind: "item.open",
+        key: { providerItemId: key },
+        item:
+          channel === "agentMessage"
+            ? { type: "agentMessage", text: "" }
+            : { type: "reasoning", summary: [], content: [] },
+      });
+    }
+    if (item.closed) {
+      return;
+    }
+    if (text.length > item.emitted.length && text.startsWith(item.emitted)) {
+      out.push({
+        kind: "item.textDelta",
+        key: { providerItemId: key },
+        channel,
+        text: text.slice(item.emitted.length),
+      });
+      item.emitted = text;
+    }
+    if (complete && item.emitted === text) {
+      this.#closeText(key, item, text, out);
+    }
+  }
+
+  #closeText(
+    key: string,
+    item: TextItem,
+    text: string,
+    out: ThreadDelta[],
+  ): void {
+    item.closed = true;
+    out.push({
+      kind: "item.textClose",
+      key: { providerItemId: key },
+      channel: item.channel,
+      text,
+    });
+  }
+
+  #toolCall(call: ToolCallView, out: ThreadDelta[]): void {
+    const key = `tool:${call.callId}`;
+    if (this.#items.has(key)) {
+      return;
+    }
+    const presenter = this.#args.presenterFor(call.name);
+    this.#items.set(key, {
+      kind: "tool",
+      call,
+      presenter,
+      output: "",
+      closed: false,
+    });
+    out.push({
+      kind: "item.open",
+      key: { providerItemId: key },
+      item: presenter.open(call),
+    });
+  }
+
+  #toolOutput(slot: LiveToolSlot, out: ThreadDelta[]): void {
+    const key = `tool:${slot.callId}`;
+    const item = this.#items.get(key);
+    if (item === undefined || item.kind !== "tool" || item.closed) {
+      return;
+    }
+    const output = slot.output ?? "";
+    if (output === item.output || output.length === 0) {
+      return;
+    }
+    item.output = output;
+    if (item.presenter.liveOutput === "command") {
+      out.push({
+        kind: "command.outputSnapshot",
+        key: { providerItemId: key },
+        text: output,
+      });
+      return;
+    }
+    if (item.presenter.liveOutput === "progress") {
+      const lines = output.trimEnd().split("\n");
+      out.push({
+        kind: "item.progress",
+        key: { providerItemId: key },
+        message: lines.at(-1) ?? "",
+      });
+    }
+  }
+
+  #toolResult(
+    callId: string,
+    message: TranscriptMessage,
+    out: ThreadDelta[],
+  ): void {
+    const key = `tool:${callId}`;
+    const item = this.#items.get(key);
+    if (item === undefined || item.kind !== "tool" || item.closed) {
+      return;
+    }
+    item.closed = true;
+    out.push({
+      kind: "item.close",
+      key: { providerItemId: key },
+      ...item.presenter.close(item.call, {
+        text: messageText(message),
+        isError: message.isError === true,
+        details: message.details ?? null,
+        durationMs: message.durationMs,
+      }),
+    });
+  }
+}
