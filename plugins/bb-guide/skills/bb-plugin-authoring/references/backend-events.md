@@ -431,8 +431,8 @@ function IssuesButton() {
 }
 ```
 
-Each handler also receives a context whose `experimental_caller` identifies
-the calling plugin; see "Calling another plugin's RPC" in `backend-sdk.md`.
+Each handler's context names the calling plugin and the bb user the call acts
+for; see "Calling another plugin's RPC" in `backend-sdk.md`.
 
 The wire envelope is `{ ok: true, result }` or `{ ok: false, error }`.
 Failures use stable codes: `invalid_json`, `invalid_input`, `handler_error`,

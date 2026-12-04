@@ -13,6 +13,7 @@ import {
   replaceStoredProviderModelCatalog,
   updateHost,
   upsertHostServerAccessGrant,
+  getOwnerUserId,
 } from "@bb/db";
 import {
   createHostJoinCodeResponseSchema,
@@ -1041,6 +1042,7 @@ describe("public host management", () => {
         revokeRecord,
         { machineId: "machine-cloud-remove" },
         { kind: "client" },
+        { id: getOwnerUserId(harness.db) },
         null,
       );
     });

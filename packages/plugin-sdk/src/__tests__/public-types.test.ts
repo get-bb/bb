@@ -157,6 +157,7 @@ const EXPECTED_RPC_ROOT_TYPE_EXPORTS = [
   "ExperimentalPluginRpcCaller",
   "ExperimentalPluginRpcHandlerContext",
   "ExperimentalPluginRpcHandlersWithContext",
+  "ExperimentalPluginRpcUser",
   "ExperimentalRpcKeyedMethod",
   "ExperimentalRpcKeyedValue",
   "PluginRpcCallArgs",

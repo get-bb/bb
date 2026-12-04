@@ -3,6 +3,7 @@ import { serverAccess } from "../services/machines/server-access.js";
 import {
   getLatestSessionForHost,
   getNonDestroyedHost,
+  getOwnerUserId,
   getPublicProjectByLocalPathSource,
   updateHost,
 } from "@bb/db";
@@ -134,6 +135,7 @@ async function revokeConnectMachineCredential(
       handler.value,
       { machineId },
       { kind: "client" },
+      { id: getOwnerUserId(deps.db) },
       null,
     );
     if (!result.ok) throw new Error(result.error.message);

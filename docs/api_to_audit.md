@@ -834,6 +834,25 @@ plugins' memory make the token a meaningful boundary for third-party plugins.
 bb account relies on it to keep `/api/connect/` requests, credential reads,
 refused-credential reports, and credential adoption to the connect plugin.
 
+## RPC user (`ExperimentalPluginRpcHandlerContext.experimental_user`)
+
+Every `bb.rpc.register` handler receives `experimental_user: { id }`, the bb
+user the call acts for. The server resolves it once per request
+(`getRequestUser` in `apps/server/src/request-context.ts`): a signed-in
+device's credential owner, the creator of a verified agent's thread
+(`BB_THREAD_TOKEN`), and otherwise the owner, which is also who plugin calls
+and bb's own calls (machine revoke, server-move status) act for. Git plugin
+reads during a commit act for the committing request's user. A personal bb
+has a single user, created by migration as the owner.
+
+Docs: `backend-sdk.md`, `backend-events.md`.
+
+Before stabilizing, audit whether the user should carry more than an id (a
+display name, a role) once a second person can sign in, whether a plugin
+calling `bb.sdk` on a user's behalf should be able to pass that user on
+instead of acting for the owner, and whether HTTP routes and agent tools need
+the same identity. No plugin reads it yet.
+
 ## RPC cancellation (`ExperimentalPluginRpcHandlerContext.experimental_signal`)
 
 Every `bb.rpc.register` handler receives an `experimental_signal` that aborts

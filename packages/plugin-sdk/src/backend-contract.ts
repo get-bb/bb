@@ -1042,6 +1042,7 @@ export interface PluginRpc {
    * `{ ok: false, error: { code, message, issues? } }`. Each handler gets
    * the call's context as its second argument; `experimental_caller` names
    * the plugin that called through `bb.sdk.plugins.callRpc`, or `client`,
+   * `experimental_user` is the bb user the call acts for,
    * and `experimental_signal` aborts when the caller stops waiting or this
    * plugin instance is reloaded, disabled or removed.
    */

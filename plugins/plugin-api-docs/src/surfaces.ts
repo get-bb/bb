@@ -1340,6 +1340,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalPluginRpcHandlersWithContext",
           "ExperimentalPluginRpcHandlerContext",
           "ExperimentalPluginRpcCaller",
+          "ExperimentalPluginRpcUser",
           "PluginBbSdk.plugins.experimental_discoverRpc",
           "PluginHttp",
           "PluginHttpRouteOptions",
