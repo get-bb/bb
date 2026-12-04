@@ -147,8 +147,9 @@ from that moment, `hello` included, and is cut a second later.
   (`@bb-box/ui`), called as the member: Computers (`/`: the member's own computers, those shared
   with them, the install line and a code typed by hand) and the pairing page (`/pair?code=`,
   which pairs only when the person presses Confirm). `pnpm build` (or `pnpm build:page`) makes
-  `dist/`. The list is read again every 5 s while shown and when the frame has the focus
-  back; the topic `computers` (`src/told.ts`) says when to instead.
+  `dist/`. The list follows the topic `computers` (`src/told.ts`), on the member's own key: it
+  is read again when one of hers changes, when events were missed, and when the frame has the
+  focus back.
 
 ## Tests
 

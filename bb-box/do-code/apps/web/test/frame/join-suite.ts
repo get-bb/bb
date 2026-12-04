@@ -2045,7 +2045,11 @@ export function joinSuite(engine: Engine) {
         await app(ada).getByRole("button", { name: "Go to Computers" }).click();
         const row = app(ada).locator("[data-machine-row='ada-laptop']");
         await row.locator("[data-machine-status='on']").waitFor({ timeout: 30_000 });
-        expect(await row.textContent()).toContain(computer.home);
+        // Online first, as its daemon connects; where it runs once the daemon says hello, which
+        // Machines tells the page of as another change.
+        await expect
+          .poll(async () => (await row.textContent()) ?? "", { timeout: 30_000 })
+          .toContain(computer.home);
         expect(await row.textContent()).not.toContain("Shared");
         await shotLightAndDark(ada, "/tmp/bbx-mp-computers");
         // Bea has nothing shared with her yet.

@@ -4,9 +4,9 @@
  * (the install line, or a code typed by hand). Moved from Do Code's Settings, Computers, as it
  * was, onto Machines' own operations.
  *
- * Machines has no topic of its computers, so the list is read again every 5 s while the page is
- * shown (that is how "Online" follows a computer), when the frame gets the focus back, and after
- * each change made here.
+ * The list is read again when Machines says one of the member's computers changed (its topic
+ * `computers`, on her own key: named, shared, read-only, its daemon, online or offline, removed),
+ * when events were missed, when the frame gets the focus back, and after each change made here.
  */
 import { Button } from "@astryxdesign/core/Button";
 import { Switch } from "@astryxdesign/core/Switch";
@@ -40,8 +40,6 @@ import {
   type Machine,
 } from "./words.ts";
 
-/** How often the list is read again while the page is shown. */
-const REFRESH_MS = 5_000;
 /**
  * How long a computer that was told to update is shown as updating. Its daemon waits up to
  * fifteen minutes for a command a thread is waiting on; after that it did not take, and the
@@ -53,18 +51,33 @@ const UPDATE_OFFLINE = "This computer is offline. It updates by itself when it n
 const said = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
 
-/** Reads again every `REFRESH_MS` while the page is shown, and when the frame has the focus back. */
-function useKeptFresh(reload: () => void) {
+/**
+ * Reads again when Machines says a computer of the member's changed (`computers`, keyed by her
+ * id), when events were missed (`onGone`), and when the frame has the focus back. Once the
+ * subscription is there, it reads once more: a change between the first read and it is not lost.
+ */
+function useKeptFresh(machines: Client<MachinesApi>, member: string, reload: () => void) {
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") reload();
-    }, REFRESH_MS);
+    let current = true;
+    let stop: (() => void) | undefined;
+    machines
+      .subscribe("computers", member, () => reload(), { onGone: reload })
+      .then(
+        (unsubscribe) => {
+          if (!current) return unsubscribe();
+          stop = unsubscribe;
+          reload();
+        },
+        // Then the list follows the focus and what is done here, until the page is opened again.
+        (failure: unknown) => console.warn("machines: computers not followed", failure),
+      );
     window.addEventListener("focus", reload);
     return () => {
-      window.clearInterval(timer);
+      current = false;
+      stop?.();
       window.removeEventListener("focus", reload);
     };
-  }, [reload]);
+  }, [machines, member, reload]);
 }
 
 export function Computers({
@@ -81,7 +94,7 @@ export function Computers({
 }) {
   const list = useCall(machines, "list", {});
   const { reload } = list;
-  useKeptFresh(reload);
+  useKeptFresh(machines, me.id, reload);
 
   const [renaming, setRenaming] = useState<Machine | undefined>(undefined);
   const [sharingId, setSharingId] = useState<string | undefined>(undefined);
