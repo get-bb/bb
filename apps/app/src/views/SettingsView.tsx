@@ -1193,6 +1193,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Select threads in the sidebar and choose Reply to N threads to send one follow-up to all of them from a single composer. Threads that are working queue it or take it now, following your follow-up setting.",
   },
+  bbHarness: {
+    label: "bb harness",
+    description:
+      "An agent that runs inside the bb server and reaches your machines through its tools, so a thread needs no project and no machine to start. Adds bb harness to the model picker; sign in to a model provider under Settings → Plugins → bb harness. While this is off, bb harness threads can be read but not continued.",
+  },
   serverMove: {
     label: "Server move",
     description:

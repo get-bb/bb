@@ -2411,6 +2411,15 @@ export interface BbPluginApi {
    */
   readonly experimental_aiServices: PluginAiServices;
   /**
+   * Whether the bb experiment `key` is on (Settings → Experiments,
+   * `bb settings experiment <key>`). False for a key this bb does not know.
+   * Read it in the factory to decide what to register: bb reloads the plugin
+   * when the value of a key its factory read changes, so a plugin that
+   * registers nothing while its experiment is off needs no listener.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_experiment(key: string): boolean;
+  /**
    * The full BB SDK, bound to this server over loopback.
    * Bind-gated: reading this before the host binds the SDK throws. The real
    * server binds it before loading plugins, so it is available from the

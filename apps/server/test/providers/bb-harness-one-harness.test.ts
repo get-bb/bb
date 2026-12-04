@@ -14,7 +14,7 @@ import {
   waitForTimeline,
   type StoredRow,
 } from "../helpers/server-placed.js";
-import { setToolMode } from "../helpers/bb-harness.js";
+import { setToolMode, turnOnBbHarness } from "../helpers/bb-harness.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -50,6 +50,7 @@ function createThread(harness: TestAppHarness, prompt: string) {
 }
 
 async function installBbHarness(harness: TestAppHarness): Promise<void> {
+  turnOnBbHarness(harness);
   const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
   expect(entry.statusDetail ?? entry.status).toBe("running");
   await setToolMode(harness, "direct");

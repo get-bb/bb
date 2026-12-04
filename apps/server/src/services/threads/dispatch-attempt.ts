@@ -394,6 +394,17 @@ async function runDispatchAttempt(
     );
   }
   assertThreadHostAcceptsWork(deps.db, thread);
+  await deps.providerRegistry.whenProviderRegistered(thread.providerId);
+  if (
+    thread.environmentId === null &&
+    deps.providerRegistry.get(thread.providerId) === null
+  ) {
+    throw new ApiError(
+      409,
+      "invalid_request",
+      `This thread's provider "${thread.providerId}" is not running on this bb server, so the thread can be read but not continued. The plugin that provides it is off, not installed, or behind an experiment that is off.`,
+    );
+  }
   if (
     payload.mode === "queue-if-active" &&
     isActiveTurnMainRunIdle(deps, thread)
@@ -454,7 +465,6 @@ async function runDispatchAttempt(
   const respectManualStopPause =
     args.source.kind === "drain" && args.source.respectManualStopPause;
   const attempt = resolveDispatchAttemptKind(thread, payload.mode);
-  await deps.providerRegistry.whenProviderRegistered(thread.providerId);
   const serverPlaced = isServerPlacedProvider(deps, thread.providerId);
   const heldUntilTurnEnds =
     serverPlaced && !isServerPlacedProviderSteerable(deps, thread.providerId);

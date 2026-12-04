@@ -1,4 +1,6 @@
 export const PROVIDER_ID = "bb-harness";
+export const EXPERIMENT_KEY = "bbHarness";
+export const SDK_SKILL = "bb-sdk";
 
 export const providerDeclaration = {
   id: PROVIDER_ID,

@@ -3,7 +3,12 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
-import { providerDeclaration } from "./src/declaration.js";
+import {
+  EXPERIMENT_KEY,
+  PROVIDER_ID,
+  providerDeclaration,
+  SDK_SKILL,
+} from "./src/declaration.js";
 import { largeWindowOverrides } from "./src/compact-at.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
@@ -32,6 +37,14 @@ import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
 export default function plugin(bb: BbPluginApi): void {
+  const on = bb.experimental_experiment(EXPERIMENT_KEY);
+  bb.agents.configure((context) => ({
+    tools: [],
+    skills: on && context.provider.id === PROVIDER_ID ? [SDK_SKILL] : [],
+  }));
+  if (!on) {
+    return;
+  }
   const echo = createEchoModels();
   const machines = createMachines(() => bb.sdk.hosts.list());
   const log = (message: string, detail?: unknown): void => {

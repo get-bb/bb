@@ -139,6 +139,7 @@ import {
   listBundledPluginRegistrations,
 } from "./builtin-registry.js";
 import {
+  experimentValue,
   type BbPluginApi,
   type PluginAgentConfigurationContext,
   type PluginAgentToolContext,
@@ -344,6 +345,11 @@ export interface PluginService {
     enabled: boolean,
   ): Promise<PluginEnabledOutcome | undefined>;
   reload(id?: string): Promise<PluginReloadOutcome>;
+  /**
+   * Reload each running plugin whose factory read an experiment that no
+   * longer has the value it was given.
+   */
+  experimentsChanged(): Promise<void>;
   getSafeMode(): boolean;
   setSafeMode(enabled: boolean): Promise<PluginSafeModeUpdateResponse>;
   getApi(id: string): BbPluginApi | undefined;
@@ -2045,6 +2051,32 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return failures.length === 0
         ? { ok: true, plugins }
         : { ok: false, error: failures.join("; "), plugins };
+    },
+
+    async experimentsChanged() {
+      const stale = [...loaded]
+        .filter(([, plugin]) =>
+          [...plugin.handle.experimentsRead].some(
+            ([key, value]) => experimentValue(deps.db, key) !== value,
+          ),
+        )
+        .map(([id]) => id)
+        .sort((a, b) => a.localeCompare(b));
+      if (stale.length === 0) return;
+      await withServerBridgesHeld(async () => {
+        for (const id of stale) {
+          const row = getInstalledPlugin(deps.db, id);
+          if (row === undefined) continue;
+          const problem = await withLifecycleLock(id, () => loadOne(row));
+          if (problem !== null) {
+            logger.warn(
+              `plugin "${id}" reload after an experiment change failed: ${problem}`,
+            );
+          }
+        }
+      });
+      await syncCliSkill();
+      notifyPluginsChanged();
     },
 
     getApi(id) {

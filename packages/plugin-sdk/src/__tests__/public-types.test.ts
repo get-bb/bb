@@ -23,6 +23,7 @@ type ExpectedBbPluginApiKey =
   | "events"
   | "experimental_aiServices"
   | "experimental_environments"
+  | "experimental_experiment"
   | "experimental_hooks"
   | "experimental_machines"
   | "onInstall"

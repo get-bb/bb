@@ -22,6 +22,7 @@ import {
   startedItems,
   toolItems,
   toolLine,
+  turnOnBbHarness,
   type ItemRow,
   type Machine,
 } from "../helpers/bb-harness.js";
@@ -467,6 +468,7 @@ describe("bb harness's code mode", () => {
     expect(existsSync(join(bundle, "dist", "quickjs.wasm"))).toBe(true);
     expect(existsSync(join(bundle, "node_modules"))).toBe(false);
 
+    turnOnBbHarness(harness);
     const entry = await harness.pluginService.installPath(bundle);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     expect(entry.rootDir).toBe(bundle);

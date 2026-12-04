@@ -51,17 +51,21 @@ function step(overrides: Partial<SignInStepView>): SignInStepView {
 }
 
 interface Server {
+  listed: number;
   providers: SignInProvider[];
   steps: SignInStepView[];
   answered: string[];
   cancelled: string[];
 }
 
-function render(server: Server) {
-  const list = (): SignInsList => ({
-    holder: "server",
-    providers: server.providers,
-  });
+function render(server: Server, experiments: string[] = ["bbHarness"]) {
+  const list = (): SignInsList => {
+    server.listed += 1;
+    return {
+      holder: "server",
+      providers: server.providers,
+    };
+  };
   const signIn = (id: string, kind: "subscription" | "key"): SignInProvider => {
     const found = server.providers.find((one) => one.id === id)!;
     found.signIn = {
@@ -120,12 +124,14 @@ function render(server: Server) {
           return found;
         },
       },
+      experiments,
     },
   );
 }
 
 function fresh(): Server {
   return {
+    listed: 0,
     providers: [
       provider("anthropic", "Anthropic", ["subscription", "key"]),
       provider("github-copilot", "GitHub Copilot", ["subscription"]),
@@ -163,6 +169,18 @@ describe("bb harness's settings page", () => {
     fireEvent.click(slot.getByRole("button", { name: "Show 1 more" }));
     slot.getByText("Groq");
     expect(slot.container.textContent).not.toContain("·");
+  });
+
+  it("offers no sign-in and asks the server for nothing while the experiment is off, and says where to turn it on", async () => {
+    const server = fresh();
+    const slot = render(server, []);
+    await slot.findByText(
+      /bb harness is an early adopter feature and is turned off\. Turn on bb harness under Settings, Experiments/u,
+    );
+    expect(slot.queryByText("Anthropic")).toBeNull();
+    expect(slot.queryByRole("button")).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(server.listed).toBe(0);
   });
 
   it("signs in with a pasted code: a link to the provider's page, a field for the code, then the provider is signed in", async () => {

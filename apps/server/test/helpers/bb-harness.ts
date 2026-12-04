@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setExperiments } from "@bb/db";
 import { serve } from "@hono/node-server";
 import { registerHostRpcResponder } from "./host-rpc.js";
 import { seedHostSession } from "./seed.js";
@@ -59,10 +60,15 @@ export async function setToolMode(
   }
 }
 
+export function turnOnBbHarness(harness: Pick<TestAppHarness, "db">): void {
+  setExperiments(harness.db, { bbHarness: true });
+}
+
 export async function installBbHarness(
   harness: TestAppHarness,
   mode?: ToolMode,
 ): Promise<void> {
+  turnOnBbHarness(harness);
   const entry = await harness.pluginService.installPath(BB_HARNESS_PLUGIN_ROOT);
   if ((entry.statusDetail ?? entry.status) !== "running") {
     throw new Error(

@@ -7,7 +7,7 @@ import {
   startModelStandIn,
   type ModelStandIn,
 } from "../helpers/model-stand-in.js";
-import { setToolMode } from "../helpers/bb-harness.js";
+import { setToolMode, turnOnBbHarness } from "../helpers/bb-harness.js";
 import {
   api,
   completedTurns,
@@ -103,6 +103,7 @@ describe("bb harness: signing in to model providers", () => {
   let logLines: string[];
 
   async function install(): Promise<void> {
+    turnOnBbHarness(harness);
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     await setToolMode(harness, "direct");

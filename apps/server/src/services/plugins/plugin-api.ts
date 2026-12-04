@@ -24,6 +24,7 @@ import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
 import {
   deletePluginKvValue,
+  getExperiments,
   getPluginKvValue,
   getHost,
   listPluginKvKeys,
@@ -277,6 +278,8 @@ export interface PluginApiHandle {
     listeners: PluginSettingsListener[];
   };
   databaseHandles: Database.Database[];
+  /** Each experiment key the plugin read, with the value it was given. */
+  experimentsRead: Map<string, boolean>;
   threadEventHandlers: PluginThreadEventHandlers;
   /**
    * Holds this plugin's events for a thread its own `threads.spawn` or
@@ -506,6 +509,11 @@ function createStagedRegistrations<
 }
 
 const PLUGIN_HOST_CALL_MAX_TIMEOUT_MS = 30 * 60_000;
+
+export function experimentValue(db: DbConnection, key: string): boolean {
+  const experiments: Record<string, boolean | undefined> = getExperiments(db);
+  return experiments[key] === true;
+}
 
 export function createPluginApi(options: {
   recordPluginUse: () => void;
@@ -1416,7 +1424,15 @@ export function createPluginApi(options: {
     register: aiServiceRegistrations.register,
   };
 
+  const experimentsRead = new Map<string, boolean>();
+
   const api: BbPluginApi = {
+    experimental_experiment(key) {
+      assertLive();
+      const value = experimentValue(options.db, key);
+      experimentsRead.set(key, value);
+      return value;
+    },
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
       options.recordPluginUse();
@@ -1480,6 +1496,7 @@ export function createPluginApi(options: {
     installHandlers,
     settings: settingsRecord,
     databaseHandles,
+    experimentsRead,
     threadEventHandlers,
     threadEventGate,
     hooks,

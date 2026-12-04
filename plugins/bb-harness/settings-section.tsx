@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   UrlLink,
+  experimental_useExperiment as useExperiment,
   experimental_useRpcQuery as useRpcQuery,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
@@ -12,6 +13,7 @@ import {
   SettingsListItem,
   SettingsListMessage,
 } from "@bb/shared-ui/settings-section";
+import { EXPERIMENT_KEY } from "./src/declaration.js";
 import {
   signInsRpcContract,
   type SignInProvider,
@@ -520,6 +522,18 @@ function ProviderRow({
 }
 
 export function ModelSignIns() {
+  if (!useExperiment(EXPERIMENT_KEY)) {
+    return (
+      <SettingsListMessage>
+        bb harness is an early adopter feature and is turned off. Turn on bb
+        harness under Settings, Experiments to sign in and use it.
+      </SettingsListMessage>
+    );
+  }
+  return <SignIns />;
+}
+
+function SignIns() {
   const rpc = useRpc<typeof signInsRpcContract>();
   const list = useRpcQuery({
     contract: signInsRpcContract,

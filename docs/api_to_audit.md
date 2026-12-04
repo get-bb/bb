@@ -1699,6 +1699,27 @@ Docs: `backend-sdk.md`.
 2. **Batch size.** 200 ids per request; callers chunk. Revisit if the
    attributes layer replaces per-registration reads.
 
+## `bb.experimental_experiment` (`@get-bb/plugin-sdk`)
+
+`bb.experimental_experiment(key)` is the server-side counterpart of
+`experimental_useExperiment`: whether the bb experiment `key` is on, false for
+unknown keys. A plugin reads it in its factory to decide what to register. bb
+remembers each key a factory read with the value it was given, and when a
+write to the experiments or to the `earlyAdopter` setting changes one of
+those values it reloads that plugin, so the plugin needs no listener and
+nothing is registered or removed outside a load. The first-party bb harness
+plugin reads `bbHarness` with it and registers nothing while it is off.
+
+**Audit before stabilizing.**
+
+1. **Reload as the change signal.** A reload stops what the plugin was
+   running (for a provider plugin, its running turns). Decide whether that is
+   the right cost for every experiment, or whether a listener is wanted too.
+2. **Key type.** Plain strings, as for `experimental_useExperiment`.
+3. **Reads after the factory.** A key first read later (in a handler) is
+   recorded too and a later change reloads the plugin; decide whether only
+   factory reads should count.
+
 ## `experimental_useExperiment` (`@get-bb/plugin-sdk/app`)
 
 `experimental_useExperiment(key)` returns whether the bb experiment `key` is

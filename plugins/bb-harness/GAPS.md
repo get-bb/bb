@@ -99,3 +99,10 @@ Agreed as later work, in rough order of value.
   script.
 - The machine shown as a prefix on a command row (`bee$ command`), and missing from a file
   change row.
+
+## Run J: the experiment gate
+
+- The plugin reads the `bbHarness` experiment in its factory and registers nothing while it is off, except one `bb.agents.configure` rule that keeps its `bb-sdk` skill out of every thread. bb loads the plugin again when the experiment's value changes.
+- Open: turning the experiment off while a bb harness turn is running. Observed once in a test harness: the thread stayed shown as working through a sweep and through turning the experiment on again. Not fixed, and no test covers it.
+- Open: with the experiment off, a bb harness thread shows no provider name (the name comes from the plugin's registration), and a message to it is refused with core's general words, which cannot name the experiment.
+- Open: shipping as a built-in. The plugin is installed from a path today and is in none of the bundled lists.

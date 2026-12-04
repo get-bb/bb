@@ -19,7 +19,13 @@ import {
   waitForStatus,
   type StoredRow,
 } from "../helpers/server-placed.js";
-import { endNaps, nap, setToolMode, sleeping } from "../helpers/bb-harness.js";
+import {
+  endNaps,
+  nap,
+  setToolMode,
+  sleeping,
+  turnOnBbHarness,
+} from "../helpers/bb-harness.js";
 import {
   createTestAppHarness,
   startTestServer,
@@ -203,6 +209,7 @@ describe("bb harness's tools on machines", () => {
     directory = await mkdtemp(join(tmpdir(), "bb-bb-harness-machine-"));
     harness = await startTestServer({ seedFirstPartyProviders: false });
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
+    turnOnBbHarness(harness);
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     await setToolMode(harness, "direct");
@@ -637,6 +644,7 @@ describe("a command on a machine across a server restart", () => {
     marker = join(directory, "marker.txt");
     harness = await createTestAppHarness({ seedFirstPartyProviders: false });
     stopListening = await listen(harness);
+    turnOnBbHarness(harness);
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     await setToolMode(harness, "direct");
