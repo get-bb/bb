@@ -220,8 +220,6 @@ const inTimeline = (one: Someone, text: string) =>
     text,
   );
 /** Waits until the open thread's timeline shows this text in exactly `times` rows. */
-/** How many of the open thread's timeline rows show this text. */
-const inTimelineCount = async (one: Someone, text: string) => (await inTimeline(one, text)).length;
 const inTimelineTimes = async (one: Someone, text: string, times: number) => {
   let rows: string[] = [];
   try {
@@ -414,6 +412,13 @@ const idle = async (one: Someone, timeout = 30_000) => {
 };
 /** Wait until nothing the page asked for is on its way (watch.ts). */
 const quiet = (one: Someone) => one.requests.quiet();
+// Only before leaving a document: Chromium need not wait an extra quiet second once all
+// outstanding requests have answers. Keep the full observation window at assertion sites.
+const beforeLeaving = (one: Someone) =>
+  one.requests.quiet(
+    60_000,
+    one.page.context().browser()?.browserType().name() === "chromium" ? 0 : 1_000,
+  );
 /** A reply is being written: the composer offers to stop it. */
 const busy = (one: Someone) =>
   app(one).getByRole("button", { name: "Stop generation" }).waitFor({ timeout: 30_000 });
@@ -451,20 +456,30 @@ const rowsOver = (one: Someone, ms: number) =>
   }, ms);
 
 /** The model provider the backend offers beside the echo model, for signing in (standIn.ts). */
-let standIn: StandIn | undefined;
-afterAll(async () => {
-  await cleanUp();
-  await standIn?.close();
-});
+afterAll(cleanUp);
 
 /**
  * Two people in one engine, in order: join-chromium.test.ts, join-firefox.test.ts and
  * join-webkit.test.ts run one each, side by side, each file in its own worker with its own
  * platform on its own port. An engine `BB_BOX_ENGINES` leaves out is skipped.
  */
-export function joinSuite(engine: Engine) {
-  const port = enginePort(basePort, engine, 6);
+type Lane = "chat" | "people" | "files" | "settings";
+const lanes: Lane[] = ["chat", "people", "files", "settings"];
+export function joinSuite(engine: Engine, lane?: Lane) {
+  // The full matrix uses one worker per engine. In the blocking Chromium set, each lane
+  // owns its platform, users, browser, observer and fixed port block. Do not share cookies
+  // across platforms. Scenarios *within* a lane reuse the same signed-in pages.
+  const port = lane ? basePort + lanes.indexOf(lane) * 6 : enginePort(basePort, engine, 6);
+  const cases = (part: Lane | "extended") => (title: string, check: () => void | Promise<void>) => {
+    if (lane === part || lane === undefined) test(title, check);
+  };
+  const chat = cases("chat"),
+    people = cases("people"),
+    files = cases("files"),
+    settings = cases("settings"),
+    extended = cases("extended");
   (engines.includes(engine) ? describe : describe.skip)(engine, () => {
+    let standIn: StandIn | undefined;
     let platform: Running;
     let browser: Browser;
     let ada: Someone;
@@ -597,9 +612,6 @@ export function joinSuite(engine: Engine) {
           OPENROUTER_API_KEY: "",
           DOCODE_ECHO_TOKENS_PER_SECOND: "300",
           DOCODE_ECHO_STALL_WHILE: stallFile,
-          // A small window, for a thread long enough to be compacted (its older messages are
-          // then read a page at a time, as the reader scrolls up to them).
-          DOCODE_ECHO_CONTEXT_WINDOW: "40000",
           HOME: home,
         },
       });
@@ -639,63 +651,72 @@ export function joinSuite(engine: Engine) {
       await app(ada).getByText("Echo", { exact: true }).first().waitFor();
     });
 
-    test("Ada starts a thread from the empty state: her message, the tool call and its output", async () => {
-      // Sent at once: Machines waits for the server's computer while it starts.
-      await send(ada, TOOL);
-      // A draft's address first, the thread's own once the backend has it.
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      threadAddress = ada.page.url();
-      await app(ada).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
-      await idle(ada);
-      await inTimelineTimes(ada, "The tool returned:", 1);
-      await app(ada).getByText("hi", { exact: true }).first().waitFor();
-      await inTimelineTimes(ada, TOOL, 1);
-      await shot(ada, "2-thread-light");
-    });
+    chat(
+      "Ada starts a thread from the empty state: her message, the tool call and its output",
+      async () => {
+        // Sent at once: Machines waits for the server's computer while it starts.
+        await send(ada, TOOL);
+        // A draft's address first, the thread's own once the backend has it.
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        threadAddress = ada.page.url();
+        await app(ada).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
+        await idle(ada);
+        await inTimelineTimes(ada, "The tool returned:", 1);
+        await app(ada).getByText("hi", { exact: true }).first().waitFor();
+        await inTimelineTimes(ada, TOOL, 1);
+        await shot(ada, "2-thread-light");
+      },
+    );
 
-    test("Bea sees it arrive in her Inbox without a reload, opens it and sees the same", async () => {
-      const row = app(bea).locator("[data-thread-item]").first();
-      await row.waitFor({ timeout: 30_000 });
-      await row.click();
-      await app(bea).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
-      await showsTimes(bea, "The tool returned:", 1);
-      await app(bea).getByText("hi", { exact: true }).first().waitFor();
-      expect(new URL(bea.page.url()).pathname).toBe(new URL(threadAddress).pathname);
-    });
+    chat(
+      "Bea sees it arrive in her Inbox without a reload, opens it and sees the same",
+      async () => {
+        const row = app(bea).locator("[data-thread-item]").first();
+        await row.waitFor({ timeout: 30_000 });
+        await row.click();
+        await app(bea).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
+        await showsTimes(bea, "The tool returned:", 1);
+        await app(bea).getByText("hi", { exact: true }).first().waitFor();
+        expect(new URL(bea.page.url()).pathname).toBe(new URL(threadAddress).pathname);
+      },
+    );
 
-    test("Bea reads Ada's shared thread: no composer, whose it is, and Ada's next message and its reply reach her live; by address she is refused in words", async () => {
-      // Only its creator writes in a thread: Bea has no composer, and a line in its place says
-      // whose it is. Share is Ada's alone.
-      const bar = app(bea).locator("[data-people-read-only='true']");
-      await bar.waitFor({ timeout: 30_000 });
-      expect(await bar.innerText()).toContain("Ada's thread. Only Ada can write in it.");
-      expect(await composer(bea).count()).toBe(0);
-      expect(await app(ada).locator("[data-people-share]").count()).toBe(1);
-      expect(await app(bea).locator("[data-people-share]").count()).toBe(0);
-      expect(await app(ada).locator("[data-people-read-only]").count()).toBe(0);
-      await send(ada, "Hello from Ada");
-      await inTimelineTimes(bea, "You said: Hello from Ada", 1);
-      await idle(ada);
-      await inTimelineTimes(bea, "Hello from Ada", 2);
-      await shot(bea, "/tmp/bbx-sp-1-reader.png");
-      // What she cannot find a way to do on the page, she is refused by address, in words.
-      const threadId = new URL(threadAddress).pathname.split("/").at(-1)!;
-      const refused = await asSomeone("bea@example.com", "threads.send", {
-        threadId,
-        text: "Hello from Bea",
-        requestId: `r-bea-${engine}`,
-      });
-      expect([refused.status, refused.body.error.message]).toEqual([
-        422,
-        "Only Ada, who created this thread, can write in it.",
-      ]);
-      await quiet(ada);
-      await inTimelineTimes(bea, "Hello from Bea", 0);
-    });
+    chat(
+      "Bea reads Ada's shared thread: no composer, whose it is, and Ada's next message and its reply reach her live; by address she is refused in words",
+      async () => {
+        // Only its creator writes in a thread: Bea has no composer, and a line in its place says
+        // whose it is. Share is Ada's alone.
+        const bar = app(bea).locator("[data-people-read-only='true']");
+        await bar.waitFor({ timeout: 30_000 });
+        expect(await bar.innerText()).toContain("Ada's thread. Only Ada can write in it.");
+        expect(await composer(bea).count()).toBe(0);
+        expect(await app(ada).locator("[data-people-share]").count()).toBe(1);
+        expect(await app(bea).locator("[data-people-share]").count()).toBe(0);
+        expect(await app(ada).locator("[data-people-read-only]").count()).toBe(0);
+        await send(ada, "Hello from Ada");
+        await inTimelineTimes(bea, "You said: Hello from Ada", 1);
+        await idle(ada);
+        await inTimelineTimes(bea, "Hello from Ada", 2);
+        await shot(bea, "/tmp/bbx-sp-1-reader.png");
+        // What she cannot find a way to do on the page, she is refused by address, in words.
+        const threadId = new URL(threadAddress).pathname.split("/").at(-1)!;
+        const refused = await asSomeone("bea@example.com", "threads.send", {
+          threadId,
+          text: "Hello from Bea",
+          requestId: `r-bea-${engine}`,
+        });
+        expect([refused.status, refused.body.error.message]).toEqual([
+          422,
+          "Only Ada, who created this thread, can write in it.",
+        ]);
+        await quiet(ada);
+        await inTimelineTimes(bea, "Hello from Bea", 0);
+      },
+    );
 
-    test("a reload on the thread's address comes back to it, whole", async () => {
+    chat("a reload on the thread's address comes back to it, whole", async () => {
       await quiet(ada);
       const before = ada.requests.asked.length;
       await ada.page.reload();
@@ -737,309 +758,331 @@ export function joinSuite(engine: Engine) {
       }
     });
 
-    test("the thread's card names the computer it ran its command on: to Ada whose it is and what it can do there, to Bea nothing it does not know", async () => {
-      // Ada's thread tracked nothing, and ran `echo hi` on the server's computer: hers.
-      const card = app(ada).locator("[data-thread-detail='machine']").first();
-      await card.waitFor({ timeout: 30_000 });
-      await expect.poll(() => card.textContent(), { timeout: 30_000 }).toContain("Your computer");
-      expect(await card.textContent()).toContain("server");
-      expect(await card.textContent()).toContain("Runs commands and changes files.");
-      expect(await app(ada).locator("[data-thread-detail='no-machine']").count()).toBe(0);
-      await shot(ada, "/tmp/bbx-c-card-ada.png");
-      // Where her computers are looked after is one press away: Machines' page, in the shell.
-      const link = card.getByRole("button", { name: "Computers", exact: true });
-      await link.waitFor({ timeout: 30_000 });
-      await shotLightAndDark(ada, "/tmp/bbx-mp-card");
-      const address = ada.page.url();
-      await quiet(ada);
-      await link.click();
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/machines\/?$/);
-      await app(ada)
-        .locator("[data-machine-row='server'] [data-machine-status='on']")
-        .waitFor({ timeout: 30_000 });
-      await quiet(ada);
-      await ada.page.goto(address);
-      await card.waitFor({ timeout: 30_000 });
-      await app(ada).getByText("Ran 1 command").first().waitFor({ timeout: 30_000 });
-      // Bea reads it: nothing tracked names a computer, and she may not ask which: no row,
-      // and never "No machine yet".
-      await app(bea).getByText(TRAILER).first().waitFor({ timeout: 30_000 });
-      await quiet(bea);
-      for (const name of ["machine", "no-machine"])
-        expect(await app(bea).locator(`[data-thread-detail='${name}']`).count()).toBe(0);
-      await shot(bea, "/tmp/bbx-c-card-bea.png");
-    });
-
-    test("Ada's thread works in a repository on the server's computer: her terminal runs a command, her Files and Repository panels show it, and Bea, who reads it, has none of them", async () => {
-      // A repository in the server's computer's home: a file committed, then changed, and one new.
-      const repository = join(home, "proj");
-      mkdirSync(repository, { recursive: true });
-      const git = (...args: string[]) =>
-        execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args], {
-          cwd: repository,
-        });
-      git("init", "-q", "-b", "main");
-      writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n");
-      git("add", "a.txt");
-      git("commit", "-q", "-m", "first");
-      writeFileSync(join(repository, "a.txt"), "one\nTWO\nthree\n");
-      writeFileSync(join(repository, "notes.md"), "# Notes\n\nnotes-for-the-files-panel\n");
-      const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
-      const computer = listed.machines[0]!;
-      await sendUntilSent(
-        ada,
-        `/tool resources ${JSON.stringify({ action: "track", kind: "repository", title: "proj", machine: computer.name, path: repository })}`,
-      );
-      await idle(ada);
-      const card = app(ada).locator("[data-thread-detail='machine']").first();
-      await card.waitFor({ timeout: 30_000 });
-      expect(await card.textContent()).toContain(computer.name);
-
-      // What the terminal printed, read from what its reads were answered: it draws on a canvas.
-      const reads: string[] = [];
-      const reading = (response: Response) => {
-        if (!response.url().endsWith("/machines.terminalRead") || !response.ok()) return;
-        void response
-          .json()
-          .then((body: { data?: string }) => {
-            if (typeof body.data === "string")
-              reads.push(Buffer.from(body.data, "base64").toString("utf8"));
-          })
-          .catch(() => undefined);
-      };
-      ada.page.on("response", reading);
-      try {
-        await turn(ada, "Toggle terminal drawer", true);
-        const terminal = app(ada).getByRole("textbox", { name: "Terminal input" }).first();
-        await terminal.waitFor({ state: "attached", timeout: 30_000 });
-        // The shell's prompt first: what is typed before it is up is typed at nothing.
-        await expect.poll(() => reads.join(""), { timeout: 30_000 }).toMatch(/[$#%>] ?$/m);
-        // Typed again if the first was typed before the terminal took keys; what it prints
-        // as typed is `$((6*7))`, so `hi-42` is only its answer.
-        for (let tries = 0; !/hi-42/.test(reads.join("")); tries++) {
-          if (tries === 8) throw new Error(`The terminal printed: ${reads.join("")}`);
-          await terminal.focus();
-          await ada.page.keyboard.type("echo hi-$((6*7))\n");
-          await expect
-            .poll(() => /hi-42/.test(reads.join("")), { timeout: 5_000 })
-            .toBe(true)
-            .catch(() => undefined);
-        }
-        await shot(ada, "/tmp/bbx-c-terminal.png");
-      } finally {
-        ada.page.off("response", reading);
-        // Closed, not hidden: a hidden terminal is still read, and the next tests wait on that.
+    chat(
+      "the thread's card names the computer it ran its command on: to Ada whose it is and what it can do there, to Bea nothing it does not know",
+      async () => {
+        // Ada's thread tracked nothing, and ran `echo hi` on the server's computer: hers.
+        const card = app(ada).locator("[data-thread-detail='machine']").first();
+        await card.waitFor({ timeout: 30_000 });
+        await expect.poll(() => card.textContent(), { timeout: 30_000 }).toContain("Your computer");
+        expect(await card.textContent()).toContain("server");
+        expect(await card.textContent()).toContain("Runs commands and changes files.");
+        expect(await app(ada).locator("[data-thread-detail='no-machine']").count()).toBe(0);
+        await shot(ada, "/tmp/bbx-c-card-ada.png");
+        // Where her computers are looked after is one press away: Machines' page, in the shell.
+        const link = card.getByRole("button", { name: "Computers", exact: true });
+        await link.waitFor({ timeout: 30_000 });
+        await shotLightAndDark(ada, "/tmp/bbx-mp-card");
+        const address = ada.page.url();
+        await quiet(ada);
+        await link.click();
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/machines\/?$/);
         await app(ada)
-          .getByRole("button", { name: /^Close Terminal/ })
+          .locator("[data-machine-row='server'] [data-machine-status='on']")
+          .waitFor({ timeout: 30_000 });
+        await beforeLeaving(ada);
+        await ada.page.goto(address);
+        await card.waitFor({ timeout: 30_000 });
+        await app(ada).getByText("Ran 1 command").first().waitFor({ timeout: 30_000 });
+        // Bea reads it: nothing tracked names a computer, and she may not ask which: no row,
+        // and never "No machine yet".
+        await app(bea).getByText(TRAILER).first().waitFor({ timeout: 30_000 });
+        await quiet(bea);
+        for (const name of ["machine", "no-machine"])
+          expect(await app(bea).locator(`[data-thread-detail='${name}']`).count()).toBe(0);
+        await shot(bea, "/tmp/bbx-c-card-bea.png");
+      },
+    );
+
+    chat(
+      "Ada's thread works in a repository on the server's computer: her terminal runs a command, her Files and Repository panels show it, and Bea, who reads it, has none of them",
+      async () => {
+        // A repository in the server's computer's home: a file committed, then changed, and one new.
+        const repository = join(home, "proj");
+        mkdirSync(repository, { recursive: true });
+        const git = (...args: string[]) =>
+          execFileSync(
+            "git",
+            ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args],
+            {
+              cwd: repository,
+            },
+          );
+        git("init", "-q", "-b", "main");
+        writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n");
+        git("add", "a.txt");
+        git("commit", "-q", "-m", "first");
+        writeFileSync(join(repository, "a.txt"), "one\nTWO\nthree\n");
+        writeFileSync(join(repository, "notes.md"), "# Notes\n\nnotes-for-the-files-panel\n");
+        const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
+        const computer = listed.machines[0]!;
+        await sendUntilSent(
+          ada,
+          `/tool resources ${JSON.stringify({ action: "track", kind: "repository", title: "proj", machine: computer.name, path: repository })}`,
+        );
+        await idle(ada);
+        const card = app(ada).locator("[data-thread-detail='machine']").first();
+        await card.waitFor({ timeout: 30_000 });
+        expect(await card.textContent()).toContain(computer.name);
+
+        // What the terminal printed, read from what its reads were answered: it draws on a canvas.
+        const reads: string[] = [];
+        const reading = (response: Response) => {
+          if (!response.url().endsWith("/machines.terminalRead") || !response.ok()) return;
+          void response
+            .json()
+            .then((body: { data?: string }) => {
+              if (typeof body.data === "string")
+                reads.push(Buffer.from(body.data, "base64").toString("utf8"));
+            })
+            .catch(() => undefined);
+        };
+        ada.page.on("response", reading);
+        try {
+          await turn(ada, "Toggle terminal drawer", true);
+          const terminal = app(ada).getByRole("textbox", { name: "Terminal input" }).first();
+          await terminal.waitFor({ state: "attached", timeout: 30_000 });
+          // The shell's prompt first: what is typed before it is up is typed at nothing.
+          await expect.poll(() => reads.join(""), { timeout: 30_000 }).toMatch(/[$#%>] ?$/m);
+          // Typed again if the first was typed before the terminal took keys; what it prints
+          // as typed is `$((6*7))`, so `hi-42` is only its answer.
+          for (let tries = 0; !/hi-42/.test(reads.join("")); tries++) {
+            if (tries === 8) throw new Error(`The terminal printed: ${reads.join("")}`);
+            await terminal.focus();
+            await ada.page.keyboard.type("echo hi-$((6*7))\n");
+            await expect
+              .poll(() => /hi-42/.test(reads.join("")), { timeout: 5_000 })
+              .toBe(true)
+              .catch(() => undefined);
+          }
+          await shot(ada, "/tmp/bbx-c-terminal.png");
+        } finally {
+          ada.page.off("response", reading);
+          // Closed, not hidden: a hidden terminal is still read, and the next tests wait on that.
+          await app(ada)
+            .getByRole("button", { name: /^Close Terminal/ })
+            .first()
+            .click();
+          // It asks first ("This stops the running process"), and she agrees.
+          await app(ada).getByRole("button", { name: "Confirm" }).click();
+        }
+        // Nothing of it is still being read.
+        await quiet(ada);
+
+        // The Files panel lists the repository, and opens a file.
+        await turn(ada, "Toggle right panel", true);
+        const surface = (name: RegExp) => app(ada).getByRole("button", { name }).first();
+        await surface(/^Files/).click();
+        await app(ada)
+          .getByRole("treeitem", { name: /notes\.md/ })
           .first()
           .click();
-        // It asks first ("This stops the running process"), and she agrees.
-        await app(ada).getByRole("button", { name: "Confirm" }).click();
-      }
-      // Nothing of it is still being read.
-      await quiet(ada);
-
-      // The Files panel lists the repository, and opens a file.
-      await turn(ada, "Toggle right panel", true);
-      const surface = (name: RegExp) => app(ada).getByRole("button", { name }).first();
-      await surface(/^Files/).click();
-      await app(ada)
-        .getByRole("treeitem", { name: /notes\.md/ })
-        .first()
-        .click();
-      await app(ada).getByText("notes-for-the-files-panel").first().waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-c-files.png");
-      // The Repository panel: what changed against the base, opened from the card's Changes
-      // (shown while the right panel is closed), as a person does.
-      await turn(ada, "Toggle right panel", false);
-      await app(ada).locator("[data-thread-detail='changes']").first().waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-c2-card-repo.png");
-      await app(ada).locator("[data-thread-detail='changes']").first().click();
-      await app(ada).getByText("a.txt").first().waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-c-diff-list.png");
-      await app(ada)
-        .getByRole("button", { name: /a\.txt/ })
-        .first()
-        .click();
-      await app(ada).getByText("TWO").first().waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-c-diff.png");
-
-      // Bea sees which computer it works on, and has none of it: no panel, and her page never
-      // asks for the repository's state, which is Ada's alone.
-      expect(bea.requests.asked.filter((one) => one.url.endsWith("/git.status"))).toEqual([]);
-      const beaCard = app(bea).locator("[data-thread-detail='machine']").first();
-      await beaCard.waitFor({ timeout: 30_000 });
-      expect(await beaCard.textContent()).toContain(computer.name);
-      expect(await beaCard.textContent()).not.toContain("Your computer");
-      for (const name of ["Toggle terminal drawer", "Toggle right panel"])
-        expect(await app(bea).getByRole("button", { name }).count()).toBe(0);
-      await shot(bea, "/tmp/bbx-c-bea-repository.png");
-      // The card's Changes opened the right panel: she puts it away.
-      await turn(ada, "Toggle right panel", false);
-    });
-
-    test("what is drawn is served here: the thread's menu, a row's menu, the composer", async () => {
-      // Every action of a thread's menu is served here now: what the menu offers is all of it.
-      // "New thread on main": the thread works in a repository on main (the test before).
-      const OFFERED = [
-        "New thread on main",
-        "Pin thread",
-        "Settle thread",
-        "Snooze",
-        "Rename thread",
-        "Regenerate title",
-        "Mark unread",
-        "Auto-settle behavior",
-        "Copy",
-        "Archive thread",
-        "Delete",
-      ];
-      // The menu the web app draws for itself (contextMenuFallback.ts): one button an item.
-      const items = app(ada).locator(".menu-surface[data-level] button");
-      const offered = async () => {
-        await items.first().waitFor();
-        return (await items.allInnerTexts()).map((label) => label.trim());
-      };
-      await app(ada)
-        .getByRole("button", { name: /^Thread actions for / })
-        .click();
-      const fromHeader = await offered();
-      await ada.page.keyboard.press("Escape");
-      await expect.poll(() => items.count()).toBe(0);
-      await app(ada).locator("[data-thread-item]").first().click({ button: "right" });
-      const fromRow = await offered();
-      await ada.page.keyboard.press("Escape");
-      await expect.poll(() => items.count()).toBe(0);
-      for (const menu of [fromHeader, fromRow]) expect(menu).toEqual(OFFERED);
-      // Files are attached here: uploads are served, and their place answers the page.
-      expect(
+        await app(ada).getByText("notes-for-the-files-panel").first().waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbx-c-files.png");
+        // The Repository panel: what changed against the base, opened from the card's Changes
+        // (shown while the right panel is closed), as a person does.
+        await turn(ada, "Toggle right panel", false);
         await app(ada)
-          .getByRole("button", { name: /^Attach/ })
-          .count(),
-      ).toBe(1);
-    });
+          .locator("[data-thread-detail='changes']")
+          .first()
+          .waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbx-c2-card-repo.png");
+        await app(ada).locator("[data-thread-detail='changes']").first().click();
+        await app(ada).getByText("a.txt").first().waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbx-c-diff-list.png");
+        await app(ada)
+          .getByRole("button", { name: /a\.txt/ })
+          .first()
+          .click();
+        await app(ada).getByText("TWO").first().waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbx-c-diff.png");
 
-    test("Tab from the shell's rail goes into Do Code at its start, and stays where it lands", async () => {
-      const page = ada.page;
-      await rail(page, "Do Code").focus();
-      for (let presses = 0; presses < 10; presses++) {
-        if (await page.evaluate(() => document.activeElement?.tagName === "IFRAME")) break;
+        // Bea sees which computer it works on, and has none of it: no panel, and her page never
+        // asks for the repository's state, which is Ada's alone.
+        expect(bea.requests.asked.filter((one) => one.url.endsWith("/git.status"))).toEqual([]);
+        const beaCard = app(bea).locator("[data-thread-detail='machine']").first();
+        await beaCard.waitFor({ timeout: 30_000 });
+        expect(await beaCard.textContent()).toContain(computer.name);
+        expect(await beaCard.textContent()).not.toContain("Your computer");
+        for (const name of ["Toggle terminal drawer", "Toggle right panel"])
+          expect(await app(bea).getByRole("button", { name }).count()).toBe(0);
+        await shot(bea, "/tmp/bbx-c-bea-repository.png");
+        // The card's Changes opened the right panel: she puts it away.
+        await turn(ada, "Toggle right panel", false);
+      },
+    );
+
+    chat(
+      "what is drawn is served here: the thread's menu, a row's menu, the composer",
+      async () => {
+        // Every action of a thread's menu is served here now: what the menu offers is all of it.
+        // "New thread on main": the thread works in a repository on main (the test before).
+        const OFFERED = [
+          "New thread on main",
+          "Pin thread",
+          "Settle thread",
+          "Snooze",
+          "Rename thread",
+          "Regenerate title",
+          "Mark unread",
+          "Auto-settle behavior",
+          "Copy",
+          "Archive thread",
+          "Delete",
+        ];
+        // The menu the web app draws for itself (contextMenuFallback.ts): one button an item.
+        const items = app(ada).locator(".menu-surface[data-level] button");
+        const offered = async () => {
+          await items.first().waitFor();
+          return (await items.allInnerTexts()).map((label) => label.trim());
+        };
+        await app(ada)
+          .getByRole("button", { name: /^Thread actions for / })
+          .click();
+        const fromHeader = await offered();
+        await ada.page.keyboard.press("Escape");
+        await expect.poll(() => items.count()).toBe(0);
+        await app(ada).locator("[data-thread-item]").first().click({ button: "right" });
+        const fromRow = await offered();
+        await ada.page.keyboard.press("Escape");
+        await expect.poll(() => items.count()).toBe(0);
+        for (const menu of [fromHeader, fromRow]) expect(menu).toEqual(OFFERED);
+        // Files are attached here: uploads are served, and their place answers the page.
+        expect(
+          await app(ada)
+            .getByRole("button", { name: /^Attach/ })
+            .count(),
+        ).toBe(1);
+      },
+    );
+
+    chat(
+      "Tab from the shell's rail goes into Do Code at its start, and stays where it lands",
+      async () => {
+        const page = ada.page;
+        await rail(page, "Do Code").focus();
+        for (let presses = 0; presses < 10; presses++) {
+          if (await page.evaluate(() => document.activeElement?.tagName === "IFRAME")) break;
+          await page.keyboard.press("Tab");
+        }
+        /** What has focus in the frame, once the frames that could move it have been drawn. */
+        const focused = () =>
+          appFrame(ada).evaluate(async () => {
+            for (let frames = 0; frames < 4; frames++)
+              await new Promise((drawn) => requestAnimationFrame(drawn));
+            const one = document.activeElement;
+            return one?.getAttribute("aria-label") ?? one?.tagName ?? "";
+          });
+        // The sidebar's toggle comes first; the composer once took focus from it.
+        expect(await focused()).toBe("Toggle main sidebar");
         await page.keyboard.press("Tab");
-      }
-      /** What has focus in the frame, once the frames that could move it have been drawn. */
-      const focused = () =>
-        appFrame(ada).evaluate(async () => {
-          for (let frames = 0; frames < 4; frames++)
-            await new Promise((drawn) => requestAnimationFrame(drawn));
-          const one = document.activeElement;
-          return one?.getAttribute("aria-label") ?? one?.tagName ?? "";
+        expect(await focused()).toBe("Show threads as single lines");
+        await page.keyboard.press("Shift+Tab");
+        expect(await focused()).toBe("Toggle main sidebar");
+      },
+    );
+
+    chat(
+      "the backend goes away in the middle of a reply: both say so, then the reply is finished once",
+      async () => {
+        // Held after its first words while the stall file is there: it is being written when the
+        // backend stops, whatever the machine's pace.
+        stall.on();
+        const text = `Please repeat this, slowly.\n/stall\n${"Every word of it comes back. ".repeat(40)}The end.`;
+        await send(ada, text);
+        await busy(ada);
+        // Bea reads it, with no Stop: the reply's first words are what she sees of it.
+        await app(bea).getByText("You said: Please repeat this, slowly.").first().waitFor({
+          timeout: 30_000,
         });
-      // The sidebar's toggle comes first; the composer once took focus from it.
-      expect(await focused()).toBe("Toggle main sidebar");
-      await page.keyboard.press("Tab");
-      expect(await focused()).toBe("Show threads as single lines");
-      await page.keyboard.press("Shift+Tab");
-      expect(await focused()).toBe("Toggle main sidebar");
-    });
-
-    test("the backend goes away in the middle of a reply: both say so, then the reply is finished once", async () => {
-      // Held after its first words while the stall file is there: it is being written when the
-      // backend stops, whatever the machine's pace.
-      stall.on();
-      const text = `Please repeat this, slowly.\n/stall\n${"Every word of it comes back. ".repeat(40)}The end.`;
-      await send(ada, text);
-      await busy(ada);
-      // Bea reads it, with no Stop: the reply's first words are what she sees of it.
-      await app(bea).getByText("You said: Please repeat this, slowly.").first().waitFor({
-        timeout: 30_000,
-      });
-      const pid = backendPid(platform);
-      // Killed: the platform tells both frames it stopped, and starts it again in half a
-      // second. The new one is held (stopped where it stands) before it answers the platform's
-      // health check, so the platform does not route to it, and the pages are told nothing more:
-      // away long enough to be seen away. The page's own grace before it says so is two seconds
-      // (`ENVIRONMENT_RECONNECT_WARNING_GRACE_MS`).
-      const said = platform.output().length;
-      process.kill(pid, "SIGKILL");
-      const killedAt = Date.now();
-      let next = 0;
-      try {
-        // Its supervisor is gone too once the platform says so: only then is the next process
-        // the new backend's.
-        await expect
-          .poll(() => platform.output().slice(said).includes("starting it again"), {
-            timeout: 10_000,
-            interval: 10,
-          })
-          .toBe(true);
-        await expect
-          .poll(
-            () => {
-              try {
-                next = backendPid(platform);
-              } catch {
-                next = 0;
-              }
-              return next !== 0 && next !== pid;
-            },
-            { timeout: 10_000, interval: 10 },
-          )
-          .toBe(true);
-        process.kill(next, "SIGSTOP");
-        console.log(
-          `[join] ${engine}: held ${next} ${Date.now() - killedAt} ms after the kill; the platform said: ${platform
-            .output()
-            .slice(said)
-            .split("\n")
-            .filter((line) => line.includes("[do-code]"))
-            .join(" | ")}`,
+        const pid = backendPid(platform);
+        // Killed: the platform tells both frames it stopped, and starts it again in half a
+        // second. The new one is held (stopped where it stands) before it answers the platform's
+        // health check, so the platform does not route to it, and the pages are told nothing more:
+        // away long enough to be seen away. The page's own grace before it says so is two seconds
+        // (`ENVIRONMENT_RECONNECT_WARNING_GRACE_MS`).
+        const said = platform.output().length;
+        process.kill(pid, "SIGKILL");
+        const killedAt = Date.now();
+        let next = 0;
+        try {
+          // Its supervisor is gone too once the platform says so: only then is the next process
+          // the new backend's.
+          await expect
+            .poll(() => platform.output().slice(said).includes("starting it again"), {
+              timeout: 10_000,
+              interval: 10,
+            })
+            .toBe(true);
+          await expect
+            .poll(
+              () => {
+                try {
+                  next = backendPid(platform);
+                } catch {
+                  next = 0;
+                }
+                return next !== 0 && next !== pid;
+              },
+              { timeout: 10_000, interval: 10 },
+            )
+            .toBe(true);
+          process.kill(next, "SIGSTOP");
+          console.log(
+            `[join] ${engine}: held ${next} ${Date.now() - killedAt} ms after the kill; the platform said: ${platform
+              .output()
+              .slice(said)
+              .split("\n")
+              .filter((line) => line.includes("[do-code]"))
+              .join(" | ")}`,
+          );
+          for (const one of [ada, bea])
+            await app(one).getByText("Do Code is reconnecting").waitFor({ timeout: 10_000 });
+          console.log(`[join] ${engine}: said away ${Date.now() - killedAt} ms after the kill`);
+          // The platform is there: the shell's own words over the frame ("Opening", "Cannot reach
+          // the workspace") are not shown with the app's.
+          for (const one of [ada, bea])
+            expect(await one.page.locator(".frame-state").count()).toBe(0);
+          await shot(ada, "/tmp/bbx-r3-1-away.png");
+        } finally {
+          stall.off();
+          if (next !== 0 && next !== pid) process.kill(next, "SIGCONT");
+        }
+        // Let go: it answers its health check, the platform says it runs again, and both pages
+        // clear at once (not at the end of a wait of their own).
+        const backAt = Date.now();
+        for (const one of [ada, bea])
+          await app(one)
+            .getByText("Do Code is reconnecting")
+            .waitFor({ state: "detached", timeout: 30_000 });
+        console.log(`[join] ${engine}: cleared ${Date.now() - backAt} ms after it was let go`);
+        // The reply, finished, once on each page, and once in what the backend has.
+        await showsTimes(ada, `The end.\n\n${TRAILER}`, 1, 60_000);
+        await showsTimes(bea, `The end.\n\n${TRAILER}`, 1, 30_000);
+        await shot(ada, "/tmp/bbx-r3-2-back.png");
+        await idle(ada);
+        const read = await asAda("threads.state", {
+          threadId: new URL(threadAddress).pathname.split("/").at(-1),
+        });
+        expect(read.status).toBe(200);
+        const replies = (read.body.messages as { role: string; parts: unknown[] }[]).filter(
+          (message) =>
+            message.role === "assistant" && JSON.stringify(message.parts).includes("The end."),
         );
-        for (const one of [ada, bea])
-          await app(one).getByText("Do Code is reconnecting").waitFor({ timeout: 10_000 });
-        console.log(`[join] ${engine}: said away ${Date.now() - killedAt} ms after the kill`);
-        // The platform is there: the shell's own words over the frame ("Opening", "Cannot reach
-        // the workspace") are not shown with the app's.
-        for (const one of [ada, bea])
-          expect(await one.page.locator(".frame-state").count()).toBe(0);
-        await shot(ada, "/tmp/bbx-r3-1-away.png");
-      } finally {
-        stall.off();
-        if (next !== 0 && next !== pid) process.kill(next, "SIGCONT");
-      }
-      // Let go: it answers its health check, the platform says it runs again, and both pages
-      // clear at once (not at the end of a wait of their own).
-      const backAt = Date.now();
-      for (const one of [ada, bea])
-        await app(one)
-          .getByText("Do Code is reconnecting")
-          .waitFor({ state: "detached", timeout: 30_000 });
-      console.log(`[join] ${engine}: cleared ${Date.now() - backAt} ms after it was let go`);
-      // The reply, finished, once on each page, and once in what the backend has.
-      await showsTimes(ada, `The end.\n\n${TRAILER}`, 1, 60_000);
-      await showsTimes(bea, `The end.\n\n${TRAILER}`, 1, 30_000);
-      await shot(ada, "/tmp/bbx-r3-2-back.png");
-      await idle(ada);
-      const read = await asAda("threads.state", {
-        threadId: new URL(threadAddress).pathname.split("/").at(-1),
-      });
-      expect(read.status).toBe(200);
-      const replies = (read.body.messages as { role: string; parts: unknown[] }[]).filter(
-        (message) =>
-          message.role === "assistant" && JSON.stringify(message.parts).includes("The end."),
-      );
-      expect(replies).toHaveLength(1);
-      // The reply cut short is the one finished, not a second: one in what the backend has, and
-      // one on each page.
-      expect(countSaid(read.body)).toBe(1);
-      for (const one of [ada, bea]) {
-        expect(await shown(one, "You said: Please repeat this, slowly.")).toBe(1);
-        expect(await shown(one, "Run interrupted")).toBe(0);
-      }
-    });
+        expect(replies).toHaveLength(1);
+        // The reply cut short is the one finished, not a second: one in what the backend has, and
+        // one on each page.
+        expect(countSaid(read.body)).toBe(1);
+        for (const one of [ada, bea]) {
+          expect(await shown(one, "You said: Please repeat this, slowly.")).toBe(1);
+          expect(await shown(one, "Run interrupted")).toBe(0);
+        }
+      },
+    );
 
-    test("a thread from the new-thread button asks before a command, and is answered", async () => {
+    chat("a thread from the new-thread button asks before a command, and is answered", async () => {
       const rules = await asAda("approvals.setRules", {
         scope: "workspace",
         rules: { "tool:bash": "ask" },
@@ -1055,392 +1098,355 @@ export function joinSuite(engine: Engine) {
       await idle(ada);
     });
 
-    test("a second message while the first is answered is queued, and taken once; stop stops", async () => {
-      stall.on();
-      // The first message's answer is held: its run is shown, with Stop, before the page has it.
-      // A message pressed then is sent once the answer is in, not dropped.
-      const answer = await holdNextSendAnswer(ada);
-      await send(ada, "Say it back.\n/stall");
-      await busy(ada);
-      await send(ada, "And one more thing", "ControlOrMeta+Enter");
-      await answer.release();
-      // Waiting while the first is answered.
-      await app(ada).getByLabel("1 queued message").waitFor({ timeout: 30_000 });
-      // What may be done to it is served here: changed, sent now, taken out.
-      for (const name of ["Edit queued message", "Steer", "Remove queued message"])
-        expect(await app(ada).getByRole("button", { name }).count()).toBe(1);
-      await app(ada).getByRole("button", { name: "Edit queued message" }).hover();
-      await shot(ada, "/tmp/bbx-s2-4-queue.png");
-      stall.off();
-      await showsTimes(ada, "You said: And one more thing", 1, 60_000);
-      await idle(ada, 60_000);
-      await showsTimes(ada, "You said: Say it back.", 1);
-      // Stopped while it is held.
-      stall.on();
-      await send(ada, "Say it again.\n/stall");
-      await busy(ada);
-      // The run is interrupted: the composer offers to resume it. (Its "Run interrupted" line is
-      // at the foot of the timeline, which WebKit may leave scrolled above it.)
-      await pressUntil(
-        app(ada).getByRole("button", { name: "Stop generation" }),
-        app(ada).getByRole("button", { name: "Resume thread" }),
-      );
-      stall.off();
-      await idle(ada);
-    });
+    chat(
+      "a second message while the first is answered is queued, and taken once; stop stops",
+      async () => {
+        stall.on();
+        // The first message's answer is held: its run is shown, with Stop, before the page has it.
+        // A message pressed then is sent once the answer is in, not dropped.
+        const answer = await holdNextSendAnswer(ada);
+        await send(ada, "Say it back.\n/stall");
+        await busy(ada);
+        await send(ada, "And one more thing", "ControlOrMeta+Enter");
+        await answer.release();
+        // Waiting while the first is answered.
+        await app(ada).getByLabel("1 queued message").waitFor({ timeout: 30_000 });
+        // What may be done to it is served here: changed, sent now, taken out.
+        for (const name of ["Edit queued message", "Steer", "Remove queued message"])
+          expect(await app(ada).getByRole("button", { name }).count()).toBe(1);
+        await app(ada).getByRole("button", { name: "Edit queued message" }).hover();
+        await shot(ada, "/tmp/bbx-s2-4-queue.png");
+        stall.off();
+        await showsTimes(ada, "You said: And one more thing", 1, 60_000);
+        await idle(ada, 60_000);
+        await showsTimes(ada, "You said: Say it back.", 1);
+        // Stopped while it is held.
+        stall.on();
+        await send(ada, "Say it again.\n/stall");
+        await busy(ada);
+        // The run is interrupted: the composer offers to resume it. (Its "Run interrupted" line is
+        // at the foot of the timeline, which WebKit may leave scrolled above it.)
+        await pressUntil(
+          app(ada).getByRole("button", { name: "Stop generation" }),
+          app(ada).getByRole("button", { name: "Resume thread" }),
+        );
+        stall.off();
+        await idle(ada);
+      },
+    );
 
-    test("a reply being written: Thinking goes with it, and no row is drawn over another as it grows", async () => {
-      await send(ada, `Say it slowly. ${"Word after word comes back. ".repeat(600)}`);
-      await busy(ada);
-      // Its first words are there: the run's "Thinking" is drawn in the reply's own row.
-      await app(ada).getByText("You said: Say it slowly.").first().waitFor({ timeout: 30_000 });
-      await app(ada).locator("[data-thinking-under-reply]").waitFor();
-      // It grows by a second of text at a time; four growths are watched, frame by frame.
-      expect(await rowsOver(ada, 4_000)).toBe("none");
-      await pressUntil(
-        app(ada).getByRole("button", { name: "Stop generation" }),
-        app(ada).getByRole("button", { name: "Resume thread" }),
-      );
-      await idle(ada);
-    });
+    chat(
+      "a reply being written: Thinking goes with it, and no row is drawn over another as it grows",
+      async () => {
+        await send(ada, `Say it slowly. ${"Word after word comes back. ".repeat(600)}`);
+        await busy(ada);
+        // Its first words are there: the run's "Thinking" is drawn in the reply's own row.
+        await app(ada).getByText("You said: Say it slowly.").first().waitFor({ timeout: 30_000 });
+        await app(ada).locator("[data-thinking-under-reply]").waitFor();
+        // It grows by a second of text at a time; four growths are watched, frame by frame.
+        expect(await rowsOver(ada, 4_000)).toBe("none");
+        await pressUntil(
+          app(ada).getByRole("button", { name: "Stop generation" }),
+          app(ada).getByRole("button", { name: "Resume thread" }),
+        );
+        await idle(ada);
+      },
+    );
 
-    test("Bea's own thread is hers alone to write in: Ada, the owner here, reads it as it runs and has no Stop", async () => {
-      await app(bea).getByTestId("sidebar-new-thread").click();
-      await app(bea).getByText("What should we work on?").waitFor();
-      stall.on();
-      await send(bea, `Bea asks.\n/stall\n${"Word after word comes back. ".repeat(40)}`);
-      await expect
-        .poll(() => new URL(bea.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      await busy(bea);
-      await quiet(ada);
-      await ada.page.goto(bea.page.url());
-      const bar = app(ada).locator("[data-people-read-only='true']");
-      await bar.waitFor({ timeout: 30_000 });
-      expect(await bar.innerText()).toContain("Bea's thread. Only Bea can write in it.");
-      await app(ada).getByText("You said: Bea asks.").first().waitFor({ timeout: 30_000 });
-      expect(await app(ada).getByRole("button", { name: "Stop generation" }).count()).toBe(0);
-      expect(await composer(ada).count()).toBe(0);
-      // Bea stops it herself.
-      await pressUntil(
-        app(bea).getByRole("button", { name: "Stop generation" }),
-        app(bea).getByRole("button", { name: "Resume thread" }),
-      );
-      stall.off();
-      await idle(bea);
-      // She has no computer yet: her card says so, and offers where to connect one (Machines).
-      const none = app(bea).locator("[data-thread-detail='no-machine']").first();
-      await none.waitFor({ timeout: 30_000 });
-      expect(await none.getByRole("button", { name: "Connect a computer" }).count()).toBe(1);
-    });
-
-    test("Ada's private thread is hers alone: never on Bea's page, and its address tells Bea it is not here", async () => {
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/`);
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await app(ada).getByRole("button", { name: "Who sees this thread" }).click();
-      await app(ada).getByRole("menuitemradio", { name: "Private" }).click();
-      await ada.page.keyboard.press("Escape");
-      await send(ada, "A private plan. The secret words are amber lantern.");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      const secret = ada.page.url();
-      await idle(ada);
-      // Its creator's choice, two-way, in the words a person reads: no list of people, nobody
-      // to invite.
-      await app(ada).getByRole("button", { name: "Share" }).click();
-      const panel = app(ada).locator("[data-people-share-panel]");
-      await panel.waitFor();
-      expect(await panel.innerText()).toContain("Private\nOnly you can see this thread.");
-      expect(await panel.innerText()).toContain(
-        "Shared\nEveryone here can read this thread. Only you can write in it.",
-      );
-      expect(await app(ada).locator("[data-people-add], [data-people-collaborator]").count()).toBe(
-        0,
-      );
-      await shot(ada, "/tmp/bbx-sp-2-share.png");
-      await ada.page.keyboard.press("Escape");
-      // Never on Bea's page; its address says it is not here.
-      await quiet(bea);
-      await bea.page.goto(secret);
-      await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
-      await shot(bea, "10-no-access");
-      for (const word of ["amber", "lantern", "A private plan"]) await showsTimes(bea, word, 0);
-      // Nor after she goes to her Inbox and back to its address.
-      await quiet(bea);
-      await bea.page.goto(`${platform.url}/a/do-code/`);
-      await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      for (const word of ["amber", "lantern", "A private plan"])
-        expect(await shown(bea, word)).toBe(0);
-      await quiet(bea);
-      // Private was Ada's choice for that thread alone: her next thread starts shared, also
-      // after a reload.
-      for (const fresh of [false, true]) {
-        await quiet(ada);
-        if (fresh) await ada.page.reload();
-        else await ada.page.goto(`${platform.url}/a/do-code/`);
-        const who = app(ada).getByRole("button", { name: "Who sees this thread" });
-        await who.waitFor({ timeout: 30_000 });
-        expect(await who.getAttribute("data-people-private")).toBeNull();
-      }
-    });
-
-    test("Ada renames her thread, pins it, makes it private and shared again, archives, restores and deletes it; Bea's page follows each", async () => {
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/`);
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await send(ada, "A thread to keep tidy.");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      const threadId = new URL(ada.page.url()).pathname.split("/").at(-1)!;
-      await idle(ada);
-      const row = (one: Someone) => app(one).locator(`[data-thread-item$="${threadId}"]`);
-      await quiet(bea);
-      await bea.page.goto(`${platform.url}/a/do-code/`);
-      await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await row(bea).waitFor({ timeout: 30_000 });
-
-      // Renamed from the thread's own menu. An empty title is refused, in the backend's words.
-      const emptyTitle = await asAda("threads.update", { threadId, title: " " });
-      expect([emptyTitle.status, emptyTitle.body.error.name]).toEqual([422, "Invalid"]);
-      const rename = async (title: string) => {
-        await app(ada)
-          .getByRole("button", { name: /^Thread actions for / })
-          .click();
-        await menuItem(ada, "Rename thread").waitFor();
-        if (title === "") await shot(ada, "/tmp/bbx-s2-2-thread-menu.png");
-        await menuItem(ada, "Rename thread").click();
-        await app(ada).getByLabel("Thread title").fill(title);
-        await app(ada).getByLabel("Thread title").press("Enter");
-      };
-      await rename("");
-      await app(ada).getByText(emptyTitle.body.error.message, { exact: true }).first().waitFor();
-      await rename("Harbour plans");
-      await app(ada).getByRole("button", { name: "Thread actions for Harbour plans" }).waitFor();
-      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
-
-      // Pinned from its row's menu: a pin is Ada's own, not Bea's.
-      await row(ada).click({ button: "right" });
-      await menuItem(ada, "Pin thread").waitFor();
-      await shot(ada, "/tmp/bbx-s2-1-row-menu.png");
-      await menuItem(ada, "Pin thread").click();
-      await row(ada).getByRole("button", { name: "Unpin thread" }).waitFor({ timeout: 30_000 });
-      expect(await row(bea).getByRole("img", { name: "Pinned" }).count()).toBe(0);
-      expect(await row(bea).getByRole("button", { name: "Unpin thread" }).count()).toBe(0);
-
-      // Made private from Share: Bea loses it. Shared again: she has it back.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/${threadId}`);
-      const visibility = async (which: "private" | "shared") => {
-        await app(ada).getByRole("button", { name: "Share" }).click();
-        await app(ada).locator(`[data-people-visibility='${which}']`).click();
+    people(
+      "Bea's own thread is hers alone to write in: Ada, the owner here, reads it as it runs and has no Stop",
+      async () => {
+        await app(bea).getByTestId("sidebar-new-thread").click();
+        await app(bea).getByText("What should we work on?").waitFor();
+        stall.on();
+        await send(bea, `Bea asks.\n/stall\n${"Word after word comes back. ".repeat(40)}`);
         await expect
-          .poll(
-            () =>
-              app(ada).locator(`[data-people-visibility='${which}']`).getAttribute("aria-pressed"),
-            // The change, then the thread read again.
-            { timeout: 10_000 },
-          )
-          .toBe("true");
+          .poll(() => new URL(bea.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        await busy(bea);
+        await beforeLeaving(ada);
+        await ada.page.goto(bea.page.url());
+        const bar = app(ada).locator("[data-people-read-only='true']");
+        await bar.waitFor({ timeout: 30_000 });
+        expect(await bar.innerText()).toContain("Bea's thread. Only Bea can write in it.");
+        await app(ada).getByText("You said: Bea asks.").first().waitFor({ timeout: 30_000 });
+        expect(await app(ada).getByRole("button", { name: "Stop generation" }).count()).toBe(0);
+        expect(await composer(ada).count()).toBe(0);
+        // Bea stops it herself.
+        await pressUntil(
+          app(bea).getByRole("button", { name: "Stop generation" }),
+          app(bea).getByRole("button", { name: "Resume thread" }),
+        );
+        stall.off();
+        await idle(bea);
+        // She has no computer yet: her card says so, and offers where to connect one (Machines).
+        const none = app(bea).locator("[data-thread-detail='no-machine']").first();
+        await none.waitFor({ timeout: 30_000 });
+        expect(await none.getByRole("button", { name: "Connect a computer" }).count()).toBe(1);
+      },
+    );
+
+    people(
+      "Ada's private thread is hers alone: never on Bea's page, and its address tells Bea it is not here",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/`);
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await app(ada).getByRole("button", { name: "Who sees this thread" }).click();
+        await app(ada).getByRole("menuitemradio", { name: "Private" }).click();
         await ada.page.keyboard.press("Escape");
-      };
-      await visibility("private");
-      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
-      await showsTimes(bea, "Harbour plans", 0);
-      await visibility("shared");
-      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
-
-      // Bea's row menu has her own marks and nothing that changes Ada's thread; by address she
-      // is refused, in the backend's words, and it stays.
-      await row(bea).click({ button: "right" });
-      await menuItem(bea, "Pin thread").waitFor();
-      for (const name of ["Rename thread", "Archive thread", "Delete", "Regenerate title"])
-        expect(await menuItem(bea, name).count()).toBe(0);
-      await bea.page.keyboard.press("Escape");
-      const notHers = await asSomeone("bea@example.com", "threads.delete", { threadId });
-      expect([notHers.status, notHers.body.error.name]).toEqual([422, "Denied"]);
-      const notHersToName = await asSomeone("bea@example.com", "threads.update", {
-        threadId,
-        title: "Bea's harbour",
-      });
-      expect([notHersToName.status, notHersToName.body.error.message]).toEqual([
-        422,
-        "Only Ada, who created this thread, can write in it.",
-      ]);
-      await row(bea).waitFor();
-
-      // Archived: gone from both lists.
-      await row(ada).click({ button: "right" });
-      await menuItem(ada, "Archive thread").click();
-      await row(ada).waitFor({ state: "detached", timeout: 30_000 });
-      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
-      // Restored from Settings, Archived: back in both.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/archived`);
-      const unarchive = app(ada).getByRole("button", { name: "Unarchive" });
-      await unarchive.waitFor({ timeout: 30_000 });
-      await app(ada).getByText("Harbour plans").first().waitFor();
-      await shot(ada, "/tmp/bbx-s2-3-archived.png");
-      await unarchive.click();
-      await app(ada).getByText("No archived threads").first().waitFor({ timeout: 30_000 });
-      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/`);
-      await row(ada).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
-
-      // Deleted by Ada: gone for both.
-      await row(ada).click({ button: "right" });
-      await menuItem(ada, "Delete").click();
-      await app(ada).getByRole("button", { name: "Confirm" }).click();
-      await row(ada).waitFor({ state: "detached", timeout: 30_000 });
-      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
-      await quiet(ada);
-      await quiet(bea);
-    });
-
-    test("a draft and a setting are kept by the backend: there after a reload, and in Ada's other tab", async () => {
-      // A second tab of Ada's, with the first.
-      const page = await ada.context.newPage();
-      page.on("pageerror", (error) => ada.errors.push(`uncaught: ${error.message} (other tab)`));
-      page.on("console", (message: ConsoleMessage) => {
-        if (message.type() === "error")
-          ada.errors.push(`console: ${message.text()} (${message.location().url}) (other tab)`);
-      });
-      const other: Someone = { ...ada, page, requests: watchRequests(page) };
-
-      // A setting of General's: changed in one tab, the other follows; after a reload, it holds.
-      const archiving = (one: Someone) =>
-        app(one).getByRole("switch", { name: "Confirm thread archiving" });
-      for (const one of [ada, other]) {
-        await quiet(one);
-        await one.page.goto(`${platform.url}/a/do-code/settings/general`);
-        await archiving(one).waitFor({ timeout: 30_000 });
-        expect(await archiving(one).isChecked()).toBe(false);
-      }
-      await archiving(ada).click();
-      await expect.poll(() => archiving(ada).isChecked()).toBe(true);
-      await expect.poll(() => archiving(other).isChecked(), { timeout: 30_000 }).toBe(true);
-      await quiet(ada);
-      await ada.page.reload();
-      await archiving(ada).waitFor({ timeout: 30_000 });
-      expect(await archiving(ada).isChecked()).toBe(true);
-      // And Appearance's: dark, in both, and after a reload.
-      const dark = (one: Someone) => app(one).getByRole("button", { name: "Use dark mode" });
-      for (const one of [ada, other]) {
-        await quiet(one);
-        await one.page.goto(`${platform.url}/a/do-code/settings/appearance`);
-        await dark(one).waitFor({ timeout: 30_000 });
-      }
-      await dark(ada).click();
-      await expect
-        .poll(() => dark(other).getAttribute("aria-pressed"), { timeout: 30_000 })
-        .toBe("true");
-      await quiet(ada);
-      await ada.page.reload();
-      await dark(ada).waitFor({ timeout: 30_000 });
-      expect(await dark(ada).getAttribute("aria-pressed")).toBe("true");
-      // Back as they were, from the other tab.
-      await app(other).getByRole("button", { name: "Follow the system appearance" }).click();
-      await expect
-        .poll(() => dark(ada).getAttribute("aria-pressed"), { timeout: 30_000 })
-        .toBe("false");
-      await quiet(other);
-      await other.page.goto(`${platform.url}/a/do-code/settings/general`);
-      await archiving(other).click();
-      await expect.poll(() => archiving(other).isChecked()).toBe(false);
-
-      // A draft in her thread, not sent: kept by the backend under a key of its own.
-      await quiet(ada);
-      await ada.page.goto(threadAddress);
-      await composer(ada).waitFor({ timeout: 30_000 });
-      await composer(ada).fill("A draft to come back to");
-      const keptDraft = async () =>
-        ((await asAda("users.kept", {})).body.items as { key: string; value: string }[]).filter(
-          (item) =>
-            item.key.startsWith("do-code:composer-draft:v1:") &&
-            item.value.includes("A draft to come back to"),
-        ).length;
-      await expect.poll(keptDraft, { timeout: 30_000 }).toBe(1);
-      await quiet(ada);
-      await ada.page.reload();
-      await composer(ada).waitFor({ timeout: 30_000 });
-      await expect
-        .poll(() => composer(ada).innerText(), { timeout: 30_000 })
-        .toBe("A draft to come back to");
-      await shot(ada, "/tmp/bbx-s2-5-draft-after-reload.png");
-      // In her other tab too.
-      await quiet(other);
-      await other.page.goto(threadAddress);
-      await composer(other).waitFor({ timeout: 30_000 });
-      await expect
-        .poll(() => composer(other).innerText(), { timeout: 30_000 })
-        .toBe("A draft to come back to");
-      // Taken out of the composer, it is taken out of what is kept.
-      await composer(ada).fill("");
-      await expect.poll(keptDraft, { timeout: 30_000 }).toBe(0);
-      await quiet(other);
-      await page.close();
-      await quiet(ada);
-    });
-
-    test("a long thread's older messages are read as Ada scrolls up to them", async () => {
-      const created = await asAda("threads.create", { requestId: `r-older-${engine}` });
-      expect(created.status).toBe(200);
-      const threadId = created.body.id as string;
-      // Titled, so that only its timeline shows what its first message says.
-      expect((await asAda("threads.update", { threadId, title: "A long thread" })).status).toBe(
-        200,
-      );
-      // Long messages, each answered in two words, until the thread is compacted (in the fourth,
-      // with the echo model's small window here): its state then begins after its first.
-      const compacted = async () => {
-        const state = (await asAda("threads.state", { threadId })).body;
-        return state.messages[0]?.parts[0]?.kind === "compaction";
-      };
-      for (let n = 1; !(await compacted()); n++) {
-        expect(n).toBeLessThanOrEqual(8);
-        const sent = await asAda("threads.send", {
-          threadId,
-          text: `Message ${n}. ${"lorem ipsum dolor sit amet ".repeat(600)}\n/reply Noted ${n}.`,
-          requestId: `r-older-${engine}-${n}`,
-        });
-        expect(sent.status).toBe(200);
+        await send(ada, "A private plan. The secret words are amber lantern.");
         await expect
-          .poll(
-            async () => {
-              const state = (await asAda("threads.state", { threadId })).body;
-              return !state.busy && state.messages.at(-1)?.role === "assistant";
-            },
-            { timeout: 90_000 },
-          )
-          .toBe(true);
-      }
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/${threadId}`);
-      await app(ada).getByText("Noted 3.").first().waitFor({ timeout: 30_000 });
-      expect(await inTimelineCount(ada, "Message 1.")).toBe(0);
-      const before = ada.requests.asked.length;
-      // Scrolled up, over the timeline: the earlier messages come, a page at a time.
-      await ada.page.mouse.move(800, 400);
-      await expect
-        .poll(
-          async () => {
-            await ada.page.mouse.wheel(0, -4_000);
-            return inTimelineCount(ada, "Message 1.");
-          },
-          { timeout: 60_000 },
-        )
-        .toBeGreaterThan(0);
-      expect(
-        ada.requests.asked
-          .slice(before)
-          .filter((one) => new URL(one.url).pathname.endsWith("/app.bb.docode/threads.history"))
-          .length,
-      ).toBeGreaterThan(0);
-      await quiet(ada);
-    });
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        const secret = ada.page.url();
+        await idle(ada);
+        // Its creator's choice, two-way, in the words a person reads: no list of people, nobody
+        // to invite.
+        await app(ada).getByRole("button", { name: "Share" }).click();
+        const panel = app(ada).locator("[data-people-share-panel]");
+        await panel.waitFor();
+        expect(await panel.innerText()).toContain("Private\nOnly you can see this thread.");
+        expect(await panel.innerText()).toContain(
+          "Shared\nEveryone here can read this thread. Only you can write in it.",
+        );
+        expect(
+          await app(ada).locator("[data-people-add], [data-people-collaborator]").count(),
+        ).toBe(0);
+        await shot(ada, "/tmp/bbx-sp-2-share.png");
+        await ada.page.keyboard.press("Escape");
+        // Never on Bea's page; its address says it is not here.
+        await beforeLeaving(bea);
+        await bea.page.goto(secret);
+        await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
+        await shot(bea, "10-no-access");
+        for (const word of ["amber", "lantern", "A private plan"]) await showsTimes(bea, word, 0);
+        // Nor after she goes to her Inbox and back to its address.
+        await beforeLeaving(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/`);
+        await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        for (const word of ["amber", "lantern", "A private plan"])
+          expect(await shown(bea, word)).toBe(0);
+        await quiet(bea);
+        // Private was Ada's choice for that thread alone: her next thread starts shared, also
+        // after a reload.
+        for (const fresh of [false, true]) {
+          await quiet(ada);
+          if (fresh) await ada.page.reload();
+          else await ada.page.goto(`${platform.url}/a/do-code/`);
+          const who = app(ada).getByRole("button", { name: "Who sees this thread" });
+          await who.waitFor({ timeout: 30_000 });
+          expect(await who.getAttribute("data-people-private")).toBeNull();
+        }
+      },
+    );
+
+    people(
+      "Ada renames her thread, pins it, makes it private and shared again, archives, restores and deletes it; Bea's page follows each",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/`);
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await send(ada, "A thread to keep tidy.");
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        const threadId = new URL(ada.page.url()).pathname.split("/").at(-1)!;
+        await idle(ada);
+        const row = (one: Someone) => app(one).locator(`[data-thread-item$="${threadId}"]`);
+        await beforeLeaving(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/`);
+        await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await row(bea).waitFor({ timeout: 30_000 });
+
+        // Renamed from the thread's own menu. An empty title is refused, in the backend's words.
+        const emptyTitle = await asAda("threads.update", { threadId, title: " " });
+        expect([emptyTitle.status, emptyTitle.body.error.name]).toEqual([422, "Invalid"]);
+        const rename = async (title: string) => {
+          await app(ada)
+            .getByRole("button", { name: /^Thread actions for / })
+            .click();
+          await menuItem(ada, "Rename thread").waitFor();
+          if (title === "") await shot(ada, "/tmp/bbx-s2-2-thread-menu.png");
+          await menuItem(ada, "Rename thread").click();
+          await app(ada).getByLabel("Thread title").fill(title);
+          await app(ada).getByLabel("Thread title").press("Enter");
+        };
+        await rename("");
+        await app(ada).getByText(emptyTitle.body.error.message, { exact: true }).first().waitFor();
+        await rename("Harbour plans");
+        await app(ada).getByRole("button", { name: "Thread actions for Harbour plans" }).waitFor();
+        await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+        // Pinned from its row's menu: a pin is Ada's own, not Bea's.
+        await row(ada).click({ button: "right" });
+        await menuItem(ada, "Pin thread").waitFor();
+        await shot(ada, "/tmp/bbx-s2-1-row-menu.png");
+        await menuItem(ada, "Pin thread").click();
+        await row(ada).getByRole("button", { name: "Unpin thread" }).waitFor({ timeout: 30_000 });
+        expect(await row(bea).getByRole("img", { name: "Pinned" }).count()).toBe(0);
+        expect(await row(bea).getByRole("button", { name: "Unpin thread" }).count()).toBe(0);
+
+        // Made private from Share: Bea loses it. Shared again: she has it back.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/${threadId}`);
+        const visibility = async (which: "private" | "shared") => {
+          await app(ada).getByRole("button", { name: "Share" }).click();
+          await app(ada).locator(`[data-people-visibility='${which}']`).click();
+          await expect
+            .poll(
+              () =>
+                app(ada)
+                  .locator(`[data-people-visibility='${which}']`)
+                  .getAttribute("aria-pressed"),
+              // The change, then the thread read again.
+              { timeout: 10_000 },
+            )
+            .toBe("true");
+          await ada.page.keyboard.press("Escape");
+        };
+        await visibility("private");
+        await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+        await showsTimes(bea, "Harbour plans", 0);
+        await visibility("shared");
+        await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+        // Bea's row menu has her own marks and nothing that changes Ada's thread; by address she
+        // is refused, in the backend's words, and it stays.
+        await row(bea).click({ button: "right" });
+        await menuItem(bea, "Pin thread").waitFor();
+        for (const name of ["Rename thread", "Archive thread", "Delete", "Regenerate title"])
+          expect(await menuItem(bea, name).count()).toBe(0);
+        await bea.page.keyboard.press("Escape");
+        const notHers = await asSomeone("bea@example.com", "threads.delete", { threadId });
+        expect([notHers.status, notHers.body.error.name]).toEqual([422, "Denied"]);
+        const notHersToName = await asSomeone("bea@example.com", "threads.update", {
+          threadId,
+          title: "Bea's harbour",
+        });
+        expect([notHersToName.status, notHersToName.body.error.message]).toEqual([
+          422,
+          "Only Ada, who created this thread, can write in it.",
+        ]);
+        await row(bea).waitFor();
+
+        // Archived: gone from both lists.
+        await row(ada).click({ button: "right" });
+        await menuItem(ada, "Archive thread").click();
+        await row(ada).waitFor({ state: "detached", timeout: 30_000 });
+        await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+        // Restored from Settings, Archived: back in both.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/archived`);
+        const unarchive = app(ada).getByRole("button", { name: "Unarchive" });
+        await unarchive.waitFor({ timeout: 30_000 });
+        await app(ada).getByText("Harbour plans").first().waitFor();
+        await shot(ada, "/tmp/bbx-s2-3-archived.png");
+        await unarchive.click();
+        await app(ada).getByText("No archived threads").first().waitFor({ timeout: 30_000 });
+        await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/`);
+        await row(ada).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+        // Deleted by Ada: gone for both.
+        await row(ada).click({ button: "right" });
+        await menuItem(ada, "Delete").click();
+        await app(ada).getByRole("button", { name: "Confirm" }).click();
+        await row(ada).waitFor({ state: "detached", timeout: 30_000 });
+        await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+        await quiet(ada);
+        await quiet(bea);
+      },
+    );
+
+    extended(
+      "a draft and a setting are kept by the backend: there after a reload, and in Ada's other tab",
+      async () => {
+        // A second tab of Ada's, with the first.
+        const page = await ada.context.newPage();
+        page.on("pageerror", (error) => ada.errors.push(`uncaught: ${error.message} (other tab)`));
+        page.on("console", (message: ConsoleMessage) => {
+          if (message.type() === "error")
+            ada.errors.push(`console: ${message.text()} (${message.location().url}) (other tab)`);
+        });
+        const other: Someone = { ...ada, page, requests: watchRequests(page) };
+
+        // A setting of General's: changed in one tab, the other follows; after a reload, it holds.
+        const archiving = (one: Someone) =>
+          app(one).getByRole("switch", { name: "Confirm thread archiving" });
+        for (const one of [ada, other]) {
+          await beforeLeaving(one);
+          await one.page.goto(`${platform.url}/a/do-code/settings/general`);
+          await archiving(one).waitFor({ timeout: 30_000 });
+          expect(await archiving(one).isChecked()).toBe(false);
+        }
+        await archiving(ada).click();
+        await expect.poll(() => archiving(ada).isChecked()).toBe(true);
+        await expect.poll(() => archiving(other).isChecked(), { timeout: 30_000 }).toBe(true);
+        await beforeLeaving(ada);
+        await ada.page.reload();
+        await archiving(ada).waitFor({ timeout: 30_000 });
+        expect(await archiving(ada).isChecked()).toBe(true);
+        // And Appearance's: dark, in both, and after a reload.
+        const dark = (one: Someone) => app(one).getByRole("button", { name: "Use dark mode" });
+        for (const one of [ada, other]) {
+          await beforeLeaving(one);
+          await one.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+          await dark(one).waitFor({ timeout: 30_000 });
+        }
+        await dark(ada).click();
+        await expect
+          .poll(() => dark(other).getAttribute("aria-pressed"), { timeout: 30_000 })
+          .toBe("true");
+        await beforeLeaving(ada);
+        await ada.page.reload();
+        await dark(ada).waitFor({ timeout: 30_000 });
+        expect(await dark(ada).getAttribute("aria-pressed")).toBe("true");
+        // Back as they were, from the other tab.
+        await app(other).getByRole("button", { name: "Follow the system appearance" }).click();
+        await expect
+          .poll(() => dark(ada).getAttribute("aria-pressed"), { timeout: 30_000 })
+          .toBe("false");
+        await beforeLeaving(other);
+        await other.page.goto(`${platform.url}/a/do-code/settings/general`);
+        await archiving(other).click();
+        await expect.poll(() => archiving(other).isChecked()).toBe(false);
+
+        // A draft in her thread, not sent: kept by the backend under a key of its own.
+        await beforeLeaving(ada);
+        await ada.page.goto(threadAddress);
+        await composer(ada).waitFor({ timeout: 30_000 });
+        await composer(ada).fill("A draft to come back to");
+        const keptDraft = async () =>
+          ((await asAda("users.kept", {})).body.items as { key: string; value: string }[]).filter(
+            (item) =>
+              item.key.startsWith("do-code:composer-draft:v1:") &&
+              item.value.includes("A draft to come back to"),
+          ).length;
+        await expect.poll(keptDraft, { timeout: 30_000 }).toBe(1);
+        await beforeLeaving(ada);
+        await ada.page.reload();
+        await composer(ada).waitFor({ timeout: 30_000 });
+        await expect
+          .poll(() => composer(ada).innerText(), { timeout: 30_000 })
+          .toBe("A draft to come back to");
+        await shot(ada, "/tmp/bbx-s2-5-draft-after-reload.png");
+        // In her other tab too.
+        await beforeLeaving(other);
+        await other.page.goto(threadAddress);
+        await composer(other).waitFor({ timeout: 30_000 });
+        await expect
+          .poll(() => composer(other).innerText(), { timeout: 30_000 })
+          .toBe("A draft to come back to");
+        // Taken out of the composer, it is taken out of what is kept.
+        await composer(ada).fill("");
+        await expect.poll(keptDraft, { timeout: 30_000 }).toBe(0);
+        await quiet(other);
+        await page.close();
+        await quiet(ada);
+      },
+    );
 
     /** Whether a file is still on its way: its chip shows how far it got ("37%"). */
     const uploading = (one: Someone) =>
@@ -1466,103 +1472,109 @@ export function joinSuite(engine: Engine) {
       return { name: download.suggestedFilename(), bytes: readFileSync(path) };
     };
 
-    test("Ada attaches a picture and a small file and sends them: both see the picture; Ada saves the file before it is sent; Bea saves it, reads its preview, saves the picture and copies it", async () => {
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/`);
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await composer(ada).fill("Here are the picture and the notes.");
-      const posted = ada.requests.posts("/open/do-code/uploads/");
-      await attach(ada, [
-        { name: "dot.png", mimeType: "image/png", buffer: PIXEL },
-        { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Things to do\n") },
-      ]);
-      // Posted to the places the backend gave, as Do Code posts them (XHR, with their type), and
-      // arrived: nothing is on its way any more.
-      await app(ada).getByText("notes.txt").first().waitFor({ timeout: 30_000 });
-      await expect.poll(() => uploading(ada), { timeout: 30_000 }).toBe(false);
-      expect(ada.requests.posts("/open/do-code/uploads/") - posted).toBe(2);
-      await shot(ada, "/tmp/bbx-s3-1-attach.png");
-      // Not sent yet, the file is saved from its preview by its upload's link to save.
-      await app(ada).locator("[data-slot='context-chip']").filter({ hasText: "notes.txt" }).click();
-      const unsent = await saving(ada, () =>
-        app(ada).getByRole("button", { name: "Save file" }).click(),
-      );
-      // Its bytes, under the name it went up with (signed into its place, said by its link).
-      expect([unsent.name, unsent.bytes.toString()]).toEqual(["notes.txt", "Things to do\n"]);
-      await ada.page.keyboard.press("Escape");
-      await composer(ada).press("Enter");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      pictureAddress = ada.page.url();
-      await idle(ada);
-      await quiet(bea);
-      await bea.page.goto(pictureAddress);
-      for (const one of [ada, bea]) {
-        await expect.poll(() => pictureShown(one), { timeout: 30_000 }).toBe(true);
-      }
-      await shot(bea, "/tmp/bbx-s3-2-picture-sent.png");
-      // Bea saves the file from the message: its link answers it as a download.
-      const fromMessage = await saving(bea, () =>
-        app(bea).getByRole("button", { name: "Download notes.txt" }).click(),
-      );
-      expect([fromMessage.name, fromMessage.bytes.toString()]).toEqual([
-        "notes.txt",
-        "Things to do\n",
-      ]);
-      // Its preview reads the file by its link and draws its text; saved from there, by its bytes.
-      await app(bea).getByRole("button", { name: "Preview notes.txt" }).click();
-      await app(bea).getByText("Things to do").first().waitFor({ timeout: 30_000 });
-      await shot(bea, "/tmp/bbx-r3-4-text-preview.png");
-      const fromPreview = await saving(bea, () =>
-        app(bea).getByRole("button", { name: "Save file" }).click(),
-      );
-      expect([fromPreview.name, fromPreview.bytes.toString()]).toEqual([
-        "notes.txt",
-        "Things to do\n",
-      ]);
-      await bea.page.keyboard.press("Escape");
-      // The picture, opened larger and copied from its menu: read by its link and put on the
-      // clipboard. A person's Chromium lets a page it shows write there after a click; a test's
-      // asks for the grant (Firefox and WebKit give it for the click).
-      if (engine === "chromium")
-        await bea.context.grantPermissions(["clipboard-read", "clipboard-write"], {
-          origin: platform.url,
-        });
-      await app(bea).locator("button[aria-label^='Preview '] img").first().click();
-      const larger = app(bea).locator("[aria-label='Expanded image preview'] img").first();
-      await larger.waitFor({ timeout: 30_000 });
-      // Saved from its menu by its link to save: the picture's own bytes.
-      await larger.click({ button: "right" });
-      const picture = await saving(bea, () => menuItem(bea, "Save image").click());
-      expect(picture.bytes.equals(PIXEL)).toBe(true);
-      // A message's picture is named for what it is, by the backend.
-      expect(picture.name).toBe("picture.png");
-      await larger.click({ button: "right" });
-      await menuItem(bea, "Copy image").click();
-      const told = app(bea)
-        .getByText(/^(Image copied|Could not .*)$/)
-        .first();
-      await told.waitFor({ timeout: 30_000 });
-      const words = `${await told.textContent()}: ${await app(bea)
-        .locator("[data-slot=toast-description]")
-        .allTextContents()}`;
-      console.log(`[join] ${engine}: copy image: ${words}`);
-      expect(words).toMatch(/^Image copied/);
-      if (engine === "chromium") {
-        // What the clipboard holds: a picture.
-        const types = await bea.page.evaluate(async () =>
-          (await navigator.clipboard.read()).flatMap((item) => [...item.types]),
+    files(
+      "Ada attaches a picture and a small file and sends them: both see the picture; Ada saves the file before it is sent; Bea saves it, reads its preview, saves the picture and copies it",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/`);
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await composer(ada).fill("Here are the picture and the notes.");
+        const posted = ada.requests.posts("/open/do-code/uploads/");
+        await attach(ada, [
+          { name: "dot.png", mimeType: "image/png", buffer: PIXEL },
+          { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Things to do\n") },
+        ]);
+        // Posted to the places the backend gave, as Do Code posts them (XHR, with their type), and
+        // arrived: nothing is on its way any more.
+        await app(ada).getByText("notes.txt").first().waitFor({ timeout: 30_000 });
+        await expect.poll(() => uploading(ada), { timeout: 30_000 }).toBe(false);
+        expect(ada.requests.posts("/open/do-code/uploads/") - posted).toBe(2);
+        await shot(ada, "/tmp/bbx-s3-1-attach.png");
+        // Not sent yet, the file is saved from its preview by its upload's link to save.
+        await app(ada)
+          .locator("[data-slot='context-chip']")
+          .filter({ hasText: "notes.txt" })
+          .click();
+        const unsent = await saving(ada, () =>
+          app(ada).getByRole("button", { name: "Save file" }).click(),
         );
-        expect(types).toContain("image/png");
-      }
-      await bea.page.keyboard.press("Escape");
-      for (const tab of bea.context.pages()) if (tab !== bea.page) await tab.close();
-      await app(bea).locator("[data-people-read-only]").waitFor();
-    });
+        // Its bytes, under the name it went up with (signed into its place, said by its link).
+        expect([unsent.name, unsent.bytes.toString()]).toEqual(["notes.txt", "Things to do\n"]);
+        await ada.page.keyboard.press("Escape");
+        await composer(ada).press("Enter");
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        pictureAddress = ada.page.url();
+        await idle(ada);
+        await beforeLeaving(bea);
+        await bea.page.goto(pictureAddress);
+        for (const one of [ada, bea]) {
+          await expect.poll(() => pictureShown(one), { timeout: 30_000 }).toBe(true);
+        }
+        await shot(bea, "/tmp/bbx-s3-2-picture-sent.png");
+        // Bea saves the file from the message: its link answers it as a download.
+        const fromMessage = await saving(bea, () =>
+          app(bea).getByRole("button", { name: "Download notes.txt" }).click(),
+        );
+        expect([fromMessage.name, fromMessage.bytes.toString()]).toEqual([
+          "notes.txt",
+          "Things to do\n",
+        ]);
+        // Its preview reads the file by its link and draws its text; saved from there, by its bytes.
+        await app(bea).getByRole("button", { name: "Preview notes.txt" }).click();
+        await app(bea).getByText("Things to do").first().waitFor({ timeout: 30_000 });
+        await shot(bea, "/tmp/bbx-r3-4-text-preview.png");
+        const fromPreview = await saving(bea, () =>
+          app(bea).getByRole("button", { name: "Save file" }).click(),
+        );
+        expect([fromPreview.name, fromPreview.bytes.toString()]).toEqual([
+          "notes.txt",
+          "Things to do\n",
+        ]);
+        await bea.page.keyboard.press("Escape");
+        // The picture, opened larger and copied from its menu: read by its link and put on the
+        // clipboard. A person's Chromium lets a page it shows write there after a click; a test's
+        // asks for the grant (Firefox and WebKit give it for the click).
+        if (engine === "chromium")
+          await bea.context.grantPermissions(["clipboard-read", "clipboard-write"], {
+            origin: platform.url,
+          });
+        await app(bea).locator("button[aria-label^='Preview '] img").first().click();
+        const larger = app(bea).locator("[aria-label='Expanded image preview'] img").first();
+        await larger.waitFor({ timeout: 30_000 });
+        // Saved from its menu by its link to save: the picture's own bytes.
+        await larger.click({ button: "right" });
+        const picture = await saving(bea, () => menuItem(bea, "Save image").click());
+        expect(picture.bytes.equals(PIXEL)).toBe(true);
+        // A message's picture is named for what it is, by the backend.
+        expect(picture.name).toBe("picture.png");
+        await larger.click({ button: "right" });
+        await menuItem(bea, "Copy image").click();
+        const told = app(bea)
+          .getByText(/^(Image copied|Could not .*)$/)
+          .first();
+        await told.waitFor({ timeout: 30_000 });
+        const words = `${await told.textContent()}: ${await app(bea)
+          .locator("[data-slot=toast-description]")
+          .allTextContents()}`;
+        console.log(`[join] ${engine}: copy image: ${words}`);
+        expect(words).toMatch(/^Image copied/);
+        if (engine === "chromium") {
+          // What the clipboard holds: a picture.
+          const types = await bea.page.evaluate(async () =>
+            (await navigator.clipboard.read()).flatMap((item) => [...item.types]),
+          );
+          expect(types).toContain("image/png");
+        }
+        await bea.page.keyboard.press("Escape");
+        for (const tab of bea.context.pages()) if (tab !== bea.page) await tab.close();
+        await app(bea).locator("[data-people-read-only]").waitFor();
+      },
+    );
 
-    test("a 5 MB file shows its upload moving, is sent, and Bea saves it whole", async () => {
-      await quiet(ada);
+    files("a 5 MB file shows its upload moving, is sent, and Bea saves it whole", async () => {
+      await beforeLeaving(ada);
       await ada.page.goto(pictureAddress);
       await composer(ada).waitFor({ timeout: 30_000 });
       await watchProgress(ada);
@@ -1603,7 +1615,7 @@ export function joinSuite(engine: Engine) {
       }
       await composer(ada).press("Enter");
       await idle(ada);
-      await quiet(bea);
+      await beforeLeaving(bea);
       await bea.page.goto(pictureAddress);
       await app(bea)
         .getByRole("button", { name: "Download large.log" })
@@ -1616,203 +1628,218 @@ export function joinSuite(engine: Engine) {
       await app(bea).locator("[data-people-read-only]").waitFor();
     });
 
-    test("a file over 25 MB is refused before anything is posted, and one the backend refuses in its words", async () => {
-      await quiet(ada);
-      await ada.page.goto(pictureAddress);
-      await composer(ada).waitFor({ timeout: 30_000 });
-      const posted = () => ada.requests.posts("/open/do-code/uploads/");
-      const before = posted();
-      // Over a message's most: the page knows the limit and says so, asking nothing.
-      await attach(ada, [
-        {
-          name: "huge.bin",
-          mimeType: "application/octet-stream",
-          buffer: Buffer.alloc(25 * 1024 * 1024 + 1),
-        },
-      ]);
-      await app(ada).getByText("'huge.bin' exceeds the 25 MB attachment limit.").first().waitFor({
-        timeout: 30_000,
-      });
-      await shot(ada, "/tmp/bbx-s3-3-too-large.png");
-      // A type the backend does not take (as a browser may say one): refused at its place, in the
-      // backend's words, before anything is posted.
-      const refused = await asAda("uploads.place", { size: 4, contentType: "not a type" });
-      expect([refused.status, refused.body.error.name]).toEqual([422, "Invalid"]);
-      await attach(ada, [
-        { name: "odd.dat", mimeType: "not a type", buffer: Buffer.from("odd\n") },
-      ]);
-      await app(ada).getByText(refused.body.error.message, { exact: true }).first().waitFor({
-        timeout: 30_000,
-      });
-      await app(ada).getByText("Could not attach odd.dat").first().waitFor();
-      // The words can be read: their color against the toast's, as WCAG reckons contrast.
-      expect(await contrastOf(ada, refused.body.error.message)).toBeGreaterThanOrEqual(4.5);
-      expect(posted()).toBe(before);
-      await composer(ada).fill("");
-      await showsTimes(ada, "upload failed", 0);
-    });
+    files(
+      "a file over 25 MB is refused before anything is posted, and one the backend refuses in its words",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(pictureAddress);
+        await composer(ada).waitFor({ timeout: 30_000 });
+        const posted = () => ada.requests.posts("/open/do-code/uploads/");
+        const before = posted();
+        // Over a message's most: the page knows the limit and says so, asking nothing.
+        await attach(ada, [
+          {
+            name: "huge.bin",
+            mimeType: "application/octet-stream",
+            buffer: Buffer.alloc(25 * 1024 * 1024 + 1),
+          },
+        ]);
+        await app(ada).getByText("'huge.bin' exceeds the 25 MB attachment limit.").first().waitFor({
+          timeout: 30_000,
+        });
+        await shot(ada, "/tmp/bbx-s3-3-too-large.png");
+        // A type the backend does not take (as a browser may say one): refused at its place, in the
+        // backend's words, before anything is posted.
+        const refused = await asAda("uploads.place", { size: 4, contentType: "not a type" });
+        expect([refused.status, refused.body.error.name]).toEqual([422, "Invalid"]);
+        await attach(ada, [
+          { name: "odd.dat", mimeType: "not a type", buffer: Buffer.from("odd\n") },
+        ]);
+        await app(ada).getByText(refused.body.error.message, { exact: true }).first().waitFor({
+          timeout: 30_000,
+        });
+        await app(ada).getByText("Could not attach odd.dat").first().waitFor();
+        // The words can be read: their color against the toast's, as WCAG reckons contrast.
+        expect(await contrastOf(ada, refused.body.error.message)).toBeGreaterThanOrEqual(4.5);
+        expect(posted()).toBe(before);
+        await composer(ada).fill("");
+        await showsTimes(ada, "upload failed", 0);
+      },
+    );
 
-    test("an agent's visual in the timeline and a panel beside the thread: both see them; Ada's close closes it for Bea, who has none", async () => {
-      await quiet(ada);
-      await ada.page.goto(pictureAddress);
-      await composer(ada).waitFor({ timeout: 30_000 });
-      await sendUntilSent(
-        ada,
-        `/tool visual ${JSON.stringify({ title: "Signups by week", html: "<!doctype html><p>hello visual</p>" })}`,
-      );
-      await idle(ada);
-      for (const one of [ada, bea]) {
-        await app(one)
-          .frameLocator("iframe[src*='/open/do-code/pages/visual/']")
-          .getByText("hello visual")
-          .waitFor({ timeout: 30_000 });
-      }
-      // Fitted to its page: the page posts its height to the frame that shows it (Do Code's few
-      // lines served in it), not left at the 480 pixels given where none is known.
-      for (const one of [ada, bea]) {
-        await expect
-          .poll(
-            async () =>
-              (await app(one).locator("iframe[src*='/open/do-code/pages/visual/']").boundingBox())
-                ?.height ?? 0,
-            { timeout: 30_000 },
-          )
-          .toBeLessThan(200);
-      }
-      // The reply finished (the run may not have begun when Ada's send came back), and the
-      // visual in view.
-      await idle(ada);
-      await app(ada).locator("iframe[src*='/open/do-code/pages/visual/']").scrollIntoViewIfNeeded();
-      await shot(ada, "/tmp/bbx-s3-4-visual.png");
-      await sendUntilSent(
-        ada,
-        `/tool panel ${JSON.stringify({ action: "open", id: "notes", title: "Notes", html: "<!doctype html><p>pinned here</p>" })}`,
-      );
-      await idle(ada);
-      for (const one of [ada, bea]) {
-        const panel = app(one).locator("[data-do-code-panel='notes']");
-        await panel.waitFor({ timeout: 30_000 });
-        await panel.frameLocator("iframe").getByText("pinned here").waitFor({ timeout: 30_000 });
-      }
-      await shot(ada, "/tmp/bbx-s3-5-panel.png");
-      // Closing a panel changes the thread: its creator's.
-      expect(
-        await app(bea)
+    files(
+      "an agent's visual in the timeline and a panel beside the thread: both see them; Ada's close closes it for Bea, who has none",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(pictureAddress);
+        await composer(ada).waitFor({ timeout: 30_000 });
+        await sendUntilSent(
+          ada,
+          `/tool visual ${JSON.stringify({ title: "Signups by week", html: "<!doctype html><p>hello visual</p>" })}`,
+        );
+        await idle(ada);
+        for (const one of [ada, bea]) {
+          await app(one)
+            .frameLocator("iframe[src*='/open/do-code/pages/visual/']")
+            .getByText("hello visual")
+            .waitFor({ timeout: 30_000 });
+        }
+        // Fitted to its page: the page posts its height to the frame that shows it (Do Code's few
+        // lines served in it), not left at the 480 pixels given where none is known.
+        for (const one of [ada, bea]) {
+          await expect
+            .poll(
+              async () =>
+                (await app(one).locator("iframe[src*='/open/do-code/pages/visual/']").boundingBox())
+                  ?.height ?? 0,
+              { timeout: 30_000 },
+            )
+            .toBeLessThan(200);
+        }
+        // The reply finished (the run may not have begun when Ada's send came back), and the
+        // visual in view.
+        await idle(ada);
+        await app(ada)
+          .locator("iframe[src*='/open/do-code/pages/visual/']")
+          .scrollIntoViewIfNeeded();
+        await shot(ada, "/tmp/bbx-s3-4-visual.png");
+        await sendUntilSent(
+          ada,
+          `/tool panel ${JSON.stringify({ action: "open", id: "notes", title: "Notes", html: "<!doctype html><p>pinned here</p>" })}`,
+        );
+        await idle(ada);
+        for (const one of [ada, bea]) {
+          const panel = app(one).locator("[data-do-code-panel='notes']");
+          await panel.waitFor({ timeout: 30_000 });
+          await panel.frameLocator("iframe").getByText("pinned here").waitFor({ timeout: 30_000 });
+        }
+        await shot(ada, "/tmp/bbx-s3-5-panel.png");
+        // Closing a panel changes the thread: its creator's.
+        expect(
+          await app(bea)
+            .locator("[data-do-code-panel='notes']")
+            .getByRole("button", { name: "Close" })
+            .count(),
+        ).toBe(0);
+        await app(ada)
           .locator("[data-do-code-panel='notes']")
           .getByRole("button", { name: "Close" })
-          .count(),
-      ).toBe(0);
-      await app(ada)
-        .locator("[data-do-code-panel='notes']")
-        .getByRole("button", { name: "Close" })
-        .click();
-      for (const one of [ada, bea]) {
-        await app(one).locator("[data-do-code-panel='notes']").waitFor({
-          state: "detached",
-          timeout: 30_000,
+          .click();
+        for (const one of [ada, bea]) {
+          await app(one).locator("[data-do-code-panel='notes']").waitFor({
+            state: "detached",
+            timeout: 30_000,
+          });
+        }
+        expect((await asAda("pages.panels", { threadId: idOf(pictureAddress) })).body).toEqual({
+          panels: [],
         });
-      }
-      expect((await asAda("pages.panels", { threadId: idOf(pictureAddress) })).body).toEqual({
-        panels: [],
-      });
-    });
+      },
+    );
 
-    test("Ada makes her thread with a picture private: Bea's page says it is not here, and after a reload neither it nor its picture is hers", async () => {
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/`);
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await composer(ada).fill("A picture, private soon.");
-      const posted = ada.requests.posts("/open/do-code/uploads/");
-      await attach(ada, [{ name: "secret.png", mimeType: "image/png", buffer: PIXEL }]);
-      // Sent once it is up: until then the page holds the send ("Attachment still uploading"),
-      // and an Enter is not taken. No progress drawn is not that: it is so before the upload
-      // has begun (once, on a loaded machine, Enter came then and the draft stayed a draft).
-      await expect.poll(() => ada.requests.posts("/open/do-code/uploads/") - posted).toBe(1);
-      await expect.poll(() => app(ada).locator("[data-composer-send]").isEnabled()).toBe(true);
-      await composer(ada).press("Enter");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      const secret = ada.page.url();
-      await idle(ada);
-      await expect.poll(() => pictureShown(ada), { timeout: 30_000 }).toBe(true);
-      await quiet(bea);
-      await bea.page.goto(secret);
-      await expect.poll(() => pictureShown(bea), { timeout: 30_000 }).toBe(true);
-      // The link her page was given.
-      const [link] = await picturesShown(bea);
-      expect(new URL(link!).pathname).toMatch(/^\/open\/do-code\/pages\/image\//);
-      // Made private, while she has it open: not hers now, by the page or by the link she had,
-      // and not after a reload.
-      await app(ada).getByRole("button", { name: "Share" }).click();
-      await app(ada).locator("[data-people-visibility='private']").click();
-      await expect
-        .poll(
-          () => app(ada).locator("[data-people-visibility='private']").getAttribute("aria-pressed"),
-          { timeout: 10_000 },
-        )
-        .toBe("true");
-      await ada.page.keyboard.press("Escape");
-      await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
-      await quiet(bea);
-      await bea.page.reload();
-      await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
-      expect(await pictureShown(bea)).toBe(false);
-      expect((await fetch(link!)).status).toBe(404);
-      await quiet(bea);
-    });
+    files(
+      "Ada makes her thread with a picture private: Bea's page says it is not here, and after a reload neither it nor its picture is hers",
+      async () => {
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/`);
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await composer(ada).fill("A picture, private soon.");
+        const posted = ada.requests.posts("/open/do-code/uploads/");
+        await attach(ada, [{ name: "secret.png", mimeType: "image/png", buffer: PIXEL }]);
+        // Sent once it is up: until then the page holds the send ("Attachment still uploading"),
+        // and an Enter is not taken. No progress drawn is not that: it is so before the upload
+        // has begun (once, on a loaded machine, Enter came then and the draft stayed a draft).
+        await expect.poll(() => ada.requests.posts("/open/do-code/uploads/") - posted).toBe(1);
+        await expect.poll(() => app(ada).locator("[data-composer-send]").isEnabled()).toBe(true);
+        await composer(ada).press("Enter");
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        const secret = ada.page.url();
+        await idle(ada);
+        await expect.poll(() => pictureShown(ada), { timeout: 30_000 }).toBe(true);
+        await beforeLeaving(bea);
+        await bea.page.goto(secret);
+        await expect.poll(() => pictureShown(bea), { timeout: 30_000 }).toBe(true);
+        // The link her page was given.
+        const [link] = await picturesShown(bea);
+        expect(new URL(link!).pathname).toMatch(/^\/open\/do-code\/pages\/image\//);
+        // Made private, while she has it open: not hers now, by the page or by the link she had,
+        // and not after a reload.
+        await app(ada).getByRole("button", { name: "Share" }).click();
+        await app(ada).locator("[data-people-visibility='private']").click();
+        await expect
+          .poll(
+            () =>
+              app(ada).locator("[data-people-visibility='private']").getAttribute("aria-pressed"),
+            { timeout: 10_000 },
+          )
+          .toBe("true");
+        await ada.page.keyboard.press("Escape");
+        await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
+        await beforeLeaving(bea);
+        await bea.page.reload();
+        await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
+        expect(await pictureShown(bea)).toBe(false);
+        expect((await fetch(link!)).status).toBe(404);
+        await quiet(bea);
+      },
+    );
 
-    test("Cy's thread, once Cy is no longer a member: Ada and Bea read it, and it says it does not run", async () => {
-      // Cy joins, and starts a shared thread of hers that is answered.
-      await asAda("users.current", {});
-      const { person: owner } = await callers.get("ada@example.com")!;
-      const invited = await owner.call("POST", "/shell/invitations");
-      const cy = new Person(platform.url);
-      await cy.signUp("Cy", "cy@example.com", { invitation: invited.body.token });
-      const cyId = (await cy.call("GET", "/shell/me")).body.me.id as string;
-      const created = await asSomeone("cy@example.com", "threads.create", {
-        requestId: `r-cy-${engine}`,
-        private: false,
-      });
-      expect(created.status).toBe(200);
-      const threadId = created.body.id as string;
-      const sent = await asSomeone("cy@example.com", "threads.send", {
-        threadId,
-        text: "Cy's plan for the harbour.",
-        requestId: `r-cy-send-${engine}`,
-      });
-      expect(sent.status).toBe(200);
-      await expect
-        .poll(
-          async () => {
-            const state = (await asAda("threads.state", { threadId })).body;
-            return !state.busy && state.messages.at(-1)?.role === "assistant";
-          },
-          { timeout: 60_000 },
-        )
-        .toBe(true);
-      // Ada, the owner here, takes Cy out of the workspace.
-      expect((await owner.call("DELETE", `/shell/members/${cyId}`)).status).toBe(200);
-      for (const one of [ada, bea]) {
-        await quiet(one);
-        await one.page.goto(`${platform.url}/a/do-code/${threadId}`);
-        await app(one).getByText("You said: Cy's plan for the harbour.").first().waitFor({
-          timeout: 30_000,
+    people(
+      "Cy's thread, once Cy is no longer a member: Ada and Bea read it, and it says it does not run",
+      async () => {
+        // Cy joins, and starts a shared thread of hers that is answered.
+        await asAda("users.current", {});
+        const { person: owner } = await callers.get("ada@example.com")!;
+        const invited = await owner.call("POST", "/shell/invitations");
+        const cy = new Person(platform.url);
+        await cy.signUp("Cy", "cy@example.com", { invitation: invited.body.token });
+        const cyId = (await cy.call("GET", "/shell/me")).body.me.id as string;
+        const created = await asSomeone("cy@example.com", "threads.create", {
+          requestId: `r-cy-${engine}`,
+          private: false,
         });
-        const bar = app(one).locator("[data-people-read-only='creator-gone']");
-        await bar.waitFor({ timeout: 30_000 });
-        expect(await bar.innerText()).toContain(
-          "Cy created this thread and is no longer a member here, so it cannot run.",
-        );
-        expect(await composer(one).count()).toBe(0);
-      }
-      await shot(bea, "/tmp/bbx-sp-3-creator-gone.png");
-      await quiet(ada);
-      await quiet(bea);
-    });
+        expect(created.status).toBe(200);
+        const threadId = created.body.id as string;
+        const sent = await asSomeone("cy@example.com", "threads.send", {
+          threadId,
+          text: "Cy's plan for the harbour.",
+          requestId: `r-cy-send-${engine}`,
+        });
+        expect(sent.status).toBe(200);
+        await expect
+          .poll(
+            async () => {
+              const state = (await asAda("threads.state", { threadId })).body;
+              return !state.busy && state.messages.at(-1)?.role === "assistant";
+            },
+            { timeout: 60_000 },
+          )
+          .toBe(true);
+        // Ada, the owner here, takes Cy out of the workspace.
+        expect((await owner.call("DELETE", `/shell/members/${cyId}`)).status).toBe(200);
+        for (const one of [ada, bea]) {
+          await beforeLeaving(one);
+          await one.page.goto(`${platform.url}/a/do-code/${threadId}`);
+          await app(one).getByText("You said: Cy's plan for the harbour.").first().waitFor({
+            timeout: 30_000,
+          });
+          const bar = app(one).locator("[data-people-read-only='creator-gone']");
+          await bar.waitFor({ timeout: 30_000 });
+          expect(await bar.innerText()).toContain(
+            "Cy created this thread and is no longer a member here, so it cannot run.",
+          );
+          expect(await composer(one).count()).toBe(0);
+        }
+        await shot(bea, "/tmp/bbx-sp-3-creator-gone.png");
+        await quiet(ada);
+        await quiet(bea);
+      },
+    );
 
-    test("the Inbox, and what is not served yet: a settings page, themes online", async () => {
-      await quiet(ada);
+    people("the Inbox, and what is not served yet: a settings page, themes online", async () => {
+      await beforeLeaving(ada);
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       await app(ada).locator("[data-thread-item]").nth(1).waitFor();
@@ -1834,7 +1861,7 @@ export function joinSuite(engine: Engine) {
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       // An address that is no page: said in the product's name, with the Inbox as it is
       // everywhere (its rows say who sees them).
-      await quiet(ada);
+      await beforeLeaving(ada);
       await ada.page.goto(`${platform.url}/a/do-code/no/such/page`);
       await app(ada).getByText("Page not found").waitFor({ timeout: 30_000 });
       await app(ada).getByText("This link doesn't point to a page in Do Code.").waitFor();
@@ -1848,7 +1875,7 @@ export function joinSuite(engine: Engine) {
       await shot(ada, "7-settings-not-yet");
       // Finding a theme online would ask another host from the frame: not here yet. (What the
       // page asks of another host is checked at the end.)
-      await quiet(ada);
+      await beforeLeaving(ada);
       await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
       await app(ada).getByRole("button", { name: "Add theme" }).first().click({ timeout: 30_000 });
       await app(ada).locator("[data-theme-search='not-served']").waitFor();
@@ -1856,443 +1883,464 @@ export function joinSuite(engine: Engine) {
       await quiet(ada);
     });
 
-    test("Settings, Worktrees: Ada's own, under their computer, with the rules she sets; Bea, a member, sees hers alone and no rules", async () => {
-      // A thread of Ada's makes a worktree of the repository on the server's computer.
-      const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
-      const computer = listed.machines[0]!;
-      const created = await asAda("threads.create", { requestId: `r-wt-${engine}` });
-      expect(created.status).toBe(200);
-      const threadId = created.body.id as string;
-      const branch = `frame-wt-${engine}`;
-      const sent = await asAda("threads.send", {
-        threadId,
-        text: `/tool worktree ${JSON.stringify({ repository: join(home, "proj"), branch, machine: computer.name })}`,
-        requestId: `r-wt-${engine}-1`,
-      });
-      expect(sent.status).toBe(200);
-      await expect
-        .poll(
-          async () => {
-            const state = (await asAda("threads.state", { threadId })).body as {
-              resources?: { kind: string }[];
-            };
-            return (state.resources ?? []).some((one) => one.kind === "worktree");
-          },
-          { timeout: 60_000 },
-        )
-        .toBe(true);
-      // Ada's page lists it under its computer, and the rules, which are hers to set.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
-      const adas = app(ada).getByRole("table", { name: `Worktrees on ${computer.name}` });
-      await adas.waitFor({ timeout: 30_000 });
-      await expect.poll(async () => (await adas.textContent()) ?? "").toContain(branch);
-      await app(ada).getByText("Clean up automatically").waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-c2-worktrees-ada.png");
-      // Bea's lists none of Ada's, and has no rules: they are the owner's.
-      await quiet(bea);
-      await bea.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
-      await app(bea).getByText("No worktrees.").waitFor({ timeout: 30_000 });
-      expect(await app(bea).getByText("Clean up automatically").count()).toBe(0);
-      expect(await shown(bea, "only the owner can change these")).toBe(0);
-      expect(await app(bea).getByText(branch).count()).toBe(0);
-      await shot(bea, "/tmp/bbx-c2-worktrees-bea.png");
-      await quiet(ada);
-      await quiet(bea);
-    });
-
-    test("every page of Settings opens without an error, and says which are not served yet", async () => {
-      const pages = [
-        "general",
-        "appearance",
-        "keybindings",
-        "archived",
-        "models",
-        "credentials",
-        "github",
-        "tools",
-        "worktrees",
-        "workspace-models",
-        "workspace-credentials",
-        "thread-behaviour",
-        "workspace-tools",
-        "skills",
-        "schedules",
-        "memory",
-        "usage",
-        "api",
-      ];
-      // A part that is not served yet, though it is to be, says so in one line where it would be:
-      // remote connectors, and API tokens, webhooks and Do Code's own MCP server. (Worktrees are
-      // served: each person's own, and the rules the owner's.)
-      const NOT_YET = ["skills", "api"];
-      const notYet: string[] = [];
-      for (const name of pages) {
-        const before = ada.errors.length;
-        await quiet(ada);
-        await ada.page.goto(`${platform.url}/a/do-code/settings/${name}`);
-        await app(ada)
-          .locator("[data-slot=sidebar-footer]")
-          .getByRole("button", { name: "Back" })
-          .waitFor({ timeout: 30_000 });
-        await quiet(ada);
-        await ada.page.waitForTimeout(500);
-        await quiet(ada);
-        // Nothing refused or failed: no alert with words, and nothing in the console.
-        const alerts = (await app(ada).locator("[role=alert]").allInnerTexts()).filter(
-          (text) => text.trim() !== "" && text.trim() !== "This is not available here yet.",
-        );
-        expect({ name, alerts, errors: ada.errors.slice(before) }).toEqual({
-          name,
-          alerts: [],
-          errors: [],
+    chat(
+      "Settings, Worktrees: Ada's own, under their computer, with the rules she sets; Bea, a member, sees hers alone and no rules",
+      async () => {
+        // A thread of Ada's makes a worktree of the repository on the server's computer.
+        const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
+        const computer = listed.machines[0]!;
+        const created = await asAda("threads.create", { requestId: `r-wt-${engine}` });
+        expect(created.status).toBe(200);
+        const threadId = created.body.id as string;
+        const branch = `frame-wt-${engine}`;
+        const sent = await asAda("threads.send", {
+          threadId,
+          text: `/tool worktree ${JSON.stringify({ repository: join(home, "proj"), branch, machine: computer.name })}`,
+          requestId: `r-wt-${engine}-1`,
         });
-        if ((await shown(ada, "This is not available here yet.")) > 0) notYet.push(name);
-        await noBlue(ada, `settings/${name}`);
-      }
-      expect(notYet).toEqual(NOT_YET);
-      // What bb box has none of is not offered at all: no workspace machines of Do Code's own,
-      // and a person's computers are looked after in Machines' own page.
-      const rail = async (group: string) =>
-        (
-          await app(ada)
-            .getByRole("list", { name: `${group} settings` })
-            .innerText()
-        )
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line !== "");
-      expect(await rail("You")).toEqual(["Models", "Credentials", "GitHub", "Tools"]);
-      expect(await rail("Workspace")).toEqual([
-        "Worktrees",
-        "Models",
-        "Credentials",
-        "Thread behaviour",
-        "Tools",
-        "Skills and connectors",
-        "Schedules",
-        "Memory",
-        "Usage",
-        "API",
-      ]);
-      await shot(ada, "/tmp/bbx-c2-rail.png");
-    });
-
-    test("what the page makes itself reaches Ada's disk: a proposed plan as Markdown, a theme of hers as a file", async () => {
-      const placed = () =>
-        ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
-      const placedBefore = placed();
-      const briefs: boolean[] = [];
-      const noteBrief = (request: Request) => {
-        if (request.url().endsWith("/uploads.place"))
-          briefs.push((request.postData() ?? "").includes('"brief":true'));
-      };
-      ada.page.on("request", noteBrief);
-      // A plan, in plan mode, as the agent proposes one. Ada switches the thread to plan mode in
-      // the composer, which tells the thread then and only then; her messages say nothing of it.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code`);
-      await app(ada).getByTestId("sidebar-new-thread").click();
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await send(ada, "Plan the pricing cache first.");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      await idle(ada);
-      const threadId = idOf(ada.page.url());
-      const address = ada.page.url();
-      const configures = () =>
-        ada.requests.asked.filter((one) => one.url.endsWith("/threads.configure")).length;
-      expect(configures()).toBe(0);
-      /** The thread's mode, as its row says it. */
-      const modeOfThread = async () => {
-        const listed = (await asAda("threads.list", {})).body as {
-          threads: { id: string; interactionMode?: string }[];
-        };
-        return listed.threads.find((one) => one.id === threadId)?.interactionMode;
-      };
-      const modeSwitch = app(ada).getByRole("button", { name: "Plan mode" });
-      // Which way it stands first: a press then turns it on, not off.
-      await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("false");
-      await modeSwitch.click();
-      await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("true");
-      await expect.poll(configures).toBe(1);
-      await expect.poll(modeOfThread).toBe("plan");
-      const markdown = "# Cache the pricing client\n\n1. Add an LRU map.\n2. Read through it.";
-      await sendUntilSent(
-        ada,
-        `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
-      );
-      await app(ada).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
-      await idle(ada);
-      // A message sent in plan mode changed nothing of it.
-      expect(configures()).toBe(1);
-      expect(await modeSwitch.getAttribute("aria-pressed")).toBe("true");
-      // Bea reads the thread: the plan, and nothing to switch or carry out.
-      await quiet(bea);
-      await bea.page.goto(address);
-      await app(bea).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
-      expect(await app(bea).getByRole("button", { name: "Plan mode" }).count()).toBe(0);
-      expect(await app(bea).getByRole("button", { name: "Implement" }).count()).toBe(0);
-      await shot(bea, "/tmp/bbx-c2-plan-bea.png");
-      const plan = await saving(ada, async () => {
-        await app(ada).getByRole("button", { name: "Plan actions" }).click();
-        await app(ada).getByRole("menuitem", { name: "Download as markdown" }).click();
-      });
-      expect(plan.name).toBe("cache-the-pricing-client.md");
-      expect(plan.bytes.toString("utf8")).toBe(`${markdown}\n`);
-      // Ada carries it out: the plan is done, and the thread is back to building, for Bea too.
-      await shot(ada, "/tmp/bbx-c2-plan-ada.png");
-      await app(ada).getByRole("button", { name: "Implement" }).click();
-      await expect
-        .poll(() => modeSwitch.getAttribute("aria-pressed"), { timeout: 30_000 })
-        .toBe("false");
-      expect(configures()).toBe(1);
-      await idle(ada);
-      await expect.poll(modeOfThread).toBe("default");
-      // A theme of her own, made from Do Code's, exported.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
-      await app(ada).getByRole("button", { name: "Duplicate Do Code" }).click({ timeout: 30_000 });
-      const editor = app(ada).getByRole("dialog", { name: "Create theme" });
-      // The editor is there first, as anything the page opens is waited for; then its name,
-      // which it opens with. (A poll alone has a second for both: on a loaded machine the
-      // editor took longer to open, with the right name in it.)
-      await editor.getByLabel("Theme name").waitFor({ timeout: 30_000 });
-      await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
-      await editor.getByRole("button", { name: "Create theme" }).click();
-      const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });
-      await exported.waitFor({ timeout: 30_000 });
-      const theme = await saving(ada, () => exported.click());
-      expect(theme.name).toBe("do-code-copy.json");
-      expect(JSON.parse(theme.bytes.toString("utf8"))).toMatchObject({
-        id: "do-code-copy",
-        name: "Do Code copy",
-      });
-      // Each went up as an upload of hers to be saved by its link, and is let go after; each
-      // placed as brief, which the server lets go of within the hour if the page does not.
-      expect(placed() - placedBefore).toBe(2);
-      expect(briefs).toEqual([true, true]);
-      ada.page.off("request", noteBrief);
-      // Back to the theme she had, with her own taken away.
-      await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
-      await app(ada).getByRole("button", { name: "Remove theme" }).click();
-      await exported.waitFor({ state: "detached" });
-      await quiet(ada);
-    });
-
-    test("a computer pairs by its code on Machines' page: opening its link confirms nothing, Ada confirms, shares it with Bea alone, who sees it as hers to use", async () => {
-      // Machines' page says how to connect one: the line Machines hands out, and what it runs as.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/machines/`);
-      const command = app(ada).getByLabel("Command to connect a computer");
-      await command.waitFor({ timeout: 30_000 });
-      // A line to copy (@bb-box/ui's CopyLine): a read-only field.
-      expect(await command.inputValue()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
-      expect(await shown(ada, "commands run as that user")).toBeGreaterThan(0);
-      expect(await shown(ada, "Sharing a computer shares what is on it.")).toBeGreaterThan(0);
-      // A code nothing asked with is not valid: typed here, it is said so on the pairing page.
-      await app(ada).getByRole("textbox", { name: "Pairing code" }).fill("abcd-1234");
-      await app(ada).getByRole("button", { name: "Continue" }).click();
-      await app(ada).locator("[data-pair-state='refused']").waitFor({ timeout: 30_000 });
-      expect(await shown(ada, "not valid")).toBeGreaterThan(0);
-      expect(new URL(ada.page.url()).pathname + new URL(ada.page.url()).search).toBe(
-        "/a/machines/pair?code=ABCD-1234",
-      );
-      // A computer running the daemon prints a code and Machines' page to confirm it on.
-      const computer = await pairDaemon(`${platform.url}/open/machines`, "--name", "ada-laptop");
-      try {
-        expect(computer.verifyUrl).toBe(`${platform.url}/a/machines/pair?code=${computer.code}`);
-        // She opens it, and sees what is asking. Opening it does nothing more: until she
-        // presses Confirm, the computer is nobody's and its daemon still waits.
-        await quiet(ada);
-        await ada.page.goto(computer.verifyUrl);
-        const asking = app(ada).locator("[data-pair-state='asking']");
-        await asking.waitFor({ timeout: 30_000 });
-        expect(await asking.textContent()).toContain(computer.home);
-        expect(await asking.textContent()).toContain(computer.code);
-        expect(await asking.textContent()).toContain("Sharing it shares what is on it");
-        await quiet(ada);
-        await ada.page.waitForTimeout(2_000);
-        const names = async () =>
-          (
-            (await asAdaToMachines("list", {})).body as { machines: { name: string }[] }
-          ).machines.map((one) => one.name);
-        expect(await names()).not.toContain("ada-laptop");
-        expect(computer.output()).not.toMatch(/Paired as/);
-        await shotLightAndDark(ada, "/tmp/bbx-mp-pair");
-        await asking.getByRole("button", { name: "Confirm" }).click();
-        await app(ada).getByText("ada-laptop is connected").waitFor({ timeout: 30_000 });
+        expect(sent.status).toBe(200);
         await expect
-          .poll(() => /Paired as "ada-laptop"/.test(computer.output()), { timeout: 30_000 })
-          .toBe(true);
-
-        // Computers lists it, online, hers alone.
-        await quiet(ada);
-        await app(ada).getByRole("button", { name: "Go to Computers" }).click();
-        const row = app(ada).locator("[data-machine-row='ada-laptop']");
-        await row.locator("[data-machine-status='on']").waitFor({ timeout: 30_000 });
-        // Online first, as its daemon connects; where it runs once the daemon says hello, which
-        // Machines tells the page of as another change.
-        await expect
-          .poll(async () => (await row.textContent()) ?? "", { timeout: 30_000 })
-          .toContain(computer.home);
-        expect(await row.textContent()).not.toContain("Shared");
-        await shotLightAndDark(ada, "/tmp/bbx-mp-computers");
-        // Bea has nothing shared with her yet.
-        await quiet(bea);
-        await bea.page.goto(`${platform.url}/a/machines/`);
-        await app(bea).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
-        expect(await app(bea).locator("[data-machine-row='ada-laptop']").count()).toBe(0);
-
-        // Ada shares it with Bea alone; the dialog says what that lets her do, in Machines' words.
-        await row.getByRole("button", { name: "Share ada-laptop" }).click();
-        const dialog = app(ada).locator("[data-share-dialog='ada-laptop']");
-        await dialog.waitFor({ timeout: 30_000 });
-        expect(await dialog.textContent()).toContain("as the user its program was started by");
-        await dialog.getByRole("switch", { name: "Bea" }).click();
-        await expect
-          .poll(() => row.textContent(), { timeout: 30_000 })
-          .toContain("Shared with Bea");
-        expect(await dialog.getByRole("switch", { name: "Bea" }).isChecked()).toBe(true);
-        expect(await dialog.getByRole("switch", { name: "Everyone here" }).isChecked()).toBe(false);
-        await shotLightAndDark(ada, "/tmp/bbx-mp-share");
-        await dialog.getByRole("button", { name: "Done" }).click();
-        // Machines says the same.
-        const held = (await asAdaToMachines("list", {})).body as {
-          machines: { name: string; shared: boolean; sharedWith: string[] }[];
-        };
-        const laptop = held.machines.find((one) => one.name === "ada-laptop")!;
-        expect([laptop.shared, laptop.sharedWith]).toEqual([
-          false,
-          [(await signedIn("bea@example.com")).id],
-        ]);
-
-        // Bea sees it, Ada's, under Shared with you, and what her threads do there.
-        const shared = app(bea).locator("[data-machine-row='ada-laptop']");
-        await shared.waitFor({ timeout: 30_000 });
-        expect(await shared.textContent()).toContain("Ada's computer");
-        expect(await shared.textContent()).toContain("as the user its program was started by");
-        expect(await shared.getByRole("button").count()).toBe(0);
-        await shot(bea, "/tmp/bbx-mp-shared-with-bea.png");
-
-        // Read-only: Ada makes it so, and Bea's page says so; then lets threads change it again.
-        await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
-        await app(ada).getByRole("menuitem", { name: "Make read-only" }).click();
-        await row.getByText("Read-only").first().waitFor({ timeout: 30_000 });
-        await shared.getByText("Read-only").first().waitFor({ timeout: 30_000 });
-        await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
-        await app(ada).getByRole("menuitem", { name: "Let threads change files" }).click();
-        await expect.poll(() => row.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
-        await expect.poll(() => shared.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
-
-        // She stops sharing it: gone from Bea's page.
-        await row.getByRole("button", { name: "Share ada-laptop" }).click();
-        await dialog.getByRole("switch", { name: "Bea" }).click();
-        await expect.poll(() => row.textContent(), { timeout: 30_000 }).not.toContain("Shared");
-        await dialog.getByRole("button", { name: "Done" }).click();
-        await expect.poll(() => shared.count(), { timeout: 30_000 }).toBe(0);
-      } finally {
-        computer.child.kill("SIGTERM");
-      }
-      await quiet(ada);
-      await quiet(bea);
-    });
-
-    test("Ada signs in to a model provider in Settings, Models, and a thread of hers answers with it", async () => {
-      // Its page opens from its address, as a link to it does.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/models`);
-      const signIn = app(ada).getByRole("button", { name: "Sign in to Stand-in" });
-      await signIn.waitFor({ timeout: 30_000 });
-      // Each select shows its value on one line: "Server default (Echo)" is cut, not wrapped.
-      expect(
-        await appFrame(ada).evaluate(() =>
-          [...document.querySelectorAll("[data-slot=settings-row] .astryx-selector")].flatMap(
-            (selector) => {
-              // The lines its words are drawn on.
-              const lines = new Set<number>();
-              const words = document.createTreeWalker(selector, NodeFilter.SHOW_TEXT);
-              for (let text = words.nextNode(); text !== null; text = words.nextNode()) {
-                const range = document.createRange();
-                range.selectNodeContents(text);
-                for (const rect of range.getClientRects())
-                  if (rect.width > 0) lines.add(Math.round(rect.top));
-              }
-              return lines.size > 1 ? [selector.textContent] : [];
+          .poll(
+            async () => {
+              const state = (await asAda("threads.state", { threadId })).body as {
+                resources?: { kind: string }[];
+              };
+              return (state.resources ?? []).some((one) => one.kind === "worktree");
             },
+            { timeout: 60_000 },
+          )
+          .toBe(true);
+        // Ada's page lists it under its computer, and the rules, which are hers to set.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
+        const adas = app(ada).getByRole("table", { name: `Worktrees on ${computer.name}` });
+        await adas.waitFor({ timeout: 30_000 });
+        await expect.poll(async () => (await adas.textContent()) ?? "").toContain(branch);
+        await app(ada).getByText("Clean up automatically").waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbx-c2-worktrees-ada.png");
+        // Bea's lists none of Ada's, and has no rules: they are the owner's.
+        await beforeLeaving(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
+        await app(bea).getByText("No worktrees.").waitFor({ timeout: 30_000 });
+        expect(await app(bea).getByText("Clean up automatically").count()).toBe(0);
+        expect(await shown(bea, "only the owner can change these")).toBe(0);
+        expect(await app(bea).getByText(branch).count()).toBe(0);
+        await shot(bea, "/tmp/bbx-c2-worktrees-bea.png");
+        await quiet(ada);
+        await quiet(bea);
+      },
+    );
+
+    extended(
+      "every page of Settings opens without an error, and says which are not served yet",
+      async () => {
+        const pages = [
+          "general",
+          "appearance",
+          "keybindings",
+          "archived",
+          "models",
+          "credentials",
+          "github",
+          "tools",
+          "worktrees",
+          "workspace-models",
+          "workspace-credentials",
+          "thread-behaviour",
+          "workspace-tools",
+          "skills",
+          "schedules",
+          "memory",
+          "usage",
+          "api",
+        ];
+        // A part that is not served yet, though it is to be, says so in one line where it would be:
+        // remote connectors, and API tokens, webhooks and Do Code's own MCP server. (Worktrees are
+        // served: each person's own, and the rules the owner's.)
+        const NOT_YET = ["skills", "api"];
+        const notYet: string[] = [];
+        for (const name of pages) {
+          const before = ada.errors.length;
+          await beforeLeaving(ada);
+          await ada.page.goto(`${platform.url}/a/do-code/settings/${name}`);
+          await app(ada)
+            .locator("[data-slot=sidebar-footer]")
+            .getByRole("button", { name: "Back" })
+            .waitFor({ timeout: 30_000 });
+          await quiet(ada);
+          await ada.page.waitForTimeout(500);
+          await quiet(ada);
+          // Nothing refused or failed: no alert with words, and nothing in the console.
+          const alerts = (await app(ada).locator("[role=alert]").allInnerTexts()).filter(
+            (text) => text.trim() !== "" && text.trim() !== "This is not available here yet.",
+          );
+          expect({ name, alerts, errors: ada.errors.slice(before) }).toEqual({
+            name,
+            alerts: [],
+            errors: [],
+          });
+          if ((await shown(ada, "This is not available here yet.")) > 0) notYet.push(name);
+          await noBlue(ada, `settings/${name}`);
+        }
+        expect(notYet).toEqual(NOT_YET);
+        // What bb box has none of is not offered at all: no workspace machines of Do Code's own,
+        // and a person's computers are looked after in Machines' own page.
+        const rail = async (group: string) =>
+          (
+            await app(ada)
+              .getByRole("list", { name: `${group} settings` })
+              .innerText()
+          )
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line !== "");
+        expect(await rail("You")).toEqual(["Models", "Credentials", "GitHub", "Tools"]);
+        expect(await rail("Workspace")).toEqual([
+          "Worktrees",
+          "Models",
+          "Credentials",
+          "Thread behaviour",
+          "Tools",
+          "Skills and connectors",
+          "Schedules",
+          "Memory",
+          "Usage",
+          "API",
+        ]);
+        await shot(ada, "/tmp/bbx-c2-rail.png");
+      },
+    );
+
+    files(
+      "what the page makes itself reaches Ada's disk: a proposed plan as Markdown, a theme of hers as a file",
+      async () => {
+        const placed = () =>
+          ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
+        const placedBefore = placed();
+        const briefs: boolean[] = [];
+        const noteBrief = (request: Request) => {
+          if (request.url().endsWith("/uploads.place"))
+            briefs.push((request.postData() ?? "").includes('"brief":true'));
+        };
+        ada.page.on("request", noteBrief);
+        // A plan, in plan mode, as the agent proposes one. Ada switches the thread to plan mode in
+        // the composer, which tells the thread then and only then; her messages say nothing of it.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code`);
+        await app(ada).getByTestId("sidebar-new-thread").click();
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await send(ada, "Plan the pricing cache first.");
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        await idle(ada);
+        const threadId = idOf(ada.page.url());
+        const address = ada.page.url();
+        const configures = () =>
+          ada.requests.asked.filter((one) => one.url.endsWith("/threads.configure")).length;
+        expect(configures()).toBe(0);
+        /** The thread's mode, as its row says it. */
+        const modeOfThread = async () => {
+          const listed = (await asAda("threads.list", {})).body as {
+            threads: { id: string; interactionMode?: string }[];
+          };
+          return listed.threads.find((one) => one.id === threadId)?.interactionMode;
+        };
+        const modeSwitch = app(ada).getByRole("button", { name: "Plan mode" });
+        // Which way it stands first: a press then turns it on, not off.
+        await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("false");
+        await modeSwitch.click();
+        await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("true");
+        await expect.poll(configures).toBe(1);
+        await expect.poll(modeOfThread).toBe("plan");
+        const markdown = "# Cache the pricing client\n\n1. Add an LRU map.\n2. Read through it.";
+        await sendUntilSent(
+          ada,
+          `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
+        );
+        await app(ada).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
+        await idle(ada);
+        // A message sent in plan mode changed nothing of it.
+        expect(configures()).toBe(1);
+        expect(await modeSwitch.getAttribute("aria-pressed")).toBe("true");
+        // Bea reads the thread: the plan, and nothing to switch or carry out.
+        await beforeLeaving(bea);
+        await bea.page.goto(address);
+        await app(bea).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
+        expect(await app(bea).getByRole("button", { name: "Plan mode" }).count()).toBe(0);
+        expect(await app(bea).getByRole("button", { name: "Implement" }).count()).toBe(0);
+        await shot(bea, "/tmp/bbx-c2-plan-bea.png");
+        const plan = await saving(ada, async () => {
+          await app(ada).getByRole("button", { name: "Plan actions" }).click();
+          await app(ada).getByRole("menuitem", { name: "Download as markdown" }).click();
+        });
+        expect(plan.name).toBe("cache-the-pricing-client.md");
+        expect(plan.bytes.toString("utf8")).toBe(`${markdown}\n`);
+        // Ada carries it out: the plan is done, and the thread is back to building, for Bea too.
+        await shot(ada, "/tmp/bbx-c2-plan-ada.png");
+        await app(ada).getByRole("button", { name: "Implement" }).click();
+        await expect
+          .poll(() => modeSwitch.getAttribute("aria-pressed"), { timeout: 30_000 })
+          .toBe("false");
+        expect(configures()).toBe(1);
+        await idle(ada);
+        await expect.poll(modeOfThread).toBe("default");
+        // A theme of her own, made from Do Code's, exported.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+        await app(ada)
+          .getByRole("button", { name: "Duplicate Do Code" })
+          .click({ timeout: 30_000 });
+        const editor = app(ada).getByRole("dialog", { name: "Create theme" });
+        // The editor is there first, as anything the page opens is waited for; then its name,
+        // which it opens with. (A poll alone has a second for both: on a loaded machine the
+        // editor took longer to open, with the right name in it.)
+        await editor.getByLabel("Theme name").waitFor({ timeout: 30_000 });
+        await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
+        await editor.getByRole("button", { name: "Create theme" }).click();
+        const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });
+        await exported.waitFor({ timeout: 30_000 });
+        const theme = await saving(ada, () => exported.click());
+        expect(theme.name).toBe("do-code-copy.json");
+        expect(JSON.parse(theme.bytes.toString("utf8"))).toMatchObject({
+          id: "do-code-copy",
+          name: "Do Code copy",
+        });
+        // Each went up as an upload of hers to be saved by its link, and is let go after; each
+        // placed as brief, which the server lets go of within the hour if the page does not.
+        expect(placed() - placedBefore).toBe(2);
+        expect(briefs).toEqual([true, true]);
+        ada.page.off("request", noteBrief);
+        // Back to the theme she had, with her own taken away.
+        await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
+        await app(ada).getByRole("button", { name: "Remove theme" }).click();
+        await exported.waitFor({ state: "detached" });
+        await quiet(ada);
+      },
+    );
+
+    settings(
+      "a computer pairs by its code on Machines' page: opening its link confirms nothing, Ada confirms, shares it with Bea alone, who sees it as hers to use",
+      async () => {
+        // Machines' page says how to connect one: the line Machines hands out, and what it runs as.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/machines/`);
+        const command = app(ada).getByLabel("Command to connect a computer");
+        await command.waitFor({ timeout: 30_000 });
+        // A line to copy (@bb-box/ui's CopyLine): a read-only field.
+        expect(await command.inputValue()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
+        expect(await shown(ada, "commands run as that user")).toBeGreaterThan(0);
+        expect(await shown(ada, "Sharing a computer shares what is on it.")).toBeGreaterThan(0);
+        // A code nothing asked with is not valid: typed here, it is said so on the pairing page.
+        await app(ada).getByRole("textbox", { name: "Pairing code" }).fill("abcd-1234");
+        await app(ada).getByRole("button", { name: "Continue" }).click();
+        await app(ada).locator("[data-pair-state='refused']").waitFor({ timeout: 30_000 });
+        expect(await shown(ada, "not valid")).toBeGreaterThan(0);
+        expect(new URL(ada.page.url()).pathname + new URL(ada.page.url()).search).toBe(
+          "/a/machines/pair?code=ABCD-1234",
+        );
+        // A computer running the daemon prints a code and Machines' page to confirm it on.
+        const computer = await pairDaemon(`${platform.url}/open/machines`, "--name", "ada-laptop");
+        try {
+          expect(computer.verifyUrl).toBe(`${platform.url}/a/machines/pair?code=${computer.code}`);
+          // She opens it, and sees what is asking. Opening it does nothing more: until she
+          // presses Confirm, the computer is nobody's and its daemon still waits.
+          await beforeLeaving(ada);
+          await ada.page.goto(computer.verifyUrl);
+          const asking = app(ada).locator("[data-pair-state='asking']");
+          await asking.waitFor({ timeout: 30_000 });
+          expect(await asking.textContent()).toContain(computer.home);
+          expect(await asking.textContent()).toContain(computer.code);
+          expect(await asking.textContent()).toContain("Sharing it shares what is on it");
+          await quiet(ada);
+          await ada.page.waitForTimeout(2_000);
+          const names = async () =>
+            (
+              (await asAdaToMachines("list", {})).body as { machines: { name: string }[] }
+            ).machines.map((one) => one.name);
+          expect(await names()).not.toContain("ada-laptop");
+          expect(computer.output()).not.toMatch(/Paired as/);
+          await shotLightAndDark(ada, "/tmp/bbx-mp-pair");
+          await asking.getByRole("button", { name: "Confirm" }).click();
+          await app(ada).getByText("ada-laptop is connected").waitFor({ timeout: 30_000 });
+          await expect
+            .poll(() => /Paired as "ada-laptop"/.test(computer.output()), { timeout: 30_000 })
+            .toBe(true);
+
+          // Computers lists it, online, hers alone.
+          await quiet(ada);
+          await app(ada).getByRole("button", { name: "Go to Computers" }).click();
+          const row = app(ada).locator("[data-machine-row='ada-laptop']");
+          await row.locator("[data-machine-status='on']").waitFor({ timeout: 30_000 });
+          // Online first, as its daemon connects; where it runs once the daemon says hello, which
+          // Machines tells the page of as another change.
+          await expect
+            .poll(async () => (await row.textContent()) ?? "", { timeout: 30_000 })
+            .toContain(computer.home);
+          expect(await row.textContent()).not.toContain("Shared");
+          await shotLightAndDark(ada, "/tmp/bbx-mp-computers");
+          // Bea has nothing shared with her yet.
+          await beforeLeaving(bea);
+          await bea.page.goto(`${platform.url}/a/machines/`);
+          await app(bea).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
+          expect(await app(bea).locator("[data-machine-row='ada-laptop']").count()).toBe(0);
+
+          // Ada shares it with Bea alone; the dialog says what that lets her do, in Machines' words.
+          await row.getByRole("button", { name: "Share ada-laptop" }).click();
+          const dialog = app(ada).locator("[data-share-dialog='ada-laptop']");
+          await dialog.waitFor({ timeout: 30_000 });
+          expect(await dialog.textContent()).toContain("as the user its program was started by");
+          await dialog.getByRole("switch", { name: "Bea" }).click();
+          await expect
+            .poll(() => row.textContent(), { timeout: 30_000 })
+            .toContain("Shared with Bea");
+          expect(await dialog.getByRole("switch", { name: "Bea" }).isChecked()).toBe(true);
+          expect(await dialog.getByRole("switch", { name: "Everyone here" }).isChecked()).toBe(
+            false,
+          );
+          await shotLightAndDark(ada, "/tmp/bbx-mp-share");
+          await dialog.getByRole("button", { name: "Done" }).click();
+          // Machines says the same.
+          const held = (await asAdaToMachines("list", {})).body as {
+            machines: { name: string; shared: boolean; sharedWith: string[] }[];
+          };
+          const laptop = held.machines.find((one) => one.name === "ada-laptop")!;
+          expect([laptop.shared, laptop.sharedWith]).toEqual([
+            false,
+            [(await signedIn("bea@example.com")).id],
+          ]);
+
+          // Bea sees it, Ada's, under Shared with you, and what her threads do there.
+          const shared = app(bea).locator("[data-machine-row='ada-laptop']");
+          await shared.waitFor({ timeout: 30_000 });
+          expect(await shared.textContent()).toContain("Ada's computer");
+          expect(await shared.textContent()).toContain("as the user its program was started by");
+          expect(await shared.getByRole("button").count()).toBe(0);
+          await shot(bea, "/tmp/bbx-mp-shared-with-bea.png");
+
+          // Read-only: Ada makes it so, and Bea's page says so; then lets threads change it again.
+          await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
+          await app(ada).getByRole("menuitem", { name: "Make read-only" }).click();
+          await row.getByText("Read-only").first().waitFor({ timeout: 30_000 });
+          await shared.getByText("Read-only").first().waitFor({ timeout: 30_000 });
+          await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
+          await app(ada).getByRole("menuitem", { name: "Let threads change files" }).click();
+          await expect.poll(() => row.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
+          await expect
+            .poll(() => shared.getByText("Read-only").count(), { timeout: 30_000 })
+            .toBe(0);
+
+          // She stops sharing it: gone from Bea's page.
+          await row.getByRole("button", { name: "Share ada-laptop" }).click();
+          await dialog.getByRole("switch", { name: "Bea" }).click();
+          await expect.poll(() => row.textContent(), { timeout: 30_000 }).not.toContain("Shared");
+          await dialog.getByRole("button", { name: "Done" }).click();
+          await expect.poll(() => shared.count(), { timeout: 30_000 }).toBe(0);
+        } finally {
+          computer.child.kill("SIGTERM");
+        }
+        await quiet(ada);
+        await quiet(bea);
+      },
+    );
+
+    settings(
+      "Ada signs in to a model provider in Settings, Models, and a thread of hers answers with it",
+      async () => {
+        // Its page opens from its address, as a link to it does.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/models`);
+        const signIn = app(ada).getByRole("button", { name: "Sign in to Stand-in" });
+        await signIn.waitFor({ timeout: 30_000 });
+        // Each select shows its value on one line: "Server default (Echo)" is cut, not wrapped.
+        expect(
+          await appFrame(ada).evaluate(() =>
+            [...document.querySelectorAll("[data-slot=settings-row] .astryx-selector")].flatMap(
+              (selector) => {
+                // The lines its words are drawn on.
+                const lines = new Set<number>();
+                const words = document.createTreeWalker(selector, NodeFilter.SHOW_TEXT);
+                for (let text = words.nextNode(); text !== null; text = words.nextNode()) {
+                  const range = document.createRange();
+                  range.selectNodeContents(text);
+                  for (const rect of range.getClientRects())
+                    if (rect.width > 0) lines.add(Math.round(rect.top));
+                }
+                return lines.size > 1 ? [selector.textContent] : [];
+              },
+            ),
           ),
-        ),
-      ).toEqual([]);
-      await shot(ada, "/tmp/bbn-models-1-settings.png");
-      await signIn.click();
-      // Its link opens a tab of its own, out of the frame's sandbox: the provider's page as it
-      // is, at its own address.
-      const [tab] = await Promise.all([
-        ada.context.waitForEvent("page"),
-        app(ada).getByText("Open the sign-in page").click(),
-      ]);
-      await tab.waitForLoadState();
-      expect(await tab.evaluate(() => window.origin)).toBe(
-        new URL(standIn!.env["DOCODE_TEST_STAND_IN_URL"]!).origin,
-      );
-      const code = await tab.locator("#code").innerText();
-      expect(code).toBe(STAND_IN_CODE);
-      await tab.close();
-      // The code goes back whole, with its "#".
-      await app(ada).getByLabel("Paste the code Stand-in shows after you sign in:").fill(code);
-      await shot(ada, "/tmp/bbn-models-2-signing-in.png");
-      await app(ada).getByRole("button", { name: "Continue" }).click();
-      const account = app(ada).locator("[data-docode-sign-in='standin']");
-      await account.waitFor({ timeout: 30_000 });
-      await app(ada).getByText("Signed in by Ada", { exact: false }).first().waitFor();
-      await shot(ada, "/tmp/bbn-models-3-signed-in.png");
+        ).toEqual([]);
+        await shot(ada, "/tmp/bbn-models-1-settings.png");
+        await signIn.click();
+        // Its link opens a tab of its own, out of the frame's sandbox: the provider's page as it
+        // is, at its own address.
+        const [tab] = await Promise.all([
+          ada.context.waitForEvent("page"),
+          app(ada).getByText("Open the sign-in page").click(),
+        ]);
+        await tab.waitForLoadState();
+        expect(await tab.evaluate(() => window.origin)).toBe(
+          new URL(standIn!.env["DOCODE_TEST_STAND_IN_URL"]!).origin,
+        );
+        const code = await tab.locator("#code").innerText();
+        expect(code).toBe(STAND_IN_CODE);
+        await tab.close();
+        // The code goes back whole, with its "#".
+        await app(ada).getByLabel("Paste the code Stand-in shows after you sign in:").fill(code);
+        await shot(ada, "/tmp/bbn-models-2-signing-in.png");
+        await app(ada).getByRole("button", { name: "Continue" }).click();
+        const account = app(ada).locator("[data-docode-sign-in='standin']");
+        await account.waitFor({ timeout: 30_000 });
+        await app(ada).getByText("Signed in by Ada", { exact: false }).first().waitFor();
+        await shot(ada, "/tmp/bbn-models-3-signed-in.png");
 
-      // Back in the app, without a reload: the composer offers the account's model.
-      await app(ada).getByRole("button", { name: "Back", exact: true }).click();
-      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await app(ada).locator("[data-chat-provider-model-picker]").first().click();
-      const offered = app(ada).getByRole("option", { name: /Stand-in Big/ });
-      await offered.waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbn-models-4-picker.png");
-      await offered.click();
-      await send(ada, "Hello, stand-in");
-      await expect
-        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      const address = ada.page.url();
-      await showsTimes(ada, STAND_IN_ANSWER, 1);
-      await idle(ada);
-      expect(standIn!.completions).toContain("stand-in-access");
+        // Back in the app, without a reload: the composer offers the account's model.
+        await app(ada).getByRole("button", { name: "Back", exact: true }).click();
+        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await app(ada).locator("[data-chat-provider-model-picker]").first().click();
+        const offered = app(ada).getByRole("option", { name: /Stand-in Big/ });
+        await offered.waitFor({ timeout: 30_000 });
+        await shot(ada, "/tmp/bbn-models-4-picker.png");
+        await offered.click();
+        await send(ada, "Hello, stand-in");
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+        const address = ada.page.url();
+        await showsTimes(ada, STAND_IN_ANSWER, 1);
+        await idle(ada);
+        expect(standIn!.completions).toContain("stand-in-access");
 
-      // Bea reads it, and is not offered Ada's own account in it.
-      await quiet(bea);
-      await bea.page.goto(address);
-      await app(bea).locator("[data-people-read-only='true']").waitFor({ timeout: 30_000 });
-      await showsTimes(bea, STAND_IN_ANSWER, 1);
+        // Bea reads it, and is not offered Ada's own account in it.
+        await beforeLeaving(bea);
+        await bea.page.goto(address);
+        await app(bea).locator("[data-people-read-only='true']").waitFor({ timeout: 30_000 });
+        await showsTimes(bea, STAND_IN_ANSWER, 1);
 
-      // Ada signs the workspace in with a key, on its own Models page: a thread of Bea's runs
-      // on it.
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/workspace-models`);
-      await app(ada).getByRole("button", { name: "Use a key for Stand-in" }).click({
-        timeout: 30_000,
-      });
-      await app(ada).getByLabel("API key").fill(STAND_IN_KEY);
-      await app(ada).getByRole("button", { name: "Save key" }).click();
-      await app(ada).locator("[data-docode-sign-in='standin']").waitFor({ timeout: 30_000 });
-      await quiet(bea);
-      await bea.page.goto(`${platform.url}/a/do-code/`);
-      await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await app(bea).locator("[data-chat-provider-model-picker]").first().click();
-      await app(bea)
-        .getByRole("option", { name: /Stand-in Big/ })
-        .click({ timeout: 30_000 });
-      await send(bea, "Hello from Bea, on the stand-in");
-      await showsTimes(bea, STAND_IN_ANSWER, 1);
-      await idle(bea);
-      expect(standIn!.completions.at(-1)).toBe(STAND_IN_KEY);
-    });
+        // Ada signs the workspace in with a key, on its own Models page: a thread of Bea's runs
+        // on it.
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/workspace-models`);
+        await app(ada).getByRole("button", { name: "Use a key for Stand-in" }).click({
+          timeout: 30_000,
+        });
+        await app(ada).getByLabel("API key").fill(STAND_IN_KEY);
+        await app(ada).getByRole("button", { name: "Save key" }).click();
+        await app(ada).locator("[data-docode-sign-in='standin']").waitFor({ timeout: 30_000 });
+        await beforeLeaving(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/`);
+        await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+        await app(bea).locator("[data-chat-provider-model-picker]").first().click();
+        await app(bea)
+          .getByRole("option", { name: /Stand-in Big/ })
+          .click({ timeout: 30_000 });
+        await send(bea, "Hello from Bea, on the stand-in");
+        await showsTimes(bea, STAND_IN_ANSWER, 1);
+        await idle(bea);
+        expect(standIn!.completions.at(-1)).toBe(STAND_IN_KEY);
+      },
+    );
 
     test("drew nothing in blue, on any screen looked at", () => {
       expect(bluesSeen).toEqual([]);
@@ -2355,6 +2403,7 @@ export function joinSuite(engine: Engine) {
     afterAll(async () => {
       await browser?.close();
       await platform?.stop();
+      await standIn?.close();
     });
   });
 }

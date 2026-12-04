@@ -13,7 +13,12 @@ import { engines } from "../../../../../platform/test/engines.ts";
 export default defineConfig({
   test: {
     root: import.meta.dirname,
-    include: ["inbox.test.ts", ...engines.map((engine) => `join-${engine}.test.ts`)],
+    include: [
+      "inbox.test.ts",
+      ...(engines.length === 1 && engines[0] === "chromium" && process.env.BB_BOX_EXTENDED !== "1"
+        ? ["blocking-*.test.ts"]
+        : engines.map((engine) => `join-${engine}.test.ts`)),
+    ],
     environment: "node",
     testTimeout: 180_000,
     hookTimeout: 180_000,
