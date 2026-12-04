@@ -58,5 +58,19 @@ export function sidebarLineItems<Thread>(input: {
   });
 }
 
-/** Whether a machine, by its name, is a sandbox the app started and not somebody's computer. */
-export const isSandboxName = (machine: string): boolean => /^sandbox\b/iu.test(machine);
+/**
+ * What a line shows at its end: what the thread waits on a person for, or that it failed; else,
+ * at rest, the computer it works on. Every place in bb box is somebody's computer, whatever it
+ * is called: the app starts no sandboxes.
+ */
+export type SidebarLineEnd = "approval" | "input" | "failed" | "computer" | null;
+
+export function sidebarLineEnd(
+  status: SidebarThreadStatus | null,
+  machine: string | null,
+): SidebarLineEnd {
+  if (status === "approval" || status === "input") return status;
+  if (status === "failed" || status === "limited") return "failed";
+  if (machine === null || status === "working" || status === "waiting") return null;
+  return "computer";
+}

@@ -14,7 +14,6 @@ import { typedSecrets } from "../docode/secrets/secretRequestModel";
 import { requestAnswers } from "../../state/threadCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { WorkLogRow } from "./WorkLog";
 
@@ -43,7 +42,7 @@ export function SecretRequestCard(props: {
         icon={<Icon className="size-3.5 text-icon-muted" aria-hidden />}
         label={
           <>
-            {names.join(", ") || "Secret"} ·{" "}
+            {names.join(", ") || "Secret"}:{" "}
             {readOnly
               ? "Waiting for someone who can write in this thread"
               : display.kind === "pending"
@@ -54,18 +53,12 @@ export function SecretRequestCard(props: {
       />
     );
   }
-  // Only the owner's are kept: a thread not listed yet is the signed-in person's own.
-  const thread = people.threads.get(threadId);
-  const owner =
-    thread === undefined ||
-    (people.me !== undefined && people.me !== null && thread.ownerId === people.me.id);
-  return <SecretRequestForm item={item} names={names} offerKeep={owner && item.keep} />;
+  return <SecretRequestForm item={item} names={names} />;
 }
 
 function SecretRequestForm(props: {
   readonly item: SecretRequestItem;
   readonly names: ReadonlyArray<string>;
-  readonly offerKeep: boolean;
 }) {
   const { item, names } = props;
   const formId = useId();
@@ -78,7 +71,6 @@ function SecretRequestForm(props: {
     reportDefect: false,
   });
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const [keep, setKeep] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enter then a click can both run before a re-render; this guard is synchronous.
@@ -97,7 +89,10 @@ function SecretRequestForm(props: {
           : ({
               type: "save",
               values,
-              ...(props.offerKeep ? { keep } : {}),
+              // do-code: not kept in the person's credentials. What is kept there is given only
+              // to a computer that starts empty, and bb box has none: threads work on people's
+              // own computers, which have their owners' own logins. Kept, it would do nothing.
+              keep: false,
             } as const),
     };
     inFlight.current = true;
@@ -180,15 +175,6 @@ function SecretRequestForm(props: {
           />
         ))}
       </div>
-      {props.offerKeep ? (
-        <CheckboxInput
-          label="Keep in my credentials"
-          description="Given to my sandboxes from now on"
-          value={keep}
-          isDisabled={submitting}
-          onChange={(checked) => setKeep(checked)}
-        />
-      ) : null}
       {error !== null ? (
         <p id={errorId} role="alert" className="text-xs text-destructive-foreground">
           {error}

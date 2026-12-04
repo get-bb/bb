@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { SidebarSection, SidebarThreadStatus } from "./components/Sidebar.logic";
-import { isSandboxName, sidebarLineGroup, sidebarLineItems } from "./doCodeSidebarLines";
+import { sidebarLineEnd, sidebarLineGroup, sidebarLineItems } from "./doCodeSidebarLines";
 
 describe("sidebarLineGroup", () => {
   it("lists what waits on a person first, then what is at work, then the rest", () => {
@@ -58,11 +58,21 @@ describe("sidebarLineItems", () => {
   });
 });
 
-describe("isSandboxName", () => {
-  it("tells a sandbox the app started from somebody's computer by its name", () => {
-    expect(isSandboxName("sandbox")).toBe(true);
-    expect(isSandboxName("Sandbox-7f3a")).toBe(true);
-    expect(isSandboxName("bee")).toBe(false);
-    expect(isSandboxName("sandboxer")).toBe(false);
+describe("sidebarLineEnd", () => {
+  it("ends a line at rest with the computer it works on, whatever the computer is called", () => {
+    expect(sidebarLineEnd("ready", "bee")).toBe("computer");
+    // bb box starts no sandboxes: a computer a person called "sandbox" is a computer.
+    expect(sidebarLineEnd("ready", "sandbox")).toBe("computer");
+    expect(sidebarLineEnd("ready", "Sandbox-7f3a")).toBe("computer");
+    expect(sidebarLineEnd("ready", null)).toBeNull();
+  });
+
+  it("says what the thread waits on a person for, or that it failed, before where it works", () => {
+    expect(sidebarLineEnd("approval", "bee")).toBe("approval");
+    expect(sidebarLineEnd("input", null)).toBe("input");
+    expect(sidebarLineEnd("failed", "bee")).toBe("failed");
+    expect(sidebarLineEnd("limited", "bee")).toBe("failed");
+    expect(sidebarLineEnd("working", "bee")).toBeNull();
+    expect(sidebarLineEnd("waiting", "bee")).toBeNull();
   });
 });
