@@ -28,8 +28,11 @@ import { CannotStart } from "./errors.ts";
 import { privateDir, privateFiles } from "./files.ts";
 import { Settings } from "./settings.ts";
 
-// supervise.js beside a built main.js (the package), supervise.ts in the repository.
-const supervisor = fileURLToPath(
+/**
+ * supervise.js beside a built main.js (the package), supervise.ts in the repository. It runs
+ * builds' commands too (builds.ts).
+ */
+export const supervisor = fileURLToPath(
   new URL(
     import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts",
     import.meta.url,

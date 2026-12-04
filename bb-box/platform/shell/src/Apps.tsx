@@ -80,6 +80,9 @@ const together = (names: ReadonlyArray<string>) =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
+/** How many of its last lines a build under way shows on the page. */
+const shownLines = 8;
+
 /** What is under way on an app, said in its row while its buttons wait. */
 type Doing = "Going live" | "Removing" | "Installing" | "Deleting data";
 
@@ -514,31 +517,53 @@ function AppIcon({
   );
 }
 
-/** What a process printed, behind a disclosure. */
-function Printed({ output }: { output: string }) {
+/** Scrolls what was printed to its end, as it is drawn: the last lines say what went wrong. */
+const atEnd = (pre: HTMLPreElement | null) => {
+  if (pre !== null) pre.scrollTop = pre.scrollHeight;
+};
+
+/** What a process printed, behind a disclosure (open from the start when `open`). */
+function Printed({
+  output,
+  words = "What it printed",
+  open = false,
+}: {
+  output: string;
+  words?: string;
+  open?: boolean;
+}) {
   return (
     <span className="apps-printed">
       <Collapsible
         trigger={
           <Text type="supporting" color="secondary">
-            What it printed
+            {words}
           </Text>
         }
-        defaultIsOpen={false}
+        defaultIsOpen={open}
       >
-        <pre>{output}</pre>
+        <pre ref={atEnd}>{output}</pre>
       </Collapsible>
     </span>
   );
 }
 
-/** A refusal from the platform: its sentence, and what was printed behind a disclosure. */
-function RefusalWithOutput({ text }: { text: string }) {
+/**
+ * A refusal from the platform: its sentence, and what was printed behind a disclosure, open
+ * from the start when `open` (an upload's own refusal: what failed is what is wanted).
+ */
+function RefusalWithOutput({
+  text,
+  open = false,
+}: {
+  text: string;
+  open?: boolean;
+}) {
   const { sentence, output } = splitOutput(text);
   return (
     <span className="apps-refused">
       <Refusal inline>{sentence}</Refusal>
-      {output !== undefined && <Printed output={output} />}
+      {output !== undefined && <Printed output={output} open={open} />}
     </span>
   );
 }
@@ -586,6 +611,7 @@ function Versions({
                 <>
                   {live && <Mark tone="success">Live</Mark>}
                   {going && <Mark>Going live</Mark>}
+                  {version.state === "building" && <Mark>Building</Mark>}
                   {version.state === "refused" && (
                     <Mark tone="error">Refused</Mark>
                   )}
@@ -596,6 +622,12 @@ function Versions({
                 <Line>{capital(cameFrom(version))}</Line>,
                 version.state === "refused" && version.output !== undefined ? (
                   <RefusalWithOutput text={version.output} />
+                ) : null,
+                version.build !== undefined ? (
+                  <Printed
+                    output={version.build}
+                    words="What its build printed"
+                  />
                 ) : null,
                 said?.version === version.n ? (
                   said.refused ? (
@@ -644,21 +676,40 @@ function Upload({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState<string | undefined>(undefined);
+  /** While it is built: what the platform said it builds, and the last lines the build printed. */
+  const [building, setBuilding] = useState<
+    { title: string; lines: ReadonlyArray<string> } | undefined
+  >(undefined);
   const [answer, setAnswer] = useState<
-    { text: string; refused: boolean } | undefined
+    { text: string; refused: boolean; built?: boolean } | undefined
   >(undefined);
 
   const send = async (file: File) => {
     setSending(file.name);
+    setBuilding(undefined);
     setAnswer(undefined);
     try {
-      const done = await api.install(file);
+      const done = await api.install(file, (line) =>
+        setBuilding((before) =>
+          before === undefined || /^Building .* version \d+\.$/.test(line)
+            ? { title: line, lines: [] }
+            : { ...before, lines: [...before.lines, line].slice(-shownLines) },
+        ),
+      );
       setAnswer({ text: done.message, refused: false });
     } catch (failure) {
       onFailure(failure);
-      setAnswer({ text: messageOf(failure), refused: true });
+      setAnswer({
+        text: messageOf(failure),
+        refused: true,
+        // A build that failed shows the end of what it printed at once: that is the answer.
+        built:
+          failure instanceof CallFailed &&
+          failure.refusal["name"] === "BuildFailed",
+      });
     } finally {
       setSending(undefined);
+      setBuilding(undefined);
       await onDone();
     }
   };
@@ -667,7 +718,7 @@ function Upload({
     <Group title="Install">
       <Row
         title="Upload an app"
-        description="A .tgz of an app's folder, as npm pack makes it. It goes live once it starts."
+        description="A .tgz of an app's folder, as npm pack makes it. It is built here if its app.json says how, and goes live once it starts."
         end={
           <>
             <input
@@ -691,7 +742,7 @@ function Upload({
           </>
         }
       />
-      {sending !== undefined && (
+      {sending !== undefined && building === undefined && (
         <UnderRow>
           <Text as="p" type="body" color="secondary">
             Installing {sending}. An app with a backend can take up to 30
@@ -699,10 +750,23 @@ function Upload({
           </Text>
         </UnderRow>
       )}
+      {sending !== undefined && building !== undefined && (
+        <UnderRow>
+          <span className="apps-building" data-upload-building="">
+            <Text as="p" type="body" color="secondary" role="status">
+              {building.title.replace(/\.$/, "")} from {sending}. It goes live
+              once it is built and starts.
+            </Text>
+            {building.lines.length > 0 && (
+              <pre>{building.lines.join("\n")}</pre>
+            )}
+          </span>
+        </UnderRow>
+      )}
       {answer !== undefined && (
         <UnderRow>
           {answer.refused ? (
-            <RefusalWithOutput text={answer.text} />
+            <RefusalWithOutput text={answer.text} open={answer.built} />
           ) : (
             <Text as="p" type="body" role="status">
               {answer.text}

@@ -3,8 +3,8 @@
 How a workspace's set of apps changes while the platform runs: installing an
 app, replacing it with a new version, going back to an older one, and removing
 it. This is the first of the large pieces in [what-is-left.md](what-is-left.md).
-Written 2026-12-04. Step 1 is built (below, with what was decided as it was
-built); the later steps are the plan.
+Written 2026-12-04. Steps 1 and 2 and the builds of step 3 are built (below,
+with what was decided as they were built); the rest is the plan.
 
 The earlier box prototype (`~/projects/box`, `docs/shape.md` there, idea 5) is
 the reference: every app a git repository on the server, a push built before
@@ -95,7 +95,9 @@ One operation takes a folder (packed as a `.tgz`) and makes it a version:
    memory: a large app costs disk, not memory. A disk that fills, or an upload
    that stops arriving (nothing for 30 seconds; there is no limit on how long
    the whole takes), is one sentence, and the half-written folder is removed.
-2. **Build**, if the manifest has build commands (step 3).
+2. **Build**, if the manifest has build commands (step 3, "Builds", built):
+   in the version's own folder, before anything the build may make is
+   looked at.
 3. **Check** the manifest and the catalog, by the rules of protocol page 1.
 4. **Check it against the workspace:**
    - its API's name is not served by another app;
@@ -371,7 +373,8 @@ The survey behind this is kept outside the repository
     another computer, can change an app it did not write. Only the owner
     pushes and clones, for now. What is pushed is what runs: nothing is built
     on the server until step 3, so an app with dependencies carries them or
-    has none, as the starter has none. This is the way the skill teaches an
+    has none, as the starter has none. (Step 3's builds are now built: an
+    app whose `app.json` has `build` is built on the server.) This is the way the skill teaches an
     agent to deploy; the raw route that takes a `.tgz` stays, under the Apps
     page's upload and for a computer without git.
 
@@ -533,7 +536,9 @@ Decided as it was built:
   started, for a push and an upload alike (the same files get the same
   answer): a version with a backend whose `package.json` names
   `dependencies` and has no `node_modules`. What only a page's build needs
-  belongs in `devDependencies`.
+  belongs in `devDependencies`. (Since step 3's builds, the sentence says to
+  add `"build": ["npm install"]`, and a version with `build` is checked after
+  it.)
 - **Install again** of a removed app with no version that came with bb box
   installs the tip of `main` of its repository, as a push of it would (a new
   version, `source` `git`).
@@ -599,12 +604,118 @@ Decided as it was built:
   repository does not carry `node_modules` (today such a push is refused,
   with a sentence, before anything starts). The manifest gains build commands. A folder that has them is
   built on the server before it is checked, with the output kept and shown.
-  The server then needs Node and a package manager, as box did.
+  The server then needs Node and a package manager, as box did. **Built**,
+  below.
 - **A command on the server's own machine:** `bb-box install <folder>` (and
   `apps`, `remove`). It reaches the running platform through a door in the
   data folder, so it needs no token: whoever can read that folder can already
   read the signing key.
 - (Upload on the Apps page moved to step 2, piece 10, and is built.)
+
+**Built: builds** (`platform/src/builds.ts` runs one, `platform/src/installs.ts`
+says when, `buildEnvironment` in `platform/src/environment.ts` is what it is
+given; protocol page 1, "Building on the box", has the contract, and page 2
+the refusal `BuildFailed` and what a push says). `app.json`'s `build` is a
+list of command lines, run in turn in the version's own folder, each by the
+shell under supervise.ts as a backend is. Every way an app arrives goes
+through it: a push, an upload on the Apps page, the raw route `/install`, and
+install again from the repository. An install now goes: unpack; read
+`app.json` (every rule but those that look at what a build may make: the
+frontend's `index.html`, the icon, the catalog's file); for a push, the id
+against the repository; a digest of what was sent; the app's turn; the same
+files as the live version are "already live" and nothing is built; a new
+number, the files moved to `<data>/versions/<id>/<n>/` and the version
+recorded `building`; the build; the folder read whole and
+`dependenciesMissing`; the workspace's turn; the checks against the
+workspace; going live. An app with no `build` installs as before.
+
+Decided as it was built:
+
+- **Built where it runs, recorded as it begins.** A build may write its
+  folder's path into what it makes, so it runs in the version's own folder
+  and that folder never moves. The version takes its number when its build
+  begins and is listed `building` (a new state in the list of apps): a build
+  that fails, runs out of time or is stopped, and a version its build left
+  unfit (no `index.html`, no `node_modules`), is recorded refused as a
+  version that did not start is, its number used and its files deleted. What
+  it printed is kept with it (`build` in the list: the last 64 KB), and its
+  record says only why, since `build` has the rest; the refusal sent carries
+  the last 40 lines.
+- **The digest is of what was sent,** before the build: the same commit
+  pushed again is already live, and nothing is built.
+- **Turns.** One install of an app at a time, from its build to its going
+  live: a second install of the same app (an upload while a push builds,
+  say) waits, and is told "Another install of Jot is under way: this one
+  waits its turn." Builds of different apps run together; only going live
+  takes the workspace's one turn, as every change does, so a build of ten
+  minutes never holds up a removal or going back. Two pushes to one
+  repository already took their turn (piece 11).
+- **A build whose asker goes away is called off:** the pusher's Ctrl-C, a
+  dropped connection, a page closed during its upload. It is stopped with
+  every process it started, and the version is recorded refused ("whoever
+  sent it went away first"). Once its going live has begun it runs to its end,
+  as any change does. A push whose pusher went away is not accepted by git,
+  so a version made live anyway would leave `main` behind what is live.
+- **The platform stopping** stops every build as its front door begins to
+  close (before the drain, which would wait for the build's answer): the
+  install is refused "bb box was stopping." A platform that died is found out
+  at its next start: a version still `building` is recorded refused ("bb box
+  stopped while it was being built.") and its folder deleted. Its supervisor
+  ends the build's processes when the platform dies, `kill -9` included.
+- **The time:** ten minutes for every command of a build together
+  (`BB_BOX_BUILD_SECONDS`), then it is stopped (`SIGTERM` to its process
+  group, `SIGKILL` two seconds later) and refused.
+- **What it prints** is passed on line by line as it comes, after a line
+  `$ <command>` for each command, with colours and a progress bar's redraws
+  taken out, blank lines left out, and a line longer than 2,000 characters
+  cut. The platform's own output has each line too, as `[<id> build] ...`.
+- **To a push,** as `remote:` lines as it prints them, framed by `Building
+Jot version 3.` and `Jot version 3 is built.`, before the sentence a push
+  ended with before. While a build prints nothing, git's own keepalive
+  (`receive.keepAlive`, set to 5 seconds) goes out on the push's answer, and
+  no deadline of the platform's applies to that answer: tested through a
+  proxy that cuts a connection silent for 7 seconds, which a build silent for
+  15 seconds gets through only with the keepalive.
+- **To an upload on the Apps page:** the shell's route answers as lines when
+  asked (`Accept: application/x-ndjson`): `{ "say" }` for each line, then
+  `{ "done" }` or `{ "status", "error" }`. The page says "Building Jot version
+  3 from jot.tgz. It goes live once it is built and starts.", with the last
+  eight lines under it as they come; a build that failed shows its sentence
+  with the end of what it printed opened. Under Versions, a version that was
+  built has "What its build printed", and one being built the mark Building.
+- **Over the raw route and `app.bb.box`'s operations** (so over MCP), the
+  answer comes once the version is live, and a refusal (`BuildFailed`, 422)
+  carries the end of what was printed. Nothing is sent while it builds, so a
+  proxy with little patience for a silent connection may cut such a call,
+  which calls the build off: git is the way that keeps talking.
+- **npm is the one beside the Node the platform runs on,** first on `PATH`.
+  If there is none, a build that calls `npm` or `npx` is refused with one
+  sentence before anything runs. The package's run (`npx bb-box`) has the npm
+  of the Node that runs it (`package/test`).
+- **An app that comes with bb box is never built:** it runs in place, and is
+  built when the package is.
+
+**Accepted knowingly:**
+
+- **A build is not a sandbox.** It runs as the platform's user, and can read
+  whatever the app's backend could: the data folder, the platform's signing
+  key, every app's data. Its environment holds none of the platform's
+  variables and no token, but the files are there. Only the owner installs,
+  and installing was already trusting the app's code; a build adds that the
+  install scripts of the app's dependencies run too.
+- **Disk.** Each version keeps its own `node_modules` (often tens to hundreds
+  of MB), and nothing is shared between versions. The live version and the
+  four newest others are kept, as before, so an app may hold five copies;
+  removing it deletes them all. npm's cache (`<data>/builds/cache`) grows
+  with every package installed and is never pruned; deleting it is safe.
+- **The network.** A build reaches whatever the registry and the machine's
+  proxies allow it to.
+- **Removing an app while it builds** leaves the build alone: once built, it
+  goes live as an install of a removed app does. Not tested.
+
+**What the server now needs:** Node with its npm beside it, as Node is
+installed; the network to the registry the builds use (another is set in
+`<data>/builds/home/.npmrc`); and git 2.11 or later for pushes, as before.
 
 ### Step 4: box's way, and callers outside the box
 

@@ -32,9 +32,13 @@ settle first.
    that deploys is built (step 2, pieces 6, 7 and 9): a thread's commands are
    given the box's address and a token for the thread's person, a thread
    pushes an app with plain git, and every thread has the box's MCP tools to
-   find the app's API and call it. Not built: builds on the server and a
-   command (step 3), previews, a repository for an uploaded app, and who but
-   the owner may clone (step 4). This is what
+   find the app's API and call it. Builds on the server are built (step 3):
+   an app's `app.json` says how it is built, and a push, an upload or the raw
+   route builds it in the new version's folder before it is checked and
+   started, with the output shown to whoever waits and kept with the version.
+   Not built: a command on the server's machine (step 3), previews, a
+   repository for an uploaded app, and who but the owner may clone (step 4);
+   a sandbox for builds, and pruning npm's cache. This is what
    makes it a platform and not one product. The plan, and what of it is built,
    is in [installing-apps.md](installing-apps.md).
 2. **Callers that are not a browser.** No command line and no webhooks in. A

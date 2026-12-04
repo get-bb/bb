@@ -18,7 +18,9 @@ package.json                says the .js files are modules; there is nothing to 
 ```
 
 There is no build step and nothing to install. The platform runs `node server.js` in this folder
-with its own Node 24, and serves `public/` as it is. Anything in a `vendor/` folder is bb box's:
+with its own Node 24, and serves `public/` as it is. To add one, `build` in `app.json` (the
+box's guide, "Dependencies and builds"): `"build": ["npm install"]` installs `dependencies` on
+the box when it installs the app. Anything in a `vendor/` folder is bb box's:
 do not edit it; replace it with a newer copy.
 
 ## First, rename it
@@ -57,9 +59,9 @@ A permission bundle is held by every member (`"grantedTo": "member"`) or only by
 
 Keep everything in `BB_DATA_DIR`, a folder of the app's own that survives restarts and new
 versions; never in this folder, which a new version replaces. The starter keeps one JSON file.
-For more, Node's own SQLite: `import { DatabaseSync } from "node:sqlite"`. A dependency must be
-plain JavaScript inside this folder: nothing is installed on the box, and native modules are
-not allowed.
+For more, Node's own SQLite: `import { DatabaseSync } from "node:sqlite"`. A dependency is
+installed by the box when `app.json` has `"build": ["npm install"]`; plain JavaScript is
+safest.
 
 ## The page
 

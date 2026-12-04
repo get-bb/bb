@@ -94,6 +94,12 @@ export interface AppFolder {
   /** The catalog's file, when there is one. */
   readonly apiFile: string | undefined;
   readonly uses: ReadonlyArray<string>;
+  /**
+   * How the box builds a version before it is checked and started (docs/protocol/1-manifest.md,
+   * `build`): command lines run in turn in the version's folder. Empty when there is nothing to
+   * build.
+   */
+  readonly build: ReadonlyArray<string>;
 }
 
 /** An app as the workspace runs it: the folder of its live version, and that version's number. */
@@ -224,6 +230,9 @@ export const usableServers = (app: AppFolder, all: ReadonlyArray<App>) =>
     (server) => server.api !== undefined && mayUseApi(app, server.api.name),
   );
 
+/** The most command lines a manifest's `build` may have. */
+export const maxBuildCommands = 20;
+
 /** The largest input an operation may declare (`maxInputBytes`). */
 export const maxInputCap = 2 * 1024 * 1024;
 
@@ -274,13 +283,38 @@ export const loadApps = (appsDir: string) => {
   return { apps, refused };
 };
 
+/** What of an app's `app.json` is read before its build: enough to know which app it is and how. */
+export interface ManifestHead {
+  readonly id: string;
+  readonly name: string;
+  readonly build: ReadonlyArray<string>;
+}
+
+/**
+ * An app's `app.json`, read and checked before its build (docs/installing-apps.md, "Builds"):
+ * every rule of the manifest but those that look at files the build may make (the frontend's
+ * `index.html`, the icon, the catalog's file). The sentence that refuses it, or undefined for a
+ * folder with no `app.json`.
+ */
+export const readManifest = (
+  dir: string,
+  from: string,
+): ManifestHead | string | undefined => {
+  const loaded = loadApp(dir, from, false);
+  return typeof loaded === "object"
+    ? { id: loaded.id, name: loaded.name, build: loaded.build }
+    : loaded;
+};
+
 /**
  * One app's folder, read and checked; or the sentence that refuses it, naming the file as a path
- * from `from`; or undefined for a folder with no `app.json` (not an app).
+ * from `from`; or undefined for a folder with no `app.json` (not an app). With `files` false,
+ * what the build may make is not looked at (`readManifest`), and the answer has no catalog.
  */
 export const loadApp = (
   dir: string,
   from: string,
+  files = true,
 ): AppFolder | string | undefined => {
   const shown = (file: string) => relative(from, file) || ".";
   let file = join(dir, "app.json");
@@ -302,6 +336,7 @@ export const loadApp = (
       dir,
       realDir,
       (problem) => new Bad(`${shown(file)}: ${problem}`),
+      files,
     );
     let api: Catalog | undefined;
     let apiFile: string | undefined;
@@ -311,6 +346,7 @@ export const loadApp = (
         throw new Bad(
           `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
         );
+      if (!files) return { ...app, api: undefined, apiFile };
       api = checkCatalog(
         readJson(realDir, file, shown),
         (problem) => new Bad(`${shown(file)}: ${problem}`),
@@ -401,6 +437,7 @@ const checkManifest = (
   dir: string,
   realDir: string,
   bad: (p: string) => Bad,
+  files: boolean,
 ) => {
   if (typeof m["id"] !== "string" || !appId.test(m["id"])) {
     throw bad(`"id" must be lowercase letters, digits and "-".`);
@@ -456,9 +493,12 @@ const checkManifest = (
     if (!isInside(dir, frontend))
       throw bad(`"frontend.dir" must be a folder inside the app's folder.`);
     const index = join(frontend, "index.html");
-    if (!existsSync(index) || !isInside(realDir, realpathSync(index))) {
+    if (
+      files &&
+      (!existsSync(index) || !isInside(realDir, realpathSync(index)))
+    ) {
       throw bad(
-        `"frontend.dir" (${m["frontend"]["dir"]}) has no index.html. Build the frontend first.`,
+        `"frontend.dir" (${m["frontend"]["dir"]}) has no index.html. Build the frontend first, or have the box build it ("build").`,
       );
     }
   }
@@ -480,7 +520,13 @@ const checkManifest = (
   };
   let icon: string | undefined;
   if (m["icon"] !== undefined) {
-    icon = svgFile(m["icon"]);
+    icon = files
+      ? svgFile(m["icon"])
+      : typeof m["icon"] === "string" &&
+          m["icon"].toLowerCase().endsWith(".svg") &&
+          isInside(dir, resolve(dir, m["icon"]))
+        ? resolve(dir, m["icon"])
+        : undefined;
     if (icon === undefined) {
       throw bad(
         `"icon" must be the path of an SVG file inside the app's folder.`,
@@ -504,6 +550,21 @@ const checkManifest = (
       `"uses" must be a list of API names like "app.bb.hello", or "*" for every public API in the workspace.`,
     );
   }
+  const build = m["build"] ?? [];
+  if (
+    !Array.isArray(build) ||
+    build.length > maxBuildCommands ||
+    !build.every(
+      (command) =>
+        typeof command === "string" &&
+        command.trim() !== "" &&
+        !command.includes("\n"),
+    )
+  ) {
+    throw bad(
+      `"build" must be a list of command lines, at most ${maxBuildCommands}, each run in turn in the app's folder: ["npm ci", "npm run build"].`,
+    );
+  }
   return {
     id: m["id"],
     name: m["name"],
@@ -513,6 +574,7 @@ const checkManifest = (
     frontend,
     icon,
     uses: uses as string[],
+    build: build as string[],
   };
 };
 
@@ -734,6 +796,7 @@ export const platformApp: App = (() => {
     api,
     apiFile: undefined,
     uses: [],
+    build: [],
     version: 1,
   };
 })();

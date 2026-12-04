@@ -21,7 +21,11 @@
  * the loopback address, with the push's own secret); the platform reads the commit's files with
  * `git archive` and installs them through the installer (installs.ts) as an upload of the same
  * files, as the pusher. The hook prints what the platform answers, which git shows as `remote:`
- * lines, and accepts the push only if that version went live.
+ * lines, and accepts the push only if that version went live. A version that is built
+ * (builds.ts) says what its build prints as it prints it, so the pusher sees the build as it
+ * runs; while it prints nothing, git itself sends a keepalive every few seconds
+ * (`receive.keepAlive`), so that nothing between the pusher and the box takes the push for dead
+ * during minutes of npm.
  *
  * Bodies are streamed both ways, with no limit of size; a push's body is cut off only when
  * nothing of it arrives for 30 seconds (live/front.ts). Two pushes to one repository take their
@@ -429,6 +433,10 @@ export class GitDoor extends Context.Service<GitDoor, GitDoorShape>()(
               "http.receivepack=true",
               "-c",
               "http.uploadpack=true",
+              // While the hook prints nothing (a build in a quiet minute), git sends a keepalive
+              // this often, so that no proxy and no client gives up on a silent connection.
+              "-c",
+              "receive.keepAlive=5",
               "http-backend",
             ],
             { env, stdio: ["pipe", "pipe", "pipe"] },
@@ -654,6 +662,8 @@ export class GitDoor extends Context.Service<GitDoor, GitDoorShape>()(
             commitArchive(dataDir, push.repo, main.new, objects),
             { id: push.caller.member.id, role: push.caller.member.role },
             { source: "git", commit: main.new, repository: push.id },
+            // A build's lines, as it prints them.
+            tell,
           ),
           { signal: push.stop.signal },
         );

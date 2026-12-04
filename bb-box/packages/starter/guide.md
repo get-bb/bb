@@ -40,7 +40,32 @@ public/         the page: static files with an index.html
 - `backend.start`: run in the app's folder, with the box's own Node first on `PATH`.
 - `frontend.dir`: a folder with an `index.html`. An app may have only a backend or only a page.
 - `uses`: the APIs of other apps this app calls (below). Its own API needs no entry.
-- Optional: `icon` (an SVG file in the folder, for the rail).
+- Optional: `icon` (an SVG file in the folder, for the rail), and `build` (below).
+
+## Dependencies and builds
+
+The box can build an app when it installs it: `build` in `app.json` is a list of command lines,
+run in turn in the new version's folder, before the box checks it and starts it. With a backend
+that has dependencies (a `package-lock.json` makes it `npm ci`):
+
+```json
+"build": ["npm install"]
+```
+
+With a page made by a bundler, as well (`npm ci` installs `devDependencies`; `dist/` is what
+`frontend.dir` names, and is made here, not pushed):
+
+```json
+"build": ["npm ci", "npm run build"]
+```
+
+The commands run by the shell, with the box's Node and the npm beside it first on `PATH`, and an
+environment of their own: none of the box's variables, no token. They have ten minutes in all.
+What they print is shown as they print it (on a push, as `remote:` lines), and kept with the
+version. If one fails, the version is refused with the end of what it printed, and the version
+before stays live. Going back to an older version runs what was built then. Native modules
+build only if the box's machine has what they need; plain JavaScript is safest. Without `build`,
+what is sent is what runs: nothing is installed.
 
 ## Start from the starter
 
@@ -106,8 +131,8 @@ caller (`id`, `name`, `email`, `role`), and returns the output. `throw new AppEr
 message)` answers with a declared error. The box restarts a backend that exits.
 
 Keep data in `BB_DATA_DIR`, never in the app's folder: a new version replaces the folder. Node's
-own SQLite (`node:sqlite`) is there for more than a file. Nothing is installed on the box: a
-dependency must be plain JavaScript inside the folder, and native modules are not allowed.
+own SQLite (`node:sqlite`) is there for more than a file. A dependency is installed by the
+box's build (above, `"build": ["npm install"]`), or sent inside the folder.
 
 Check that it starts before you deploy:
 
@@ -188,8 +213,10 @@ answer is in the push's output, on the lines that begin `remote:`:
 
 `id` in `app.json` must be the name in the address. Only `main` is installed: another branch or a
 tag is kept on the box, and nothing is installed from it. A forced push to `main` is a push like
-another. What is pushed is what runs: nothing is installed or built on the box, so a backend whose
-`package.json` names `dependencies` is refused unless its `node_modules` is pushed with it.
+another. Do not push `node_modules` or what a build makes: an app with `build` is built on the
+box from the commit (above, "Dependencies and builds"), and its lines come before the sentence. A
+backend whose `package.json` names `dependencies`, with no `build` and no `node_modules`, is
+refused.
 
 To change an app someone else wrote, on any computer: clone it, change it, commit, push.
 
@@ -276,7 +303,6 @@ the tools do not carry: a file's bytes, a raw route, `git push` and the install 
 
 ## Not available yet
 
-- Building on the box: deploy what runs as it is (no `npm install`, no build command).
 - Previews of a version beside the live one.
 - A starter with React and the shell's components.
 - Following a topic's live events from an agent's command.

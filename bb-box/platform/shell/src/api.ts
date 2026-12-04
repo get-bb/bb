@@ -37,9 +37,15 @@ export interface VersionInfo {
   /** The member who installed it, by id; null for one that came with bb box. */
   installedBy: string | null;
   installedAt: number;
-  state: "ready" | "refused" | "gone";
-  /** Why it was refused: the platform's sentence, then what its backend printed. */
+  /** `building`: its build is under way, and it goes live once built. */
+  state: "ready" | "building" | "refused" | "gone";
+  /**
+   * Why it was refused: the platform's sentence, then what its backend printed; for one whose
+   * build failed, the sentence alone (`build` has what it printed).
+   */
   output?: string;
+  /** For a version that was built: what its build printed, the last 64 KB of it. */
+  build?: string;
 }
 /** One app, as the owner's list of apps shows it. */
 export interface InstalledApp {
@@ -147,6 +153,57 @@ async function call<T>(
   return data as T;
 }
 
+/**
+ * An upload answered as lines (http/shell.ts): `{ say }` as it happens, then `{ done }` or a
+ * refusal (`{ status, error }`). A refusal before the archive was read is an ordinary answer.
+ */
+async function installAsLines(archive: File, heard: (line: string) => void) {
+  const response = await fetch("/shell/apps", {
+    method: "POST",
+    headers: {
+      "content-type": "application/gzip",
+      accept: "application/x-ndjson",
+    },
+    // Sent as it is: the browser reads it from the disk as it goes, never into memory.
+    body: archive,
+  });
+  if (
+    !response.ok ||
+    !(response.headers.get("content-type") ?? "").includes("x-ndjson") ||
+    response.body === null
+  ) {
+    const data = await response.json().catch(() => ({}));
+    const message =
+      data?.error?.message ?? data?.message ?? "Something went wrong.";
+    throw new CallFailed(response.status, message, data?.error ?? {});
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  let end: Record<string, any> | undefined;
+  const line = (text: string) => {
+    if (text.trim() === "") return;
+    const said = JSON.parse(text) as Record<string, any>;
+    if (typeof said["say"] === "string") heard(said["say"]);
+    else end = said;
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    rest += value;
+    for (let at = rest.indexOf("\n"); at !== -1; at = rest.indexOf("\n")) {
+      line(rest.slice(0, at));
+      rest = rest.slice(at + 1);
+    }
+  }
+  line(rest);
+  if (end?.["done"] !== undefined) return end["done"] as Done;
+  throw new CallFailed(
+    end?.["status"] ?? 500,
+    end?.["error"]?.message ?? "The answer was cut off before it ended.",
+    end?.["error"] ?? {},
+  );
+}
+
 export const api = {
   signUpState: (link: Link | undefined) =>
     call<SignUp>(
@@ -198,8 +255,12 @@ export const api = {
   /** Every app, with its versions and dependents: the owner's. */
   installed: () =>
     call<{ apps: InstalledApp[] }>("GET", "/shell/apps/installed"),
-  /** Installs a `.tgz`: a new app, or a new version of one, live. */
-  install: (archive: File) => call<Done>("POST", "/shell/apps", archive),
+  /**
+   * Installs a `.tgz`: a new app, or a new version of one, live. Asked for as lines, so that
+   * each line the platform says while it builds (`heard`) is had as it comes.
+   */
+  install: (archive: File, heard: (line: string) => void) =>
+    installAsLines(archive, heard),
   makeLive: (id: string, version: number) =>
     call<Done>("POST", `/shell/apps/${encodeURIComponent(id)}/live`, {
       version,

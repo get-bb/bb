@@ -108,8 +108,10 @@ export const schema = `
   -- Each app's versions, numbered from 1, never reused. The source is 'bb-box' (came with bb
   -- box, run in place from the apps folder), 'upload' or 'git' (unpacked to versions/<id>/<n>/;
   -- 'git' was pushed, git_commit is the commit). The state: 'ready' (its files are there),
-  -- 'refused' (it did not go live; output says why) or 'gone' (its files are deleted, or the
-  -- apps folder no longer has it). git_commit is added to an older table at start (installs.ts).
+  -- 'building' (its build is under way, builds.ts), 'refused' (it was not built or did not go
+  -- live; output says why) or 'gone' (its files are deleted, or the apps folder no longer has
+  -- it). build_output is what its build printed (the last 64 KB). git_commit and build_output
+  -- are added to an older table at start (installs.ts).
   create table if not exists versions (
     app text not null references apps (id),
     n integer not null,
@@ -120,6 +122,7 @@ export const schema = `
     digest text,
     state text not null,
     output text not null default '',
+    build_output text not null default '',
     primary key (app, n)
   );
   -- Tokens that act as a person (tokens.ts): which app asked, for which member, with which label
