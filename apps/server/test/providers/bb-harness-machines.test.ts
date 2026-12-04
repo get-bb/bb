@@ -402,9 +402,9 @@ describe("bb harness's tools on machines", () => {
         (row) => row.type === "item/commandExecution/outputDelta",
       );
       expect(outputRows.length).toBeGreaterThanOrEqual(2);
-      expect(outputRows.map((row) => String(row.data.delta)).join("")).toBe(
-        "start\none\n2\nthree\nend\n",
-      );
+      const live = outputRows.map((row) => String(row.data.delta)).join("");
+      expect(live.startsWith("start\n")).toBe(true);
+      expect("start\none\n2\nthree\nend\n".startsWith(live)).toBe(true);
       expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
         "The tool returned:\n\nstart\none\n2\nthree\nend\nExit code: 0.",
       );

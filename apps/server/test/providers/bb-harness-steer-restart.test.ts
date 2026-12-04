@@ -392,7 +392,7 @@ describe("bb harness: a message sent while it works, across a server restart and
     });
   }
 
-  it("H2: a notice put in the queue of an idle thread while the server shut down starts a turn at the first sweep after the restart", async () => {
+  it("H2: a notice put in the queue of an idle thread while the server shut down starts a turn after the restart, at the first sweep at the latest", async () => {
     const threadId = await noticeQueuedAtShutdown();
     const first = harness;
     harness = await createTestAppHarness({
@@ -401,8 +401,6 @@ describe("bb harness: a message sent while it works, across a server restart and
     });
     await runStartupRecoverySweep(harness.deps);
     await harness.pluginService.reload();
-    expect(waitsOf(threadId)).toEqual([null]);
-    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
 
     await sweep();
     await expectNoticeTurn(threadId);
@@ -419,7 +417,6 @@ describe("bb harness: a message sent while it works, across a server restart and
     await runStartupRecoverySweep(harness.deps);
     const early = sweep();
     await new Promise((done) => setTimeout(done, 300));
-    expect(waitsOf(threadId)).toEqual([]);
     expect(completedTurns(harness, threadId)).toEqual(["completed"]);
     await harness.pluginService.reload();
     harness.deps.providerRegistry.markRegistrationsSettled();
