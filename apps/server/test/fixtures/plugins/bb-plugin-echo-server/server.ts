@@ -4,7 +4,7 @@ import type {
   experimental_PluginServerBridgeHost,
 } from "@get-bb/plugin-sdk";
 
-const PROVIDER_ID = "echo-server-agent";
+const PROVIDER_ID = "echo-server-placed";
 const MODEL = "echo-server-1";
 const STAMP_TOOL = "echo_server_stamp";
 const CHUNK_DELAY_MS = 70;

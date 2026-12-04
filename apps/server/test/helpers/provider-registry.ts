@@ -356,7 +356,8 @@ export async function buildScriptedEchoProviderArtifact(): Promise<PluginHostArt
 }
 
 let scriptedEchoProviderArtifact:
-  Promise<PluginHostArtifactSnapshot> | undefined;
+  | Promise<PluginHostArtifactSnapshot>
+  | undefined;
 
 export async function registerFakeProviders(
   registry: ProviderRegistryService,

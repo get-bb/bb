@@ -165,7 +165,7 @@ export async function writeToolFixture(
       version: "0.1.0",
       bb: {
         name: "Tool fixture",
-        description: "Registers agent tools for the server agent's tests.",
+        description: "Registers agent tools for bb harness's tests.",
         branding: { icon: "Zap" },
         server: "./server.ts",
       },

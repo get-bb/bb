@@ -1,0 +1,60 @@
+# bb harness
+
+An agent harness tuned for bb, based on pi-durable
+(`@earendil-works/pi-durable`). It registers the provider `bb-harness`, shown
+as "bb harness" in the model picker.
+
+It is an early adopter feature: the plugin registers nothing until the
+`bbHarness` experiment is on (Settings → Experiments, or
+`bb settings experiment bbHarness true`). bb reloads the plugin when the
+experiment changes, so no restart is needed.
+
+## Where it runs
+
+Inside the bb server, not on a machine. A thread needs no project, no
+environment and no machine to start. The agent has no working directory, files
+or shell of its own: it reaches the machines enrolled with the server only
+through its tools (`machines`, `bash`, `read`, `write`, `edit`,
+`save_attachment`), each of which names the machine it acts on. One harness
+file, `harness.sqlite` in the plugin's data directory on the server, holds every
+thread's conversation, and a turn cut off by a server restart carries on from
+it.
+
+## Signing in
+
+Settings → Plugins → bb harness → Model sign-ins. Sign in to a model provider
+with a subscription or an API key. There is one set of sign-ins for the whole
+server, sealed in the plugin's data directory; every bb harness thread uses
+them. The models you are signed in to are the ones the model picker offers.
+
+## Tool modes
+
+The plugin setting "How the agent calls tools" (a change applies from a
+thread's next message):
+
+- Code mode only (the default): the agent writes scripts that call the tools.
+  A script can run calls together, and calls bb's SDK through `tools.bb`.
+- Code mode and direct tools: it can also call each tool directly.
+- Direct tools only: no scripts, and no `bb` tool.
+
+Tools other plugins register with `bb.agents.registerTool` are offered in every
+mode, as the plugins' `bb.agents.configure` selects them.
+
+## What lives here
+
+- `server.ts`: the plugin's server entry. It reads the experiment, then
+  registers the provider with a server bridge (`src/bridge.ts`), the sign-in
+  RPC (`src/sign-ins/`) and an AI service for thread titles
+  (`src/ai-service.ts`).
+- `host.ts`: the part that runs on a machine and carries out `bash`, `read`,
+  `write`, `edit` and `save_attachment` there.
+- `app.tsx`, `settings-section.tsx`: the Model sign-ins section of the
+  plugin's settings page.
+- `src/system-prompt.ts`: what the agent is told, one text per tool mode.
+- `src/translate.ts`: pi-durable's conversation entries become bb's thread
+  deltas.
+- `src/plugin-tools.ts`, `src/attachments.ts`, `src/code-mode.ts`,
+  `src/bb-tool.ts`, `src/skill-tool.ts`: other plugins' tools, pictures and
+  files, scripts, the bb SDK tool and skills.
+
+What is not built yet is listed in [GAPS.md](./GAPS.md).

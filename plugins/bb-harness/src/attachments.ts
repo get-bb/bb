@@ -1,0 +1,554 @@
+import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
+import type { Models } from "@earendil-works/pi-ai/models";
+import {
+  AgentDoc,
+  GenerationTask,
+  hook,
+  type ConversationId,
+  type HookRegistration,
+  type ModelRef,
+  type UserInput,
+} from "@earendil-works/pi-durable";
+import type {
+  experimental_PluginServerBridgeAttachment as Attachment,
+  experimental_PluginServerBridgeAttachmentRequest as AttachmentRequest,
+  experimental_PluginServerBridgeHost as BridgeHost,
+  experimental_PluginServerBridgeTurnStartParams as TurnStartParams,
+} from "@get-bb/plugin-sdk";
+
+export const SAVE_ATTACHMENT_TOOL = "save_attachment";
+export const PICTURE_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+export const PICTURE_MAX_BYTES = 3_538_944;
+export const PICTURES_PER_MESSAGE = 8;
+export const TEXT_FILE_MAX_BYTES = 100_000;
+
+export interface PictureLimits {
+  highBytes: number;
+  lowBytes: number;
+  highCount: number;
+  lowCount: number;
+}
+
+export const REQUEST_PICTURES: PictureLimits = {
+  highBytes: 12_000_000,
+  lowBytes: 4_000_000,
+  highCount: 80,
+  lowCount: 40,
+};
+
+const MARKER_START = "[bb picture ";
+const MARKER_END = "]";
+const HEAD_BYTES = 16;
+
+type InputItem = TurnStartParams["input"][number];
+type Block = TextContent | ImageContent;
+
+export interface PictureRef {
+  path: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface MessageWarning {
+  summary: string;
+  details: string;
+}
+
+export interface MessageOf {
+  content: UserInput;
+  warnings: MessageWarning[];
+}
+
+export interface ConversationAttachments {
+  read(
+    conversationId: ConversationId,
+    request: Omit<AttachmentRequest, "threadId">,
+  ): Promise<Attachment>;
+}
+
+export interface Attachments extends ConversationAttachments {
+  hook: HookRegistration;
+  use(host: BridgeHost): void;
+  messageFor(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
+}
+
+export function sizeText(bytes: number): string {
+  if (bytes < 1_000) {
+    return `${bytes} bytes`;
+  }
+  if (bytes < 1_000_000) {
+    return `${(bytes / 1_000).toFixed(1)} KB`;
+  }
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+function base64Length(bytes: number): number {
+  return Math.ceil(bytes / 3) * 4;
+}
+
+function startsWith(bytes: Uint8Array, prefix: readonly number[], at = 0) {
+  return prefix.every((value, index) => bytes[at + index] === value);
+}
+
+export function pictureType(bytes: Uint8Array): string | null {
+  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return "image/png";
+  }
+  if (startsWith(bytes, [0xff, 0xd8, 0xff])) {
+    return "image/jpeg";
+  }
+  if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) {
+    return "image/gif";
+  }
+  if (
+    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+export function textOf(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\u0000") ? null : text;
+  } catch {
+    return null;
+  }
+}
+
+export function markerOf(picture: PictureRef): string {
+  return `${MARKER_START}${JSON.stringify(picture)}${MARKER_END}`;
+}
+
+export function pictureOfMarker(text: string): PictureRef | null {
+  if (!text.startsWith(MARKER_START) || !text.endsWith(MARKER_END)) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(
+      text.slice(MARKER_START.length, -MARKER_END.length),
+    );
+    if (typeof parsed !== "object" || parsed === null) {
+      return null;
+    }
+    const picture = parsed as Partial<PictureRef>;
+    return typeof picture.path === "string" &&
+      typeof picture.name === "string" &&
+      typeof picture.mimeType === "string" &&
+      typeof picture.sizeBytes === "number"
+      ? (picture as PictureRef)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function onMachine(path: string): boolean {
+  return /^[\\/]|^[a-zA-Z][a-zA-Z0-9+.-]*:/u.test(path);
+}
+
+function dataUrlPicture(
+  url: string,
+): { mimeType: string; data: string } | null {
+  const match = /^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/]+=*)$/u.exec(
+    url,
+  );
+  return match?.[1] === undefined || match[2] === undefined
+    ? null
+    : { mimeType: match[1], data: match[2] };
+}
+
+export interface MessageArgs {
+  read(request: Omit<AttachmentRequest, "threadId">): Promise<Attachment>;
+  sees: boolean;
+  modelName: string;
+}
+
+export async function messageOf(
+  input: readonly InputItem[],
+  args: MessageArgs,
+): Promise<MessageOf> {
+  const text = input
+    .map((item) => (item.type === "text" ? item.text : ""))
+    .join("");
+  if (input.every((item) => item.type === "text")) {
+    return { content: text, warnings: [] };
+  }
+  const blocks: Block[] = text.length > 0 ? [{ type: "text", text }] : [];
+  const listed: string[] = [];
+  const warnings: MessageWarning[] = [];
+  let pictures = 0;
+  const notShown = (name: string, details: string, line: string): void => {
+    listed.push(line);
+    warnings.push({
+      summary: `${name} was not shown to the model`,
+      details,
+    });
+  };
+  const pictureRoom = (name: string, line: string): boolean => {
+    if (!args.sees) {
+      notShown(
+        name,
+        `${args.modelName} cannot see pictures. It was told a picture was attached.`,
+        `${line}: a picture, not shown, because the model in use cannot see pictures.`,
+      );
+      return false;
+    }
+    if (pictures >= PICTURES_PER_MESSAGE) {
+      notShown(
+        name,
+        `A message shows the model at most ${PICTURES_PER_MESSAGE} pictures.`,
+        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.`,
+      );
+      return false;
+    }
+    return true;
+  };
+  for (const item of input) {
+    if (item.type === "text") {
+      continue;
+    }
+    if (item.type === "image") {
+      const inline = dataUrlPicture(item.url);
+      if (inline === null) {
+        listed.push(
+          `A picture at ${item.url}: not shown; it was given as an address, which bb does not fetch.`,
+        );
+        continue;
+      }
+      const bytes = Math.floor((inline.data.length * 3) / 4);
+      const line = `A picture given inline (${inline.mimeType}, ${sizeText(bytes)})`;
+      if (!PICTURE_TYPES.has(inline.mimeType)) {
+        listed.push(
+          `${line}: not shown; the model is shown PNG, JPEG, GIF and WebP only.`,
+        );
+        continue;
+      }
+      if (bytes > PICTURE_MAX_BYTES) {
+        notShown(
+          "A picture",
+          `It is ${sizeText(bytes)}; the most a picture can be is ${sizeText(PICTURE_MAX_BYTES)}.`,
+          `${line}: not shown, because it is over ${sizeText(PICTURE_MAX_BYTES)}.`,
+        );
+        continue;
+      }
+      if (!pictureRoom("A picture", line)) {
+        continue;
+      }
+      pictures += 1;
+      blocks.push({ type: "image", ...inline });
+      listed.push(`${line}: shown above as a picture.`);
+      continue;
+    }
+    if (onMachine(item.path)) {
+      listed.push(
+        `${item.path}${item.hostId === undefined ? "" : ` on machine ${item.hostId}`}: a file on a machine, not attached; read it there.`,
+      );
+      continue;
+    }
+    let head: Attachment;
+    try {
+      head = await args.read({ path: item.path, length: HEAD_BYTES });
+    } catch (error) {
+      const name =
+        item.type === "localFile" ? (item.name ?? item.path) : item.path;
+      notShown(
+        name,
+        `bb could not read it: ${reasonOf(error)}`,
+        `${name}: attached, but bb could not read it (${reasonOf(error)}).`,
+      );
+      continue;
+    }
+    const picture = pictureType(head.bytes);
+    const mimeType =
+      picture ??
+      head.mimeType ??
+      (item.type === "localFile" ? item.mimeType : undefined) ??
+      "unknown type";
+    const line = `${head.name} (${mimeType}, ${sizeText(head.sizeBytes)}), id ${item.path}`;
+    if (picture !== null) {
+      if (head.sizeBytes > PICTURE_MAX_BYTES) {
+        notShown(
+          head.name,
+          `It is ${sizeText(head.sizeBytes)}; the most a picture can be is ${sizeText(PICTURE_MAX_BYTES)}. The model was told of it as a file.`,
+          `${line}: a picture, not shown, because it is over ${sizeText(PICTURE_MAX_BYTES)}.`,
+        );
+        continue;
+      }
+      if (!pictureRoom(head.name, line)) {
+        continue;
+      }
+      pictures += 1;
+      blocks.push({
+        type: "text",
+        text: markerOf({
+          path: item.path,
+          name: head.name,
+          mimeType: picture,
+          sizeBytes: head.sizeBytes,
+        }),
+      });
+      listed.push(`${line}: shown above as a picture.`);
+      continue;
+    }
+    if (head.sizeBytes <= TEXT_FILE_MAX_BYTES) {
+      const whole =
+        head.sizeBytes <= HEAD_BYTES
+          ? head
+          : await args.read({ path: item.path }).catch(() => null);
+      const content = whole === null ? null : textOf(whole.bytes);
+      if (content !== null) {
+        blocks.push({
+          type: "text",
+          text: `<attached-file name=${JSON.stringify(head.name)}>\n${content}\n</attached-file>`,
+        });
+        listed.push(`${line}: its text is above.`);
+        continue;
+      }
+    }
+    listed.push(
+      `${line}: not shown${head.sizeBytes > TEXT_FILE_MAX_BYTES ? `; text is shown up to ${sizeText(TEXT_FILE_MAX_BYTES)}` : ""}.`,
+    );
+  }
+  blocks.push({
+    type: "text",
+    text: `Attached to this message:\n${listed.map((line) => `- ${line}`).join("\n")}\n\`${SAVE_ATTACHMENT_TOOL}\` puts an attached file on a machine, by its id.`,
+  });
+  return { content: blocks, warnings };
+}
+
+interface Found {
+  message: number;
+  block: number;
+  size: number;
+  marker: PictureRef | null;
+}
+
+function found(messages: readonly Message[]): Found[] {
+  const pictures: Found[] = [];
+  messages.forEach((message, index) => {
+    if (message.role !== "user" && message.role !== "toolResult") {
+      return;
+    }
+    if (!Array.isArray(message.content)) {
+      return;
+    }
+    message.content.forEach((block, at) => {
+      if (block.type === "image") {
+        pictures.push({
+          message: index,
+          block: at,
+          size: block.data.length,
+          marker: null,
+        });
+        return;
+      }
+      if (block.type === "text" && message.role === "user") {
+        const marker = pictureOfMarker(block.text);
+        if (marker !== null) {
+          pictures.push({
+            message: index,
+            block: at,
+            size: base64Length(marker.sizeBytes),
+            marker,
+          });
+        }
+      }
+    });
+  });
+  return pictures;
+}
+
+export function picturesLeftOut(
+  sizes: readonly number[],
+  limits: PictureLimits = REQUEST_PICTURES,
+): number {
+  let from = 0;
+  let bytes = 0;
+  for (let index = 0; index < sizes.length; index++) {
+    bytes += sizes[index] ?? 0;
+    if (bytes <= limits.highBytes && index - from + 1 <= limits.highCount) {
+      continue;
+    }
+    while (
+      from < index &&
+      (bytes > limits.lowBytes || index - from + 1 > limits.lowCount)
+    ) {
+      bytes -= sizes[from] ?? 0;
+      from++;
+    }
+  }
+  return from;
+}
+
+function describe(picture: Found, mimeType: string | undefined): string {
+  const name =
+    picture.marker === null
+      ? "A picture"
+      : `The picture ${picture.marker.name}`;
+  const bytes = picture.marker?.sizeBytes ?? Math.floor((picture.size * 3) / 4);
+  return `${name} (${mimeType ?? picture.marker?.mimeType ?? "image"}, ${sizeText(bytes)})`;
+}
+
+export interface ShapeArgs {
+  sees: boolean;
+  limits?: PictureLimits;
+  read(path: string): Promise<Uint8Array>;
+}
+
+export async function shapeRequest(
+  messages: readonly Message[],
+  args: ShapeArgs,
+): Promise<readonly Message[]> {
+  const pictures = found(messages);
+  if (pictures.length === 0) {
+    return messages;
+  }
+  const leftOut = args.sees
+    ? picturesLeftOut(
+        pictures.map((picture) => picture.size),
+        args.limits,
+      )
+    : pictures.length;
+  const replaced = new Map<number, Map<number, Block>>();
+  const put = (picture: Found, block: Block): void => {
+    const blocks = replaced.get(picture.message) ?? new Map<number, Block>();
+    blocks.set(picture.block, block);
+    replaced.set(picture.message, blocks);
+  };
+  for (const [index, picture] of pictures.entries()) {
+    const content = messages[picture.message]?.content;
+    const original = Array.isArray(content)
+      ? content[picture.block]
+      : undefined;
+    const mimeType = original?.type === "image" ? original.mimeType : undefined;
+    if (!args.sees) {
+      put(picture, {
+        type: "text",
+        text: `[${describe(picture, mimeType)} was attached here. The model in use cannot see pictures, so it is not shown.]`,
+      });
+      continue;
+    }
+    if (index < leftOut) {
+      put(picture, {
+        type: "text",
+        text: `[${describe(picture, mimeType)} was here. It is left out of this request to keep the request small; what was said about it still stands.]`,
+      });
+      continue;
+    }
+    if (picture.marker === null) {
+      continue;
+    }
+    try {
+      const bytes = await args.read(picture.marker.path);
+      put(picture, {
+        type: "image",
+        mimeType: picture.marker.mimeType,
+        data: Buffer.from(bytes).toString("base64"),
+      });
+    } catch (error) {
+      put(picture, {
+        type: "text",
+        text: `[${describe(picture, undefined)} was attached here, but bb could not read it: ${reasonOf(error)}]`,
+      });
+    }
+  }
+  if (replaced.size === 0) {
+    return messages;
+  }
+  return messages.map((message, index) => {
+    const blocks = replaced.get(index);
+    if (blocks === undefined || !Array.isArray(message.content)) {
+      return message;
+    }
+    const content = (message.content as Block[]).map(
+      (block, at) => blocks.get(at) ?? block,
+    );
+    return { ...message, content } as Message;
+  });
+}
+
+export interface AttachmentsArgs {
+  threadOf(conversationId: ConversationId): Promise<string | undefined>;
+  models(): Models;
+  limits?: PictureLimits;
+}
+
+function seesPictures(models: Models, model: ModelRef | undefined): boolean {
+  if (model === undefined) {
+    return true;
+  }
+  const found = models.getModel(model.provider, model.modelId);
+  return found === undefined || found.input.includes("image");
+}
+
+export function createAttachments(args: AttachmentsArgs): Attachments {
+  let host: BridgeHost | null = null;
+
+  async function readFor(
+    threadId: string,
+    request: Omit<AttachmentRequest, "threadId">,
+  ) {
+    if (host === null) {
+      throw new Error("bb harness is not running");
+    }
+    return host.readAttachment({ ...request, threadId });
+  }
+
+  async function read(
+    conversationId: ConversationId,
+    request: Omit<AttachmentRequest, "threadId">,
+  ): Promise<Attachment> {
+    const threadId = await args.threadOf(conversationId);
+    if (threadId === undefined) {
+      throw new Error("This conversation belongs to no thread");
+    }
+    return readFor(threadId, request);
+  }
+
+  return {
+    read,
+
+    use(next) {
+      host = next;
+    },
+
+    hook: hook(GenerationTask, {
+      beforeRequest: async ({ messages }, api, context) => {
+        if (found(messages).length === 0) {
+          return undefined;
+        }
+        const agent = await api.snapshot(AgentDoc, api.conversationId, context);
+        const shaped = await shapeRequest(messages, {
+          sees: seesPictures(api.models, agent?.model),
+          ...(args.limits === undefined ? {} : { limits: args.limits }),
+          read: async (path) =>
+            (await read(api.conversationId, { path })).bytes,
+        });
+        return shaped === messages ? undefined : { messages: shaped };
+      },
+    }),
+
+    async messageFor(params, model) {
+      const models = args.models();
+      const known = models.getModel(model.provider, model.modelId);
+      return messageOf(params.input, {
+        read: (request) => readFor(params.threadId, request),
+        sees: seesPictures(models, model),
+        modelName: known?.name ?? model.modelId,
+      });
+    },
+  };
+}

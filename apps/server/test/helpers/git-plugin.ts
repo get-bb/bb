@@ -1,6 +1,4 @@
-import type {
-  HostDaemonOnlineRpcRequestMessage,
-} from "@bb/host-daemon-contract";
+import type { HostDaemonOnlineRpcRequestMessage } from "@bb/host-daemon-contract";
 import {
   registerHostRpcResponder,
   type HostRpcHandlerResult,
@@ -36,19 +34,26 @@ export async function installGitPluginWithHost(
     sessionId: args.sessionId,
     handle(request) {
       const { command } = request;
-      if (command.type !== "plugin.host.call" || command.pluginId !== "bb--git") {
+      if (
+        command.type !== "plugin.host.call" ||
+        command.pluginId !== "bb--git"
+      ) {
         return args.handleOther(request);
       }
       switch (command.method) {
         case "status":
           return {
             ok: true,
-            result: { output: { outcome: "available", value: args.reads.status } },
+            result: {
+              output: { outcome: "available", value: args.reads.status },
+            },
           };
         case "diff":
           return {
             ok: true,
-            result: { output: { outcome: "available", value: args.reads.diff } },
+            result: {
+              output: { outcome: "available", value: args.reads.diff },
+            },
           };
         default:
           throw new Error(`unexpected git host method ${command.method}`);

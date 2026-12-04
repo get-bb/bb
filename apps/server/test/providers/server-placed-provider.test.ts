@@ -25,7 +25,7 @@ const PLUGIN_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../fixtures/plugins/bb-plugin-echo-server",
 );
-const PROVIDER_ID = "echo-server-agent";
+const PROVIDER_ID = "echo-server-placed";
 
 interface BridgeLogEntry {
   call: string;

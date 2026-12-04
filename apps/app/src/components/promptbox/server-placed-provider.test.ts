@@ -12,7 +12,7 @@ import {
 
 const hostProvider = makeProviderInfo({ id: "codex", displayName: "Codex" });
 const serverProvider = makeProviderInfo({
-  id: "some-server-agent",
+  id: "some-server-placed",
   pluginId: "some-plugin",
   displayName: "Some agent",
   placement: "server",
@@ -36,14 +36,14 @@ const ready = {
   projectDefaultsUnavailable: false,
   promptInputEmpty: false,
   providerDisplayName: "Some agent",
-  selectedProviderId: "some-server-agent",
+  selectedProviderId: "some-server-placed",
   selectedThreadModel: "provider/model",
   submissionEnvironmentUnavailable: false,
 } satisfies ResolveNewThreadSubmitDisabledReasonArgs;
 
 describe("a provider that runs in the bb server, in the new-thread composer", () => {
   it("is told apart only by where ProviderInfo says it runs", () => {
-    expect(findServerPlacedProvider(providers, "some-server-agent")).toBe(
+    expect(findServerPlacedProvider(providers, "some-server-placed")).toBe(
       serverProvider,
     );
     expect(findServerPlacedProvider(providers, "codex")).toBeNull();
