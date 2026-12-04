@@ -130,6 +130,95 @@ describe("what is saved about a computer is its id", () => {
     expect(ran.call.output).toContain("on-maya");
   });
 
+  it("a worktree removed is forgotten on its computer alone, not at the same path on another", async () => {
+    const one = await ownComputer(bb, "desk-w1");
+    const two = await ownComputer(bb, "desk-w2");
+    const thread = await newThread(bb);
+    // A repository called the same on each: a worktree of either on the same branch has the
+    // same path on both.
+    const made: { resourceId: string; path: string }[] = [];
+    for (const desk of [one, two]) {
+      await bash(
+        thread.id,
+        `mkdir -p same && cd same && git init -q -b main && echo a > a && git add a && git -c user.email=a@b.c -c user.name=A commit -qm one`,
+        desk.machine.name,
+      );
+      const tool = await callTool(bb, thread.id, "worktree", {
+        repository: join(desk.home, "same"),
+        branch: "same-path",
+        machine: desk.machine.name,
+      });
+      made.push(JSON.parse(String(tool.call.output)) as { resourceId: string; path: string });
+    }
+    const [first, second] = made;
+    expect(second!.path).toBe(first!.path);
+    const listed = async () =>
+      (
+        await bb.api<{ worktrees: { machineId: string; path: string }[] }>(
+          "sawyer",
+          "GET",
+          "/api/v1/worktrees",
+        )
+      ).worktrees
+        .filter((worktree) => worktree.path === first!.path)
+        .map((worktree) => worktree.machineId)
+        .sort();
+    expect(await listed()).toEqual([one.machine.id, two.machine.id].sort());
+
+    await bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/resources/${thread.id}/${first!.resourceId}/actions/remove`,
+    );
+    // The stand-ins share one disk: the other's worktree is put back where it was, as it would
+    // still be on a computer of its own (from its home: the thread stood in it).
+    await callTool(bb, thread.id, "machines", { action: "use", name: two.machine.name });
+    await bash(
+      thread.id,
+      `git -C ${join(two.home, "same")} worktree add -q ${first!.path} -b again`,
+      two.machine.name,
+    );
+    expect(await listed()).toEqual([two.machine.id]);
+  });
+
+  it("a deleted thread's worktree taken off its list is kept, though another at the same path is still on it", async () => {
+    const one = await ownComputer(bb, "desk-t1");
+    const two = await ownComputer(bb, "desk-t2");
+    const thread = await newThread(bb);
+    const made: { resourceId: string; path: string }[] = [];
+    for (const desk of [one, two]) {
+      await bash(
+        thread.id,
+        `mkdir -p kept && cd kept && git init -q -b main && echo a > a && git add a && git -c user.email=a@b.c -c user.name=A commit -qm one`,
+        desk.machine.name,
+      );
+      const tool = await callTool(bb, thread.id, "worktree", {
+        repository: join(desk.home, "kept"),
+        branch: "kept-path",
+        machine: desk.machine.name,
+      });
+      made.push(JSON.parse(String(tool.call.output)) as { resourceId: string; path: string });
+    }
+    const [first, second] = made;
+    expect(second!.path).toBe(first!.path);
+    // The second is taken off the list, a person keeping it; work left in the first keeps it
+    // when the thread goes.
+    await bb.api("sawyer", "DELETE", `/api/v1/resources/${thread.id}/${second!.resourceId}`);
+    await bash(thread.id, `echo draft > ${first!.path}/draft.txt`, one.machine.name);
+    await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}`);
+
+    const listed = (
+      await bb.api<{ worktrees: { machineId: string; path: string; kept?: boolean }[] }>(
+        "sawyer",
+        "GET",
+        "/api/v1/worktrees",
+      )
+    ).worktrees.filter((worktree) => worktree.path === first!.path);
+    expect(
+      Object.fromEntries(listed.map((worktree) => [worktree.machineId, worktree.kept ?? false])),
+    ).toEqual({ [one.machine.id]: false, [two.machine.id]: true });
+  });
+
   it("a place is matched by its computer's id after a rename, and saved again with the name it has now", async () => {
     const desk = await ownComputer(bb, "desk-m");
     const thread = await newThread(bb);

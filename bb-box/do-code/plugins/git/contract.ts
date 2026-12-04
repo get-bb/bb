@@ -369,9 +369,10 @@ export const git = contract("git", {
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
   /**
-   * A worktree the thread made is gone (`path`), or the thread is (no `path`, with the paths
-   * still on its list in `tracked`): the others it made were taken off its list, which is a
-   * person keeping them.
+   * A worktree the thread made is gone (`worktree`, its computer's id and its path), or the
+   * thread is (no `worktree`, with the worktrees still on its list in `tracked`, each by its
+   * computer's id where it has one and its name): the others it made were taken off its list,
+   * which is a person keeping them.
    */
   forgetWorktree: op({
     scope: "store",
@@ -380,8 +381,16 @@ export const git = contract("git", {
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
-      path: Type.Optional(Type.String()),
-      tracked: Type.Optional(Type.Array(Type.String())),
+      worktree: Type.Optional(Type.Object({ machineId: Type.String(), path: Type.String() })),
+      tracked: Type.Optional(
+        Type.Array(
+          Type.Object({
+            machineId: Type.Optional(Type.String()),
+            machine: Type.String(),
+            path: Type.String(),
+          }),
+        ),
+      ),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
   }),

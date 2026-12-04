@@ -1,6 +1,7 @@
 import { doc, OpError, type ServerApi, threads } from "@do-code/plugin";
 import type { Resource, ThreadSummary } from "@do-code/protocol";
 import { machines } from "../machines/contract.ts";
+import { savedIn } from "../machines/saved.ts";
 import { resources } from "../resources/contract.ts";
 import {
   git,
@@ -381,21 +382,30 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     return { ok: true as const };
   });
 
-  bb.implement(git.forgetWorktree, async ({ threadId, path, tracked }) => {
+  bb.implement(git.forgetWorktree, async ({ threadId, worktree, tracked }) => {
     const now = bb.now();
     await index.update((state) => {
-      if (path !== undefined) {
-        // The thread knows its worktree by its path; which computer it is on, the index does.
+      if (worktree !== undefined) {
+        // The same path on another computer is another worktree.
         state.worktrees = state.worktrees.filter(
-          (one) => one.threadId !== threadId || one.path !== path,
+          (one) => one.threadId !== threadId || !same(one, worktree),
         );
         return;
       }
+      const onList = (one: IndexedWorktree) =>
+        tracked!.some(
+          (listed) =>
+            listed.path === one.path &&
+            savedIn([{ id: one.machineId, name: one.machine }], {
+              id: listed.machineId,
+              name: listed.machine,
+            }) !== undefined,
+        );
       for (const one of state.worktrees) {
         if (one.threadId !== threadId) continue;
         one.threadGoneAt ??= now;
         // Taken off the list before its thread went: a person keeping it.
-        if (tracked !== undefined && !tracked.includes(one.path)) one.kept = true;
+        if (tracked !== undefined && !onList(one)) one.kept = true;
       }
     });
     return { ok: true as const };
@@ -499,20 +509,16 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       ];
     });
     const shown = new Map(after.worktrees.map((one) => [one.machineId, one.machine]));
+    // Each computer once: why it could not be asked, or else that nothing is left to ask it by.
+    const why = new Map(unreachable);
+    for (const { machineId } of stranded) if (!why.has(machineId)) why.set(machineId, NO_WAY);
     return {
       worktrees,
-      unreachable: [
-        ...[...unreachable].map(([machineId, reason]) => ({
-          machineId,
-          machine: shown.get(machineId) ?? machineId,
-          reason,
-        })),
-        ...[...new Set(stranded.map((one) => one.machineId))].map((machineId) => ({
-          machineId,
-          machine: shown.get(machineId) ?? machineId,
-          reason: NO_WAY,
-        })),
-      ],
+      unreachable: [...why].map(([machineId, reason]) => ({
+        machineId,
+        machine: shown.get(machineId) ?? machineId,
+        reason,
+      })),
       // The rules, and how they last ran, are the owner's.
       ...(caller.role === "owner"
         ? { rules: after.rules, lastRun: toldTo(after.lastRun, caller.user) }

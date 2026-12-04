@@ -178,16 +178,20 @@ export const gitPlugin = definePlugin({
      * changes that are not committed is kept, and so is its branch when it has commits the base
      * lacks. See `removeScript` for every check.
      */
-    const removeWorktree = async (resource: Resource): Promise<Removal> => {
+    /** Remove a worktree the thread made, where nothing in it would be lost: where it was. */
+    const removeWorktree = async (
+      resource: Resource,
+    ): Promise<{ removal: Removal; data: GitData }> => {
       const written = dataOf(resource);
       if (resource.kind !== "worktree" || resource.ownership !== "owned" || !written?.repository) {
         fail("invalid", "Only a worktree this thread made can be removed");
       }
       const data = await located(resource, written);
       const outcome = await exec(data.machine, "/", removeScript(data), GIT_MS);
-      if (outcome.timedOut)
-        return { outcome: "failed", reason: "it took too long", branchKept: true };
-      return parseRemoval(outcome.output);
+      const removal: Removal = outcome.timedOut
+        ? { outcome: "failed", reason: "it took too long", branchKept: true }
+        : parseRemoval(outcome.output);
+      return { removal, data };
     };
     const removalMessage = (data: GitData, removal: Removal): string =>
       removal.outcome === "removed"
@@ -210,11 +214,14 @@ export const gitPlugin = definePlugin({
       await bb.call(machines.setCurrent, { ...context, machine: current.machine.name });
     };
 
-    /** Tell the server's index that a worktree is gone. Never a reason to fail. */
+    /** Tell the server's index that a worktree is gone, where it was. Never a reason to fail. */
     const forget = async (data: GitData) => {
-      if (thread === null) return;
+      if (thread === null || data.machineId === undefined) return;
       await bb
-        .call(git.forgetWorktree, { threadId, path: data.path })
+        .call(git.forgetWorktree, {
+          threadId,
+          worktree: { machineId: data.machineId, path: data.path },
+        })
         .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }));
     };
 
@@ -245,10 +252,10 @@ export const gitPlugin = definePlugin({
           return opened.message;
         }
         if (action !== "remove") return;
-        const removal = await removeWorktree(resource);
-        const message = removalMessage(dataOf(resource)!, removal);
+        const { removal, data } = await removeWorktree(resource);
+        const message = removalMessage(data, removal);
         if (removal.outcome !== "removed") fail("conflict", message);
-        await forget(dataOf(resource)!);
+        await forget(data);
         await stepOut(resource, context);
         await bb.call(resources.untrack, { ...context, resourceId: resource.id });
         return message;
@@ -256,10 +263,10 @@ export const gitPlugin = definePlugin({
       async cleanup(resource, context) {
         // What the thread only found is somebody's own, and is left as it is.
         if (resource.ownership !== "owned") return;
-        const removal = await removeWorktree(resource);
+        const { removal, data } = await removeWorktree(resource);
         // Kept or failed, it stays on the list, and the reason is what the person sees.
         if (removal.outcome !== "removed") fail("conflict", removal.reason);
-        await forget(dataOf(resource)!);
+        await forget(data);
         await stepOut(resource, context);
       },
     });
@@ -280,18 +287,21 @@ export const gitPlugin = definePlugin({
         const owned = (await tracked()).filter(
           (one) => one.kind === "worktree" && one.ownership === "owned",
         );
-        const kept: string[] = [];
+        const kept: { machineId?: string; machine: string; path: string }[] = [];
         await Promise.all(
           owned.map(async (resource) => {
-            const removal = await removeWorktree(resource).catch((error): Removal => ({
-              outcome: "failed",
-              reason: String(error),
-              branchKept: true,
+            const { removal, data } = await removeWorktree(resource).catch((error) => ({
+              removal: { outcome: "failed", reason: String(error), branchKept: true } as Removal,
+              data: dataOf(resource)!,
             }));
-            if (removal.outcome === "removed") return forget(dataOf(resource)!);
-            kept.push(dataOf(resource)?.path ?? "");
+            if (removal.outcome === "removed") return forget(data);
+            kept.push({
+              ...(data.machineId === undefined ? {} : { machineId: data.machineId }),
+              machine: data.machine,
+              path: data.path,
+            });
             bb.log.info("git: a deleted thread's worktree was kept", {
-              path: dataOf(resource)?.path,
+              path: data.path,
               reason: removal.reason,
             });
           }),
