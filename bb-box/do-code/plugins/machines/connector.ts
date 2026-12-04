@@ -76,6 +76,8 @@ export type DirectConnector = ConnectorBase & {
       owner: string;
       shared: boolean;
       readOnly: boolean;
+      /** Whether its program is connected: a command is not tried where it is not. */
+      online: boolean;
     }[]
   >;
   /**

@@ -274,6 +274,32 @@ test("a member's thread works on a computer of hers, else on one shared with her
   for (const told of [onServer, onLaptop]) expect(told).not.toContain("started empty");
 });
 
+test("a command for a computer whose program is not running does not run, and says so", async () => {
+  const { bea, viaBea } = await start();
+  const enrolled = await viaBea.ok("enroll", { name: "bea-desk", requestId: "bea-desk" });
+  const desk = startDaemon(enrolled.server, enrolled.token);
+  await online(viaBea, (one) => one.id === enrolled.machine.id);
+  const thread = await bea.ok("threads.create", { requestId: requestId() });
+  const view = await bea.follow(thread.id);
+  expect(await tool(bea, view, "bash", { command: "pwd" })).toMatchObject({
+    status: "done",
+    output: `${desk.home}\n`,
+  });
+  desk.child.kill("SIGTERM");
+  await waitUntil(async () => {
+    const { output } = await viaBea.call("list", {});
+    return output.machines.some(
+      (one: { id: string; online: boolean }) => one.id === enrolled.machine.id && !one.online,
+    );
+  }, 30_000);
+  expect(await tool(bea, view, "bash", { command: "pwd" })).toMatchObject({
+    status: "error",
+    notRun: true,
+    output:
+      "Nothing ran: bea-desk is offline. Nothing runs there until its program is running again.",
+  });
+});
+
 test("the owner signs up on a fresh server and sends at once: her command waits for the server's computer, and runs there", async () => {
   // Its daemon is held back until a moment after she has sent.
   const home = tempDir("home");

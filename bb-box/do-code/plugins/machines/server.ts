@@ -161,6 +161,14 @@ const refused = (text: string): ToolExecutionResult => ({
   ...failed(text),
   details: { notRun: true },
 });
+/**
+ * A computer whose program is not connected runs nothing: said before the call is tried, from
+ * what its app said of it when the call looked it up.
+ */
+const offline = (machine: Machine): string | undefined =>
+  machine.online === false
+    ? `Nothing ran: ${machine.name} is offline. Nothing runs there until its program is running again.`
+    : undefined;
 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
@@ -689,6 +697,7 @@ export const machinesPlugin = definePlugin({
                 realPrograms: fallback.realPrograms,
                 readOnly: one.readOnly,
                 shared: one.shared,
+                online: one.online,
                 createdAt: 0,
                 machineKey: one.key,
                 home: one.home,
@@ -1118,6 +1127,8 @@ export const machinesPlugin = definePlugin({
           const found = bb.now();
           stopIfAborted(signal);
           if (typeof target === "string") return refused(target) as never;
+          const away = offline(target.machine);
+          if (away !== undefined) return refused(away) as never;
           if (target.machine.readOnly && inner.name !== "read") {
             return refused(
               `${target.machine.name} is read-only: nothing can be changed there.`,
@@ -1308,6 +1319,8 @@ export const machinesPlugin = definePlugin({
               );
               stopIfAborted(signal);
               if (typeof target === "string") return refused(target);
+              const away = offline(target.machine);
+              if (away !== undefined) return refused(away);
               if (target.machine.readOnly) {
                 return refused(
                   `${target.machine.name} is read-only: nothing can be written there.`,
