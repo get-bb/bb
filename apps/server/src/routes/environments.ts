@@ -30,10 +30,7 @@ import {
   type GitPluginRpc,
 } from "../services/environments/git-plugin-reads.js";
 import { ApiError } from "../errors.js";
-import {
-  getRequestSource,
-  type ResolvePluginRpcCaller,
-} from "../request-context.js";
+import { getRequestSource } from "../request-context.js";
 import {
   toEnvironmentResponse,
   toEnvironmentResponses,
@@ -75,7 +72,7 @@ async function mapNoChangesTo409<TResult>(
 export function registerEnvironmentRoutes(
   app: Hono,
   deps: AppDeps,
-  plugins: GitPluginRpc & { resolveRpcCaller: ResolvePluginRpcCaller },
+  plugins: GitPluginRpc,
 ): void {
   const { del, get, patch, post } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),

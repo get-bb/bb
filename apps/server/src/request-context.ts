@@ -103,7 +103,7 @@ export type RequestSource =
   | { kind: "app"; surface: Exclude<RequestAppSurface, "api"> }
   | { kind: "api" };
 
-export type ResolvePluginRpcCaller = (
+type ResolvePluginRpcCaller = (
   token: string | undefined,
 ) => PluginRpcCallerResolution;
 
