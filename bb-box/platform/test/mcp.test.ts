@@ -457,6 +457,39 @@ describe("the MCP server", () => {
     expect(privateOne.structuredContent.error.message).toBe(
       "test.bb.minter/token is private to Minter: a token reaches only what is public.",
     );
+    // An input written out as a string of JSON, as a model sometimes sends it, is the object
+    // inside; a string that is not JSON of an object is refused as any other wrong input.
+    const asString = await tool(client, "call_operation", {
+      api: "app.bb.box",
+      operation: "apps.makeLive",
+      input: JSON.stringify({ app: "nothing-here", version: 1 }),
+    });
+    const asObject = await tool(client, "call_operation", {
+      api: "app.bb.box",
+      operation: "apps.makeLive",
+      input: { app: "nothing-here", version: 1 },
+    });
+    expect(asObject.structuredContent.error.name).not.toBe("InvalidInput");
+    expect(asString.structuredContent).toEqual(asObject.structuredContent);
+    for (const input of ["hello", '"hello"', "12", "null"]) {
+      const refused = await tool(client, "call_operation", {
+        api: "app.bb.box",
+        operation: "apps.makeLive",
+        input,
+      });
+      expect(refused.structuredContent.error).toMatchObject({
+        name: "InvalidInput",
+        message: "The input must be an object.",
+      });
+    }
+    // And the tool says an object is meant, so that it is seldom needed.
+    const { tools: listed } = await client.listTools();
+    expect(
+      (
+        listed.find((one) => one.name === "call_operation")!.inputSchema
+          .properties as { input: { type: string } }
+      ).input.type,
+    ).toBe("object");
     // A tool's own input that is not right, as a tool error the model can read.
     const missing = await tool(client, "call_operation", { api: "app.bb.box" });
     expect(missing.isError).toBe(true);

@@ -56,15 +56,18 @@ export const tools = [
   {
     name: callTool,
     title: "Call an operation",
-    description: `Calls an operation of an API on this bb box, as the person your token acts for, and gives back its answer. Give api and operation, as ${listTool} names them, and input: a JSON value that fits the operation's input schema (${describeTool} gives it; most take an object, and {} when they take nothing; left out, it is {}). A query only reads; a mutation changes something. When the call is refused, the result is an error whose text names the refusal (Forbidden, InvalidInput, UnknownOperation, ...) and says why in a sentence.`,
+    description: `Calls an operation of an API on this bb box, as the person your token acts for, and gives back its answer. Give api and operation, as ${listTool} names them, and input: the JSON object that fits the operation's input schema (${describeTool} gives it; {} when it takes nothing; left out, it is {}), as an object, not as a string of JSON. A query only reads; a mutation changes something. When the call is refused, the result is an error whose text names the refusal (Forbidden, InvalidInput, UnknownOperation, ...) and says why in a sentence.`,
     inputSchema: {
       type: "object",
       properties: {
         api: apiField,
         operation: operationField,
+        // Said to be an object, so that a model does not write the JSON out as a string: with
+        // no type here, some do. A value of another kind is still sent on as it is.
         input: {
+          type: "object",
           description:
-            "The operation's input, fitting its input schema. Left out, it is {}.",
+            "The operation's input, fitting its input schema: an object, not a string of JSON. Left out, it is {}.",
         },
       },
       required: ["api", "operation"],

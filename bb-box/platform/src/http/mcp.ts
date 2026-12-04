@@ -19,7 +19,7 @@ import {
   type HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import { Apps, maxInputCap } from "../apps.ts";
+import { Apps, type Catalog, maxInputCap } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { Calls } from "../calls.ts";
 import { bearer, Callers, reachOf, type TokenCaller } from "../callers.ts";
@@ -36,10 +36,38 @@ import {
   tools,
 } from "../mcp.ts";
 import { Members } from "../members.ts";
+import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
 import { header, isObject, readJsonBytes, refusal, sizeOf } from "./common.ts";
 
 /** The versions of MCP this server speaks, newest first. */
+/**
+ * The input a call of `call_operation` gave. A model sometimes writes the JSON out as a string
+ * (`"{\"text\": \"hi\"}"`) where an object was meant. When the operation does not take that
+ * string as it is, and it is JSON of an object or a list, the value inside is what was meant;
+ * anything else goes on as given, and is refused as HTTP would refuse it.
+ */
+const inputGiven = (
+  given: unknown,
+  api: Catalog | undefined,
+  operation: string,
+): unknown => {
+  if (given === undefined) return {};
+  if (typeof given !== "string") return given;
+  const schema = api?.operations[operation]?.input;
+  if (
+    schema === undefined ||
+    validate(schema, given, api?.$defs ?? {}) === undefined
+  )
+    return given;
+  try {
+    const inside: unknown = JSON.parse(given);
+    return typeof inside === "object" && inside !== null ? inside : given;
+  } catch {
+    return given;
+  }
+};
+
 export const protocolVersions = [
   "2025-11-25",
   "2025-06-18",
@@ -199,7 +227,11 @@ export const McpRoutes = HttpRouter.use((router) =>
           ),
         );
       }
-      const input = args["input"] === undefined ? {} : args["input"];
+      const input = inputGiven(
+        args["input"],
+        apps.serving(api)?.api,
+        operation,
+      );
       return calls
         .call(caller, api, operation, (limit) => {
           // The input as JSON again: the bytes the backend is sent, and checked as HTTP's are.

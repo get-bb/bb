@@ -635,7 +635,10 @@ or arguments that are not an object, are a JSON-RPC error (`-32602`).
 
 `call_operation` checks and sends the input as JSON written out again: the bytes the backend gets
 are those that were checked, and an input larger than the operation allows is `InvalidInput`,
-"The input is larger than 256 KB." Describing a private operation answers the refusal a call
+"The input is larger than 256 KB." Its `input` is said to be an object, and a model sometimes
+writes the JSON out as a string all the same (`"{\"text\": \"hi\"}"`): when the operation does
+not take that string as it is, and it is JSON of an object or a list, the value inside is the
+input. Describing a private operation answers the refusal a call
 would; an API no app serves, "No app here serves <api>.", as the catalog route does.
 
 ## Retries
