@@ -47,6 +47,30 @@ describe("the computer a thread's card names", async () => {
     });
   });
 
+  it("says an offline computer is offline, and that nothing runs there until it is back", () => {
+    expect(
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: { ...server, online: false },
+        me: "ada",
+        members,
+      }),
+    ).toEqual({
+      name: "server",
+      detail: "Your computer. Offline: nothing runs there until its program is running.",
+    });
+    expect(
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: { ...server, online: true },
+        me: "ada",
+        members,
+      }),
+    ).toEqual({ name: "server", detail: "Your computer. Runs commands and changes files." });
+  });
+
   it("says there is none only where the backend says so", () => {
     expect(
       threadComputerOf({ reads: false, tracked: null, current: null, me: "ada", members }),
@@ -76,5 +100,34 @@ describe("a thread's card, for whoever reads it", () => {
     expect(threadCardIsEmpty({ reads: true, worktreePath: "/w/server/repo" })).toBe(false);
     // Its creator's card says where it works, or that it has no machine yet.
     expect(threadCardIsEmpty({ reads: false, worktreePath: null })).toBe(false);
+  });
+});
+
+describe("what the new thread's picker says under a computer", async () => {
+  const { computerNote } = await import("./MachinesModel");
+  const members = [
+    { id: "ada", name: "Ada" },
+    { id: "bea", name: "Bea" },
+  ];
+  const own = { owner: "user:ada", ownerId: "ada", online: true };
+
+  it("nothing for her own computer while it is online", () => {
+    expect(computerNote(own, "ada", members)).toBeUndefined();
+  });
+
+  it("whose a shared computer is", () => {
+    expect(computerNote({ ...own, owner: "user:bea", ownerId: "bea" }, "ada", members)).toBe(
+      "Bea's computer",
+    );
+  });
+
+  it("that an offline computer is offline, and nothing runs there until it is back", () => {
+    // One line in a menu as narrow as a phone: short enough to be read whole.
+    expect(computerNote({ ...own, online: false }, "ada", members)).toBe(
+      "Offline: nothing runs until it is back",
+    );
+    expect(computerNote({ owner: "user:bea", ownerId: "bea", online: false }, "ada", members)).toBe(
+      "Bea's, offline: nothing runs until it is back",
+    );
   });
 });

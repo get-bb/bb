@@ -89,14 +89,48 @@ export function threadComputerOf(input: {
     return tracked === null ? null : { name: tracked, detail: null };
   }
   if (current === null) return tracked === null ? "none" : { name: tracked, detail: null };
-  const whose =
-    current.ownerId === me
-      ? "Your computer"
-      : current.ownerId === null || !current.owner.startsWith("user:")
-        ? "The server's computer"
-        : `${members.find((one) => one.id === current.ownerId)?.name ?? "Someone"}'s computer`;
-  const can = current.readOnly
-    ? "Read-only: reads files, runs nothing."
-    : "Runs commands and changes files.";
+  const whose = whoseComputer(current, me, members);
+  const can =
+    current.online === false
+      ? `${OFFLINE}.`
+      : current.readOnly
+        ? "Read-only: reads files, runs nothing."
+        : "Runs commands and changes files.";
   return { name: current.name, detail: `${whose}. ${can}` };
+}
+
+type Members = ReadonlyArray<{ readonly id: string; readonly name: string }>;
+
+/** An offline computer, in words: its program is not connected, so no command runs there. */
+const OFFLINE = "Offline: nothing runs there until its program is running";
+
+/** Whose a computer is, as the person reads it: hers, the server's, or a teammate's. */
+export function whoseComputer(
+  machine: Pick<Machine, "owner" | "ownerId">,
+  me: string | null,
+  members: Members,
+): string {
+  if (machine.ownerId === me) return "Your computer";
+  if (machine.ownerId === null || !machine.owner.startsWith("user:")) {
+    return "The server's computer";
+  }
+  return `${members.find((one) => one.id === machine.ownerId)?.name ?? "Someone"}'s computer`;
+}
+
+/**
+ * The line under a computer in the new thread's picker: whose it is where it is not hers (as the
+ * thread's card says), and that nothing runs there while it is offline ("Bea's, offline: nothing
+ * runs until it is back"). Nothing for her own computer while it is online.
+ */
+export function computerNote(
+  machine: Pick<Machine, "owner" | "ownerId" | "online">,
+  me: string | null,
+  members: Members,
+): string | undefined {
+  const whose = machine.ownerId === me ? null : whoseComputer(machine, me, members);
+  if (machine.online !== false) return whose ?? undefined;
+  // Said short: a menu's line is one line, on a phone too. "Bea's computer" is "Bea's" here.
+  const until = "nothing runs until it is back";
+  if (whose === null) return `Offline: ${until}`;
+  return `${whose.replace(/ computer$/, "")}, offline: ${until}`;
 }
