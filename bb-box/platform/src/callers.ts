@@ -1,0 +1,322 @@
+/**
+ * The checks of docs/protocol/2-calls.md that calls, subscriptions and raw routes share. Each
+ * answers the value it checked or a `Refused`; nothing here is an Effect, so the routes in
+ * http/ and the connections in live/ use the same checks.
+ */
+import { Context, Effect, Layer } from "effect";
+import { randomBytes } from "node:crypto";
+import { Access } from "./access.ts";
+import { type App, Apps } from "./apps.ts";
+import { Db } from "./db.ts";
+import {
+  forbidden,
+  invalidInput,
+  Refused,
+  unauthenticated,
+  unknownMember,
+  unknownWorkspace,
+} from "./errors.ts";
+import { Keys } from "./keys.ts";
+import { type Member, Members } from "./members.ts";
+import { Settings } from "./settings.ts";
+
+/** A frame's caller: a member, signed in, in one app's frame. */
+export interface FrameCaller {
+  readonly via: "browser";
+  readonly member: Member;
+  readonly sessionId: string;
+  readonly appId: string;
+}
+
+/**
+ * A backend calling as itself (docs/protocol/2-calls.md, "One backend calling another"): for a
+ * member it names, or for no member.
+ */
+export interface AppCaller {
+  readonly via: "app";
+  readonly member: Member | undefined;
+  readonly appId: string;
+  /** The `BB_APP_TOKEN` of the start of the backend that is calling. */
+  readonly appToken: string;
+  /** Whether that start of the backend is still the app's running one. */
+  readonly running: () => boolean;
+}
+
+/** Whoever makes a call, subscribes, or opens an event connection. */
+export type Caller = FrameCaller | AppCaller;
+
+/** What may be used: an operation, a topic or a raw route. */
+export interface Usable {
+  readonly visibility: string;
+  readonly permission: string;
+}
+
+export interface CallersShape {
+  /** Check 1: a frame token this platform signed, unexpired, whose session and member exist. */
+  readonly fromToken: (token: string | undefined) => FrameCaller | Refused;
+  /**
+   * Check 1 for a backend, once its `BB_APP_TOKEN` named `app`: the member it names in
+   * `BB-Member`, if any, exists and is not being removed.
+   */
+  readonly fromApp: (
+    app: App,
+    appToken: string,
+    memberHeader: string | undefined,
+    running: () => boolean,
+  ) => AppCaller | Refused;
+  /**
+   * Whether the caller may still go on, checked again once a body has arrived or a backend has
+   * answered: a frame's sign-in and member; a backend's start, and the member it named.
+   */
+  readonly stillAllowed: (caller: Caller) => boolean;
+  /** Whether this sign-in session and member still exist. */
+  readonly sessionAlive: (sessionId: string, memberId: string) => boolean;
+  /** Check 2: the workspace in the path is one this server reaches for this member. */
+  readonly workspace: (id: string) => Refused | undefined;
+  /**
+   * Checks 4 and 5: the calling app may use `item`, which `server` serves under `apiName`, and
+   * the member has its permission. `what` names it in a refusal.
+   */
+  readonly mayUse: (
+    caller: Caller,
+    server: App,
+    item: Usable,
+    what: string,
+  ) => { readonly app: App } | Refused;
+  /** A caller token for one call to `server`'s backend (hop 2): `op` names what is called. */
+  readonly callerToken: (server: App, caller: Caller, op: string) => string;
+}
+
+/** A caller token lives 60 seconds and is made for one call. */
+const callerTokenSeconds = 60;
+
+/** The bearer token of an `Authorization` header. */
+export const bearer = (header: string | undefined) =>
+  /^Bearer ([A-Za-z0-9._-]+)$/.exec(header ?? "")?.[1];
+
+/** What `callerOf` reads of a request. */
+export interface CallerHeaders {
+  readonly authorization: string | undefined;
+  readonly host: string | undefined;
+  readonly forwarded: boolean;
+  readonly member: string | undefined;
+  /**
+   * For the event connection and `subscribe`/`unsubscribe`: a backend follows topics as itself,
+   * so `BB-Member` there is refused by its presence, before any member is looked up.
+   */
+  readonly asItself?: boolean;
+}
+
+/**
+ * Who is making a request to `/api`: a backend, by its `BB_APP_TOKEN` (only on the address
+ * backends are given, `127.0.0.1:<port>`, never through a proxy or another name), as itself for
+ * the member `BB-Member` names or for none; or else a frame, by its frame token
+ * (docs/protocol/2-calls.md, "One backend calling another").
+ */
+export const callerOf = (
+  callers: CallersShape,
+  appForToken: (token: string) => App | undefined,
+  port: number,
+  headers: CallerHeaders,
+): Caller | Refused => {
+  const token = bearer(headers.authorization);
+  const app = token === undefined ? undefined : appForToken(token);
+  if (token === undefined || app === undefined) return callers.fromToken(token);
+  const loopback = `127.0.0.1:${port}`;
+  if (headers.host !== loopback || headers.forwarded) {
+    return forbidden(`A backend calls only on http://${loopback}.`);
+  }
+  if (headers.asItself === true && headers.member !== undefined) {
+    return invalidInput(
+      "A backend follows topics as itself: send no BB-Member.",
+    );
+  }
+  return callers.fromApp(
+    app,
+    token,
+    headers.member,
+    () => appForToken(token)?.id === app.id,
+  );
+};
+
+export class Callers extends Context.Service<Callers, CallersShape>()(
+  "bb-box/Callers",
+) {
+  static readonly layer = Layer.effect(
+    Callers,
+    Effect.gen(function* () {
+      const keys = yield* Keys;
+      const members = yield* Members;
+      const apps = yield* Apps;
+      const settings = yield* Settings;
+      const db = yield* Db;
+      const access = yield* Access;
+
+      const sessionAlive = (sessionId: string, memberId: string) => {
+        const session = db.get<{ userId: string; expiresAt: number | string }>(
+          `select userId, expiresAt from session where id = ?`,
+          sessionId,
+        );
+        return (
+          !access.revoking(memberId) &&
+          session !== undefined &&
+          session.userId === memberId &&
+          new Date(session.expiresAt).getTime() > Date.now() &&
+          members.byId(memberId) !== undefined
+        );
+      };
+
+      const fromToken = (token: string | undefined): FrameCaller | Refused => {
+        const claims = token === undefined ? undefined : keys.verify(token);
+        if (
+          claims === undefined ||
+          claims["aud"] !== "bb-platform" ||
+          claims["iss"] !== settings.publicUrl ||
+          typeof claims["sub"] !== "string" ||
+          typeof claims["sid"] !== "string" ||
+          typeof claims["app"] !== "string" ||
+          claims["ws"] !== members.workspace().id
+        ) {
+          // Said so that it is true for a frame's token and for a backend's alike.
+          return unauthenticated(
+            "The token is missing, expired, or not one this platform gave (a backend's ends with its start).",
+          );
+        }
+        const member = members.byId(claims["sub"]);
+        if (
+          member === undefined ||
+          !sessionAlive(claims["sid"], claims["sub"])
+        ) {
+          return unauthenticated("The sign-in this token came from has ended.");
+        }
+        return {
+          via: "browser",
+          member,
+          sessionId: claims["sid"],
+          appId: claims["app"],
+        };
+      };
+
+      const memberAlive = (memberId: string) =>
+        !access.revoking(memberId) && members.byId(memberId) !== undefined;
+
+      const fromApp = (
+        app: App,
+        appToken: string,
+        memberHeader: string | undefined,
+        running: () => boolean,
+      ): AppCaller | Refused => {
+        if (memberHeader === undefined) {
+          return {
+            via: "app",
+            member: undefined,
+            appId: app.id,
+            appToken,
+            running,
+          };
+        }
+        if (!/^[A-Za-z0-9_-]{1,100}$/.test(memberHeader)) {
+          return invalidInput("BB-Member must be a member's id.");
+        }
+        const member = access.revoking(memberHeader)
+          ? undefined
+          : members.byId(memberHeader);
+        if (member === undefined) {
+          return unknownMember(
+            `There is no member ${memberHeader} in this workspace.`,
+          );
+        }
+        return { via: "app", member, appId: app.id, appToken, running };
+      };
+
+      const stillAllowed = (caller: Caller) =>
+        caller.via === "browser"
+          ? sessionAlive(caller.sessionId, caller.member.id)
+          : caller.running() &&
+            (caller.member === undefined || memberAlive(caller.member.id));
+
+      const workspace = (id: string) =>
+        id === members.workspace().id
+          ? undefined
+          : unknownWorkspace("This server has no workspace by that id.");
+
+      const mayUse = (
+        caller: Caller,
+        server: App,
+        item: Usable,
+        what: string,
+      ) => {
+        const app = apps.byId(caller.appId);
+        if (app === undefined)
+          return forbidden("The app holding this token is not installed.");
+        const serves = server.id === app.id;
+        const apiName = server.api?.name ?? "";
+        if (!serves && !app.uses.includes(apiName)) {
+          return forbidden(
+            `${app.name} does not list ${apiName} among the APIs it uses.`,
+          );
+        }
+        if (item.visibility === "private" && !serves) {
+          return forbidden(`${what} is private to ${server.name}.`);
+        }
+        const permissions = server.api?.permissions ?? {};
+        const bundle = Object.hasOwn(permissions, item.permission)
+          ? permissions[item.permission]
+          : undefined;
+        if (bundle === undefined)
+          return forbidden(`${what} names no permission.`);
+        // A backend calling with no member holds only what is granted to apps too.
+        if (caller.member === undefined) {
+          if (bundle.apps !== true) {
+            return forbidden(
+              `${app.name} calls with no member, and "${bundle.title}" is not granted to apps.`,
+            );
+          }
+          return { app };
+        }
+        if (bundle.grantedTo === "owner" && caller.member.role !== "owner") {
+          return forbidden(
+            caller.via === "browser"
+              ? `You need "${bundle.title}" for this.`
+              : `${caller.member.name} does not have "${bundle.title}".`,
+          );
+        }
+        return { app };
+      };
+
+      const callerToken = (server: App, caller: Caller, op: string) => {
+        const now = Math.floor(Date.now() / 1000);
+        const member = caller.member;
+        return keys.sign({
+          iss: settings.publicUrl,
+          aud: server.id,
+          ...(member === undefined
+            ? {}
+            : {
+                sub: member.id,
+                name: member.name,
+                email: member.email,
+                role: member.role,
+              }),
+          ws: members.workspace().id,
+          app: caller.appId,
+          via: caller.via,
+          op,
+          jti: randomBytes(12).toString("hex"),
+          iat: now,
+          exp: now + callerTokenSeconds,
+        });
+      };
+
+      return Callers.of({
+        fromToken,
+        fromApp,
+        stillAllowed,
+        sessionAlive,
+        workspace,
+        mayUse,
+        callerToken,
+      });
+    }),
+  );
+}

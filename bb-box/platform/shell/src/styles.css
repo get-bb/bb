@@ -1,0 +1,197 @@
+/* The shell's own rules. bb box's look (Astryx, the neutral theme, Inter, the tokens, the sheet
+   and the page's pieces) is @bb-box/ui's, which every app's page shares. */
+:root {
+  /* The rail's width: a button and the gap each side, as Do Code's rail. */
+  --rail-width: calc(2rem + 2 * var(--shell-gap) + 0.25rem);
+}
+
+/* Every icon's lines at one width in screen pixels, whatever its size, as in Do Code. */
+svg[data-app-icon] * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke, 1.25px);
+}
+
+body {
+  overflow: hidden;
+}
+
+/* The pages before the workspace (setup, sign-in, join, an error): one small card on the body
+   wash, as Do Code's sign-in page. */
+.card-page {
+  height: 100%;
+  overflow-y: auto;
+}
+.card-page-inner {
+  display: flex;
+  min-height: 100%;
+  align-items: safe center;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+  box-sizing: border-box;
+}
+.card-page form,
+.card-page .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.card-page .lead {
+  margin: 0.375rem 0 0;
+  text-align: center;
+}
+.card-page form {
+  margin-top: 1.5rem;
+}
+.card-page .notice {
+  margin-top: 1.25rem;
+}
+
+/* The workspace: the rail at the far left, a step darker than the window's own background, as
+   Do Code's own rail is beside its sidebar; beside it an app's frame, edge to edge, so that an app
+   drawn as Do Code is (a sidebar on the window's background, its view on a sheet in front) looks
+   as it does on its own; or a page of the shell's (Members) on a sheet of its own. */
+.shell {
+  display: flex;
+  height: 100%;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  width: var(--rail-width);
+  height: 100%;
+  box-sizing: border-box;
+  /* The first button is centred on a 52px title bar inside the sheet's edge, as Do Code's. */
+  padding: calc(var(--shell-gap) + 1px + 10px) 0 calc(var(--shell-gap) + 0.5rem);
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: color-mix(in oklab, var(--color-background-body), black 3.5%);
+}
+@media (prefers-color-scheme: dark) {
+  .rail {
+    background: color-mix(in oklab, var(--color-background-body), black 14%);
+  }
+}
+.rail-apps,
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+.rail-apps {
+  flex: 1;
+}
+/* Beside the rail: an app's frame, edge to edge, or a page of the shell's on a sheet of its own
+   (@bb-box/ui's Sheet). */
+.sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* An app's icon in its rail entry: the app's own file, as an image; with none, the first letter
+   of its name on a neutral tile. */
+.app-icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+}
+.app-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.3125rem;
+  box-shadow: inset 0 0 0 1.25px currentColor;
+  color: var(--color-text-primary);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Who is signed in, at the head of the account menu. */
+.account-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem 0.25rem;
+}
+
+/* An app's frame fills the sheet. Until its page has loaded, or while the platform cannot be
+   reached, a word over it says so. */
+.app-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.frame-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--color-background-surface);
+  pointer-events: none;
+}
+.frame-state[data-quiet] {
+  /* A frame loads quickly most of the time: the word only shows if it takes a moment. */
+  animation: frame-state-in 0.2s ease 0.4s both;
+}
+@keyframes frame-state-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The page that says there is no such app, on the sheet. */
+.page-centered {
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+/* The owner's own row keeps the role in line with the others', which have Remove beside it (84px). */
+.remove-gap {
+  width: 84px;
+}
+
+/* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
+   reach of a thumb, as at the foot of Do Code's phone sidebar. */
+.shell[data-phone] {
+  flex-direction: column;
+}
+.phone-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.phone-bar-apps {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+}
+.phone-bar-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}

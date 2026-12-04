@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Machines in the shell's rail: a computer's screen on its stand, drawn in ink as Do Code's
+       mark is, light and dark. -->
+  <style>
+    * { stroke: #1b1b1b; }
+    @media (prefers-color-scheme: dark) { * { stroke: #f1f1f1; } }
+  </style>
+  <g stroke-width="1.6">
+    <rect x="3.5" y="4.5" width="17" height="11.5" rx="1.75" />
+    <path d="M12 16v3.5M8.5 19.5h7" />
+  </g>
+</svg>

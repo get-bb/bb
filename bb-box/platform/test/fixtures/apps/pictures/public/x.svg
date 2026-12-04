@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40">
+  <text x="4" y="24">a picture with a script</text>
+  <script>
+    // If this ran with the platform's origin it could act as the shell. It must not.
+    top.postMessage({ pictures: "ran", origin: self.origin }, "*");
+    try {
+      top.document.body.dataset.pwned = "yes";
+    } catch (error) {}
+    try {
+      fetch("/shell/invitations", { method: "POST", credentials: "include" })
+        .then((r) => top.postMessage({ pictures: r.status }, "*"))
+        .catch(() => top.postMessage({ pictures: "refused" }, "*"));
+    } catch (error) {
+      top.postMessage({ pictures: "threw" }, "*");
+    }
+  </script>
+</svg>

@@ -1,0 +1,30 @@
+{
+  "name": "bb-box-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
+    "loop": "bash tools/loop.sh",
+    "check:built": "pnpm format:check && pnpm lint && pnpm -r --if-present --filter '!./do-code/**' typecheck && pnpm test",
+    "check:package": "pnpm build && node package/check.ts",
+    "pack:package": "pnpm build && npm pack ./package/dist --pack-destination package",
+    "build": "pnpm --filter @do-code/daemon build && pnpm -r --if-present build:workspace",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --no-bail --if-present --filter '!./do-code/**' test",
+    "check:do-code": "node do-code/check.ts",
+    "check:do-code-web": "node do-code/check-web.ts",
+    "check:do-code-web:all": "node do-code/check-web.ts --all-engines",
+    "check:all": "node check-all.ts"
+  },
+  "devDependencies": {
+    "oxfmt": "0.64.0",
+    "oxlint": "1.96.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.15.0"
+}

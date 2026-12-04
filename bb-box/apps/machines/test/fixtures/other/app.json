@@ -1,0 +1,10 @@
+{
+  "id": "other",
+  "name": "Other",
+  "backend": {
+    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning ../prober/main.ts"
+  },
+  "frontend": { "dir": "public" },
+  "api": "api.json",
+  "uses": ["test.bb.other", "app.bb.machines"]
+}

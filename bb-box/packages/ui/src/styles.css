@@ -1,0 +1,239 @@
+/* bb box's look, for the shell and every app's page: Astryx (the component library) set up as Do
+   Code's web app has it (apps/web/src/index.css there): Astryx's reset, its component styles, the
+   neutral theme's tokens, each in its layer; then these rules, unlayered, which beat every
+   layer. Inter is the face, as there. */
+@layer reset, astryx-base, astryx-theme;
+
+@import "@fontsource-variable/inter";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+
+/* Do Code's adjustments to the neutral theme, so that the shell and the apps in its frames read
+   as one product: Inter, its three dark grays (the chrome, the sheet in front of it, what is
+   raised over the sheet), its quieter shadows, and a neutral focus ring. The tokens are
+   light-dark() pairs: the page's color-scheme picks one (`UiProvider`'s mode). */
+:root,
+[data-astryx-theme] {
+  --font-sans:
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-sans);
+  --color-background-surface: light-dark(#ffffff, #242424);
+  --color-background-popover: light-dark(#ffffff, #303030);
+  --shadow-low:
+    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 22%)),
+    0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%));
+  --shadow-med:
+    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 20%)),
+    0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 0%)),
+    0 8px 24px light-dark(oklch(0 0 0 / 0%), oklch(0 0 0 / 36%));
+  --focus-outline-color: color-mix(
+    in oklab,
+    var(--color-text-primary) 56%,
+    transparent
+  );
+  /* The gap round the shell's sheet, which a page's own sheet keeps. */
+  --shell-gap: 0.5rem;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+html {
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+}
+body {
+  margin: 0;
+}
+
+/* A sheet: the surface in front of the window's background, as the shell's own pages have it,
+   inside the gap. On a phone it is the whole screen. */
+.bbx-sheet {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: calc(100% - 2 * var(--shell-gap));
+  margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-low);
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+
+/* A page: its title over its sections, in one readable column, as Do Code's settings pages. */
+.bbx-page {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.bbx-page-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.25rem 3rem;
+}
+.bbx-page-head,
+.bbx-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+/* A section: its heading over its groups. */
+.bbx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+/* A group: a small title over a box of rows. */
+.bbx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.bbx-group-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.bbx-group-box {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.bbx-group-box > * + * {
+  border-top: 1px solid var(--color-border);
+}
+.bbx-group-box[data-list] {
+  padding: 0 0.5rem;
+}
+/* A row: what it is on the left, what can be done on the right. */
+.bbx-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+}
+.bbx-row-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.bbx-row-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* A row of a list: its name and marks on one line, its lines below. */
+.bbx-row-label {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.bbx-row-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+/* A group with nothing in it yet: one quiet line in place of rows. */
+.bbx-empty {
+  margin: 0;
+  padding: 0.875rem 1rem;
+}
+/* A line under the row it belongs to, in the same group, with no divider between. */
+.bbx-group-box > .bbx-under {
+  border-top: 0;
+}
+.bbx-under {
+  padding: 0 1rem 0.875rem;
+}
+/* A line to copy, and Copy beside it. */
+.bbx-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bbx-copy > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbx-copy input {
+  font-family: var(--font-family-code);
+}
+/* Its icon's lines at one width in screen pixels, as the shell's icons. */
+.bbx-copy svg * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke, 1.25px);
+}
+/* A refusal, said where it happened; nothing is drawn while there is nothing to say. */
+.bbx-refusal {
+  margin: 0;
+  color: var(--color-text-error);
+}
+.bbx-refusal:empty {
+  display: none;
+}
+/* A dialog with a task in it: what it asks, then its buttons at the foot. */
+.bbx-task-form {
+  display: contents;
+}
+.bbx-task-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+}
+.bbx-task-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+/* The question asked before something is undone for good. */
+.bbx-confirm,
+.bbx-confirm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.bbx-confirm-text {
+  gap: 0.5rem;
+}
+.bbx-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .bbx-sheet {
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .bbx-page-inner {
+    padding-top: 1.75rem;
+  }
+  .bbx-row {
+    flex-wrap: wrap;
+  }
+}

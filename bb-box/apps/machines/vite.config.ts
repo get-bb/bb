@@ -1,0 +1,9 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// The platform serves Machines' page from /apps/machines/.
+export default defineConfig({
+  base: "/apps/machines/",
+  plugins: [react()],
+  build: { outDir: "dist", emptyOutDir: true },
+});

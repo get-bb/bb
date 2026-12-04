@@ -1,0 +1,17 @@
+{
+  "name": "test.bb.badschema",
+  "permissions": { "read": { "title": "Read", "grantedTo": "member" } },
+  "operations": {
+    "send": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": { "email": { "type": "string", "format": "email" } }
+      },
+      "output": { "type": "object", "properties": {} },
+      "errors": []
+    }
+  }
+}

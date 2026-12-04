@@ -1,0 +1,604 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import {
+  ConfirmDialog,
+  CopyLine,
+  Group,
+  ListRow,
+  Mark,
+  Page,
+  Row,
+  Section,
+  Sheet,
+  UnderRow,
+} from "@bb-box/ui";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
+import {
+  api,
+  CallFailed,
+  clearSignedOutNotice,
+  signedOutNotice,
+  type AppInfo,
+  type Link,
+  type Me,
+  type Person,
+  type SignUp,
+} from "./api.ts";
+import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
+
+/**
+ * The browser's own checks on a field (required, a least length), which Astryx's TextInput does
+ * not name but hands to its input with any other attribute.
+ */
+const checks = (attributes: InputHTMLAttributes<HTMLInputElement>) =>
+  attributes as object;
+
+const messageOf = (failure: unknown) =>
+  failure instanceof Error ? failure.message : "Something went wrong.";
+
+/** The setup or invitation link the page was opened with, if any. */
+const linkInPath = (): Link | undefined => {
+  const match = /^\/(setup|join)\/([^/]+)$/.exec(location.pathname);
+  if (match === null) return undefined;
+  try {
+    const token = decodeURIComponent(match[2]!);
+    return { kind: match[1] === "setup" ? "setup" : "invitation", token };
+  } catch {
+    return { kind: match[1] === "setup" ? "setup" : "invitation", token: "" };
+  }
+};
+
+/**
+ * The app and its own address an address shows (`/a/<app-id>/<path>?<query>#<fragment>`: the
+ * app's is `/<path>?<query>#<fragment>`), or undefined for the shell's own pages.
+ */
+export const appInPath = (address: string) => {
+  const url = new URL(address, "http://shell");
+  const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
+  // The query and fragment as written: a bare `?` or `#` included.
+  const rest = url.href.slice(url.origin.length + url.pathname.length);
+  return match === null
+    ? undefined
+    : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
+};
+
+/** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
+const here = () => location.href.slice(location.origin.length);
+
+/** bb box's own settings, at their own address. */
+const settingsPath = "/settings";
+
+export function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    try {
+      setMe(await api.me());
+    } catch (error) {
+      if (error instanceof CallFailed && error.status === 401) setMe(null);
+      else setFailure(messageOf(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const signedIn = useCallback(async () => {
+    if (linkInPath() !== undefined) history.replaceState(null, "", "/");
+    await load();
+  }, [load]);
+
+  if (failure !== undefined) return <PageError message={failure} />;
+  if (me === undefined) return null;
+  if (me === null) return <SignedOut onSignedIn={signedIn} />;
+  return <Workspace me={me} onSignedOut={() => setMe(null)} />;
+}
+
+/** A page before the workspace: one small card on the body wash, as Do Code's sign-in. */
+function CardPage({ children }: { children: ReactNode }) {
+  return (
+    <main className="card-page">
+      <div className="card-page-inner">
+        <Card width="100%" maxWidth={400} padding={6} elevation="low">
+          {children}
+        </Card>
+      </div>
+    </main>
+  );
+}
+
+function PageError({ message }: { message: string }) {
+  return (
+    <CardPage>
+      <Banner status="error" role="alert" title={message} collapsible={false} />
+    </CardPage>
+  );
+}
+
+function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+  const [link] = useState(linkInPath);
+  const [notice] = useState(signedOutNotice);
+  useEffect(clearSignedOutNotice, []);
+  const [state, setState] = useState<SignUp | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [values, setValues] = useState({ name: "", email: "", password: "" });
+  const set = (field: keyof typeof values) => (value: string) =>
+    setValues((current) => ({ ...current, [field]: value }));
+
+  useEffect(() => {
+    api
+      .signUpState(link)
+      .then(setState, (failure) => setError(messageOf(failure)));
+  }, [link]);
+
+  if (state === undefined)
+    return error === undefined ? null : <PageError message={error} />;
+
+  const signingUp = state.signUp === "setup" || state.signUp === "invitation";
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const field = (name: string) => String(form.get(name) ?? "");
+    setError(undefined);
+    setBusy(true);
+    try {
+      if (signingUp) {
+        await api.signUp(
+          {
+            name: field("name"),
+            email: field("email"),
+            password: field("password"),
+          },
+          link,
+        );
+      } else {
+        await api.signIn({
+          email: field("email"),
+          password: field("password"),
+        });
+      }
+      await onSignedIn();
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (state.signUp === "needs-setup") {
+    return (
+      <CardPage>
+        <Heading level={1} justify="center">
+          Set up this workspace
+        </Heading>
+        <Text
+          as="p"
+          type="body"
+          color="secondary"
+          display="block"
+          justify="center"
+          className="lead"
+        >
+          Open the setup address printed where the platform was started. It
+          makes the owner's account.
+        </Text>
+      </CardPage>
+    );
+  }
+
+  const title =
+    state.signUp === "setup"
+      ? "Create the owner account"
+      : state.signUp === "invitation"
+        ? `Join ${state.workspace}`
+        : "Sign in";
+
+  return (
+    <CardPage>
+      <Heading level={1} justify="center">
+        {title}
+      </Heading>
+      {state.signUp === "setup" && (
+        <Text
+          as="p"
+          type="body"
+          color="secondary"
+          display="block"
+          justify="center"
+          className="lead"
+        >
+          You will own this workspace.
+        </Text>
+      )}
+      {notice !== undefined && (
+        <div role="status" className="notice">
+          <Banner status="info" title={notice} collapsible={false} />
+        </div>
+      )}
+      {state.signUp === "closed" && link?.kind === "invitation" && (
+        <div className="notice">
+          <Banner
+            status="warning"
+            title="This invitation link has been used or is not valid."
+            collapsible={false}
+          />
+        </div>
+      )}
+      <form onSubmit={submit}>
+        {signingUp && (
+          <TextInput
+            label="Name"
+            isLabelHidden
+            placeholder="Name"
+            htmlName="name"
+            autoComplete="name"
+            {...checks({ required: true })}
+            value={values.name}
+            onChange={set("name")}
+          />
+        )}
+        <TextInput
+          label="Email"
+          isLabelHidden
+          placeholder="Email"
+          htmlName="email"
+          type="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          hasAutoCorrect={false}
+          hasSpellCheck={false}
+          {...checks({ required: true })}
+          value={values.email}
+          onChange={set("email")}
+        />
+        <TextInput
+          label="Password"
+          isLabelHidden
+          placeholder="Password"
+          htmlName="password"
+          type="password"
+          autoComplete={signingUp ? "new-password" : "current-password"}
+          {...checks({ required: true, minLength: 8 })}
+          value={values.password}
+          onChange={set("password")}
+        />
+        {error && (
+          <Banner
+            status="error"
+            role="alert"
+            title={error}
+            collapsible={false}
+          />
+        )}
+        <Button
+          label={signingUp ? "Create account" : "Sign in"}
+          type="submit"
+          variant="primary"
+          width="100%"
+          isLoading={busy}
+        />
+      </form>
+    </CardPage>
+  );
+}
+
+function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [location_, setLocation] = useState(here);
+  /** Whether the shell is at `/`, the workspace's first page, which opens once the apps are known. */
+  const [atFirst, setAtFirst] = useState(() => location.pathname === "/");
+  const phone = usePhone();
+
+  useEffect(() => {
+    // The workspace's first page is its first app with a frontend, or Settings when there is
+    // none; its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
+    const opened = (apps: AppInfo[]) => {
+      setApps(apps);
+      if (location.pathname !== "/") return setAtFirst(false);
+      const first = apps[0];
+      const path =
+        (first === undefined ? settingsPath : `/a/${first.id}/`) +
+        location.href.slice(location.origin.length + location.pathname.length);
+      history.replaceState(null, "", path);
+      setLocation(path);
+      setAtFirst(false);
+    };
+    api.apps().then(
+      ({ apps }) => opened(apps),
+      () => opened([]),
+    );
+    const onPop = () => setLocation(here());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // One navigation state for the whole shell: the rail, the frame's own navigate (push or
+  // replace) and back and forward all go through it, so a popstate is always seen as a change.
+  const navigate = useCallback((path: string, replace = false) => {
+    if (replace) history.replaceState(null, "", path);
+    else history.pushState(null, "", path);
+    setLocation(path);
+  }, []);
+  const go = (path: string) => navigate(path);
+  // A frame asks to open an app at its own address: only one this workspace runs.
+  const openApp = useCallback(
+    (id: string, address: string) => {
+      if (!apps.some((candidate) => candidate.id === id)) return false;
+      navigate(`/a/${id}${address}`);
+      return true;
+    },
+    [apps, navigate],
+  );
+
+  const shown = appInPath(location_);
+  const app =
+    shown === undefined
+      ? undefined
+      : apps.find((candidate) => candidate.id === shown.id);
+  const rail = {
+    me,
+    apps,
+    open: shown?.id,
+    go,
+    signOut: () =>
+      void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut)),
+  };
+
+  return (
+    <div className="shell" data-phone={phone ? "" : undefined}>
+      {!phone && <Rail {...rail} />}
+      <main className="sheet">
+        {atFirst ? null : shown === undefined ? (
+          <Sheet>
+            <SettingsPage me={me} onSignedOut={onSignedOut} />
+          </Sheet>
+        ) : app === undefined ? (
+          apps.length > 0 && (
+            <Sheet>
+              <div className="page-centered">
+                <EmptyState
+                  title={`There is no app called ${shown.id} here.`}
+                  description="Pick an app from the rail."
+                  headingLevel={1}
+                />
+              </div>
+            </Sheet>
+          )
+        ) : (
+          <AppFrame
+            key={app.id}
+            app={app}
+            me={me}
+            path={shown.path}
+            onNavigate={navigate}
+            onOpen={openApp}
+            onSignedOut={onSignedOut}
+          />
+        )}
+      </main>
+      {phone && <PhoneBar {...rail} />}
+    </div>
+  );
+}
+
+/**
+ * bb box's own settings: one page of sections, each a component of its own with its heading.
+ * Members is the only one today; another is one more line here.
+ */
+function SettingsPage({
+  me,
+  onSignedOut,
+}: {
+  me: Me;
+  onSignedOut: () => void;
+}) {
+  return (
+    <Page title="Settings" description={me.workspace.name}>
+      <MembersSection me={me} onSignedOut={onSignedOut} />
+    </Page>
+  );
+}
+
+function MembersSection({
+  me,
+  onSignedOut,
+}: {
+  me: Me;
+  onSignedOut: () => void;
+}) {
+  const [members, setMembers] = useState<Person[]>([]);
+  /** The list's version as last read: it changes with each join and each removal, and only then. */
+  const [version, setVersion] = useState<string | undefined>(undefined);
+  /** The invitation link made here, and whether someone has used it since. */
+  const [link, setLink] = useState<
+    { url: string; token: string; used: boolean } | undefined
+  >(undefined);
+  const [error, setError] = useState<string | undefined>(undefined);
+  /** Why the list cannot be followed right now, while it cannot. */
+  const [unfollowed, setUnfollowed] = useState<string | undefined>(undefined);
+  /** Who the owner asked to remove, while the question is open. */
+  const [removing, setRemoving] = useState<Person | undefined>(undefined);
+  const isOwner = me.me.role === "owner";
+
+  const act = useCallback(
+    async (action: () => Promise<unknown>) => {
+      setError(undefined);
+      try {
+        await action();
+      } catch (failure) {
+        if (failure instanceof CallFailed && failure.status === 401)
+          return onSignedOut();
+        setError(messageOf(failure));
+      }
+    },
+    [onSignedOut],
+  );
+
+  const refresh = useCallback(
+    () =>
+      act(async () => {
+        const page = await api.members();
+        setMembers(page.members);
+        setVersion(page.version);
+      }),
+    [act],
+  );
+
+  // The list follows who joins and who is removed: each read after the first waits until the
+  // list is another than the one shown.
+  useEffect(() => {
+    const stop = new AbortController();
+    void (async () => {
+      let version: string | undefined;
+      while (!stop.signal.aborted) {
+        try {
+          const page = await api.members(version, stop.signal);
+          // An idle answer (the wait ran out) is the same list: nothing to draw again.
+          if (page.version !== version) {
+            setMembers(page.members);
+            setVersion(page.version);
+          }
+          setUnfollowed(undefined);
+          version = page.version;
+        } catch (failure) {
+          if (stop.signal.aborted) return;
+          if (failure instanceof CallFailed && failure.status === 401)
+            return onSignedOut();
+          setUnfollowed(messageOf(failure));
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+      }
+    })();
+    return () => stop.abort();
+  }, [onSignedOut]);
+
+  // Once someone has joined, the link shown may be the one they used: it works once. Asked when
+  // the link is made and each time the members change, not on each idle answer.
+  useEffect(() => {
+    if (link === undefined || link.used) return;
+    let current = true;
+    void api
+      .signUpState({ kind: "invitation", token: link.token })
+      .then((state) => {
+        if (current && state.signUp !== "invitation")
+          setLink({ ...link, used: true });
+      })
+      .catch(() => undefined);
+    return () => void (current = false);
+  }, [version, link]);
+
+  return (
+    <Section title="Members" description="Everyone in this workspace.">
+      {(error ?? unfollowed) && (
+        <Banner
+          status="error"
+          role="alert"
+          title={error ?? unfollowed}
+          collapsible={false}
+        />
+      )}
+      <Group title="People" list>
+        {members.map((person) => (
+          <ListRow
+            key={person.id}
+            start={<Avatar name={person.name} size="sm" tooltip={false} />}
+            name={person.name}
+            lines={[person.email]}
+            end={
+              <>
+                <Mark>{person.role === "owner" ? "Owner" : "Member"}</Mark>
+                {isOwner && person.role === "owner" && (
+                  <span className="remove-gap" />
+                )}
+                {isOwner && person.role !== "owner" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    width={84}
+                    label={`Remove ${person.name}`}
+                    onClick={() => setRemoving(person)}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </>
+            }
+          />
+        ))}
+      </Group>
+      {isOwner && (
+        <Group title="Invite">
+          <Row
+            title="Invitation link"
+            description="Whoever opens it can make an account here. It works once."
+            end={
+              <Button
+                size="sm"
+                label="Create an invitation link"
+                // Not a clickAction: a busy button is named by an aria-label, which a
+                // search for the invitation link's field by its label would also find.
+                onClick={() =>
+                  act(async () => {
+                    const { token, path } = await api.invite();
+                    setLink({
+                      url: location.origin + path,
+                      token,
+                      used: false,
+                    });
+                  })
+                }
+              />
+            }
+          />
+          {link && !link.used && (
+            <UnderRow>
+              <CopyLine label="Invitation link" value={link.url} />
+            </UnderRow>
+          )}
+          {link?.used && (
+            <UnderRow>
+              <Text as="p" type="body" color="secondary">
+                This link has been used. Create another to invite someone else.
+              </Text>
+            </UnderRow>
+          )}
+        </Group>
+      )}
+      <ConfirmDialog
+        open={removing !== undefined}
+        title={`Remove ${removing?.name ?? "this person"}?`}
+        description="They can no longer open this workspace, and every page of theirs is signed out. To have them back, invite them again."
+        action="Remove"
+        onConfirm={async () => {
+          try {
+            await api.remove(removing!.id);
+          } catch (failure) {
+            if (failure instanceof CallFailed && failure.status === 401)
+              onSignedOut();
+            throw failure;
+          }
+          await refresh();
+        }}
+        onClose={() => setRemoving(undefined)}
+      />
+    </Section>
+  );
+}

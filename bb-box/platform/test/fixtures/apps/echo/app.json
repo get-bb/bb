@@ -1,0 +1,7 @@
+{
+  "id": "echo",
+  "name": "Echo",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "public" },
+  "api": "api.json"
+}

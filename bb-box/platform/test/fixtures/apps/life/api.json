@@ -1,0 +1,30 @@
+{
+  "name": "test.bb.life",
+  "permissions": { "read": { "title": "Read", "grantedTo": "member" } },
+  "operations": {
+    "exit": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "output": { "type": "object", "properties": {} },
+      "errors": []
+    }
+  },
+  "topics": {
+    "said": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "type": { "const": "started" } },
+            "required": ["type"]
+          }
+        ]
+      }
+    }
+  }
+}

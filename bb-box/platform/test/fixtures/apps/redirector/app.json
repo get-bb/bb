@@ -1,0 +1,6 @@
+{
+  "id": "redirector",
+  "name": "Redirector",
+  "backend": { "start": "node main.mjs" },
+  "api": "api.json"
+}

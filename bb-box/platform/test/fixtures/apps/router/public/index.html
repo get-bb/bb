@@ -1,0 +1,45 @@
+<!doctype html>
+<title>Router</title>
+<p id="path">no init yet</p>
+<p id="heard">nothing heard</p>
+<p id="theme">no theme yet</p>
+<p id="opened">nothing opened</p>
+<input id="to" aria-label="Address" />
+<button id="go">Go</button>
+<input id="app" aria-label="App" />
+<button id="open-app">Open</button>
+<script>
+  // Says ready, shows the address `init` gives it and each address the shell sends on Back and
+  // Forward, and tells the shell of any address typed into the field. Shows the shell's light
+  // or dark, from `init` and each `theme`; asks the shell to open the app typed in, at the
+  // address typed in, and shows its answer.
+  const channel = new MessageChannel();
+  const shell = channel.port1;
+  const show = (id, text) => (document.getElementById(id).textContent = text);
+  shell.onmessage = (event) => {
+    if (event.data.type === "init") {
+      show("path", event.data.path);
+      show("theme", event.data.theme);
+    }
+    if (event.data.type === "navigate") show("heard", event.data.path);
+    if (event.data.type === "theme") show("theme", event.data.theme);
+    if (event.data.type === "open" && event.data.ask === 1) {
+      show("opened", event.data.refusal ? event.data.refusal.name : "opened");
+    }
+  };
+  document.getElementById("go").onclick = () =>
+    shell.postMessage({
+      bb: 1,
+      type: "navigate",
+      path: document.getElementById("to").value,
+    });
+  document.getElementById("open-app").onclick = () =>
+    shell.postMessage({
+      bb: 1,
+      type: "open",
+      app: document.getElementById("app").value,
+      path: document.getElementById("to").value,
+      ask: 1,
+    });
+  parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
+</script>

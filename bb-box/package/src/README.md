@@ -1,0 +1,65 @@
+# bb box
+
+A workspace for a team and its agents, run by one command on your own computer. It comes with
+two apps:
+
+- **Do Code**, a coding agent that lives on the server. Its threads are shared by everyone in the
+  workspace, and each reply is seen as it is written.
+- **Machines**, the computers Do Code's threads run commands on. The server's own computer is
+  one of them from the start: the owner's threads run commands there, as the user who started
+  bb box, in that user's home. A member pairs a computer of their own from Machines' page.
+
+## Start it
+
+You need Node 24 or newer, and the package's tarball:
+
+```
+npx --yes --package=./bb-box-<version>.tgz bb-box
+```
+
+or `npm install ./bb-box-<version>.tgz` and then `npx bb-box`. It prints:
+
+```
+bb box platform at http://127.0.0.1:4500 (data in /home/you/.bb-box)
+Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
+```
+
+Open the setup link to make the first account, the owner's; it is printed at every start until
+then. To invite someone, open Settings and create an invitation link under Members. It works
+once. Ctrl-C stops bb box and every app it started.
+
+With no model, Do Code's echo model answers `You said: ...`. Sign in to a real one in Do Code's
+settings (Models), or start bb box with `OPENROUTER_API_KEY` set.
+
+## The data folder
+
+Everything is kept in `~/.bb-box`, or the folder `BB_BOX_DATA` names: the accounts, the key that
+signs sign-ins, and each app's own data in `apps/<app>/`. Back up that folder to back up the
+workspace. One bb box runs per folder: a second start on the same folder is refused, and names
+the port of the one running.
+
+## Ports
+
+bb box listens on `127.0.0.1:4500`; `--port <n>` (or `PORT`) changes it. Each app's backend
+takes a free port above it, also on `127.0.0.1` only. A port in use is refused with a sentence.
+
+## Reaching it from elsewhere
+
+bb box listens on this computer only. To let others in, put an address in front of it, for
+example `tailscale serve 4500`, or a reverse proxy, and start bb box with:
+
+- `BB_BOX_URL=https://<that address>`: the address people open. Links it prints and sends use
+  it. Use https: on plain http on a name that is not this computer's, browsers hold some
+  things back.
+- `BB_BOX_TRUST_PROXY=1`: the proxy, on this computer, puts each caller's address last in
+  `X-Forwarded-For` (`tailscale serve`, Caddy and nginx do). bb box then counts each caller
+  by that address: its limits on sign-in attempts, on open connections, and on asking to pair
+  a computer. Without it, every caller behind the proxy counts as one.
+- `BB_BOX_HOSTS`: more host names to answer to, comma-separated, if people use more than one.
+
+## Running it as a service
+
+Install it (`npm install ./bb-box-<version>.tgz`) and have systemd or launchd run
+`node_modules/.bin/bb-box`, not `npx`: stopping `npx` leaves the server running.
+
+`bb-box --help` lists every setting.

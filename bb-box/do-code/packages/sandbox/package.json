@@ -1,0 +1,26 @@
+{
+  "name": "@do-code/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
+    "./node-shell": "./src/node-shell.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@do-code/protocol": "workspace:*",
+    "@do-code/runtime": "workspace:*",
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}
