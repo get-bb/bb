@@ -10,7 +10,7 @@ import { rewindPluginSourceInstalls } from "./helpers/rewind.js";
 
 const PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP = 1796356766379;
 
-it("records bundled installs, turns switched defaults and tombstones into user choices, and drops tombstone rows", () => {
+it("records bundled installs, including rows written before source columns existed, turns switched defaults and tombstones into user choices, and drops tombstone rows", () => {
   const db = createConnection(":memory:");
   try {
     migrate(db);
@@ -86,13 +86,23 @@ it("records bundled installs, turns switched defaults and tombstones into user c
       null,
     );
 
+    db.$client
+      .prepare(
+        `INSERT INTO plugins
+         (id, source, root_dir, version, enabled, enabled_follows_default, removed_at,
+          installed_at, updated_at, provenance, source_kind, normalization_version)
+         VALUES ('legacy', 'builtin:legacy', '/bundled', '1.0.0', 1, 0, NULL, 1, 7,
+                 'direct', 'path', 0)`,
+      )
+      .run();
+
     migrate(db);
 
     expect(
       listInstalledPlugins(db)
         .map((row) => row.id)
         .sort(),
-    ).toEqual(["direct", "following", "from-store", "switched-off"]);
+    ).toEqual(["direct", "following", "from-store", "legacy", "switched-off"]);
     expect(
       listPluginSourceInstalls(db).sort((a, b) =>
         a.pluginId.localeCompare(b.pluginId),
@@ -109,6 +119,11 @@ it("records bundled installs, turns switched defaults and tombstones into user c
         installedBy: "user",
       }),
       expect.objectContaining({
+        pluginId: "legacy",
+        sourceId: "bb",
+        installedBy: "source",
+      }),
+      expect.objectContaining({
         pluginId: "switched-off",
         sourceId: "bb",
         installedBy: "source",
@@ -119,6 +134,7 @@ it("records bundled installs, turns switched defaults and tombstones into user c
         a.pluginId.localeCompare(b.pluginId),
       ),
     ).toEqual([
+      { pluginId: "legacy", removedAt: null, enabled: true, updatedAt: 7 },
       { pluginId: "removed", removedAt: 5, enabled: null, updatedAt: 7 },
       {
         pluginId: "switched-off",

@@ -15,11 +15,11 @@ CREATE TABLE `user_plugin_choices` (
 );
 --> statement-breakpoint
 INSERT INTO `plugin_source_installs` (`plugin_id`, `source_id`, `source_name`, `installed_by`, `updated_at`)
-SELECT `id`, 'bb', 'bb', CASE WHEN `provenance` = 'builtin' THEN 'source' ELSE 'user' END, `updated_at`
-FROM `plugins` WHERE `source_kind` = 'builtin' AND `removed_at` IS NULL;--> statement-breakpoint
+SELECT `id`, 'bb', 'bb', CASE WHEN `provenance` = 'builtin' OR `normalization_version` = 0 THEN 'source' ELSE 'user' END, `updated_at`
+FROM `plugins` WHERE `source` LIKE 'builtin:%' AND `removed_at` IS NULL;--> statement-breakpoint
 INSERT INTO `user_plugin_choices` (`plugin_id`, `removed_at`, `enabled`, `updated_at`)
 SELECT `id`, NULL, `enabled`, `updated_at`
-FROM `plugins` WHERE `source_kind` = 'builtin' AND `provenance` = 'builtin' AND `removed_at` IS NULL AND `enabled_follows_default` = 0;--> statement-breakpoint
+FROM `plugins` WHERE `source` LIKE 'builtin:%' AND (`provenance` = 'builtin' OR `normalization_version` = 0) AND `removed_at` IS NULL AND `enabled_follows_default` = 0;--> statement-breakpoint
 INSERT INTO `user_plugin_choices` (`plugin_id`, `removed_at`, `enabled`, `updated_at`)
 SELECT `id`, `removed_at`, NULL, `updated_at`
 FROM `plugins` WHERE `removed_at` IS NOT NULL;--> statement-breakpoint
