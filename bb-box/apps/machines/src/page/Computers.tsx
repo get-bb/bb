@@ -29,6 +29,7 @@ import {
 } from "@bb-box/ui";
 import { useEffect, useState, type FormEvent } from "react";
 import type { MachinesApi } from "../api.ts";
+import { browserPage, followFresh } from "./follow.ts";
 import {
   cameInWords,
   capabilitiesInWords,
@@ -53,31 +54,21 @@ const said = (failure: unknown) =>
 
 /**
  * Reads again when Machines says a computer of the member's changed (`computers`, keyed by her
- * id), when events were missed (`onGone`), and when the frame has the focus back. Once the
- * subscription is there, it reads once more: a change between the first read and it is not lost.
+ * id), when events were missed, when the page is seen again, and once the follow is there; a
+ * follow that fails is tried again (follow.ts).
  */
 function useKeptFresh(machines: Client<MachinesApi>, member: string, reload: () => void) {
-  useEffect(() => {
-    let current = true;
-    let stop: (() => void) | undefined;
-    machines
-      .subscribe("computers", member, () => reload(), { onGone: reload })
-      .then(
-        (unsubscribe) => {
-          if (!current) return unsubscribe();
-          stop = unsubscribe;
-          reload();
-        },
-        // Then the list follows the focus and what is done here, until the page is opened again.
-        (failure: unknown) => console.warn("machines: computers not followed", failure),
-      );
-    window.addEventListener("focus", reload);
-    return () => {
-      current = false;
-      stop?.();
-      window.removeEventListener("focus", reload);
-    };
-  }, [machines, member, reload]);
+  useEffect(
+    () =>
+      followFresh({
+        subscribe: (changed, gone) =>
+          machines.subscribe("computers", member, () => changed(), { onGone: gone }),
+        reload,
+        page: browserPage,
+        failed: (failure) => console.warn("machines: computers not followed yet", failure),
+      }),
+    [machines, member, reload],
+  );
 }
 
 export function Computers({
