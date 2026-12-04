@@ -796,11 +796,9 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       await ada.page.reload();
       await composer(ada).waitFor({ timeout: 30_000 });
       await expect.poll(() => composer(ada).innerText()).toBe("Typed just before a reload");
-      // Taken out again, and kept so, for what follows, once the thread is drawn and at rest (a
-      // composer filled as it is first drawn may not have taken it yet).
-      await app(ada).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
-      await idle(ada);
-      await quiet(ada);
+      // Taken out again at once, and kept so, for what follows: the thread coming in as this is
+      // done draws the composer again, and the words selected to be taken out stay selected
+      // (K25 c).
       await composer(ada).fill("");
       const keptTyped = async () =>
         ((await asAda("users.kept", {})).body.items as { value: string }[]).filter((item) =>

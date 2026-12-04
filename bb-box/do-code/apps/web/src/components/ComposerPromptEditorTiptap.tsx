@@ -770,6 +770,28 @@ function forgetUndoGrouping(editor: TiptapEditor): void {
   if (grouping) grouping.previous = null;
 }
 
+type EditorAttributes = Record<string, string>;
+
+function sameAttributes(
+  current: EditorView["props"]["attributes"],
+  next: EditorAttributes,
+): boolean {
+  if (!current || typeof current === "function") return false;
+  const keys = Object.keys(next);
+  return (
+    keys.length === Object.keys(current).length && keys.every((key) => current[key] === next[key])
+  );
+}
+
+/**
+ * Has the view take in what the page holds and it has not read yet: a selection the browser
+ * made, or typed text. ProseMirror does this itself on its own events; its reader is not in
+ * its types, and Tiptap calls it the same way.
+ */
+function readPageIntoView(view: EditorView): void {
+  (view as EditorView & { domObserver: { flush(): void } }).domObserver.flush();
+}
+
 function replaceSkillChips(
   editor: TiptapEditor,
   replacements: ReturnType<typeof skillChipReplacements>,
@@ -1502,9 +1524,19 @@ function ComposerPromptEditorTiptapInner(
   // geometry in layout effects that run first, and it clamps the prompt
   // through `className`, so the attributes are pushed to the view here for
   // those measurements to see the layout they are about to reserve for.
+  //
+  // New attributes have ProseMirror write its own selection back into the
+  // page, and the browser tells it of a selection it has just made (a drag, a
+  // double-click, a select-all) only on the next `selectionchange`, a task
+  // later. So the view reads the page first, or that selection is lost to the
+  // one before it: after a reload the thread comes in and the placeholder
+  // changes in just that time (K25 c).
   useLayoutEffect(() => {
     if (!editor?.isInitialized) return;
-    editor.view.setProps({ attributes: editorAttributes });
+    const { view } = editor;
+    if (sameAttributes(view.props.attributes, editorAttributes)) return;
+    readPageIntoView(view);
+    view.setProps({ attributes: editorAttributes });
   }, [editor, editorAttributes]);
 
   const readSnapshot = () => {
