@@ -6,7 +6,7 @@
  * where a time is compared, the other outcome is a minute away.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import {
@@ -194,4 +194,20 @@ test("a supervisor that dies takes its backend with it: one runs after the start
     if (alive(first)) process.kill(first, "SIGKILL");
   }
   await platform.stop();
+});
+
+test("a connection that has sent nothing yet does not hold the stop", async () => {
+  const platform = await startPlatform({ apps: appsDir(fixture("apps", "plain")) });
+  await platform.waitFor(/\[plain\] ready/);
+  // As a backend's HTTP client opens one for a request it sends a moment later: sent once the
+  // platform is stopping, it would be taken, and a follow of the members held for 20 s.
+  const socket = connect(platform.port, "127.0.0.1");
+  socket.on("error", () => {});
+  await new Promise((resolve) => socket.once("connect", resolve));
+  const closed = new Promise((resolve) => socket.once("close", resolve));
+  const started = Date.now();
+  await platform.stop("SIGTERM");
+  // Plain stops at once: what would be waited for is the connection, until the drain's 20 s.
+  expect(Date.now() - started).toBeLessThan(10_000);
+  await closed;
 });

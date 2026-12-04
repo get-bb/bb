@@ -1749,6 +1749,18 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       };
 
       const install = (server: Server) => {
+        // Every connection, and how many requests are in flight on each: the platform's stop
+        // ends those with none, which closing alone would wait for (one a backend has just
+        // opened, its first request not yet sent, say).
+        const connections = new Set<Socket>();
+        const inFlight = new WeakMap<Socket, number>();
+        /** Those that became a WebSocket: what closes them is theirs (the access, open routes). */
+        const upgraded = new WeakSet<Duplex>();
+        let stopping = false;
+        server.on("connection", (socket: Socket) => {
+          connections.add(socket);
+          socket.once("close", () => connections.delete(socket));
+        });
         takeEvents(server, {
           mark: (request) => {
             const target = route(request);
@@ -1759,6 +1771,25 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           request: (event, request, response, safe) => {
             request.on("error", noop);
             response.on("error", noop);
+            // A request on a connection kept from before the stop is not taken: a long wait
+            // begun now (a backend's follow of the members, say) would hold the stop 20 s.
+            if (stopping) {
+              response.shouldKeepAlive = false;
+              refuseAndDrain(
+                request,
+                response,
+                new Refused({
+                  status: 503,
+                  name: "Unavailable",
+                  message: "The platform is stopping.",
+                }),
+                isOpenPath(request) ? refuseOpen : refuse,
+              );
+              return true;
+            }
+            const socket = request.socket;
+            inFlight.set(socket, (inFlight.get(socket) ?? 0) + 1);
+            response.once("close", () => inFlight.set(socket, (inFlight.get(socket) ?? 1) - 1));
             const target = route(request);
             const ndjsonPublish =
               target?.kind === "publish" &&
@@ -1806,6 +1837,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             return true;
           },
           upgrade: (request, socket, head, safe) => {
+            upgraded.add(socket);
             const target = route(request);
             const refused = guard(request);
             if (refused !== undefined) {
@@ -1826,6 +1858,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         // or closing would wait for it.
         const close = server.close.bind(server);
         server.close = ((callback?: (error?: Error) => void) => {
+          stopping = true;
           access.closeAll();
           // Backends' own event connections, and their calls and asks in flight, end now too: a
           // backend's follow or a call it holds would keep the server's drain waiting 20 s.
@@ -1837,6 +1870,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           clearInterval(forgetQuiet);
           // A connection whose request is answered after this (a call just cut, say) stays open
           // for its keep-alive, and closing would wait for it: each is closed once it is idle.
+          for (const socket of connections) {
+            if (!upgraded.has(socket) && (inFlight.get(socket) ?? 0) === 0) socket.destroy();
+          }
           const idle = setInterval(() => server.closeIdleConnections(), 100);
           idle.unref();
           server.once("close", () => clearInterval(idle));
