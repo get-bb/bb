@@ -301,7 +301,7 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
   return (
     <ThreadDetailsSection
       headingId="thread-details-lineage-heading"
-      title={runningCount > 0 ? `Lineage · ${runningCount} running` : "Lineage"}
+      title={runningCount > 0 ? `Lineage (${runningCount} running)` : "Lineage"}
       data-thread-relationships-panel
       actions={null}
     >

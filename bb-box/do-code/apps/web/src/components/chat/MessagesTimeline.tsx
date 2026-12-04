@@ -276,7 +276,11 @@ import { SkillChipIcon } from "./SkillInlineText";
 import * as DateTime from "effect/DateTime";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
-import { formatReviewCommentFence, type ReviewCommentContext } from "../../reviewCommentContext";
+import {
+  formatReviewCommentFence,
+  type ReviewCommentContext,
+  reviewCommentWhere,
+} from "../../reviewCommentContext";
 
 /** The child thread a notification is about, where it is about one. */
 function notificationChildThreadId(
@@ -4473,9 +4477,7 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
         <div className="text-xs font-medium text-foreground">
           {formatWorkspaceRelativePath(comment.filePath, ctx.workspaceRoot)}
         </div>
-        <div className="text-2xs text-muted-foreground">
-          {comment.sectionTitle} · {comment.rangeLabel}
-        </div>
+        <div className="text-2xs text-muted-foreground">{reviewCommentWhere(comment)}</div>
       </div>
       {comment.text.length > 0 && (
         <div className="wrap-break-word text-sm">

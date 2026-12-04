@@ -918,8 +918,8 @@ describe("ChatMarkdown file citations", () => {
       'Changed :codex-file-citation{path="/tmp/project/src/index.ts"} and :codex-file-citation{path="/tmp/project/test/index.ts"}.',
     );
     const { container } = screen;
-    expect(container.textContent).toContain("index.ts · project/src");
-    expect(container.textContent).toContain("index.ts · project/test");
+    expect(container.textContent).toContain("index.ts in project/src");
+    expect(container.textContent).toContain("index.ts in project/test");
   });
 
   it("preserves rejected citations created by over-indented list recovery", async () => {
@@ -1084,12 +1084,12 @@ describe("ChatMarkdown Windows file links", () => {
         String.raw`[Source](C:\Users\shawn\project\src\index.ts) and [Test](C:\Users\shawn\project\test\index.ts)`,
         parseRawHtml,
       );
-      expect(distinct.container.textContent).toContain("index.ts · project/src");
-      expect(distinct.container.textContent).toContain("index.ts · project/test");
+      expect(distinct.container.textContent).toContain("index.ts in project/src");
+      expect(distinct.container.textContent).toContain("index.ts in project/test");
       const path = String.raw`C:\Users\shawn\project\src\main.ts`;
       await using same = await renderWindows(`[Source](${path}) and \`${path}\``, parseRawHtml);
       expect(fileHrefs(same.container)).toHaveLength(2);
-      expect(same.container.textContent).not.toContain("main.ts ·");
+      expect(same.container.textContent).not.toContain("main.ts in");
     }
   });
 
@@ -1247,7 +1247,7 @@ describe("ChatMarkdown thread find", () => {
     { text: '```ts title="src/needle.ts"\nconst a = 1;\n```', query: "needle", count: 0 },
     { text: "```weirdlang\nconst a = 1;\n```", query: "weirdlang", count: 0 },
     { text: "Use $test-web-app now", query: "Web App Testing", count: 1 },
-    { text: "`/tmp/file.ts:42`", query: "file.ts · L42", count: 1, user: true, lineBreaks: true },
+    { text: "`/tmp/file.ts:42`", query: "file.ts, L42", count: 1, user: true, lineBreaks: true },
     { text: "> [!NOTE]\n> Searchable alert", query: "Searchable alert", count: 1 },
     {
       text: "<details><summary>Folded</summary><p>Hidden needle</p></details>",

@@ -295,9 +295,7 @@ export function ThreadPullRequestsMiniList({
             onOpenPullRequest={onOpenPullRequest}
           >
             {line.chain ? (
-              <span className="ml-auto shrink-0 pl-1 text-3xs">
-                {"chain"} · {line.chain.size}
-              </span>
+              <span className="ml-auto shrink-0 pl-1 text-3xs">chain of {line.chain.size}</span>
             ) : null}
           </ThreadPullRequestMiniListItem>
         );
