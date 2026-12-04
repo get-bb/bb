@@ -1,12 +1,12 @@
 // The Files panel, the composer's `@` search and a reply's links to files: what is in a thread's
 // place, from its machine (`machines.listDir`, `search`, `readFile`). Paths are from the place's
-// root; one that climbs out of it is refused here and on the machine. `.git` and the daemon's
-// own `.do-code` folder are left out.
+// root; one that climbs out of it is refused here and on the machine. `.git` and bb box's own
+// `.bb-box` folder (its program's, and attachments) are left out.
 import type { DirListing, FileRead, FoundEntry, SearchResult } from "@do-code/protocol";
 import { within, type Call, type Places } from "./places.ts";
 
-/** The daemon's own folder in a machine's home: not something a thread works on. */
-const DAEMON_FOLDER = ".do-code";
+/** bb box's own folder in a machine's home: not something a thread works on. */
+const DAEMON_FOLDER = ".bb-box";
 
 /** Something in a place, by its path from the place's root. */
 export type PlaceEntry = FoundEntry;

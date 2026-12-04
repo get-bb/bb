@@ -94,6 +94,7 @@ describe("a file item's path", () => {
       "~/../x",
       "~/a/../../x",
       "~/.do-code/token",
+      "~/.bb-box/daemon/bb.example.com-443/daemon.json",
       "~/",
     ]) {
       expect(homePath(refused)).toBeNull();

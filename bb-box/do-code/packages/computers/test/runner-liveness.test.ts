@@ -35,7 +35,12 @@ it("cancels only execs, not other requests on the same link", async () => {
 
 it("kills a running daemon exec and frees the daemon when it is cancelled", async () => {
   const home = await mkdtemp(join(tmpdir(), "dc-cancel-"));
-  const io = nodeDaemonIO({ home, dir: join(home, ".do-code"), audit() {}, shell: "sh" });
+  const io = nodeDaemonIO({
+    home,
+    dir: join(home, ".bb-box/daemon/here"),
+    audit() {},
+    shell: "sh",
+  });
   const link: LinkCore = new LinkCore((frame) => {
     daemon.onFrame(frame);
     return true;
@@ -87,7 +92,7 @@ it("starts no daemon exec that was stopped already", async () => {
   controller.abort();
   const io = nodeDaemonIO({
     home: "/tmp",
-    dir: "/tmp/.do-code",
+    dir: "/tmp/.bb-box/daemon/here",
     shell: "/does/not/exist",
     audit() {},
   });
@@ -103,7 +108,12 @@ it.skipIf(process.platform !== "linux")(
     const file = join(home, "pid");
     let pid = 0;
     try {
-      const io = nodeDaemonIO({ home, dir: join(home, ".do-code"), shell: "/bin/sh", audit() {} });
+      const io = nodeDaemonIO({
+        home,
+        dir: join(home, ".bb-box/daemon/here"),
+        shell: "/bin/sh",
+        audit() {},
+      });
       const result = io.exec("setsid -f sh -c 'echo $$ > \"$PID_FILE\"; exec sleep 30' &", {
         env: { PID_FILE: file },
         timeoutMs: 200,

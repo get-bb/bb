@@ -24,6 +24,7 @@ import {
   REVOKED_CLOSE_CODE,
   SUPERSEDED_CLOSE_CODE,
 } from "@do-code/protocol";
+import { DAEMONS_FOLDER, daemonFolderName } from "@do-code/computers/folder";
 import { LinkCore } from "@do-code/computers/link";
 import type { OpenHandlers } from "@bb-box/app-kit";
 import { addressKey, remoteAddress } from "@bb-box/app-kit/address";
@@ -655,6 +656,9 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
               return json(response, 404, { error: "Not found" });
             }
             const server = settings.openUrl;
+            // This server's own folder, as the daemon finds it from the same address: nothing
+            // of Do Code's own daemon (~/.do-code) is read or written.
+            const folder = `$HOME/${DAEMONS_FOLDER.join("/")}/${daemonFolderName(server)}`;
             response.writeHead(200, {
               "content-type": "text/x-shellscript; charset=utf-8",
               "cache-control": "no-cache",
@@ -663,13 +667,14 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
 # Pairs this computer with ${server}.
 set -eu
 command -v node >/dev/null 2>&1 || { echo "Node.js 20 or newer is required: https://nodejs.org" >&2; exit 1; }
-DIR="\${DOCODE_DAEMON_DIR:-$HOME/.do-code}"
-mkdir -p "$DIR/bin"
-curl -fsSL "${server}/daemon.js" -o "$DIR/bin/daemon.cjs"
-chmod 755 "$DIR/bin/daemon.cjs"
-echo "Installed the program to $DIR/bin/daemon.cjs"
-echo "To keep it running in the background later: node $DIR/bin/daemon.cjs ${server} --install-service"
-exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
+DIR="\${BB_BOX_DAEMON_DIR:-${folder}}"
+mkdir -p "$DIR"
+curl -fsSL "${server}/daemon.js" -o "$DIR/daemon.cjs.new"
+chmod 755 "$DIR/daemon.cjs.new"
+mv "$DIR/daemon.cjs.new" "$DIR/daemon.cjs"
+echo "Installed the program to $DIR/daemon.cjs"
+echo "To keep it running in the background later: BB_BOX_DAEMON_DIR=\\"$DIR\\" node \\"$DIR/daemon.cjs\\" ${server} --install-service"
+BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
 `);
           },
         },

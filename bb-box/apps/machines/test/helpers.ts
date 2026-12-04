@@ -8,10 +8,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { connect as netConnect } from "node:net";
 import { WebSocket } from "ws";
-import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { daemonFolderName } from "@do-code/computers/folder";
 import {
   appsDir,
   frameCall,
@@ -40,6 +41,7 @@ export type Machine = {
   shared: boolean;
   readOnly: boolean;
   home: string | null;
+  jobsDir?: string | null;
   online: boolean;
 };
 
@@ -147,6 +149,12 @@ export const online = async (
 };
 
 const started: ChildProcess[] = [];
+/** This process's environment for a daemon, without a folder of the test runner's. */
+export const daemonEnv = () => {
+  const { BB_BOX_DAEMON_DIR: _dir, ...env } = process.env;
+  return env;
+};
+
 /**
  * A daemon on "another computer": its own home and folder, enrolled with `token`, with `more`
  * arguments. Given a `home` it is that computer's daemon started again, carrying on.
@@ -157,28 +165,29 @@ export const startDaemon = (
   { more = [], home: given }: { more?: string[]; home?: string } = {},
 ) => {
   const home = given ?? realpathSync(tempDir("computer"));
-  const folder = join(home, ".do-code");
-  mkdirSync(folder, { recursive: true });
+  // Its server's own folder, as on any computer.
+  const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
   const child = spawn(process.execPath, [daemonBundle, server, "--enroll", token, ...more], {
-    env: { ...process.env, HOME: home, DOCODE_DAEMON_DIR: folder },
+    env: { ...daemonEnv(), HOME: home },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
   child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   started.push(child);
-  return { child, home, output: () => output };
+  return { child, home, folder, output: () => output };
 };
 /**
  * A daemon a person runs on a computer of theirs, from a temporary home: it asks `server` to be
  * paired, and waits. Answers once it has printed its code and the page to confirm it on.
  */
-export const pairDaemon = async (server: string, ...args: string[]) => {
-  const home = realpathSync(tempDir("computer"));
-  const folder = join(home, ".do-code");
-  mkdirSync(folder, { recursive: true });
+export const pairDaemon = (server: string, ...args: string[]) =>
+  pairDaemonIn(realpathSync(tempDir("computer")), server, ...args);
+/** The same, from a home of the test's, where something else may be already. */
+export const pairDaemonIn = async (home: string, server: string, ...args: string[]) => {
+  const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
   const child = spawn(process.execPath, [daemonBundle, server, ...args], {
-    env: { ...process.env, HOME: home, DOCODE_DAEMON_DIR: folder },
+    env: { ...daemonEnv(), HOME: home },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -191,10 +200,51 @@ export const pairDaemon = async (server: string, ...args: string[]) => {
   return {
     child,
     home,
+    folder,
     code: /confirm the code ([A-Z0-9-]+)/.exec(output)![1]!,
     verifyUrl: /Open (\S+)/.exec(output)![1]!,
     output: () => output,
   };
+};
+/**
+ * What a person does on a computer of theirs: the install line, run with `sh` from `home` (the
+ * script fetched from `server`, as `curl ... | sh` would), with `args` for the daemon. Answers
+ * once it has printed its code, as `pairDaemon` does.
+ */
+export const runInstall = async (home: string, server: string, ...args: string[]) => {
+  const script = await (await fetch(`${server}/install.sh`)).text();
+  const child = spawn("sh", ["-c", script, "sh", ...args], {
+    env: { ...daemonEnv(), HOME: home },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  started.push(child);
+  await waitUntil(() => /confirm the code [A-Z0-9-]+/.test(output), 30_000).catch(() => {
+    throw new Error(`The install line printed no code:\n${output}`);
+  });
+  return {
+    child,
+    script,
+    code: /confirm the code ([A-Z0-9-]+)/.exec(output)![1]!,
+    output: () => output,
+  };
+};
+/** A daemon started from `home` as `args` say, followed until it ends. */
+export const runDaemon = (home: string, args: string[], env: Record<string, string> = {}) => {
+  const child = spawn(process.execPath, [daemonBundle, ...args], {
+    env: { ...daemonEnv(), HOME: home, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  started.push(child);
+  const ended = new Promise<number | null>((resolve) =>
+    child.once("exit", (code) => resolve(code)),
+  );
+  return { child, ended, output: () => output };
 };
 /** Ends every daemon a test started, by the process ids it started. */
 export const stopDaemons = async () => {

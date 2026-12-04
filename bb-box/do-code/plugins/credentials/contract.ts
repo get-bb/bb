@@ -14,8 +14,11 @@ export const MAX_FILE_BYTES = 256 * 1024;
 export const MAX_ENV_CHARS = 16 * 1024;
 export const MAX_ITEMS = 100;
 export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-/** The daemon's own folder under a machine's home, which holds the token it is that machine by. */
-export const DAEMON_FOLDER = ".do-code";
+/**
+ * The folders under a machine's home that hold the token a daemon is that machine by: bb box's
+ * program's (`.bb-box`) and Do Code's own daemon's (`.do-code`), which the same computer may have.
+ */
+export const DAEMON_FOLDERS: readonly string[] = [".bb-box", ".do-code"];
 
 /** An item as every operation gives it: what it is called and when it is used. Never its value. */
 export type CredentialItem = {
@@ -78,13 +81,13 @@ const Listed = Type.Object({ items: Type.Array(ItemShape) });
 /**
  * A path a file item may have, as `~/…`, or null. Only a place under the home directory is
  * taken, written from `~`: where a machine's home is cannot be known when the item is stored.
- * The daemon's own folder is refused, since a file there could make the machine someone else's.
+ * A daemon's own folder is refused, since a file there could make the machine someone else's.
  */
 export function homePath(path: string): string | null {
   if (path.includes("\0") || path.length > 1024 || !path.startsWith("~/")) return null;
   const parts = path.slice(2).split("/");
   if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
-  if (parts[0]!.toLowerCase() === DAEMON_FOLDER) return null;
+  if (DAEMON_FOLDERS.includes(parts[0]!.toLowerCase())) return null;
   return `~/${parts.join("/")}`;
 }
 

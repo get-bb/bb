@@ -3,8 +3,20 @@
  * a second computer enrolled by a token, worked on by the same operations; who may use which;
  * a page refused; the daemon dialling back after Machines restarts.
  */
-import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { daemonFolderName } from "@do-code/computers/folder";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { cleanUp, waitUntil } from "../../../platform/test/platform.ts";
@@ -18,7 +30,10 @@ import {
   machinesPid,
   online,
   pairDaemon,
+  pairDaemonIn,
   ready,
+  runDaemon,
+  runInstall,
   start,
   stopDaemons,
   Via,
@@ -316,8 +331,10 @@ describe("what a daemon, a page or a member cannot do", () => {
       .split("\n")
       .filter((line) => line.startsWith("echo"))
       .join("\n");
-    expect(printed).toContain("Installed the program to $DIR/bin/daemon.cjs");
-    expect(printed.replaceAll("daemon.cjs", "")).not.toMatch(/daemon/i);
+    expect(printed).toContain("Installed the program to $DIR/daemon.cjs");
+    expect(printed.replaceAll("daemon.cjs", "").replaceAll("BB_BOX_DAEMON_DIR", "")).not.toMatch(
+      /daemon/i,
+    );
     const laptop = await pairDaemon(server, "--name", "asked-laptop");
     expect(await viaBea.call("pairing.confirm", { code: laptop.code })).toMatchObject({
       error: {
@@ -367,5 +384,117 @@ describe("what a daemon, a page or a member cannot do", () => {
     expect(statSync(folder).isFile()).toBe(true);
     const { machines } = await via.ok("list", {});
     expect(machines.find((one: Machine) => one.server)).toMatchObject({ online: false });
+  });
+});
+
+describe("on a computer that already runs Do Code's own daemon", () => {
+  // Do Code's daemon on that computer, paired with another server: bb box reads and writes none
+  // of it.
+  const withDoCode = () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-box-test-computer-")));
+    const theirs = join(home, ".do-code");
+    mkdirSync(join(theirs, "bin"), { recursive: true });
+    const config = `${JSON.stringify({
+      server: "http://127.0.0.1:9",
+      computerId: "mch_theirs",
+      name: "theirs",
+      token: "dc_not-bb-box",
+      readOnly: false,
+    })}\n`;
+    writeFileSync(join(theirs, "daemon.json"), config);
+    writeFileSync(join(theirs, "bin", "daemon.cjs"), "// Do Code's own daemon\n");
+    const unchanged = () => {
+      expect(readFileSync(join(theirs, "daemon.json"), "utf8")).toBe(config);
+      expect(readFileSync(join(theirs, "bin", "daemon.cjs"), "utf8")).toBe(
+        "// Do Code's own daemon\n",
+      );
+      expect(readdirSync(theirs).sort()).toEqual(["bin", "daemon.json"]);
+    };
+    return { home, config, unchanged };
+  };
+
+  test("the install line puts bb box's program in this server's own folder, pairs with this server, and leaves Do Code's daemon as it was", async () => {
+    const { platform, bea, workspace } = await start();
+    const viaBea = new Via(platform, bea, workspace);
+    await ready(viaBea);
+    const { server } = await viaBea.pageOk("install", {});
+    const { home, unchanged } = withDoCode();
+    const installed = await runInstall(home, server, "--name", "has-do-code");
+    await viaBea.pageOk("pairing.confirm", { code: installed.code });
+    // Connected to the server asked for, not the one Do Code's daemon is paired with.
+    const laptop = await online(viaBea, (one) => one.name === "has-do-code");
+    const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
+    expect(installed.output()).toContain(`Installed the program to ${folder}/daemon.cjs`);
+    expect(installed.output()).toContain(
+      `To keep it running in the background later: BB_BOX_DAEMON_DIR="${folder}" node "${folder}/daemon.cjs" ${server} --install-service`,
+    );
+    expect(statSync(join(folder, "daemon.cjs")).size).toBeGreaterThan(1000);
+    expect(JSON.parse(readFileSync(join(folder, "daemon.json"), "utf8"))).toMatchObject({
+      server,
+      computerId: laptop.id,
+    });
+    // Its jobs are in its own folder, and Machines says where.
+    expect(laptop.jobsDir).toBe(join(folder, "jobs"));
+    expect(
+      await viaBea.ok("jobs.start", {
+        machine: laptop.id,
+        scope: "own",
+        id: "here",
+        command: "echo where",
+        lifeMs: 60_000,
+        waitMs: 5_000,
+      }),
+    ).toMatchObject({ state: "exited", exitCode: 0, output: "where\n" });
+    const scopes = readdirSync(join(folder, "jobs"));
+    expect(scopes).toHaveLength(1);
+    expect(existsSync(join(folder, "jobs", scopes[0]!, "here", "output.log"))).toBe(true);
+    unchanged();
+  });
+
+  test("a program given one server never connects to another its folder was paired with: it says so and stops", async () => {
+    const { platform, ada, workspace } = await start();
+    const viaAda = new Via(platform, ada, workspace);
+    await ready(viaAda);
+    const { server } = await viaAda.pageOk("install", {});
+    const { home, config, unchanged } = withDoCode();
+    // A folder of bb box's that holds a pairing with another server (127.0.0.1:9).
+    const elsewhere = join(home, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "daemon.json"), config);
+    const run = runDaemon(home, [server], { BB_BOX_DAEMON_DIR: elsewhere });
+    expect(await run.ended).toBe(1);
+    expect(run.output()).toContain(
+      `The program in ${elsewhere} is paired with http://127.0.0.1:9, not ${server}. To pair this computer with ${server} as well, run it with BB_BOX_DAEMON_DIR set to a folder of its own. To pair it with ${server} instead, run it once with --unpair first.`,
+    );
+    expect(readFileSync(join(elsewhere, "daemon.json"), "utf8")).toBe(config);
+    unchanged();
+  });
+
+  test("one home paired with two servers keeps a folder for each, and each program connects to its own", async () => {
+    const { platform, ada, workspace } = await start();
+    const viaAda = new Via(platform, ada, workspace);
+    await ready(viaAda);
+    const { home, unchanged } = withDoCode();
+    // The same Machines by two addresses: two servers, as the computer sees them.
+    const first = `${platform.url}/open/machines`;
+    const second = first.replace("127.0.0.1", "localhost");
+    const one = await pairDaemonIn(home, first, "--name", "by-ip");
+    await viaAda.pageOk("pairing.confirm", { code: one.code });
+    const byIp = await online(viaAda, (machine) => machine.name === "by-ip");
+    const two = await pairDaemonIn(home, second, "--name", "by-name");
+    await viaAda.pageOk("pairing.confirm", { code: two.code });
+    const byName = await online(viaAda, (machine) => machine.name === "by-name");
+    expect(one.folder).not.toBe(two.folder);
+    expect(JSON.parse(readFileSync(join(one.folder, "daemon.json"), "utf8"))).toMatchObject({
+      server: first,
+      computerId: byIp.id,
+    });
+    expect(JSON.parse(readFileSync(join(two.folder, "daemon.json"), "utf8"))).toMatchObject({
+      server: second,
+      computerId: byName.id,
+    });
+    // Both stay connected: neither took the other's place.
+    expect((await viaAda.ok("get", { machine: byIp.id })).online).toBe(true);
+    unchanged();
   });
 });

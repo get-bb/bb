@@ -18,7 +18,14 @@ members, apps and computers, and nothing of what an app does with them.
   caller who sees it: whoever signs up and sends at once has her command run there. After that
   it is answered at once, the computer offline if it is.
 - **A person pairs a computer of theirs** by running the line `install` answers there (`curl
-  -fsSL <BB_OPEN_URL>/install.sh | sh`). The daemon asks to be paired (`/api/computers/pair/start`),
+  -fsSL <BB_OPEN_URL>/install.sh | sh`). It puts the daemon in this server's own folder on that
+  computer, `~/.bb-box/daemon/<host>-<port>/` (`daemonFolderName` from
+  `@do-code/computers/folder`; `BB_BOX_DAEMON_DIR` in its place), where the daemon also keeps
+  its config, jobs, log and audit: nothing of Do Code's own daemon (`~/.do-code`, its unit
+  `do-code-daemon`) is read or written, and a computer paired with two bb boxes has a folder
+  for each. Given a server, the daemon connects to it or to none: a folder paired with another
+  is refused in words. `--install-service` writes `bb-box-daemon-<host>-<port>.service`
+  (systemd) or `com.bb-box.daemon.<host>-<port>` (launchd). The daemon asks to be paired (`/api/computers/pair/start`),
   prints a code and the page to confirm it on (`<BB_PUBLIC_URL>/a/machines/pair?code=<code>`,
   Machines' own page, or `BB_MACHINES_PAIR_PAGE` in place of `/a/machines/pair`), and waits. A member signed in confirms the code on a page, by her own press
   (`pairing.get`, then `pairing.confirm`, which no app's backend may call for her); the daemon's next poll collects its token,
@@ -68,7 +75,8 @@ members, apps and computers, and nothing of what an app does with them.
   reading a terminal, and `daemon.update`.
 - **Runs** (`exec.*`): a command as one call, by the caller's own id, followed and cancelled by
   it; kept in memory, so `Lost` after Machines starts again. **Jobs** (`jobs.*`): kept by the
-  daemon in a folder of the scope's (`~/.do-code/jobs/<sha256(app NUL key), 32 digits>`), so
+  daemon in a folder of the scope's (`<its folder>/jobs/<sha256(app NUL key), 32 digits>`, its
+  folder's `jobs` said in its hello as `jobsDir` and listed as each computer's `jobsDir`), so
   they outlive a restart of either; the same (scope, id) is never started twice: a start that
   could not reach the daemon (offline) is refused and not written down, and a job that runs is
   not removed (stop it first). `jobs.watch`

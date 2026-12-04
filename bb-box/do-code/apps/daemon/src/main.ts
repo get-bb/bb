@@ -1,6 +1,11 @@
 /**
- * The Do Code daemon. Run it on one of your own machines to let your threads' agents work
- * there.
+ * bb box's program for a computer (`bb-box-daemon`). Run it on one of your own machines to let
+ * your threads' agents work there.
+ *
+ * It keeps everything of its own in one folder per bb box it is paired with,
+ * `~/.bb-box/daemon/<host>-<port>/` (`folder.ts`), and nothing under `~/.do-code`, where Do Code's
+ * own daemon may live on the same computer. Given a server, it connects to that one or to none:
+ * a folder that holds another server's pairing is refused, never followed.
  *
  * The first run pairs: it prints a code and a link, you confirm while signed in, and the
  * daemon receives a token of its own. After that it keeps one outbound WebSocket open; while
@@ -27,11 +32,13 @@ import {
   type TunnelSocket,
   type TunnelSocketRequest,
 } from "@do-code/computers/daemon";
+import { daemonFolderName } from "@do-code/computers/folder";
 import { joinedPath, loginPath, nodeDaemonIO, ptyBacking } from "@do-code/computers/node";
 import { TUNNEL_MESSAGE_CAP } from "@do-code/protocol";
 import WebSocket from "ws";
 import { parseArguments } from "./args.ts";
 import { keepConnected } from "./connection.ts";
+import { daemonFolder, sameServer } from "./folder.ts";
 import { serviceFile } from "./service.ts";
 import { supervise } from "./supervisor.ts";
 import { RESTART_EXIT_CODE, restorePrevious, update } from "./update.ts";
@@ -40,21 +47,29 @@ declare const DAEMON_VERSION: string;
 const VERSION = typeof DAEMON_VERSION === "string" ? DAEMON_VERSION : "dev";
 
 const HOME = os.homedir();
-const CONFIG_DIR = process.env.DOCODE_DAEMON_DIR ?? path.join(HOME, ".do-code");
-const CONFIG_PATH = path.join(CONFIG_DIR, "daemon.json");
-const AUDIT_PATH = path.join(CONFIG_DIR, "audit.log");
-const LOG_PATH = path.join(CONFIG_DIR, "daemon.log");
-const UPDATE_PATH = path.join(CONFIG_DIR, "update.json");
+/** Its own folder, and what is in it: settled first thing in `main` (`useFolder`). */
+let CONFIG_DIR = "";
+let CONFIG_PATH = "";
+let AUDIT_PATH = "";
+let LOG_PATH = "";
+let UPDATE_PATH = "";
+const useFolder = (dir: string) => {
+  CONFIG_DIR = dir;
+  CONFIG_PATH = path.join(dir, "daemon.json");
+  AUDIT_PATH = path.join(dir, "audit.log");
+  LOG_PATH = path.join(dir, "daemon.log");
+  UPDATE_PATH = path.join(dir, "update.json");
+};
 
-const POLL_INTERVAL_MS = Number(process.env.DOCODE_DAEMON_POLL_MS ?? 3_000);
+const POLL_INTERVAL_MS = Number(process.env.BB_BOX_DAEMON_POLL_MS ?? 3_000);
 /** How often a connected daemon asks whether there is a newer one. It also asks on connecting. */
-const UPDATE_EVERY_MS = Number(process.env.DOCODE_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000);
+const UPDATE_EVERY_MS = Number(process.env.BB_BOX_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000);
 /**
  * What ends each job's log when the daemon is told to stop everything, jobs included
  * (`SIGUSR2`): the host that ran it says, as the server's own computer does.
  */
 const STOP_ALL_WHY =
-  process.env.DOCODE_DAEMON_STOP_ALL_WHY || "Stopped: the daemon stopped everything.";
+  process.env.BB_BOX_DAEMON_STOP_ALL_WHY || "Stopped: the daemon stopped everything.";
 /** How long a new daemon waits for what the agent is doing here to end before it takes over. */
 const UPDATE_IDLE_WAIT_MS = 15 * 60_000;
 
@@ -192,7 +207,8 @@ async function enroll(
   readOnly: boolean,
 ): Promise<Config> {
   const enrolledWith = createHash("sha256").update(token).digest("hex");
-  if (saved !== undefined && saved.enrolledWith === enrolledWith) return saved;
+  // Carried on only where it leads to the server given: never to another.
+  if (saved?.enrolledWith === enrolledWith && sameServer(saved.server, server)) return saved;
   const response = await fetch(`${server}/api/computers/enroll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -378,6 +394,8 @@ async function run(config: Config): Promise<void> {
       platform: process.platform,
       hostname: os.hostname(),
       home: HOME,
+      // Where its jobs' folders are, for the app that names a job's log (Machines passes it on).
+      jobsDir: path.join(CONFIG_DIR, "jobs"),
       arch: process.arch,
       capabilities: capabilities(),
       readOnly: config.readOnly,
@@ -423,6 +441,8 @@ function installService(args: string[]): void {
     script,
     args,
     logFile: LOG_PATH,
+    dir: CONFIG_DIR,
+    key: daemonFolderName(args[0]!),
   });
   if (service === undefined) {
     log("Running as a service is supported on Linux (systemd) and macOS (launchd).");
@@ -438,10 +458,10 @@ function installService(args: string[]): void {
       // `launchctl unload` fails the first time; the load after it is what matters.
     }
   }
-  log(`Installed ${service.path}. The daemon now starts by itself.`);
+  log(`Installed ${service.path}. bb box's program for ${args[0]} now starts by itself.`);
 }
 
-const USAGE = `Usage: do-code-daemon <server-url> [options]
+const USAGE = `Usage: bb-box-daemon <server-url> [options]
 
   --read-only         Let the agent read files here but not run commands or change anything
   --name <name>       What the agent should call this computer (default: the hostname)
@@ -449,7 +469,7 @@ const USAGE = `Usage: do-code-daemon <server-url> [options]
   --no-auto-update    Do not replace the daemon when the server has a newer one
   --auto-update       Do so again
   --enroll <token>    Become a machine the app already made, with the token it was started
-                      with (or DOCODE_ENROLL_TOKEN, and DOCODE_SERVER for the address). No
+                      with (or BB_BOX_ENROLL_TOKEN, and BB_BOX_SERVER for the address). No
                       code and no prompt; exits with an error if the token is refused
   --unpair            Forget this computer's credentials and exit
   --version
@@ -478,7 +498,7 @@ async function superviseSelf(): Promise<void> {
         worker = spawn(process.execPath, [script, ...process.argv.slice(2)], {
           // The channel is how the worker knows this process is gone, killed outright or not.
           stdio: ["inherit", "inherit", "inherit", "ipc"],
-          env: { ...process.env, DOCODE_DAEMON_WORKER: "1" },
+          env: { ...process.env, BB_BOX_DAEMON_WORKER: "1" },
         });
         worker.on("error", () => resolve(1));
         worker.on("exit", (code, signal) =>
@@ -499,29 +519,46 @@ async function main(): Promise<void> {
   const asked = parseArguments(process.argv.slice(2));
   if (asked.version) return void console.log(VERSION);
   if (asked.help) return void console.log(USAGE);
+  const server = asked.server ?? (process.env.BB_BOX_SERVER?.replace(/\/+$/, "") || undefined);
+  const folder = daemonFolder({ home: HOME, given: process.env.BB_BOX_DAEMON_DIR, server });
+  if (folder === undefined) {
+    if (asked.unpair) return log("This computer is not paired with any bb box.");
+    return void console.log(USAGE);
+  }
+  useFolder(folder);
   if (asked.unpair) {
     rmSync(CONFIG_PATH, { force: true });
     return log("Forgot this computer's credentials. Remove it in the app to finish.");
   }
 
-  if (process.env.DOCODE_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf();
-  // What the agent runs here inherits the daemon's environment, and is no worker of anything.
-  delete process.env.DOCODE_DAEMON_WORKER;
-  delete process.env.DOCODE_DAEMON_STOP_ALL_WHY;
-
+  const token = asked.enroll ?? process.env.BB_BOX_ENROLL_TOKEN;
+  const enrolling = token !== undefined && token !== "";
   let config = loadConfig();
-  const token = asked.enroll ?? process.env.DOCODE_ENROLL_TOKEN;
-  if (token !== undefined && token !== "") {
-    const server = asked.server ?? process.env.DOCODE_SERVER?.replace(/\/+$/, "");
-    if (server === undefined || server === "") {
-      throw new Refused("Enrolling needs the server's address: pass it, or set DOCODE_SERVER.");
+  // Given a server, it connects to that one or to none: never to the one its folder was paired
+  // with before. (Enrolling makes a new pairing with the server given, in place of this one.)
+  if (!enrolling && config !== undefined && server !== undefined) {
+    if (!sameServer(config.server, server)) {
+      throw new Refused(
+        `The program in ${CONFIG_DIR} is paired with ${config.server}, not ${server}. To pair this computer with ${server} as well, run it with BB_BOX_DAEMON_DIR set to a folder of its own. To pair it with ${server} instead, run it once with --unpair first.`,
+      );
+    }
+  }
+
+  if (process.env.BB_BOX_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf();
+  // What the agent runs here inherits the daemon's environment, and is no worker of anything.
+  delete process.env.BB_BOX_DAEMON_WORKER;
+  delete process.env.BB_BOX_DAEMON_STOP_ALL_WHY;
+
+  if (enrolling) {
+    if (server === undefined) {
+      throw new Refused("Enrolling needs the server's address: pass it, or set BB_BOX_SERVER.");
     }
     // The token is this machine's alone. What the agent runs here has no use for it.
-    delete process.env.DOCODE_ENROLL_TOKEN;
+    delete process.env.BB_BOX_ENROLL_TOKEN;
     config = await enroll(server, token, config, asked.readOnly);
   } else if (config === undefined) {
-    if (asked.server === undefined) return void console.log(USAGE);
-    config = await pair(asked.server, asked.readOnly, asked.name);
+    if (server === undefined) return void console.log(USAGE);
+    config = await pair(server, asked.readOnly, asked.name);
   }
   if (asked.readOnly && !config.readOnly) {
     // The owner tightened access since pairing; honor it from now on.

@@ -77,7 +77,7 @@ describe("a file attached to a message", () => {
     const saved = await callTool(bb, thread.id, SAVE_ATTACHMENT_TOOL, { id: ID });
     expect(saved.call.status).toBe("done");
     const path = /at (\/.*)$/.exec(String(saved.call.output))?.[1];
-    expect(path).toMatch(new RegExp(`/\\.do-code/attachments/${ID}/bug repro\\.mp4$`));
+    expect(path).toMatch(new RegExp(`/\\.bb-box/attachments/${ID}/bug repro\\.mp4$`));
     const sum = await callTool(bb, thread.id, "bash", {
       command: `od -An -v -tu1 '${path}' | tr -s ' \\n' ' '`,
     });

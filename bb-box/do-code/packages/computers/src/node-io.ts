@@ -17,8 +17,8 @@ export type NodeDaemonIOOptions = {
   /** Where relative paths and commands start. */
   readonly home: string;
   /**
-   * The daemon's own folder (its config's): it records there the jobs it starts, which are the
-   * ones it stops when told to stop everything.
+   * The daemon's own folder (its config's): its jobs' folders are kept in it (`jobs/`), and the
+   * record of those it started, which are the ones it stops when told to stop everything.
    */
   readonly dir: string;
   readonly audit: (entry: Record<string, unknown>) => void;
@@ -52,6 +52,7 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
     home: options.home,
     shell: options.shell,
     resolve,
+    root: path.join(options.dir, "jobs"),
     record: path.join(options.dir, "jobs-started"),
   });
   return {

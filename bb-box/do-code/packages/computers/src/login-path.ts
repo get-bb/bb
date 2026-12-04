@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import * as os from "node:os";
 
-const MARK = "__DOCODE_PATH__";
+const MARK = "__BB_BOX_PATH__";
 /** How long its owner's shell has to start and say. Some read a great deal on the way. */
 const SHELL_TIMEOUT_MS = 5_000;
 /** More than any PATH, and little enough for a shell that will not stop printing. */

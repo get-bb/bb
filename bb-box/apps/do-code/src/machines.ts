@@ -155,6 +155,17 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
     await ask("files.commit", { handle }, path);
   };
 
+  /**
+   * Where the computer's program keeps the folders of jobs, as Machines lists it (in its own
+   * folder on that computer, which Do Code cannot name by itself): asked once, before the first
+   * job is started or followed, so that a job's log can be named after.
+   */
+  let jobsDir: string | undefined;
+  const knowJobsDir = async () => {
+    if (jobsDir !== undefined) return;
+    jobsDir = (await ask("get", {}).catch(() => undefined))?.jobsDir ?? undefined;
+  };
+
   const jobs = (scope: string): SandboxJobs => {
     /** Follow for the whole wait, a step at a time, telling what it prints as it comes. */
     const following = async (
@@ -163,6 +174,7 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       follow: JobFollowOptions,
       id: string,
     ): Promise<JobFollowed> => {
+      await knowJobsDir();
       const until = Date.now() + Math.max(0, follow.waitMs);
       const early = follow.onOutput !== undefined;
       const left = () => Math.min(STEP_MS, Math.max(0, until - Date.now()));
@@ -272,9 +284,10 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
         }
         return watching;
       },
-      // Where the daemon keeps it: Machines names the scope's folder for (app, key).
+      // Where the daemon keeps it: in its own folder, and Machines names the scope's folder for
+      // (app, key). Asked before any job of this computer is started or followed.
       log: (id) =>
-        `${home}/.do-code/jobs/${createHash("sha256")
+        `${jobsDir ?? `${home}/.bb-box/jobs`}/${createHash("sha256")
           .update(`${process.env["BB_APP"] ?? "do-code"}\0${scope}`)
           .digest("hex")
           .slice(0, 32)}/${id}/output.log`,

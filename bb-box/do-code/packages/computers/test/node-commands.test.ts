@@ -8,7 +8,7 @@ const open = (shell?: string) => {
   const home = mkdtempSync(join(tmpdir(), "docode-commands-"));
   const io = nodeDaemonIO({
     home,
-    dir: join(home, ".do-code"),
+    dir: join(home, ".bb-box/daemon/here"),
     audit: () => {},
     ...(shell === undefined ? {} : { shell }),
   });

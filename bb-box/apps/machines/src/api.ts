@@ -42,6 +42,12 @@ const machine = s.object({
   daemon: s.oneOf(s.enum(["current", "updating", "outdated"]), s.null()),
   /** Its home folder, as its program said; null until it has connected once. */
   home: s.oneOf(s.string(), s.null()),
+  /**
+   * Where its program keeps the folders of jobs (`<its folder>/jobs`), as it said; null until it
+   * has connected once, or where it did not say. A job's log is
+   * `<jobsDir>/<sha256(app NUL scope), 32 digits>/<id>/output.log`.
+   */
+  jobsDir: s.oneOf(s.string(), s.null()),
   online: s.boolean(),
   /** What its program said it can do when it last connected. */
   capabilities: s.object({ jobs: s.boolean(), terminals: s.boolean() }),
