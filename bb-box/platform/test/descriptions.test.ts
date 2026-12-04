@@ -204,7 +204,8 @@ describe("descriptions", () => {
     );
     expect(served.status).toBe(200);
     expect(await served.json()).toEqual(json);
-    // And the operation is called as any other.
+    // And the operation is called as any other, once its backend answers.
+    await platform.waitFor(/\[words\] ready on/);
     const called = await frameCall(
       platform.url,
       token,
