@@ -1,0 +1,12 @@
+{
+  "id": "closer",
+  "name": "Closer",
+  "backend": {
+    "start": "node main.ts",
+    "open": ["/o"]
+  },
+  "frontend": {
+    "dir": "public"
+  },
+  "api": "api.json"
+}

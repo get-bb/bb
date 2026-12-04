@@ -1243,6 +1243,12 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           ? `?${(request.url ?? "").split("?").slice(1).join("?")}`
           : "";
 
+      // Each request a raw or an open route passes to a backend goes on a connection of its
+      // own, closed once answered, never one kept from an earlier request. A backend may close
+      // a connection just after answering on it (one refusing an upload does, so the rest is
+      // not sent), and a request sent on it meanwhile was cut and answered "The app's backend
+      // did not answer." (test/backend-connections.test.ts). On the loopback a new connection
+      // costs about 0.05 ms.
       const rawHttp = (
         request: IncomingMessage,
         response: ServerResponse,
@@ -1274,6 +1280,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         upstream = httpRequest({
           host: "127.0.0.1",
           port: target.port,
+          // A connection of its own (see rawHttp).
+          agent: false,
           method: request.method,
           path: target.path + queryOf(request),
           headers: {
@@ -1626,6 +1634,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         upstream = httpRequest({
           host: "127.0.0.1",
           port: target.port,
+          // A connection of its own (see rawHttp).
+          agent: false,
           method: request.method,
           path: target.path + queryOf(request),
           // No cookie, nothing that says who is signed in; `Authorization` is the app's own.
