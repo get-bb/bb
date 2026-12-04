@@ -115,9 +115,12 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
       {
         models: args.resolveModels,
         registry,
-        ...(args.compaction === undefined
-          ? {}
-          : { settings: { compaction: args.compaction } }),
+        settings: {
+          steeringMode: "all",
+          ...(args.compaction === undefined
+            ? {}
+            : { compaction: args.compaction }),
+        },
         onReport: (report) => {
           const conversationId =
             "conversationId" in report

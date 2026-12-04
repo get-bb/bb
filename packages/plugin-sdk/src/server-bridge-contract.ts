@@ -48,6 +48,14 @@ export interface PluginServerBridgeTurnStartParams {
   options: BridgeExecutionOptions;
 }
 
+/**
+ * `turn/steer` as a function call: a message for the turn that is running.
+ * `expectedTurnId` is bb's id of that turn, as in `thread/stop`.
+ */
+export interface PluginServerBridgeTurnSteerParams extends PluginServerBridgeTurnStartParams {
+  expectedTurnId: string;
+}
+
 /** `thread/stop` as a function call. `activeTurnId` is bb's turn id. */
 export interface PluginServerBridgeThreadStopParams {
   threadId: string;
@@ -153,6 +161,19 @@ export interface PluginServerBridge {
   /** Resolves once the turn is accepted, like a host bridge's `turn/start`
    * response; the turn's output follows on `host.emit`. */
   turnStart(params: PluginServerBridgeTurnStartParams): Promise<void>;
+  /**
+   * A message sent while a turn is running, to join that turn instead of
+   * waiting for it to end. Resolves once the bridge holds the message, as a
+   * host bridge's `turn/steer` response does. The bridge emits
+   * `input.accepted` with the `clientRequestId` when the agent has the
+   * message, into the turn it joined; until then bb shows the message as
+   * sent and not yet read. If the turn has ended by the time the call
+   * arrives, the bridge starts a turn with the message, as a host runtime
+   * does with a steer whose turn is gone. A rejected promise refuses the
+   * message. A bridge without this call cannot be steered: bb holds a
+   * message sent to a working thread until the turn ends.
+   */
+  turnSteer?(params: PluginServerBridgeTurnSteerParams): Promise<void>;
   threadStop(
     params: PluginServerBridgeThreadStopParams,
   ): Promise<{ providerCheckpointId?: string }>;

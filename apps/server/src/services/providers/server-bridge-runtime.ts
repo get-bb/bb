@@ -66,8 +66,15 @@ export interface ServerBridgeTurnArgs extends ServerBridgeSessionArgs {
   providerThreadPrompted: boolean;
 }
 
+export interface ServerBridgeSteerArgs extends ServerBridgeSessionArgs {
+  clientRequestId: ClientTurnRequestId;
+  expectedTurnId: string;
+  input: PromptInput[];
+}
+
 export interface ServerBridgeRuntime {
   readonly providerId: string;
+  readonly steerable: boolean;
   dispose(): Promise<void>;
   hasSession(threadId: string): boolean;
   listModels(): Promise<AvailableModel[] | null>;
@@ -76,6 +83,7 @@ export interface ServerBridgeRuntime {
     providerRequestId: string;
     resolution: PendingInteractionResolution;
   }): boolean;
+  steerTurn(args: ServerBridgeSteerArgs): Promise<void>;
   stopThread(args: {
     threadId: string;
   }): Promise<{ providerCheckpointId: string | null }>;
@@ -448,6 +456,7 @@ export function createServerBridgeRuntime(
 
   return {
     providerId,
+    steerable: bridge.turnSteer !== undefined,
 
     hasSession(threadId) {
       return (
@@ -490,7 +499,7 @@ export function createServerBridgeRuntime(
         candidates.set(threadId, {
           providerThreadId: session.providerThreadId,
           clientRequestId:
-            ledger?.clientRequestIds.at(-1) ??
+            ledger?.clientRequestIds.at(0) ??
             findLatestUnresolvedClientTurnRequestIdAfterSequence(deps.db, {
               afterSequence: 0,
               threadId,
@@ -569,6 +578,23 @@ export function createServerBridgeRuntime(
         options,
       });
       return { providerThreadId: session.providerThreadId };
+    },
+
+    async steerTurn(steer) {
+      const session = sessions.get(steer.threadId);
+      if (bridge.turnSteer === undefined || session?.attached !== true) {
+        throw new Error(
+          `Thread ${steer.threadId} has no running turn on provider "${providerId}" to steer`,
+        );
+      }
+      await bridge.turnSteer({
+        threadId: steer.threadId,
+        providerThreadId: session.providerThreadId,
+        input: steer.input,
+        clientRequestId: steer.clientRequestId,
+        options: toBridgeOptions(steer.options, steer.instructions),
+        expectedTurnId: steer.expectedTurnId,
+      });
     },
 
     async stopThread({ threadId }) {

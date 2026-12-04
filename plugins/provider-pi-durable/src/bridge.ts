@@ -8,6 +8,7 @@ import type {
   ModelRef,
   Report,
   SettledSubmissionRecord,
+  Submission,
   SubmissionId,
 } from "@earendil-works/pi-durable";
 import type {
@@ -25,12 +26,15 @@ import type { NestedCalls } from "./nested-calls.js";
 import {
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
+  STEER_ENTRY_KIND,
+  steerRequestIdOf,
   type RunOutcome,
   type RunView,
   type ToolPresenter,
 } from "./translate.js";
 
 const WHOLE_WINDOW = 1_000_000_000;
+const STEER_ATTEMPTS = 3;
 
 type TurnStartParams = Parameters<
   experimental_PluginServerBridge["turnStart"]
@@ -99,11 +103,19 @@ function toRunView(view: ConversationView): RunView {
   const usage = view.docs["pi.usage"] as
     | { models?: RunView["usageByModel"] }
     | undefined;
+  const inbox = view.docs["pi.inbox"] as
+    | { items?: RunView["waiting"] }
+    | undefined;
   return {
     entries: view.entries as unknown as RunView["entries"],
     live,
     usageByModel: usage?.models ?? {},
+    waiting: inbox?.items ?? [],
   };
+}
+
+function isNamed(error: unknown, name: string): boolean {
+  return error instanceof Error && error.name === name;
 }
 
 function outcomeOf(
@@ -160,6 +172,54 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     return args.presenters.get(toolName) ?? DEFAULT_TOOL_PRESENTER;
   }
 
+  async function steeredRunAfter(
+    harness: Harness,
+    conversation: Conversation,
+    settled: SettledSubmissionRecord,
+    view: RunView,
+  ): Promise<Submission | undefined> {
+    if (settled.type !== "input" || settled.status !== "done") {
+      return undefined;
+    }
+    const requestId = view.entries
+      .filter((entry) => entry.id > settled.answer)
+      .map((entry) => steerRequestIdOf(entry))
+      .find((id) => id !== undefined);
+    if (requestId === undefined) {
+      return undefined;
+    }
+    const record = await conversation.commit(
+      (tx) => tx.submissionByRequest(conversation.id, requestId),
+      PI_CONTEXT,
+    );
+    return record === undefined
+      ? undefined
+      : harness.submission(record.id, PI_CONTEXT);
+  }
+
+  async function waitThroughSteers(
+    harness: Harness,
+    conversation: Conversation,
+    first: Submission,
+    window: ReturnType<typeof windowFrom>,
+  ): Promise<{ settled: SettledSubmissionRecord; view: RunView } | undefined> {
+    let waited = first;
+    for (;;) {
+      const settled = await waited.wait(PI_CONTEXT);
+      if (disposed) {
+        return undefined;
+      }
+      const last = await conversation.watch(PI_CONTEXT, window);
+      const view = toRunView(last.value);
+      await last.stop().catch(() => undefined);
+      const next = await steeredRunAfter(harness, conversation, settled, view);
+      if (next === undefined) {
+        return { settled, view };
+      }
+      waited = next;
+    }
+  }
+
   async function followOnce(
     harness: Harness,
     threadId: string,
@@ -192,21 +252,23 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           emit(call.value);
         }
       });
-      let settled: SettledSubmissionRecord;
+      let ended: Awaited<ReturnType<typeof waitThroughSteers>>;
       try {
-        settled = await submission.wait(PI_CONTEXT);
+        ended = await waitThroughSteers(
+          harness,
+          conversation,
+          submission,
+          window,
+        );
       } finally {
         await watch.stop().catch(() => undefined);
       }
-      if (disposed) {
+      if (disposed || ended === undefined) {
         return "settled";
       }
-      const last = await conversation.watch(PI_CONTEXT, window);
-      const view = toRunView(last.value);
-      await last.stop().catch(() => undefined);
       host.emit(
         threadId,
-        run.translator.finish(view, outcomeOf(settled, view)),
+        run.translator.finish(ended.view, outcomeOf(ended.settled, ended.view)),
       );
       return "settled";
     } catch (error) {
@@ -314,7 +376,9 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
     const inspection = await harness.inspect(PI_CONTEXT);
     const working = new Set<ConversationId>([
-      ...inspection.submissions.map((submission) => submission.conversationId),
+      ...inspection.submissions
+        .filter((submission) => submission.status !== "queued")
+        .map((submission) => submission.conversationId),
       ...inspection.tasks.map((task) => task.record.conversationId),
     ]);
     for (const conversationId of working) {
@@ -344,7 +408,52 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     }
   }
 
-  return {
+  async function steer(params: TurnStartParams): Promise<void> {
+    const conversation = await server.conversationOf(params.threadId);
+    if (conversation === undefined) {
+      throw new Error(
+        `The conversation of thread ${params.threadId} is not in this server's storage`,
+      );
+    }
+    for (let attempt = 0; attempt < STEER_ATTEMPTS; attempt += 1) {
+      try {
+        await conversation.submit(
+          {
+            type: "input",
+            content: promptText(params.input),
+            requestId: params.clientRequestId,
+            whenBusy: "steer",
+            whenIdle: "reject",
+            onAbort: "keep",
+            entry: {
+              kind: STEER_ENTRY_KIND,
+              data: { requestId: params.clientRequestId },
+            },
+          },
+          PI_CONTEXT,
+        );
+        return;
+      } catch (error) {
+        if (!isNamed(error, "ConversationIdle")) {
+          throw error;
+        }
+      }
+      await runs.get(params.threadId)?.done;
+      try {
+        await started.turnStart(params);
+        return;
+      } catch (error) {
+        if (!isNamed(error, "ConversationBusy")) {
+          throw error;
+        }
+      }
+    }
+    throw new Error(
+      `The message for thread ${params.threadId} could be given neither to the running turn nor to a new one`,
+    );
+  }
+
+  const started: PiBridge = {
     async threadStart(params) {
       const conversation = await server.ensureConversation(
         params.threadId,
@@ -473,6 +582,13 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     disposed() {
       return disposed;
     },
+  };
+
+  return {
+    ...started,
+    turnStart: (params) =>
+      runs.has(params.threadId) ? steer(params) : started.turnStart(params),
+    turnSteer: steer,
   };
 }
 
