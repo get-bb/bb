@@ -133,6 +133,10 @@ export const HtmlBlock = Node.create({
                 )
               )
                 return source;
+              if (/^<br\s*\/?>\s*$/i.test(source))
+                return tokens[index - 1]?.type === "list_item_open"
+                  ? "<br>"
+                  : "<p><br></p>";
               const escaped = markdown.utils.escapeHtml(
                 source.replace(/\n$/, ""),
               );
