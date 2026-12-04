@@ -14,7 +14,7 @@ experiment changes, so no restart is needed.
 Inside the bb server, not on a machine. A thread needs no project, no
 environment and no machine to start. The agent has no working directory, files
 or shell of its own: it reaches the machines enrolled with the server only
-through its tools (`machines`, `bash`, `read`, `write`, `edit`,
+through its tools (`machines`, `thread_environments`, `bash`, `read`, `write`, `edit`,
 `save_attachment`), each of which names the machine it acts on. One harness
 file, `harness.sqlite` in the plugin's data directory on the server, holds every
 thread's conversation, and a turn cut off by a server restart carries on from
