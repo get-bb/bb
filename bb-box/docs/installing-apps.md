@@ -343,6 +343,21 @@ The survey behind this is kept outside the repository
     and `dataKept` on each app of `GET /shell/apps/installed`, which now also
     lists a removed app the owner installed while its data is kept.
 
+11. **Push to publish.** Decided with the owner of the project on
+    2026-12-04, and moved here from step 4: every app may have a git
+    repository on the box, at `<box>/git/<app id>.git`, taking the same
+    tokens. A push to `main` installs the pushed commit as an upload of the
+    same files would, and is accepted only if that version goes live: the
+    platform's sentence comes back in the push's own output, and a refusal
+    rejects the push with what the app printed. A first push to a name makes
+    the repository. A clone gives the source back, so a later thread, on
+    another computer, can change an app it did not write. Only the owner
+    pushes and clones, for now. What is pushed is what runs: nothing is built
+    on the server until step 3, so an app with dependencies carries them or
+    has none, as the starter has none. This is the way the skill teaches an
+    agent to deploy; the raw route that takes a `.tgz` stays, under the Apps
+    page's upload and for a computer without git.
+
 **Built: pieces 1 to 5** (the platform's half; protocol pages 1 and 2 have
 the contract):
 
@@ -401,7 +416,8 @@ Decided as they were built:
 
 ### Step 3: source in, and a command
 
-- **Builds:** the manifest gains build commands. A folder that has them is
+- **Builds:** what a push to the box's repository needs next, since a
+  repository does not carry `node_modules`. The manifest gains build commands. A folder that has them is
   built on the server before it is checked, with the output kept and shown.
   The server then needs Node and a package manager, as box did.
 - **A command on the server's own machine:** `bb-box install <folder>` (and
@@ -412,9 +428,9 @@ Decided as they were built:
 
 ### Step 4: box's way, and callers outside the box
 
-- **Git hosting:** every installed app's source is a repository on the
-  server, so anyone's agent can clone an app and change it. `git push` is one
-  more way to hand over a folder: built before it is accepted.
+- **More of git:** (push to publish moved to step 2, piece 11.) A
+  repository for an app that was uploaded or came with bb box, and who but
+  the owner may clone.
 - **Previews:** a branch other than `main` runs beside the live version with
   its own data.
 - **Personal tokens** made in Settings, and sign-in for outside MCP clients,
