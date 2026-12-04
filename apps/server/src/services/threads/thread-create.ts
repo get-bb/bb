@@ -75,7 +75,10 @@ import {
   readTitleInput,
 } from "./title-generation.js";
 import type { ThreadProvisionEnvironmentIntent } from "./thread-startup-store.js";
-import { resolveSystemProviderModels } from "../system/execution-options.js";
+import {
+  loadServerPlacedProviderModels,
+  resolveSystemProviderModels,
+} from "../system/execution-options.js";
 import { createGitCheckoutInspector } from "../environments/provider-availability.js";
 import {
   getEnvironmentProvider,
@@ -492,7 +495,7 @@ async function createServerPlacedThread(
     throw new ApiError(
       400,
       "model_required",
-      `Pick a model: provider "${args.providerId}" declares no fallback model`,
+      `Pick a model: provider "${args.providerId}" offers none by default`,
     );
   }
   assertProviderAcceptsPromptActions(deps.providerRegistry, {
@@ -862,11 +865,16 @@ export async function createThreadFromRequest(
     ...requestRest
   } = requestInput;
   if (isServerPlacedProvider(deps, providerId)) {
+    const chosenModel = inheritedDefaultModel ?? requestedModel ?? null;
+    const offered =
+      chosenModel === null
+        ? ((await loadServerPlacedProviderModels(deps, providerId))?.models ??
+          [])
+        : [];
     return createServerPlacedThread(deps, {
       defaultModel:
-        inheritedDefaultModel ??
-        requestedModel ??
-        deps.providerRegistry.get(providerId)?.fallbackModels[0]?.model ??
+        chosenModel ??
+        (offered.find((model) => model.isDefault) ?? offered[0])?.model ??
         null,
       hierarchyParentThreadId,
       parentThread,

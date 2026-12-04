@@ -119,6 +119,27 @@ export interface PluginServerBridgeHost {
  * bridge receives as JSON-RPC requests arrive as these calls; a rejected
  * promise is the request's error.
  */
+/** One model as a server bridge offers it; the shape of a declared fallback
+ * model, so the picker shows both the same way. */
+export interface PluginServerBridgeModel {
+  id: string;
+  displayName: string;
+  description: string;
+  /** Lowest to highest. Non-empty. */
+  supportedReasoningEfforts: readonly {
+    reasoningEffort: string;
+    description: string;
+  }[];
+  /** Must be one of `supportedReasoningEfforts`. */
+  defaultReasoningEffort: string;
+  /** At most one entry is the default; with none, the first is. */
+  isDefault: boolean;
+}
+
+export interface PluginServerBridgeModelList {
+  models: readonly PluginServerBridgeModel[];
+}
+
 export interface PluginServerBridge {
   threadStart(
     params: PluginServerBridgeThreadStartParams,
@@ -152,6 +173,16 @@ export interface PluginServerBridge {
     params: PluginServerBridgeRecoverThreadsParams,
   ): Promise<PluginServerBridgeRecoverThreadsResult>;
   /** Called when the provider's registration is replaced or removed. */
+  /**
+   * The models this provider offers now, asked each time a picker or a new
+   * thread needs them: a server bridge has no machine to probe, so core asks
+   * it instead and caches nothing. An empty list is a valid answer (nothing
+   * is signed in, say). A bridge without this call offers its declared
+   * `models.fallback`. A model id is handed back as `options.model` and core
+   * does not check it against this list, so the bridge answers for a model it
+   * no longer offers.
+   */
+  listModels?(): Promise<PluginServerBridgeModelList>;
   dispose?(): void | Promise<void>;
 }
 

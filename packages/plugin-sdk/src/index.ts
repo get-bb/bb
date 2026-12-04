@@ -15,6 +15,8 @@ export type {
   PluginServerBridgeFactory as experimental_PluginServerBridgeFactory,
   PluginServerBridgeHost as experimental_PluginServerBridgeHost,
   PluginServerBridgeInteractionRequest as experimental_PluginServerBridgeInteractionRequest,
+  PluginServerBridgeModel as experimental_PluginServerBridgeModel,
+  PluginServerBridgeModelList as experimental_PluginServerBridgeModelList,
   PluginServerBridgeRecoverableThread as experimental_PluginServerBridgeRecoverableThread,
   PluginServerBridgeRecoverThreadsParams as experimental_PluginServerBridgeRecoverThreadsParams,
   PluginServerBridgeRecoverThreadsResult as experimental_PluginServerBridgeRecoverThreadsResult,

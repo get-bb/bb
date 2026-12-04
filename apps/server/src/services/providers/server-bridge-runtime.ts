@@ -13,6 +13,7 @@ import {
   getThreadEventScopeTurnId,
   normalizeProviderThreadNameEvent,
   threadEventSchema,
+  type AvailableModel,
   type ClientTurnRequestId,
   type DynamicTool,
   type InstructionMode,
@@ -42,6 +43,7 @@ import {
   runThreadPluginToolCall,
   unsupportedToolCallResponse,
 } from "../plugins/thread-tool-call.js";
+import { projectDeclaredModels } from "./plugin-provider-registration.js";
 import {
   createReplayLedger,
   type ReplayLedger,
@@ -68,6 +70,7 @@ export interface ServerBridgeRuntime {
   readonly providerId: string;
   dispose(): Promise<void>;
   hasSession(threadId: string): boolean;
+  listModels(): Promise<AvailableModel[] | null>;
   recoverThreads(threadIds: readonly string[]): Promise<Set<string>>;
   resolveInteraction(args: {
     providerRequestId: string;
@@ -449,6 +452,18 @@ export function createServerBridgeRuntime(
 
     whenEventsStored() {
       return intake;
+    },
+
+    async listModels() {
+      if (bridge.listModels === undefined) {
+        return null;
+      }
+      const listed = await bridge.listModels();
+      const models = projectDeclaredModels(listed.models);
+      if (models.length > 0 && !models.some((model) => model.isDefault)) {
+        models[0] = { ...models[0]!, isDefault: true };
+      }
+      return models;
     },
 
     async recoverThreads(threadIds) {
