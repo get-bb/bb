@@ -1,0 +1,133 @@
+name: bb box
+
+# bb-box/ is a pnpm workspace of its own (Node 24, pnpm 11), apart from the root one. This
+# workflow runs only when that folder changes, so it adds nothing to any other pull request,
+# and scripts/plan-ci.mjs selects none of ci.yml's jobs for a change to that folder alone.
+# Every job should end within about two minutes: split one that grows past that.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "bb-box/**"
+      - ".github/workflows/bb-box.yml"
+  pull_request:
+    paths:
+      - "bb-box/**"
+      - ".github/workflows/bb-box.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: bb-box-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # Browser tests run in Chromium only here. Firefox, WebKit and the long-running tests
+  # (BB_BOX_EXTENDED) are run by hand: bb-box/docs/checks.md.
+  BB_BOX_ENGINES: chromium
+  TZ: UTC
+
+defaults:
+  run:
+    working-directory: bb-box
+
+jobs:
+  check:
+    name: bb box (${{ matrix.name }})
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint and typecheck
+            run: pnpm format:check && pnpm lint && pnpm typecheck
+          - name: platform tests
+            build: true
+            browser: true
+            run: pnpm --filter @bb-box/platform --filter @bb-box/app-kit test
+          - name: Machines tests
+            build: true
+            browser: true
+            run: pnpm --filter @bb-box/machines test
+          - name: Do Code app tests
+            build: true
+            browser: true
+            run: pnpm --filter @bb-box/do-code test
+          - name: Do Code backend tests
+            build: true
+            run: node do-code/check.ts
+          - name: Do Code web tests
+            browser: true
+            run: pnpm --dir do-code/packages/client test && pnpm --dir do-code/packages/shared test && pnpm --dir do-code/apps/web test
+          - name: Do Code page in the frame
+            build: true
+            browser: true
+            run: pnpm --dir do-code/apps/web exec vp test run --config test/frame/vite.config.ts
+          - name: package
+            build: true
+            browser: true
+            run: node package/check.ts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+
+      - name: Set up pnpm
+        run: npm install --global "$(node --print 'require("./package.json").packageManager')" --ignore-scripts
+
+      - name: Locate pnpm store
+        id: store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pnpm store
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
+          restore-keys: |
+            bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore Chromium
+        if: ${{ matrix.browser }}
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: bb-box-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/platform/package.json') }}
+
+      # Without --with-deps: the runner image has Chromium's libraries, and apt took longer
+      # than the download.
+      - name: Install Chromium
+        if: ${{ matrix.browser }}
+        timeout-minutes: 5
+        run: pnpm --dir platform exec playwright-core install chromium
+
+      - name: Build
+        if: ${{ matrix.build }}
+        run: pnpm build
+
+      - name: Name who commits in the tests' repositories
+        run: |
+          git config --global user.name "bb box CI"
+          git config --global user.email "ci@bb-box.invalid"
+          git config --global init.defaultBranch main
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}

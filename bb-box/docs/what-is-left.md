@@ -101,8 +101,9 @@ needs it and what stands in today. The ones Do Code and Machines feel most:
 
 ## Checks
 
-- bb box's own checks ([checks.md](checks.md)) do not run in the repository's
-  CI. They have run on one machine, by hand, before every merge.
+- The repository's CI runs bb box's checks in Chromium on Linux only
+  ([checks.md](checks.md), "In CI"). Firefox, WebKit and the long-running
+  tests are still run by hand on one machine.
 - The repository's rule that tests observe processes by handle, not by PID
   (`scripts/check-test-process-identity.mjs`), skips this folder. Its tests
   signal by PID in 64 places across 23 files, and the helpers the rule points

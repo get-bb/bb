@@ -82,13 +82,36 @@ function select() {
   if (values.full) return full;
   if (!values.base || !values.affected)
     throw new Error("Missing change evidence");
-  const paths = execFileSync(
+  const changed = execFileSync(
     "git",
     ["diff", "--name-only", "--no-renames", "-z", values.base, "HEAD", "--"],
     { encoding: "utf8", timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
   )
     .split("\0")
     .filter(Boolean);
+  const none = (reason) => ({
+    ...full,
+    tests: { include: [] },
+    "windows-tests": { include: [] },
+    foundation: false,
+    packaging: false,
+    providers: false,
+    forks: false,
+    buildNeeded: false,
+    staticNeeded: false,
+    appBuild: false,
+    sdkBuild: false,
+    renderInvariants: false,
+    reason,
+  });
+  // bb-box/ is a pnpm workspace of its own that nothing here builds, imports
+  // or tests. Its own workflow (.github/workflows/bb-box.yml) checks it, so
+  // its paths select nothing here.
+  const paths = changed.filter(
+    (path) => !/^(?:bb-box\/|\.github\/workflows\/bb-box\.yml$)/u.test(path),
+  );
+  if (changed.length > 0 && paths.length === 0)
+    return none("bb box only: checked by its own workflow");
   if (
     paths.length > 0 &&
     paths.every((path) =>
@@ -96,23 +119,8 @@ function select() {
         path,
       ),
     )
-  ) {
-    return {
-      ...full,
-      tests: { include: [] },
-      "windows-tests": { include: [] },
-      foundation: false,
-      packaging: false,
-      providers: false,
-      forks: false,
-      buildNeeded: false,
-      staticNeeded: false,
-      appBuild: false,
-      sdkBuild: false,
-      renderInvariants: false,
-      reason: "CI and contributor documentation only",
-    };
-  }
+  )
+    return none("CI and contributor documentation only");
   const known = /^(?:apps|packages|plugins|examples\/plugins|tests)\//u;
   if (paths.some((path) => !known.test(path))) return full;
   const result = JSON.parse(readFileSync(values.affected, "utf8"));

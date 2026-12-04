@@ -124,4 +124,6 @@ try {
 } finally {
   for (const home of homes) rmSync(home, { recursive: true, force: true });
 }
-process.exit(status);
+// Not `process.exit`: into a pipe (a CI log) the last step's output is still being written, and
+// exiting at once cut it off, with the line saying whether that step passed.
+process.exitCode = status;

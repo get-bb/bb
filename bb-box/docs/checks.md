@@ -19,6 +19,22 @@ another engineer's block. In the page loop the frame lanes use +60/+66/+72/+78 a
 otherwise. No permissions, privacy, pairing, masking or sandbox assertion is optional in the
 blocking Chromium suite for its area.
 
+## In CI
+
+`.github/workflows/bb-box.yml` runs on a pull request, and on a push to `main`, only when
+something under `bb-box/` changed. A change to this folder alone runs none of the rest of the
+repository's CI (`scripts/plan-ci.mjs`), and a change elsewhere runs none of this.
+
+Eight jobs run side by side on Linux, each from a clean install: format, lint and types; the
+platform's and app-kit's tests; Machines' tests; the Do Code app's tests; Do Code's backend
+(`do-code/check.ts`); the web app's unit and component tests; the page in the frame; and the
+package check. The whole workflow takes about two minutes. Keep it there: split a job that
+grows past two minutes rather than letting it lengthen.
+
+What CI leaves out, for time: Firefox and WebKit, and what `BB_BOX_EXTENDED=1` adds (the
+after-merge run below covers both). Two tests skip themselves there: the one that needs
+`ffmpeg`, and the one that starts the package with an older Node from `~/.nvm`.
+
 ## When changing words a person reads
 
 Before handing over your hash, search for the **old** words in the frame and package tests.

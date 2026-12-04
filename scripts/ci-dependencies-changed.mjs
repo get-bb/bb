@@ -9,10 +9,13 @@ if (base) {
       ["diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     ).split("\0");
-    required = paths.some((path) =>
-      /(?:^|\/)package\.json$|(?:^|\/)\.npmrc$|^pnpm-(?:lock|workspace)\.yaml$|^\.pnpmfile\.cjs$|^patches\//u.test(
-        path,
-      ),
+    // bb-box/ installs from its own lockfile, in its own workflow.
+    required = paths.some(
+      (path) =>
+        !path.startsWith("bb-box/") &&
+        /(?:^|\/)package\.json$|(?:^|\/)\.npmrc$|^pnpm-(?:lock|workspace)\.yaml$|^\.pnpmfile\.cjs$|^patches\//u.test(
+          path,
+        ),
     );
   } catch {
     required = true;
