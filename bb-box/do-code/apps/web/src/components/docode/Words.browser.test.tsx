@@ -16,6 +16,8 @@ vi.mock(import("./api"), async (original) => {
 
 import { CredentialsPage } from "./CredentialsPage";
 import { GitHubSettings } from "./GitHubSettings";
+import { accountTitle } from "./ModelSignInsPage";
+import { MonthLine, PullRequestRow } from "./NewThreadOverview";
 import { RepositoryTile } from "./RepositoryTile";
 
 const ready = () =>
@@ -51,5 +53,50 @@ describe("Settings words", () => {
     await using screen = await render(<RepositoryTile name="repo" />, { router: false });
     expect(screen.container.textContent).toBe("");
     expect(screen.container.querySelector("svg[data-repository-tile='repo']")).not.toBeNull();
+  });
+});
+
+// No "·" between the parts of a line a person reads (bb box's rule).
+describe("No dots", () => {
+  it("a Models account named apart from its sign-in reads as words", () => {
+    expect(accountTitle({ label: "Work", name: "ada@example.com" })).toBe("Work (ada@example.com)");
+    expect(accountTitle({ label: "ada@example.com", name: "ada@example.com" })).toBe(
+      "ada@example.com",
+    );
+  });
+
+  it.each(["open", "draft", "closed", "merged"] as const)(
+    "a %s pull request's line on the new-thread overview",
+    async (state) => {
+      const now = Date.UTC(2026, 11, 4, 12);
+      const pull = {
+        owner: "ada",
+        repo: "repo",
+        number: 12,
+        title: "Fix it",
+        state,
+        url: "https://github.com/ada/repo/pull/12",
+        updatedAt: now - 3 * 3_600_000,
+        mergedAt: state === "merged" ? now : null,
+      };
+      await using screen = await render(<PullRequestRow pull={pull} now={now} />, {
+        router: false,
+      });
+      const text = screen.container.textContent ?? "";
+      expect(text).not.toContain("·");
+      expect(text).toContain("repo #12");
+      expect(text).toContain("3h");
+    },
+  );
+
+  it("this month's line on the new-thread overview", async () => {
+    await using screen = await render(
+      <MonthLine messages={{ count: 9, change: 12 }} merged={3} connected />,
+      { router: false },
+    );
+    const text = screen.container.textContent ?? "";
+    expect(text).not.toContain("·");
+    expect(text).toContain("9messages this month");
+    expect(text).toContain("3PRs merged");
   });
 });
