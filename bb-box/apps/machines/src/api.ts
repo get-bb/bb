@@ -193,6 +193,7 @@ export const machinesApi = defineApi({
     /**
      * Confirm a pairing code: the computer becomes the member's, shared with nobody unless
      * `shared` (with every member) says so. Its daemon collects its token at its next poll.
+     * Only the member's own call from a page (her press), never an app's backend for her.
      */
     "pairing.confirm": mutation({
       permission: "use",

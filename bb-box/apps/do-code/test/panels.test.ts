@@ -15,7 +15,7 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { machinesPid, pairDaemon, stopDaemons } from "../../machines/test/helpers.ts";
+import { machinesPid, pairDaemon, stopDaemons, Via } from "../../machines/test/helpers.ts";
 import { serversComputer, withComputer } from "./computer.ts";
 import { Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
 
@@ -166,9 +166,11 @@ describe("a thread's panels on a computer in Machines", () => {
   });
 
   test("a daemon dials back after Machines starts again, and the end of its command still comes", async () => {
-    const { server } = await ada.ok("machines.install", {});
+    // Paired on Machines' page, as Ada.
+    const page = new Via(platform, people.ada, ws);
+    const { server } = await page.pageOk("install", {});
     const laptop = await pairDaemon(server, "--name", "ada-laptop");
-    await ada.ok("machines.pair", { code: laptop.code });
+    await page.pageOk("pairing.confirm", { code: laptop.code });
     const machine = async () =>
       ((await ada.ok("machines.list", {})).machines as { name: string; online: boolean }[]).find(
         (one) => one.name === "ada-laptop",

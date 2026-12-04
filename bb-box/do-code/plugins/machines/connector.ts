@@ -79,9 +79,8 @@ export type DirectConnector = ConnectorBase & {
     }[]
   >;
   /**
-   * For the same kind of connector: what a person does with those computers, done where they
-   * are held, for the member asking. Listed beside the machines Do Code keeps, and paired,
-   * renamed, shared and removed there.
+   * For the same kind of connector: the computers a member may see, as the app that holds them
+   * says, listed beside the machines Do Code keeps.
    */
   held?: HeldComputers;
 };
@@ -110,36 +109,12 @@ export type HeldComputer = {
 };
 
 /**
- * Pairing and looking after computers held by another app, each for the member asking: that app
- * decides what they may do, and says so in words when not (thrown as `OpError`s).
+ * The computers held by another app that a member may see, as that app tells it, for the
+ * member asking. What a person does with one (pairing, renaming, sharing, removing) is done on
+ * that app's own page, not here.
  */
 export type HeldComputers = {
   list(member: string): Promise<HeldComputer[]>;
-  /** The line a person runs on a computer to pair it. */
-  install(member: string): Promise<{ command: string; server: string }>;
-  pairing(
-    code: string,
-    member: string,
-  ): Promise<{
-    code: string;
-    name: string;
-    platform: string;
-    hostname: string;
-    home: string;
-    readOnly: boolean;
-  }>;
-  pair(
-    input: { code: string; name?: string; shared?: boolean },
-    member: string,
-  ): Promise<HeldComputer>;
-  update(
-    key: string,
-    change: { name?: string; shared?: boolean; readOnly?: boolean },
-    member: string,
-  ): Promise<HeldComputer>;
-  share(key: string, other: string, shared: boolean, member: string): Promise<HeldComputer>;
-  remove(key: string, member: string): Promise<void>;
-  updateDaemon(key: string, member: string): Promise<boolean>;
 };
 
 export type MachineConnector = DirectConnector;

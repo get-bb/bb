@@ -112,6 +112,12 @@ export class Via {
       input,
     );
   }
+  /** One the page makes that must succeed, as Machines' own page does: its answer. */
+  async pageOk(op: string, input: unknown): Promise<any> {
+    const { status, body } = await this.page(op, input);
+    if (status !== 200) throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
+    return body;
+  }
 }
 
 /** Waits until Machines answers. */

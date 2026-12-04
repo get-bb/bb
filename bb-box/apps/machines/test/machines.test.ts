@@ -19,6 +19,7 @@ import {
   machinesStore,
   processesWith,
   online,
+  pairDaemon,
   ready,
   start,
   startDaemon,
@@ -426,12 +427,33 @@ describe("Machines", () => {
       expect(await viaBea.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
         error: { name: "TooMany" },
       });
-      expect(await viaBea.call("pairing.confirm", { code: "AAAA-AAAA" })).toMatchObject({
+      expect((await viaBea.page("pairing.confirm", { code: "AAAA-AAAA" })).body).toMatchObject({
         error: { name: "TooMany" },
       });
       // Another member's guesses are her own.
       expect(await viaAda.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
         error: { name: "NotFound" },
+      });
+    });
+
+    test("a computer is paired by its member's own call from a page, never by an app's backend for her", async () => {
+      const { platform, bea, workspace } = await start();
+      const viaBea = new Via(platform, bea, workspace);
+      await ready(viaBea);
+      const { server } = await viaBea.pageOk("install", {});
+      const laptop = await pairDaemon(server, "--name", "asked-laptop");
+      expect(await viaBea.call("pairing.confirm", { code: laptop.code })).toMatchObject({
+        error: {
+          name: "Denied",
+          message: "A computer is paired by its member, on a page: not by an app's backend.",
+        },
+      });
+      // Still waiting for her press, and paired by it.
+      expect(await viaBea.pageOk("pairing.get", { code: laptop.code })).toMatchObject({
+        name: "asked-laptop",
+      });
+      expect(await viaBea.pageOk("pairing.confirm", { code: laptop.code })).toMatchObject({
+        name: "asked-laptop",
       });
     });
 

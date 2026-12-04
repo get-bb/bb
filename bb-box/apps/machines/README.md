@@ -20,8 +20,8 @@ members, apps and computers, and nothing of what an app does with them.
 - **A person pairs a computer of theirs** by running the line `install` answers there (`curl
   -fsSL <BB_OPEN_URL>/install.sh | sh`). The daemon asks to be paired (`/api/computers/pair/start`),
   prints a code and the page to confirm it on (`<BB_PUBLIC_URL>/a/machines/pair?code=<code>`,
-  Machines' own page, or `BB_MACHINES_PAIR_PAGE` in place of `/a/machines/pair`), and waits. A member signed in confirms the code (`pairing.get`,
-  `pairing.confirm`, which an app calls for them); the daemon's next poll collects its token,
+  Machines' own page, or `BB_MACHINES_PAIR_PAGE` in place of `/a/machines/pair`), and waits. A member signed in confirms the code on a page, by her own press
+  (`pairing.get`, then `pairing.confirm`, which no app's backend may call for her); the daemon's next poll collects its token,
   once, and it connects. A code lasts ten minutes and works once; a member has at most 20
   computers. Started `--read-only`, it stays read-only whatever anyone says here.
 - **Another computer is enrolled** with a token from `enroll`: `node daemon.cjs <server> --enroll
@@ -140,8 +140,8 @@ from that moment, `hello` included, and is cut a second later.
   (`@bb-box/ui`), called as the member: Computers (`/`: the member's own computers, those shared
   with them, the install line and a code typed by hand) and the pairing page (`/pair?code=`,
   which pairs only when the person presses Confirm). `pnpm build` (or `pnpm build:page`) makes
-  `dist/`. Machines has no topic of its computers, so the list is read again every 5 s while
-  shown and when the frame has the focus back.
+  `dist/`. The list is read again every 5 s while shown and when the frame has the focus
+  back; the topic `computers` (`src/told.ts`) says when to instead.
 
 ## Tests
 

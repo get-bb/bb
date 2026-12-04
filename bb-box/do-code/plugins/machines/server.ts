@@ -46,7 +46,6 @@ import { readPreparedImage } from "./images.ts";
 import { capText, cutFromRead, OUTPUT_CAP_CHARS } from "./output-cap.ts";
 import { stopIfAborted, unlessStopped } from "./stopping.ts";
 import { implementPanels } from "./panels.ts";
-import { implementPairing } from "./pairing.ts";
 import { DIRECT_SANDBOX, NONE } from "./providers.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -394,8 +393,8 @@ export const machinesPlugin = definePlugin({
       });
 
       /**
-       * The connectors whose computers are held by another app, which pairs and looks after
-       * them: what a person does with one is done there, for them.
+       * The connectors whose computers are held by another app, which pairs them and looks
+       * after them on its own page: here they are only listed.
        */
       const holders = () =>
         everyConnector().flatMap((connector) =>
@@ -403,15 +402,6 @@ export const machinesPlugin = definePlugin({
             ? [{ id: connector.id, traits: connector.traits, held: connector.held }]
             : [],
         );
-      /** The holder of a machine by its id (`<connector>:<key>`), and its key there. */
-      const heldOf = (machineId: string) => {
-        for (const holder of holders()) {
-          if (machineId.startsWith(`${holder.id}:`)) {
-            return { ...holder, key: machineId.slice(holder.id.length + 1) };
-          }
-        }
-        return undefined;
-      };
       const nameOf = async (member: string) => (await bb.person(member))?.name ?? member;
       /** A held computer as Do Code puts a machine to people. */
       const heldMachine = async (
@@ -453,12 +443,6 @@ export const machinesPlugin = definePlugin({
         sharing: one.sharing,
         createdAt: one.createdAt,
       });
-      /** The member a person's call is for; a call with none is not a person's. */
-      const personOf = (caller: { user: string | null }) => {
-        if (caller.user === null) throw new OpError("forbidden", "Only a person does this");
-        return caller.user;
-      };
-
       bb.implement(machines.list, async (_input, { caller }) => {
         await ready();
         const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
@@ -478,32 +462,6 @@ export const machinesPlugin = definePlugin({
           }
         }
         return { machines: [...(await Promise.all(listed.map(shown))), ...held] };
-      });
-
-      bb.implement(machines.install, async (_input, { caller }) => {
-        const holder = holders()[0];
-        if (holder === undefined) return fail("unavailable", "This server pairs no computers.");
-        return holder.held.install(personOf(caller));
-      });
-
-      bb.implement(machines.share, async ({ machineId, member, shared }, { caller }) => {
-        const holder = heldOf(machineId);
-        if (holder === undefined) {
-          return fail(
-            "invalid",
-            "Only a computer held in Machines is shared with one member; any other is shared with everyone or no one.",
-          );
-        }
-        const one = await holder.held.share(holder.key, member, shared, personOf(caller));
-        bb.changed(machines.list);
-        return heldMachine(holder, one);
-      });
-
-      implementPairing(bb, {
-        first: () => holders()[0],
-        of: heldOf,
-        machine: heldMachine,
-        person: personOf,
       });
 
       /** Make a machine's row, with what the rules will go by. */
@@ -614,12 +572,6 @@ export const machinesPlugin = definePlugin({
       };
 
       bb.implement(machines.delete, async ({ machineId }, { caller }) => {
-        const holder = heldOf(machineId);
-        if (holder !== undefined) {
-          await holder.held.remove(holder.key, personOf(caller));
-          bb.changed(machines.list);
-          return { ok: true as const };
-        }
         const row = await rowOf(machineId);
         const machine = row === undefined ? undefined : toMachine(row);
         // A thread's own sandbox is the thread's to delete, and that of whoever is cleaning up

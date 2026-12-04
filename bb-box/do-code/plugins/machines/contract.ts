@@ -85,16 +85,6 @@ export type Machine = {
   createdAt: number;
 };
 
-/** A computer asking to be paired, as it is shown to the person about to agree. */
-export type Pairing = {
-  code: string;
-  name: string;
-  platform: string;
-  hostname: string;
-  home: string;
-  readOnly: boolean;
-};
-
 const MachineShape = Type.Unsafe<Machine>(Type.Any());
 
 /** A machine as the agent's `machines` tool lists it. */
@@ -193,84 +183,6 @@ export const machines = contract("machines", {
     }),
   }),
 
-  /**
-   * Pairing a person's own computer, which the app that holds computers (bb box's Machines)
-   * does: each of these is answered there.
-   */
-  pairing: op({
-    scope: "app",
-    input: Type.Object({ code: Type.String() }),
-    output: Type.Unsafe<Pairing>(Type.Any()),
-    description: "The computer asking to be paired under a code",
-    doors: { http: { method: "GET", path: "/machines/pairing/:code" } },
-  }),
-  pair: op({
-    scope: "app",
-    kind: "write",
-    // A computer is somebody's own: only its person lets the app onto it.
-    person: true,
-    input: Type.Object({
-      code: Type.String(),
-      name: Type.Optional(Type.String({ maxLength: 40 })),
-      /** True: every thread may use it. False: only threads its owner starts. */
-      shared: Type.Optional(Type.Boolean()),
-    }),
-    output: MachineShape,
-    description: "Confirm a computer's pairing code, making it the caller's computer",
-    doors: { http: { method: "POST", path: "/machines/pairing/:code", status: 201 } },
-  }),
-  update: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({
-      machineId: Type.String(),
-      name: Type.Optional(Type.String({ maxLength: 40 })),
-      shared: Type.Optional(Type.Boolean()),
-      /** A computer held by another app: make it read-only, or not (its daemon's own stands). */
-      readOnly: Type.Optional(Type.Boolean()),
-    }),
-    output: MachineShape,
-    description:
-      "Rename a paired computer, say whether every thread may use it, or make it read-only. Sharing it lets the threads of whoever it is shared with run commands there as the user its daemon runs as, who can read and change whatever that user can",
-    doors: { http: { method: "PATCH", path: "/machines/:machineId" } },
-  }),
-  /**
-   * Share a computer held by another app with one member, or stop. Commands their threads run
-   * there run as the user its daemon runs as (the machine's `sharing` says it in words).
-   */
-  share: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({ machineId: Type.String(), member: Type.String(), shared: Type.Boolean() }),
-    output: MachineShape,
-    description:
-      "Share a computer with one member, or stop. Their threads then run commands there as the user its daemon runs as, who can read and change whatever that user can",
-    doors: { http: { method: "PUT", path: "/machines/:machineId/members/:member" } },
-  }),
-  /** What a person runs on a computer of theirs to pair it, where computers are held elsewhere. */
-  install: op({
-    scope: "app",
-    input: Type.Object({}),
-    output: Type.Object({ command: Type.String(), server: Type.String() }),
-    description: "The line a person runs on a computer of theirs to pair it",
-    doors: { http: { method: "GET", path: "/machines/install" } },
-  }),
-  /**
-   * Tell a paired computer's daemon to look for a newer one now, instead of at its next look.
-   * `told` is whether it was there to tell and listens: one that is offline, or that does not
-   * keep itself up to date, is not.
-   */
-  updateDaemon: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({ machineId: Type.String() }),
-    output: Type.Object({ told: Type.Boolean() }),
-    description: "Tell a paired computer's daemon to update itself now",
-    doors: { http: { method: "POST", path: "/machines/:machineId/update-daemon" } },
-  }),
   /** How one kind of machine comes to exist and is reached. */
   connector: slot<MachineConnector>({ key: "id", description: "A way to a kind of machine" }),
   /** The slot connectors had before they had traits. What is added here is a direct connector. */

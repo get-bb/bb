@@ -571,6 +571,14 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           };
         },
         "pairing.confirm": ({ code, name, shared }, who) => {
+          // Only the member's own press on a page: an app's backend acting for her could pair
+          // a computer she never saw.
+          if (who.via !== "browser") {
+            throw new AppError(
+              "Denied",
+              "A computer is paired by its member, on a page: not by an app's backend.",
+            );
+          }
           const row = pending(code, who);
           atMost(who.id!);
           const id = newId("mch");

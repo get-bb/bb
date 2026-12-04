@@ -394,8 +394,8 @@ const heldOf = (one: Listed): HeldComputer => ({
 });
 
 /**
- * Computers settings and pairing, done in Machines for the member asking: Machines decides what
- * they may do, and its refusals are said in its words.
+ * The computers in Machines a member may see, as Machines lists them for her, beside the
+ * machines Do Code keeps. Pairing and looking after them is Machines' own page.
  */
 const held: HeldComputers = {
   list: async (member) =>
@@ -403,24 +403,6 @@ const held: HeldComputers = {
       // A computer an app enrolled for itself is not a person's to look after.
       .filter((one) => one.owner !== undefined)
       .map(heldOf),
-  install: (member) => call(machinesApi, "install", {}, { member }).catch(refused),
-  pairing: (code, member) => call(machinesApi, "pairing.get", { code }, { member }).catch(refused),
-  pair: async (input, member) =>
-    heldOf(await call(machinesApi, "pairing.confirm", input, { member }).catch(refused)),
-  update: async (key, change, member) =>
-    heldOf(
-      await call(machinesApi, "update", { machine: key, ...change }, { member }).catch(refused),
-    ),
-  share: async (key, other, shared, member) =>
-    heldOf(
-      await call(machinesApi, "share", { machine: key, member: other, shared }, { member }).catch(
-        refused,
-      ),
-    ),
-  remove: async (key, member) =>
-    void (await call(machinesApi, "delete", { machine: key }, { member }).catch(refused)),
-  updateDaemon: async (key, member) =>
-    (await call(machinesApi, "daemon.update", { machine: key }, { member }).catch(refused)).told,
 };
 
 /**
