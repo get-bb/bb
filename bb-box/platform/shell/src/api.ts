@@ -21,6 +21,8 @@ export interface AppInfo {
   name: string;
   /** Where to fetch the app's icon, an SVG file of the app's, when it has one. */
   icon?: string;
+  /** The number of its live version: another one is other files, and its frame is loaded again. */
+  version: number;
 }
 export interface FrameToken {
   token: string;
@@ -111,7 +113,18 @@ export const api = {
     call<{ token: string; path: string }>("POST", "/shell/invitations"),
   remove: (id: string) =>
     call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
-  apps: () => call<{ apps: AppInfo[] }>("GET", "/shell/apps"),
+  /**
+   * The apps with a frontend. Given `after` (the version an earlier answer named), the answer
+   * waits up to 25 seconds for the list to be another than that one.
+   */
+  apps: (after?: string, signal?: AbortSignal) =>
+    call<{ apps: AppInfo[]; version: string }>(
+      "GET",
+      `/shell/apps${after === undefined ? "" : `?after=${encodeURIComponent(after)}&wait=25`}`,
+      undefined,
+      undefined,
+      signal,
+    ),
   /** Given up on after ten seconds, as a platform that cannot be reached is. */
   frameToken: (app: string) =>
     call<FrameToken>(

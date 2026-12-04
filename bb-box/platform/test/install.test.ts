@@ -523,6 +523,8 @@ describe("after a restart", () => {
 
     await platform.stop();
     const again = await startPlatform({ dataDir, apps });
+    // Version 1 of notes, started again from its folder in the data folder.
+    await again.waitFor(/\[notes\] ready on/, 60_000);
     const ada2 = new Person(again.url);
     await ada2.signIn("ada@example.com");
     expect(await shown(ada2)).toEqual(before);

@@ -268,6 +268,7 @@ bb.setTitle("Hello");
 const people = await bb.members(); // [{ id, name, email, role }], everyone here now
 await bb.open("machines", "/pair"); // another app, at its own address; NotFound if not here
 bb.onTheme((theme) => draw(theme)); // "light" or "dark", as the shell is
+bb.onApis((workspaces) => offer(workspaces)); // an app was installed or removed: what is here now
 ```
 
 A page drawn with React takes the session once and reads through a few hooks

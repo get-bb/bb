@@ -93,6 +93,7 @@ export const tellFramesSignedOut = () =>
 
 export function AppFrame({
   app,
+  appsVersion,
   me,
   path,
   onNavigate,
@@ -100,6 +101,8 @@ export function AppFrame({
   onSignedOut,
 }: {
   app: AppInfo;
+  /** The version of the workspace's list of apps: when it changes, the frame is told `apis`. */
+  appsVersion: string | undefined;
   me: Me;
   path: string;
   /** Changes the shell's address (pushing, or replacing), as the shell's own navigation does. */
@@ -347,6 +350,23 @@ export function AppFrame({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [app, me, onNavigate, rebuild, build, token, tokenWhile]);
+
+  // The workspace's apps changed (one installed, replaced or removed): tell the frame what it
+  // may use now. A frame not yet ready gets a list asked for from now on, in `init`.
+  const seenApps = useRef(appsVersion);
+  useEffect(() => {
+    if (appsVersion === seenApps.current) return;
+    seenApps.current = appsVersion;
+    const to = port.current;
+    if (to === undefined) {
+      first.current = undefined;
+      return;
+    }
+    void token().then((issued) => {
+      if (to !== port.current || typeof issued === "string") return;
+      to.postMessage({ bb: 1, type: "apis", workspaces: issued.workspaces });
+    });
+  }, [appsVersion, token]);
 
   // The shell went light or dark: tell the frame, so its page follows.
   useEffect(() => {
