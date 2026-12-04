@@ -12,6 +12,7 @@ import {
 } from "./command-store.js";
 
 const never = new AbortController().signal;
+const NAP = `31.4159${String(process.pid).padStart(7, "0")}`;
 let directory: string;
 let clockOffset = 0;
 let counter = 0;
@@ -69,7 +70,7 @@ describe("a command owned by its id on the machine", () => {
   });
 
   afterEach(async () => {
-    spawnSync("pkill", ["-f", "sleep 31.4159"]);
+    spawnSync("pkill", ["-f", `sleep ${NAP}`]);
     await rm(directory, { recursive: true, force: true });
   });
 
@@ -152,7 +153,7 @@ describe("a command owned by its id on the machine", () => {
   it("kill stops a running command by its id", async () => {
     const commands = store({ killPollMs: 50, killGraceMs: 300 });
     const commandId = id();
-    await start(commands, commandId, "echo begun; sleep 31.4159; echo ended");
+    await start(commands, commandId, `echo begun; sleep ${NAP}; echo ended`);
     await commands.read({ id: commandId, offset: 0, waitMs: 5_000 }, never);
     const startedAt = Date.now();
     expect(await commands.kill({ id: commandId })).toEqual({
@@ -163,13 +164,13 @@ describe("a command owned by its id on the machine", () => {
     expect(read.output).toBe("begun\n");
     expect(read.last).toMatchObject({ state: "exited", killed: true });
     expect(await commands.kill({ id: commandId })).toEqual({ state: "exited" });
-    expect(spawnSync("pgrep", ["-f", "sleep 31.4159"]).status).toBe(1);
+    expect(spawnSync("pgrep", ["-f", `sleep ${NAP}`]).status).toBe(1);
   });
 
   it("stops a command that runs past its time limit", async () => {
     const commands = store({ killGraceMs: 300 });
     const commandId = id();
-    await start(commands, commandId, "echo begun; sleep 31.4159", 400);
+    await start(commands, commandId, `echo begun; sleep ${NAP}`, 400);
     const read = await collect(commands, commandId);
     expect(read.last).toMatchObject({ state: "exited", timedOut: true });
     expect(read.output).toBe("begun\n");
@@ -193,7 +194,7 @@ describe("a command owned by its id on the machine", () => {
   it("a command whose runner is killed is lost: its output so far is still read, and it is never started again", async () => {
     const commands = store();
     const commandId = id();
-    const command = "echo begun; sleep 31.4159; echo ended";
+    const command = `echo begun; sleep ${NAP}; echo ended`;
     await start(commands, commandId, command);
     const first = await commands.read(
       { id: commandId, offset: 0, waitMs: 5_000 },
@@ -241,7 +242,7 @@ describe("a command owned by its id on the machine", () => {
       await collect(commands, commandId);
     }
     const running = id();
-    await start(commands, running, "echo begun; sleep 31.4159");
+    await start(commands, running, `echo begun; sleep ${NAP}`);
     await commands.read({ id: running, offset: 0, waitMs: 5_000 }, never);
 
     await commands.sweep();

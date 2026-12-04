@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +20,12 @@ import {
   type StoredRow,
 } from "../helpers/server-placed.js";
 import {
+  endNaps,
+  nap,
+  setToolMode,
+  sleeping,
+} from "../helpers/server-agent.js";
+import {
   createTestAppHarness,
   startTestServer,
   type RunningTestServer,
@@ -32,7 +37,6 @@ const PLUGIN_ROOT = resolve(
   "../../../../plugins/provider-pi-durable",
 );
 const PROVIDER_ID = "server-agent";
-process.env.BB_SERVER_AGENT_ECHO = "1";
 const HOST_ENTRY_PATH = join(PLUGIN_ROOT, "host.ts");
 const SLOW = 30_000;
 
@@ -206,13 +210,14 @@ describe("the server agent's tools on machines", () => {
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
+    await setToolMode(harness, "direct");
   }, 60_000);
 
   afterEach(async () => {
     setSeam({});
     machine?.stop();
     await harness.close();
-    spawnSync("pkill", ["-f", "sleep 31.0"]);
+    endNaps();
     expect(harness.db.select().from(environments).all()).toEqual([]);
     await rm(directory, { recursive: true, force: true });
   });
@@ -441,7 +446,7 @@ describe("the server agent's tools on machines", () => {
     });
     const marker = join(directory, "stopped.txt");
     const command = (tag: string): string =>
-      `echo begun; sleep 31.${tag}; echo ended >> ${marker}`;
+      `echo begun; sleep ${nap(`31.${tag}`)}; echo ended >> ${marker}`;
     const stoppedThread = await createServerPlacedThread(
       harness,
       PROVIDER_ID,
@@ -603,10 +608,6 @@ function setSeam(seam: Seam): void {
   (globalThis as Record<string, unknown>).__bbPiDurableTestSeam = seam;
 }
 
-function sleeping(seconds: string): boolean {
-  return spawnSync("pgrep", ["-f", `sleep ${seconds}`]).status === 0;
-}
-
 async function listen(harness: TestAppHarness): Promise<() => Promise<void>> {
   const port = await new Promise<number>((listening) => {
     const server = serve(
@@ -643,6 +644,7 @@ describe("a command on a machine across a server restart", () => {
     stopListening = await listen(harness);
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
+    await setToolMode(harness, "direct");
     machine = connectMachine(harness, "bee", { dataDir: daemonData });
   }, 60_000);
 
@@ -651,7 +653,7 @@ describe("a command on a machine across a server restart", () => {
     machine.stop();
     await stopListening();
     await harness.cleanup();
-    spawnSync("pkill", ["-f", "sleep 32.7"]);
+    endNaps();
     await rm(directory, { recursive: true, force: true });
   });
 
@@ -786,7 +788,7 @@ describe("a command on a machine across a server restart", () => {
 
   it("C3: a result that cannot be collected because the process that ran the command is gone ends the row as interrupted and says so, keeping the output it wrote", async () => {
     const threadId = await runningCommand(
-      `echo begun | tee -a ${marker}; sleep 32.7; echo ended | tee -a ${marker}`,
+      `echo begun | tee -a ${marker}; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
     );
     await stopServer("a crash");
     const pid = Number(
@@ -937,7 +939,7 @@ describe("a command on a machine across a server restart", () => {
 
   it("C3: a thread stopped after the restart while the machine is not connected still has its command killed once the machine connects", async () => {
     const threadId = await runningCommand(
-      `echo begun; sleep 32.7; echo ended | tee -a ${marker}`,
+      `echo begun; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
     );
     await stopServer("a crash");
     const hostId = machine.hostId;

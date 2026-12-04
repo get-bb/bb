@@ -1,4 +1,5 @@
 import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { NestedCallsOfConversation } from "./nested-calls.js";
 
 type DeltaOf<Kind extends ThreadDelta["kind"]> = Extract<
   ThreadDelta,
@@ -125,12 +126,28 @@ export interface LiveToolSlot {
   output?: string;
 }
 
+export interface LiveNestedSlot extends LiveToolSlot {
+  parentCallId: string;
+  arguments?: Record<string, unknown>;
+  summary?: { isError: boolean; durationMs?: number; error?: string };
+}
+
+export interface NestedCallSummary {
+  id: number;
+  name: string;
+  args: string;
+  status: string;
+  durationMs?: number;
+  error?: string;
+}
+
 export interface RunView {
   entries: readonly TranscriptEntry[];
   live: {
     run?: { taskId: number };
     generation?: { message?: TranscriptMessage };
     tools?: readonly LiveToolSlot[];
+    nestedTools?: readonly LiveNestedSlot[];
     runFailure?: { reason: string; detail?: string };
   };
   usageByModel: Readonly<Record<string, TranscriptUsage>>;
@@ -150,6 +167,7 @@ interface TextItem {
 
 interface ToolItem {
   kind: "tool";
+  parentKey?: string;
   call: ToolCallView;
   presenter: ToolPresenter;
   output: string;
@@ -229,6 +247,36 @@ export interface RunTranslatorArgs {
   contextWindow: number | null;
   presenterFor: (toolName: string) => ToolPresenter;
   startEntryId: number;
+  nested?: NestedCallsOfConversation;
+}
+
+function toolKey(callId: string): string {
+  return `tool:${callId}`;
+}
+
+function keyOf(key: string, item: TextItem | ToolItem) {
+  return item.kind === "tool" && item.parentKey !== undefined
+    ? { providerItemId: key, parentRef: item.parentKey }
+    : { providerItemId: key };
+}
+
+function callsOf(details: unknown): NestedCallSummary[] {
+  const calls =
+    typeof details === "object" && details !== null
+      ? (details as { calls?: unknown }).calls
+      : undefined;
+  return Array.isArray(calls) ? (calls as NestedCallSummary[]) : [];
+}
+
+function previewArguments(preview: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(preview);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 export class RunTranslator {
@@ -272,6 +320,9 @@ export class RunTranslator {
     for (const slot of view.live.tools ?? []) {
       this.#toolOutput(slot, out);
     }
+    for (const slot of view.live.nestedTools ?? []) {
+      this.#nestedSlot(slot, out);
+    }
     return out;
   }
 
@@ -291,7 +342,7 @@ export class RunTranslator {
       item.closed = true;
       out.push({
         kind: "item.close",
-        key: { providerItemId: key },
+        key: keyOf(key, item),
         ...item.presenter.close(item.call, {
           text:
             outcome.status === "interrupted"
@@ -505,24 +556,172 @@ export class RunTranslator {
     });
   }
 
-  #toolCall(call: ToolCallView, out: ThreadDelta[]): void {
-    const key = `tool:${call.callId}`;
+  #toolCall(
+    call: ToolCallView,
+    out: ThreadDelta[],
+    parentCallId?: string,
+  ): ToolItem | undefined {
+    const key = toolKey(call.callId);
     if (this.#items.has(key)) {
-      return;
+      return undefined;
     }
     const presenter = this.#args.presenterFor(call.name);
-    this.#items.set(key, {
+    const item: ToolItem = {
       kind: "tool",
+      ...(parentCallId === undefined
+        ? {}
+        : { parentKey: toolKey(parentCallId) }),
       call,
       presenter,
       output: "",
       progress: new Set(),
       closed: false,
-    });
+    };
+    this.#items.set(key, item);
     out.push({
       kind: "item.open",
-      key: { providerItemId: key },
+      key: keyOf(key, item),
       item: presenter.open(call),
+    });
+    return item;
+  }
+
+  #nestedSlot(slot: LiveNestedSlot, out: ThreadDelta[]): void {
+    const key = toolKey(slot.callId);
+    if (!this.#items.has(key)) {
+      const parent = this.#items.get(toolKey(slot.parentCallId));
+      if (parent === undefined || parent.closed) {
+        return;
+      }
+      this.#toolCall(
+        {
+          callId: slot.callId,
+          name: slot.name,
+          arguments: slot.arguments ?? {},
+        },
+        out,
+        slot.parentCallId,
+      );
+    }
+    const item = this.#items.get(key);
+    if (item === undefined || item.kind !== "tool" || item.closed) {
+      return;
+    }
+    if (slot.arguments !== undefined) {
+      item.call = { ...item.call, arguments: slot.arguments };
+    }
+    if (slot.status !== "done") {
+      this.#toolOutput(slot, out);
+      return;
+    }
+    const known = this.#args.nested?.result(slot.callId)?.result;
+    this.#closeTool(
+      key,
+      item,
+      known === undefined
+        ? {
+            text: slot.summary?.error ?? item.output,
+            isError: slot.summary?.isError === true,
+            details: null,
+            durationMs: slot.summary?.durationMs,
+            codes: [],
+          }
+        : {
+            ...known,
+            durationMs: known.durationMs ?? slot.summary?.durationMs,
+          },
+      out,
+    );
+  }
+
+  #closeNestedOf(
+    parentCallId: string,
+    details: unknown,
+    out: ThreadDelta[],
+  ): void {
+    const nested = this.#args.nested;
+    const summaries = callsOf(details);
+    const callIds = new Set([
+      ...summaries.map((call) => `${parentCallId}/c${call.id}`),
+      ...(nested?.childrenOf(parentCallId) ?? []).map(
+        (record) => record.callId,
+      ),
+      ...[...this.#items.entries()]
+        .filter(
+          ([, item]) =>
+            item.kind === "tool" && item.parentKey === toolKey(parentCallId),
+        )
+        .map(([key]) => key.slice("tool:".length)),
+    ]);
+    const ordered = [...callIds].sort(
+      (left, right) =>
+        Number(left.slice(left.lastIndexOf("/c") + 2)) -
+        Number(right.slice(right.lastIndexOf("/c") + 2)),
+    );
+    for (const callId of ordered) {
+      const record = nested?.result(callId);
+      const summary = summaries.find(
+        (call) => `${parentCallId}/c${call.id}` === callId,
+      );
+      const key = toolKey(callId);
+      if (!this.#items.has(key)) {
+        const name = record?.name ?? summary?.name;
+        if (name === undefined) {
+          continue;
+        }
+        this.#toolCall(
+          {
+            callId,
+            name,
+            arguments:
+              record?.arguments ?? previewArguments(summary?.args ?? ""),
+          },
+          out,
+          parentCallId,
+        );
+      }
+      const item = this.#items.get(key);
+      if (item === undefined || item.kind !== "tool" || item.closed) {
+        continue;
+      }
+      const cancelled =
+        summary?.status === "cancelled" || summary?.status === "running";
+      this.#closeTool(
+        key,
+        item,
+        record?.result === undefined
+          ? {
+              text:
+                summary?.error ??
+                (cancelled
+                  ? "The script ended before this call finished, so it was stopped."
+                  : item.output),
+              isError: summary?.status !== "ok",
+              details: null,
+              durationMs: summary?.durationMs,
+              codes: cancelled || summary === undefined ? ["aborted"] : [],
+            }
+          : {
+              ...record.result,
+              durationMs: record.result.durationMs ?? summary?.durationMs,
+            },
+        out,
+      );
+    }
+    nested?.forget(parentCallId);
+  }
+
+  #closeTool(
+    key: string,
+    item: ToolItem,
+    result: ToolResultView,
+    out: ThreadDelta[],
+  ): void {
+    item.closed = true;
+    out.push({
+      kind: "item.close",
+      key: keyOf(key, item),
+      ...item.presenter.close(item.call, result),
     });
   }
 
@@ -540,7 +739,7 @@ export class RunTranslator {
     if (item.presenter.liveOutput === "command") {
       out.push({
         kind: "command.outputSnapshot",
-        key: { providerItemId: key },
+        key: keyOf(key, item),
         text: output,
       });
       return;
@@ -553,7 +752,7 @@ export class RunTranslator {
       item.progress.add(message);
       out.push({
         kind: "item.progress",
-        key: { providerItemId: key },
+        key: keyOf(key, item),
         message,
       });
     }
@@ -570,11 +769,11 @@ export class RunTranslator {
     if (item === undefined || item.kind !== "tool" || item.closed) {
       return;
     }
-    item.closed = true;
-    out.push({
-      kind: "item.close",
-      key: { providerItemId: key },
-      ...item.presenter.close(item.call, {
+    this.#closeNestedOf(callId, message.details, out);
+    this.#closeTool(
+      key,
+      item,
+      {
         text: withoutHarnessBlock(messageText(message), diagnostics),
         isError: message.isError === true,
         details: message.details ?? null,
@@ -582,7 +781,8 @@ export class RunTranslator {
         codes: diagnostics.flatMap((diagnostic) =>
           diagnostic.code === undefined ? [] : [diagnostic.code],
         ),
-      }),
-    });
+      },
+      out,
+    );
   }
 }

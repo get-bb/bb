@@ -1,3 +1,4 @@
+import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
@@ -5,10 +6,23 @@ import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
 import { SYSTEM_PROMPT } from "./src/system-prompt.js";
-import { createServerHarness, testSeam } from "./src/harness.js";
+import { createBbTool } from "./src/bb-tool.js";
+import {
+  createServerHarness,
+  testSeam,
+  type ServerHarness,
+} from "./src/harness.js";
 import { machineHostContract } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
+import {
+  codeModeSettings,
+  createCodeMode,
+  createScriptLedger,
+  toCodeMode,
+} from "./src/code-mode.js";
+import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 
 export default function plugin(bb: BbPluginApi): void {
@@ -34,16 +48,56 @@ export default function plugin(bb: BbPluginApi): void {
     store: signIns.store,
   });
   const stops = createStopLedger();
+  const settings = bb.settings.define(codeModeSettings);
+  const scripts = createScriptLedger();
+  const nested = createNestedCalls();
+  const codeMode = createCodeMode({ hooks: nested.hooks, scripts });
+  const hostClient = bb.hosts.experimental_client({
+    contract: machineHostContract,
+  });
   const machineTools = createMachineTools({
-    client: bb.hosts.experimental_client({ contract: machineHostContract }),
+    client: hostClient,
     machines,
     stops,
     log: (message, detail) => {
       log(message, detail);
     },
     waits: testSeam,
+    callerEnded: (callId) => {
+      const parent = parentCallIdOf(callId);
+      return parent !== undefined && scripts.hasEnded(parent);
+    },
   });
-  const tools: AgentTool[] = [waitTool, ...machineTools.tools];
+  const harnesses = new Set<ServerHarness>();
+  const threadOf = async (
+    conversationId: ConversationId,
+  ): Promise<string | undefined> => {
+    for (const harness of harnesses) {
+      const threadId = await harness.threadOf(conversationId);
+      if (threadId !== undefined) {
+        return threadId;
+      }
+    }
+    return undefined;
+  };
+  const bbTool = createBbTool({ sdk: () => bb.sdk, threadOf });
+  const skillTool = createSkillTool({
+    skills: () => bb.sdk.skills,
+    projectOf: async (conversationId) => {
+      const threadId = await threadOf(conversationId);
+      return threadId === undefined
+        ? undefined
+        : (await bb.sdk.threads.get({ threadId })).projectId;
+    },
+    machines,
+    client: hostClient,
+  });
+  const tools: AgentTool[] = [
+    waitTool,
+    ...machineTools.tools,
+    bbTool,
+    skillTool,
+  ];
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),
@@ -73,7 +127,7 @@ export default function plugin(bb: BbPluginApi): void {
     experimental_serverBridge: (host) => {
       const server = createServerHarness({
         directory: bb.storage.experimental_directory(),
-        extensions: [toolsExtension],
+        extensions: [toolsExtension, ...codeMode.extensions],
         resolveModels: () => agentModels.models,
         onReport: reportProblem(log),
         onReopenedLate: () => {
@@ -86,6 +140,7 @@ export default function plugin(bb: BbPluginApi): void {
         },
         log,
       });
+      harnesses.add(server);
       const bridge: PiBridge = createPiBridge({
         harness: server,
         host,
@@ -102,6 +157,11 @@ export default function plugin(bb: BbPluginApi): void {
           }),
           contextWindowOf: agentModels.contextWindowOf,
         },
+        nested,
+        agentChange: async () =>
+          codeMode.agentChange(toCodeMode((await settings.get()).toolMode), [
+            toolsExtension,
+          ]),
       });
       bridges.add(bridge);
       const refreshPickers = (): void => host.modelsChanged();
@@ -112,6 +172,7 @@ export default function plugin(bb: BbPluginApi): void {
         dispose: async () => {
           pickers.delete(refreshPickers);
           bridges.delete(bridge);
+          harnesses.delete(server);
           await bridge.dispose?.();
         },
       };
@@ -121,5 +182,6 @@ export default function plugin(bb: BbPluginApi): void {
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();
+    void codeMode.close().catch(() => undefined);
   });
 }

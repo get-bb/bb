@@ -11,6 +11,7 @@ import {
   type ChangeJournal,
 } from "./src/change-journal.js";
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
+import { findProjectSkills } from "./src/host-skills.js";
 import { machineHostContract, MAX_READ_CHARS } from "./src/machine-contract.js";
 
 function resolvePath(path: string): string {
@@ -92,6 +93,8 @@ export default experimental_defineHostEntry({
         };
       }
     },
+
+    projectSkills: (input) => findProjectSkills(resolvePath(input.directory)),
 
     write: (input, context) =>
       changesIn(context.experimental_paths.dataDir).write({

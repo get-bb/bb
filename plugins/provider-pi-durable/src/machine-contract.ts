@@ -93,6 +93,25 @@ export const machineHostContract = defineRpcContract({
       z.object({ status: z.literal("failed"), error: z.string() }).strict(),
     ]),
   },
+  projectSkills: {
+    experimental_retryable: true,
+    input: z.object({ directory: z.string().min(1) }).strict(),
+    output: z
+      .object({
+        root: z.string(),
+        skills: z.array(
+          z
+            .object({
+              name: z.string(),
+              description: z.string(),
+              path: z.string(),
+              files: z.array(z.string()),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+  },
   write: {
     input: z
       .object({ id: commandId, path: z.string().min(1), content: z.string() })

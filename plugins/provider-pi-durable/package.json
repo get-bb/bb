@@ -26,12 +26,14 @@
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
-    "prepare:bundled": "bb-plugin-build prepare-bundled"
+    "prepare:bundled": "bb-plugin-build prepare-bundled",
+    "generate:sdk": "node scripts/generate-sdk-catalog.mjs"
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
     "@earendil-works/chord": "1.8.0",
     "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-codemode": "1.8.0",
     "@earendil-works/pi-durable": "1.8.0",
     "@earendil-works/pi-schema": "1.8.0",
     "zod": "^4.6.7"

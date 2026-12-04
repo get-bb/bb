@@ -14,6 +14,7 @@ import {
   waitForTimeline,
   type StoredRow,
 } from "../helpers/server-placed.js";
+import { setToolMode } from "../helpers/server-agent.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -25,7 +26,6 @@ const PLUGIN_ROOT = resolve(
 );
 const PLUGIN_ID = "provider-pi-durable";
 const PROVIDER_ID = "server-agent";
-process.env.BB_SERVER_AGENT_ECHO = "1";
 const SLOW = 30_000;
 const THREADS_AT_ONCE = 50;
 const WAIT_SECONDS = 3;
@@ -52,6 +52,7 @@ function createThread(harness: TestAppHarness, prompt: string) {
 async function installServerAgent(harness: TestAppHarness): Promise<void> {
   const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
   expect(entry.statusDetail ?? entry.status).toBe("running");
+  await setToolMode(harness, "direct");
 }
 
 function storageDirectory(harness: TestAppHarness): string {

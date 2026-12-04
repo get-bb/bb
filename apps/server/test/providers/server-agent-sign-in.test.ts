@@ -7,6 +7,7 @@ import {
   startModelStandIn,
   type ModelStandIn,
 } from "../helpers/model-stand-in.js";
+import { setToolMode } from "../helpers/server-agent.js";
 import {
   api,
   completedTurns,
@@ -104,6 +105,7 @@ describe("the server agent: signing in to model providers", () => {
   async function install(): Promise<void> {
     const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
     expect(entry.statusDetail ?? entry.status).toBe("running");
+    await setToolMode(harness, "direct");
   }
 
   beforeEach(async () => {
@@ -806,6 +808,7 @@ describe("the server agent: signing in to model providers", () => {
       "edit",
       "machines",
       "read",
+      "skill",
       "wait",
       "write",
     ]);
