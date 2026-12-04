@@ -82,6 +82,20 @@ describe("a send that waits", () => {
     expect(one.sent.map((sent) => sent.words)).toEqual(["later"]);
   });
 
+  it("pressed on a thread just opened, before its messages are in, waits for them", async () => {
+    const one = page();
+    // ChatView's hold for a thread whose messages are still loading (onComposerSendWhenFree).
+    const loading = flag(true);
+    one.composer.words = "/tool visual {}";
+    const going = one.press([one.inFlight, one.busy, loading]);
+    expect(one.composer.words).toBe("");
+    await ticks();
+    expect(one.sent).toEqual([]);
+    loading.current = false;
+    await going;
+    expect(one.sent.map((sent) => sent.words)).toEqual(["/tool visual {}"]);
+  });
+
   it("sends nothing after Stop, and gives the words back", async () => {
     const one = page();
     one.busy.current = true;

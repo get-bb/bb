@@ -359,7 +359,16 @@ const sendUntilSent = async (one: Someone, text: string) => {
     if (sent) return;
     await composer(one).focus();
   }
-  throw new Error(`"${text}" stayed in the composer.`);
+  // Why the page held it, for next time: what its send button says (why it would not send), and
+  // what it asked for that has no answer yet.
+  const button = await app(one)
+    .locator("[data-composer-send]")
+    .first()
+    .getAttribute("aria-label", { timeout: 1_000 })
+    .catch(() => "no send button");
+  throw new Error(
+    `"${text}" stayed in the composer. Its send button: "${button}". On their way: ${one.requests.onTheirWay()}`,
+  );
 };
 /**
  * Holds the answer to `one`'s next `threads.send` until `release`: the message reaches the

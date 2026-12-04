@@ -71,6 +71,18 @@ export function watchRequests(page: Page) {
   };
   page.on("requestfinished", done);
   page.on("requestfailed", done);
+  const onTheirWay = () =>
+    `${[...open]
+      .map((one) => {
+        let frame = "no frame";
+        try {
+          const of = one.frame();
+          frame = `${of.isDetached() ? "detached " : ""}frame ${of.url()}`;
+        } catch {}
+        const age = Math.round((Date.now() - (sent.get(one) ?? 0)) / 1000);
+        return `${one.method()} ${one.url()} (${age} s ago, ${frame})`;
+      })
+      .join(", ")}; event streams open: ${streams.size}`;
   return {
     asked,
     /**
@@ -81,23 +93,12 @@ export function watchRequests(page: Page) {
     async quiet(timeoutMs = 60_000, settleMs = 1_000) {
       const until = Date.now() + timeoutMs;
       while (open.size > 0 || Date.now() - last < settleMs) {
-        if (Date.now() > until)
-          throw new Error(
-            `Still on their way: ${[...open]
-              .map((one) => {
-                let frame = "no frame";
-                try {
-                  const of = one.frame();
-                  frame = `${of.isDetached() ? "detached " : ""}frame ${of.url()}`;
-                } catch {}
-                const age = Math.round((Date.now() - (sent.get(one) ?? 0)) / 1000);
-                return `${one.method()} ${one.url()} (${age} s ago, ${frame})`;
-              })
-              .join(", ")}; event streams open: ${streams.size}`,
-          );
+        if (Date.now() > until) throw new Error(`Still on their way: ${onTheirWay()}`);
         await page.waitForTimeout(200);
       }
     },
+    /** What the page asked for that has no answer yet, each with its age, for a wait that fails. */
+    onTheirWay: () => onTheirWay(),
     /** The requests that left the platform without a name that allows them. */
     elsewhere(platformUrl: string) {
       const platform = new URL(platformUrl).host;

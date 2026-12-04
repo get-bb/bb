@@ -502,6 +502,8 @@ const draftSendStateByRouteKey = new Map<
     readonly sendInFlight: Flag;
     /** do-code: as the page was last drawn, a send of its own is not yet acknowledged. */
     readonly sendBusy: Flag;
+    /** do-code: as the page was last drawn, the thread's messages are still loading. */
+    readonly loading: Flag;
     readonly uncertainSubmissions: { current: Map<string, ThreadId> };
   }
 >();
@@ -511,6 +513,7 @@ function draftSendState(routeKey: string) {
     state = {
       sendInFlight: flag(),
       sendBusy: flag(),
+      loading: flag(),
       uncertainSubmissions: { current: new Map() },
     };
     draftSendStateByRouteKey.set(routeKey, state);
@@ -1000,7 +1003,11 @@ export default function ChatView(props: ChatViewProps) {
   const [timelineOverflows, setTimelineOverflows] = useState(false);
   const attachmentPreviewHandoffByMessageIdRef = useRef<Record<string, string[]>>({});
   const attachmentPreviewPromotionInFlightByMessageIdRef = useRef<Record<string, true>>({});
-  const { sendInFlight: sendInFlightRef, sendBusy: sendBusyRef } = draftSendState(routeThreadKey);
+  const {
+    sendInFlight: sendInFlightRef,
+    sendBusy: sendBusyRef,
+    loading: threadLoadingRef,
+  } = draftSendState(routeThreadKey);
   const [resumingThreadKeys, setResumingThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -4884,15 +4891,18 @@ export default function ChatView(props: ChatViewProps) {
 
   const onComposerSendStable = useStableCallback(onSend);
   // do-code: what the composer sends with. A send pressed while the last one is unanswered or
-  // not yet acknowledged is not dropped by `onSend`: its message is taken from the composer as it
-  // is at the press and waits, shown as queued, in the order pressed (sendWhenFree.ts). Whether
-  // the last one is acknowledged is said as the page is drawn. Stop, leaving the thread, or the
-  // thread going away gives what waits back to the composer.
+  // not yet acknowledged, or while the thread's messages are still loading (a thread just opened,
+  // on a slow connection), is not dropped by `onSend`: its message is taken from the composer as
+  // it is at the press and waits, shown as queued, in the order pressed (sendWhenFree.ts). Whether
+  // the last one is acknowledged, and whether the messages are in, is said as the page is drawn.
+  // Stop, leaving the thread, or the thread going away gives what waits back to the composer.
   const sendHeld = isSendBusy && !sendQueuesBehindSetup;
   useLayoutEffect(() => {
     sendBusyRef.current = sendHeld;
+    threadLoadingRef.current = threadDetailLoading;
     return () => {
       sendBusyRef.current = false;
+      threadLoadingRef.current = false;
     };
   });
   const onComposerSendWhenFree = useStableCallback(
@@ -4900,6 +4910,7 @@ export default function ChatView(props: ChatViewProps) {
       const holds: ReadonlyArray<Flag> = [
         sendInFlightRef,
         sendBusyRef,
+        threadLoadingRef,
         ...(modeWriter ? [modeWriter.unanswered] : []),
       ];
       const context = composerRef.current?.getSendContext();
@@ -5502,11 +5513,11 @@ export default function ChatView(props: ChatViewProps) {
                                   ? "This connection cannot change threads."
                                   : isEnvironmentChanging
                                     ? "Preparing machine"
-                                    : threadDetailLoading
-                                      ? "Messages loading"
-                                      : worktreeSetupBlocksSend
-                                        ? "Preparing worktree"
-                                        : null
+                                    : // do-code: not while the messages load: a send pressed
+                                      // then waits for them (onComposerSendWhenFree).
+                                      worktreeSetupBlocksSend
+                                      ? "Preparing worktree"
+                                      : null
                               }
                               isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                               queuedRunsControl={queuedRunsControl}

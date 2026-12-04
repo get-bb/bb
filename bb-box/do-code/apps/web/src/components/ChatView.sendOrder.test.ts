@@ -22,6 +22,17 @@ function onSendBody(): string {
 }
 
 describe("ChatView's send", () => {
+  it("waits for a thread's messages to load, rather than doing nothing", () => {
+    // A press on a thread just opened, while its messages load, did nothing: the composer was
+    // told to refuse any send then ("Messages loading"), and Enter left the words where they were.
+    expect(source).not.toContain('"Messages loading"');
+    // It waits in the send line instead, and is made once they are in.
+    const whenFree = source.slice(source.indexOf("const onComposerSendWhenFree"));
+    const holds = whenFree.slice(0, whenFree.indexOf("];"));
+    expect(holds).toContain("threadLoadingRef");
+    expect(source).toMatch(/threadLoadingRef\.current = threadDetailLoading;/u);
+  });
+
   it("reads where a new thread is to work at the press, before it waits for anything", () => {
     const body = onSendBody();
     const read = body.indexOf("readWhereHint()");
