@@ -19,6 +19,7 @@ import { ApiRoutes } from "./http/api.ts";
 import { AuthRoutes } from "./http/auth.ts";
 import { AppFiles, ShellPage } from "./http/files.ts";
 import { Guard } from "./http/guard.ts";
+import { McpRoutes } from "./http/mcp.ts";
 import { ShellRoutes } from "./http/shell.ts";
 import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
@@ -65,6 +66,7 @@ const Routes = Layer.mergeAll(
   AuthRoutes,
   ShellRoutes,
   ApiRoutes,
+  McpRoutes,
   AppFiles,
   ShellPage,
   Guard,

@@ -385,7 +385,8 @@ hour is up, so that ending one holds across a restart.
 **Where it is taken:** as `Authorization: Bearer <token>` on the API (`/api/w/<workspace>/...`:
 an operation, a catalog, the APIs a caller may use, the members, the event connection and its
 subscriptions) and on raw routes (`/api/w/<workspace>/raw/...`, HTTP only: a WebSocket's
-`bb.token.` subprotocol takes it too). Never on the shell's own routes, which take only the
+`bb.token.` subprotocol takes it too), and on the box's MCP server (`/mcp`, below, "Over MCP").
+Never on the shell's own routes, which take only the
 shell's cookie, nor on the routes for backends (`/bb/...`), which take only a backend's own token
 on loopback: both answer it `401`.
 
@@ -495,6 +496,94 @@ answers the file as written to the serving app's own frame and backend; to any o
 without its private operations, topics and raw routes (the rest as written: `name`,
 `description`, `permissions`, `$defs`). Any caller with a token may read any API's catalog, as
 before; only what it could never call is left out.
+
+## Over MCP
+
+```
+POST /mcp
+Authorization: Bearer <a token that acts as a person>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+<one JSON-RPC message>
+```
+
+The platform is an MCP server for the whole box (MCP's Streamable HTTP transport), made from the
+catalog: an agent with a token finds and calls every public API the token reaches with three
+tools, the same whatever is installed, so an app needs no tool of its own and is there as soon
+as it is installed. It reaches exactly what the token reaches over HTTP, through the same
+functions: what it lists is `GET /api/w/<workspace>/apis`, what it describes is the catalog route,
+and a call is the router's own (checks 3 to 7, then Hop 2).
+
+- **Stateless.** No session (no `Mcp-Session-Id`) and no stream. A request is one JSON-RPC
+  message: a request is answered `200` as `application/json`; a notification, or an answer to a
+  request (the server sends none), `202` with no body. `GET` and `DELETE` are
+  `405 MethodNotAllowed` with `Allow: POST`; a batch, a body that is not JSON-RPC 2.0, or JSON
+  that does not parse is `400` with JSON-RPC's error (`-32600`, `-32700`). A message may be up to
+  2 MB and 64 KB (the largest input an operation may take, and room around it).
+- **Methods:** `initialize`, `ping`, `tools/list` and `tools/call`; anything else is JSON-RPC's
+  `-32601`. The versions spoken are `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`:
+  `initialize` is answered with the one asked for when it is one of these, the newest otherwise;
+  a later request whose `MCP-Protocol-Version` is none of these is `400`. The capabilities are
+  `tools` only, with `listChanged: false` (the three tools never change). `serverInfo` is
+  `{ "name": "bb-box", "title": "bb box", "version": "1" }`, and `instructions` say in a few
+  sentences what the box is, how the three tools go together, and that the operation
+  `app.bb.box/guide` says how to write and deploy an app.
+- **Check 1, on every request:** a token that acts as a person, and only that. No token, an
+  ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401 Unauthenticated` with the
+  platform's body (a sentence that says which) and `WWW-Authenticate: Bearer`. Sign-in for
+  clients outside the box is later (it will say where to sign in, in that header). The workspace,
+  the member and the app whose reach it is are the token's. The guard on `Host` applies as
+  everywhere; any `Origin` is taken, as on `/api` (a page on another name is refused by the
+  `Host` guard, and a browser never sends the token on its own). Calls in flight count per token
+  together with its HTTP calls.
+
+| Tool             | Arguments                                                    | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_apis`      | none                                                         | `GET /apis` for the token, short: `{ workspace, caller, apis, overHttp }`, each API `{ name, app, appName, description, operations }` with `topics` and `raw` when it has any; an operation `{ name, kind, description, holds, refusal }`, a topic `{ name, description, keyed, holds, refusal }`, a raw route `{ prefix, description, holds, refusal, url }`. `overHttp` says that raw routes and topics are reached over HTTP, and where                      |
+| `describe_api`   | `{ "api", "operation"? }`                                    | Without `operation`: the catalog as the catalog route gives it to this token, with `app` and `appName`, each operation, topic and raw route with `holds` (and `refusal`), each operation with `refusals`, each raw route with its `url`. With it: `{ api, app, appName, operation, kind, description, visibility, input, output, errors, maxInputBytes, holds, refusal, permission: { name, title, description, grantedTo, holds, refusal }, refusals, $defs }` |
+| `call_operation` | `{ "api", "operation", "input"? }`, `input` `{}` if left out | The operation's answer, as a call over HTTP gives it                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+`refusals` lists what a call of that operation can answer besides its answer: the platform's
+(`Unauthenticated`, `Forbidden`, `UnknownOperation`, `InvalidInput`, `TooManyCalls`,
+`BackendUnavailable`, `BackendFailed`, `Unavailable`, and `app.bb.box`'s own), then the errors the
+operation declares, each `{ name, status, from, when }`. An API the token's app does not use is
+described too (any caller may read any catalog), with `holds: false` and the refusal.
+
+**What a tool answers.** An answer is the tool result's `structuredContent` (an answer that is not
+an object is `{ "result": <the answer> }`) and the same as JSON in one text item. **A refusal is a
+tool result, never a protocol error**, so the model reads why: `isError: true`, `structuredContent`
+the body HTTP would answer, and the text the refusal's name and its sentence:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "Forbidden: Only the owner has \"Run it\", and Bea is not the owner."
+    }
+  ],
+  "structuredContent": {
+    "error": {
+      "name": "Forbidden",
+      "message": "Only the owner has \"Run it\", and Bea is not the owner.",
+      "from": "platform"
+    }
+  },
+  "isError": true
+}
+```
+
+An error the operation declares is the same with `"from": "app"`, its text
+`<name> (from the app): <message>`; a refusal with more (`Conflict`'s `removes`) has it in
+`structuredContent` and as JSON on a second line of the text. Arguments of a tool that are not
+right (no `api`, say) are an `InvalidInput` tool result. Only a tool that is not one of the three,
+or arguments that are not an object, are a JSON-RPC error (`-32602`).
+
+`call_operation` checks and sends the input as JSON written out again: the bytes the backend gets
+are those that were checked, and an input larger than the operation allows is `InvalidInput`,
+"The input is larger than 256 KB." Describing a private operation answers the refusal a call
+would; an API no app serves, "No app here serves <api>.", as the catalog route does.
 
 ## Retries
 
