@@ -11,7 +11,7 @@ export function PanelAnimationsPreview({ durationMs }: { durationMs: number }) {
     <button
       type="button"
       aria-label="Replay panel animation preview"
-      className="flex h-10 w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-background p-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-outline-color)"
+      className="flex h-10 w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-background p-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-(--focus-outline-color)"
       onClick={() => setPanelsOpen((open) => !open)}
       style={{ "--preview-duration": `${durationMs}ms` } as CSSProperties}
     >

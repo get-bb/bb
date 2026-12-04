@@ -190,7 +190,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           }
           data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
           onClick={toggleQuestion}
-          className="col-span-2 col-start-1 row-start-1 grid cursor-pointer grid-cols-subgrid items-center rounded-md text-start outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="col-span-2 col-start-1 row-start-1 grid cursor-pointer grid-cols-subgrid items-center rounded-md text-start outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <ComposerBanner.Icon />
           <ComposerBanner.Content>
@@ -256,7 +256,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     isOptimisticallySelected || draftSelectedOptions?.[index] === true;
                   const shortcutKey = index < 9 ? index + 1 : null;
                   const className = cn(
-                    "group flex w-full items-center gap-2 rounded-(--radius-element) px-2.5 py-2 text-left outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                    "group flex w-full items-center gap-2 rounded-(--radius-element) px-2.5 py-2 text-left outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                     isSelected
                       ? "bg-(--color-overlay-hover) text-foreground"
                       : "bg-transparent text-foreground hover:bg-(--color-overlay-hover)",
