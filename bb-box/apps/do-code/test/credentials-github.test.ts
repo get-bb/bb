@@ -164,7 +164,7 @@ describe("stored credentials", () => {
     expect(await names(bea, "workspace")).toEqual(["SHARED_KEY"]);
 
     // What a command is given: none of them. Every computer in bb box is somebody's own, with
-    // its own logins on it, and Do Code gives stored items only to a sandbox that started empty.
+    // its own logins on it, and Do Code gives stored items only to a machine that started empty.
     const look =
       'echo "ada=${#ADA_KEY} bea=${#BEA_KEY} shared=${#SHARED_KEY}"; test -f ~/.ada-file && echo file=yes || echo file=no';
     const shared = await thread(ada);
@@ -184,9 +184,11 @@ describe("stored credentials", () => {
     const told = await view.until(
       (one: ThreadState) => settled(one) && one.messages.length >= before + 2,
     );
-    expect(JSON.stringify(told.messages.at(-1))).toContain(
-      "on a person's own computer none of them are, since it has its owner's own",
+    const prompt = JSON.stringify(told.messages.at(-1));
+    expect(prompt).toContain(
+      "A person's own computer gets none of them: it has its owner's own logins.",
     );
+    expect(prompt.toLowerCase()).not.toContain("sandbox");
 
     // One kept to be asked about first is not asked about: nothing would be given.
     const { item: askedItem } = (await ada.ok("credentials.set", {

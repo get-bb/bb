@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MachineKind } from "../machines/contract.ts";
-import { deployment } from "./helpers.ts";
+import { callTool, deployment, newThread } from "./helpers.ts";
 
 type Kinds = { kinds: MachineKind[]; default: string; misnamed?: string };
 
@@ -43,5 +43,18 @@ describe("the machine kinds a deployment names", () => {
     }
     // With nothing named, a thread has no machine.
     expect((await kindsWith({ DOCODE_SANDBOX: "" })).default).toBe("none");
+  });
+
+  it("leave a person with none told where a computer comes from, and of no sandbox", async () => {
+    const bb = await deployment({ DOCODE_SANDBOX: "none" });
+    try {
+      const thread = await newThread(bb);
+      const listed = await callTool(bb, thread.id, "machines", { action: "list" });
+      expect(listed.call.output).toBe(
+        "There are no computers this thread may use or ask for. A person pairs a computer of their own, or has one shared with them, in the Machines app.",
+      );
+    } finally {
+      await bb.close();
+    }
   });
 });
