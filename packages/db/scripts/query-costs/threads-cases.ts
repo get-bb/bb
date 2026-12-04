@@ -100,6 +100,7 @@ import {
   listDeletedThreadsAwaitingPurge,
   listDeletedThreadsAwaitingPurgeOnHost,
   listLiveThreadStatusesOnHost,
+  listNonDeletedThreadIdsForProviderInStatuses,
   listNonDeletedThreadStatusesOnHost,
   listProjectDeletionThreads,
   listStartingThreadIds,
@@ -951,6 +952,18 @@ const THREAD_LIFECYCLE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     run: (db, _fixture, seed) =>
       listLiveThreadStatusesOnHost(db, {
         hostId: seed.busiestHostId,
+        statuses: ["active", "idle"],
+      }),
+  },
+  {
+    name: `${THREADS}#listNonDeletedThreadIdsForProviderInStatuses`,
+    growsWith: {
+      history:
+        "Returns every working thread of one provider for recovery after a restart, and the seed grows the thread count",
+    },
+    run: (db) =>
+      listNonDeletedThreadIdsForProviderInStatuses(db, {
+        providerId: "provider-a",
         statuses: ["active", "idle"],
       }),
   },
