@@ -1,8 +1,9 @@
 /**
  * Apps, in Settings, for the owner (docs/installing-apps.md, step 2, piece 10): the apps this
  * workspace runs and their live versions; each app's versions, to go back or forward; an upload;
- * removing an app with the apps that depend on it; installing again one that came with bb box;
- * and deleting the data a removed app left. What an agent of the owner's did is seen and undone
+ * removing an app with the apps that depend on it; installing again one that came with bb box,
+ * or the tip of main of one that was pushed (its repository is kept); and deleting the data, and
+ * the repository, a removed app left. What an agent of the owner's did is seen and undone
  * here.
  *
  * The list is read again whenever the shell's list of apps changes (the rail's wait on
@@ -214,7 +215,9 @@ export function AppsSection({
       ? null
       : version.source === "bb-box"
         ? "came with bb box"
-        : `installed by ${who(version)} on ${when(version.installedAt)}`;
+        : version.source === "git"
+          ? `pushed by ${who(version)} on ${when(version.installedAt)}, commit ${version.commit?.slice(0, 7) ?? ""}`
+          : `installed by ${who(version)} on ${when(version.installedAt)}`;
 
   /**
    * A row's actions: buttons beside it on a wide screen, quiet for those that take something
@@ -356,6 +359,9 @@ export function AppsSection({
                     {[
                       app.comesWithBbBox ? "Came with bb box." : null,
                       app.dataKept === true ? "Its data is kept." : null,
+                      app.repository === true
+                        ? "Its repository is kept."
+                        : null,
                     ]
                       .filter((part) => part !== null)
                       .join(" ")}
@@ -363,7 +369,7 @@ export function AppsSection({
                   refusal ? <Refusal inline>{said.text}</Refusal> : null,
                 ]}
                 {...actions(app, busy, [
-                  app.comesWithBbBox && {
+                  (app.comesWithBbBox || app.repository === true) && {
                     words: "Install",
                     label: `Install ${app.name} again`,
                     loading: busy === "Installing",
@@ -372,7 +378,7 @@ export function AppsSection({
                         api.installAgain(app.id),
                       ),
                   },
-                  app.dataKept === true && {
+                  (app.dataKept === true || app.repository === true) && {
                     words: "Delete data",
                     label: `Delete the data of ${app.name}`,
                     destructive: true,
@@ -458,7 +464,11 @@ export function AppsSection({
       <ConfirmDialog
         open={deleting !== undefined}
         title={`Delete the data of ${deleting?.name ?? "this app"}?`}
-        description="Everything it kept in this workspace is deleted, and cannot be brought back. Installing it again starts it with none."
+        description={
+          deleting?.repository === true
+            ? "Everything it kept in this workspace is deleted, and its repository with every commit pushed to it, and cannot be brought back. Installing it again starts it with none."
+            : "Everything it kept in this workspace is deleted, and cannot be brought back. Installing it again starts it with none."
+        }
         action="Delete data"
         onConfirm={async () => {
           const app = deleting!;
