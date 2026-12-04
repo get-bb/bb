@@ -1753,7 +1753,6 @@
       ]
     },
     "bb-plugin-bulk-reply#test": {
-      "env": ["VITEST_MAX_WORKERS"],
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
