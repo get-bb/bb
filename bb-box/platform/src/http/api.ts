@@ -135,11 +135,15 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const ended = (caller: Caller) =>
       caller.via === "browser"
         ? unauthenticated("The sign-in this token came from has ended.")
-        : caller.running()
-          ? unknownMember(
-              `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+        : caller.via === "agent"
+          ? unauthenticated(
+              "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
             )
-          : unauthenticated("This start of the calling backend has ended.");
+          : caller.running()
+            ? unknownMember(
+                `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+              )
+            : unauthenticated("This start of the calling backend has ended.");
 
     const call = (
       request: HttpServerRequest.HttpServerRequest,
@@ -199,22 +203,27 @@ export const ApiRoutes = HttpRouter.use((router) =>
         const sent = forward(port, server, op.errors, operation, bytes, {
           token: callers.callerToken(server, caller, `${apiName}/${operation}`),
         });
-        if (caller.via !== "app") return yield* sent;
+        if (caller.via === "browser") return yield* sent;
         // A start of a backend may have so many calls in flight and no more: what bounds a loop
-        // of calls between backends (A calls B calls A), far above anything real.
-        const inFlight = callsInFlight.get(caller.appToken) ?? 0;
+        // of calls between backends (A calls B calls A), far above anything real. A token's
+        // calls are counted per token, with the same bound.
+        const counted =
+          caller.via === "app" ? caller.appToken : caller.sessionId;
+        const inFlight = callsInFlight.get(counted) ?? 0;
         if (inFlight >= maxCallsInFlight) {
           return yield* tooManyCalls(
-            `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`,
+            caller.via === "app"
+              ? `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`
+              : `This token already has ${maxCallsInFlight} calls in flight.`,
           );
         }
-        callsInFlight.set(caller.appToken, inFlight + 1);
+        callsInFlight.set(counted, inFlight + 1);
         return yield* Effect.ensuring(
           sent,
           Effect.sync(() => {
-            const left = (callsInFlight.get(caller.appToken) ?? 1) - 1;
-            if (left === 0) callsInFlight.delete(caller.appToken);
-            else callsInFlight.set(caller.appToken, left);
+            const left = (callsInFlight.get(counted) ?? 1) - 1;
+            if (left === 0) callsInFlight.delete(counted);
+            else callsInFlight.set(counted, left);
           }),
         );
       });
@@ -422,10 +431,10 @@ export const ApiRoutes = HttpRouter.use((router) =>
         if (
           connection === undefined ||
           connection.appId !== caller.appId ||
-          (caller.via === "browser"
-            ? connection.memberId !== caller.member.id ||
-              connection.sessionId !== caller.sessionId
-            : connection.appToken !== caller.appToken)
+          (caller.via === "app"
+            ? connection.appToken !== caller.appToken
+            : connection.memberId !== caller.member.id ||
+              connection.sessionId !== caller.sessionId)
         ) {
           return yield* unknownConnection();
         }

@@ -6,6 +6,8 @@
  *   POST /bb/publish                                 a backend publishes (loopback only)
  *   POST /bb/revoke                                  a backend ends subscriptions (loopback only)
  *   GET  /bb/members, /bb/members/removed            a backend learns the members (loopback only)
+ *   POST /bb/token, /bb/token/revoke                 a backend asks for a token that acts as a
+ *                                                    member, and ends them (loopback only)
  *   POST /api/w/<ws>/events                          a frame's one event connection
  *   ANY  /api/w/<ws>/raw/<app-id>/<prefix>/<rest>    a raw route: HTTP, or a WebSocket upgrade
  *                                                    (`box`'s, the platform's own, served here:
@@ -46,7 +48,7 @@ import {
 import { Backends } from "../backends.ts";
 import { boxAppId } from "../box/api.ts";
 import type { BoxShape } from "../box/box.ts";
-import { bearer, callerOf, Callers, type FrameCaller } from "../callers.ts";
+import { bearer, callerOf, Callers, type MemberCaller } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -55,6 +57,7 @@ import {
   platformStopping,
   Refused,
   unauthenticated,
+  unknownMember,
   unknownOperation,
 } from "../errors.ts";
 import { sandboxPolicy } from "../frame.ts";
@@ -65,6 +68,7 @@ import { Members } from "../members.ts";
 import { remoteAddress } from "../remote.ts";
 import { type EventConnection, Hub } from "./hub.ts";
 import { openLimits } from "./limits.ts";
+import { AgentTokens, labelProblem } from "../tokens.ts";
 
 export interface FrontDoorShape {
   /** Serves these routes on `server`, and closes what they hold when the server closes. */
@@ -610,6 +614,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
       const access = yield* Access;
       const members = yield* Members;
       const keys = yield* Keys;
+      const tokens = yield* AgentTokens;
       /** Requests waiting for a change (`/bb/members/removed` with `wait`, say), ended at the stop. */
       const waiting = new Set<() => void>();
       let closed = false;
@@ -746,6 +751,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         const path = (request.url ?? "").split("?")[0]!;
         if (path === "/bb/publish") return { kind: "publish" as const };
         if (path === "/bb/revoke") return { kind: "revoke" as const };
+        if (path === "/bb/token") return { kind: "token" as const };
+        if (path === "/bb/token/revoke")
+          return { kind: "tokenRevoke" as const };
         if (path === "/bb/members") return { kind: "members" as const };
         if (path === "/bb/members/removed") return { kind: "removed" as const };
         if (path === "/bb/members/joined") return { kind: "joined" as const };
@@ -773,7 +781,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
        * removal runs in, either it sees this or this sees it (access.ts).
        */
       const register = (
-        caller: FrameCaller,
+        caller: MemberCaller,
         kind: "events" | "raw",
         close: (why: "ended" | "stopping") => void,
       ) => {
@@ -786,7 +794,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         if (callers.sessionAlive(caller.sessionId, caller.member.id))
           return forget;
         forget();
-        return unauthenticated("The sign-in this token came from has ended.");
+        return unauthenticated(
+          caller.via === "agent"
+            ? "This token has ended."
+            : "The sign-in this token came from has ended.",
+        );
       };
 
       /**
@@ -960,6 +972,57 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
             then(body as Record<string, unknown>);
           }),
         );
+      };
+
+      // ---- Tokens that act as a person, for backends (tokens.ts) ------------------------------
+
+      /**
+       * `POST /bb/token` `{ member, label }`: a token for that member, through the calling app,
+       * answered `{ token, expiresAt }`. `POST /bb/token/revoke` `{ label }`: every token the
+       * calling app gave with that label ends, answered `{ revoked }` (how many still held).
+       */
+      const agentToken = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+        kind: "token" | "tokenRevoke",
+      ) => {
+        const app = backendCaller(
+          request,
+          "POST",
+          kind === "token" ? "Ask for a token" : "Revoke tokens",
+        );
+        if (app instanceof Refused)
+          return refuseAndDrain(request, response, app);
+        proceed();
+        smallJson(request, safe, (body) => {
+          if (body instanceof Refused) return refuse(response, body);
+          const label = labelProblem(body["label"]);
+          if (label !== undefined) return refuse(response, invalidInput(label));
+          if (kind === "tokenRevoke") {
+            return send(response, 200, {
+              revoked: tokens.revoke(app.id, body["label"] as string),
+            });
+          }
+          const id = body["member"];
+          if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(id))
+            return refuse(
+              response,
+              invalidInput("member must be a member's id."),
+            );
+          if (access.revoking(id) || members.byId(id) === undefined) {
+            return refuse(
+              response,
+              unknownMember(`There is no member ${id} in this workspace.`),
+            );
+          }
+          send(
+            response,
+            200,
+            tokens.issue(app.id, id, body["label"] as string),
+          );
+        });
       };
 
       // ---- The members, for backends --------------------------------------------------------
@@ -1531,7 +1594,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
       const ownRaw = (
         request: IncomingMessage,
         response: ServerResponse,
-        caller: FrameCaller,
+        caller: MemberCaller,
         prefix: string,
         proceed: () => void,
       ) => {
@@ -2284,6 +2347,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
             }
             if (target.kind === "revoke") {
               revoke(request, response, proceed, safe);
+              return true;
+            }
+            if (target.kind === "token" || target.kind === "tokenRevoke") {
+              agentToken(request, response, proceed, safe, target.kind);
               return true;
             }
             if (target.kind === "members") {

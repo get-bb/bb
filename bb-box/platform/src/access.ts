@@ -10,6 +10,10 @@
  *
  * A session can also end on its own (it expires). A sweep every few seconds closes anything whose
  * session or member is gone, so nothing outlives its sign-in by more than that.
+ *
+ * A token that acts as a person (tokens.ts) holds things open as a session does, under
+ * `token:<jti>`: removing its member closes them as above, and the token's end (revoked, its app
+ * removed, its hour up) closes them by that name, or at the next sweep.
  */
 import { Context, Effect, Layer } from "effect";
 import { Auth } from "./auth.ts";
@@ -29,6 +33,9 @@ export interface Open {
   readonly close: (why: "ended" | "stopping") => void;
 }
 
+/** What a token's open things are tracked and counted under, as a sign-in session's are. */
+export const tokenSession = (jti: string) => `token:${jti}`;
+
 export interface AccessShape {
   /** Registers something open; the function it returns forgets it again. */
   readonly track: (open: Open) => () => void;
@@ -36,6 +43,11 @@ export interface AccessShape {
   readonly count: (sessionId: string, kind: Open["kind"]) => number;
   /** True while the member's access is being taken away. */
   readonly revoking: (memberId: string) => boolean;
+  /**
+   * Whether the token `jti` for this member still holds (tokens.ts): not ended, not past its
+   * time, its member still a member.
+   */
+  readonly tokenHolds: (jti: string, memberId: string) => boolean;
   /**
    * Ends every session the member has, then runs `alsoThen` (removal deletes the account there),
    * then closes everything they have open.
@@ -80,7 +92,19 @@ export class Access extends Context.Service<Access, AccessShape>()(
         }
       };
 
+      const tokenHolds = (jti: string, memberId: string) =>
+        db.get(
+          `select 1 from agent_tokens t join "user" u on u.id = t.member
+           where t.jti = ? and t.member = ? and t.ended_at is null and t.expires_at > ?
+             and u.role in ('owner', 'member')`,
+          jti,
+          memberId,
+          Date.now(),
+        ) !== undefined;
+
       const alive = (sessionId: string, memberId: string) => {
+        if (sessionId.startsWith("token:"))
+          return tokenHolds(sessionId.slice("token:".length), memberId);
         const row = db.get<{ expiresAt: string | number }>(
           `select s.expiresAt from session s join "user" u on u.id = s.userId
            where s.id = ? and s.userId = ? and u.role in ('owner', 'member')`,
@@ -128,6 +152,7 @@ export class Access extends Context.Service<Access, AccessShape>()(
           return n;
         },
         revoking: (memberId) => revoking.has(memberId),
+        tokenHolds,
         endEverything: (memberId, alsoThen = Effect.void) =>
           Effect.acquireUseRelease(
             Effect.sync(() =>

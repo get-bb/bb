@@ -5,7 +5,7 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { randomBytes } from "node:crypto";
-import { Access } from "./access.ts";
+import { Access, tokenSession } from "./access.ts";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
 import {
@@ -47,8 +47,31 @@ export interface AppCaller {
   readonly running: () => boolean;
 }
 
+/**
+ * An agent with a token that acts as a person (tokens.ts): a member, through the app that asked
+ * for the token, from anywhere (docs/protocol/2-calls.md, "A token that acts as a person").
+ */
+export interface AgentCaller {
+  readonly via: "agent";
+  readonly member: Member;
+  /** The app that asked for the token: its `uses` is the token's reach. */
+  readonly appId: string;
+  /** The token's `jti`. */
+  readonly tokenId: string;
+  /** What the app said the token is for (Do Code: the thread). */
+  readonly label: string;
+  /**
+   * What the token holds open is tracked and counted under (`token:<jti>`, access.ts), as a
+   * frame's is under its sign-in session: its limits count per token.
+   */
+  readonly sessionId: string;
+}
+
+/** A caller that is a member: one in a frame, or an agent with a token. */
+export type MemberCaller = FrameCaller | AgentCaller;
+
 /** Whoever makes a call, subscribes, or opens an event connection. */
-export type Caller = FrameCaller | AppCaller;
+export type Caller = FrameCaller | AppCaller | AgentCaller;
 
 /** What may be used: an operation, a topic or a raw route. */
 export interface Usable {
@@ -57,8 +80,11 @@ export interface Usable {
 }
 
 export interface CallersShape {
-  /** Check 1: a frame token this platform signed, unexpired, whose session and member exist. */
-  readonly fromToken: (token: string | undefined) => FrameCaller | Refused;
+  /**
+   * Check 1 for a member's token: a frame token this platform signed, unexpired, whose session
+   * and member exist; or a token that acts as a person, unexpired, not ended, whose member exists.
+   */
+  readonly fromToken: (token: string | undefined) => MemberCaller | Refused;
   /**
    * Check 1 for a backend, once its `BB_APP_TOKEN` named `app`: the member it names in
    * `BB-Member`, if any, exists and is not being removed.
@@ -74,7 +100,10 @@ export interface CallersShape {
    * answered: a frame's sign-in and member; a backend's start, and the member it named.
    */
   readonly stillAllowed: (caller: Caller) => boolean;
-  /** Whether this sign-in session and member still exist. */
+  /**
+   * Whether this sign-in session and member still exist; for a token's `token:<jti>`, whether
+   * the token still holds.
+   */
   readonly sessionAlive: (sessionId: string, memberId: string) => boolean;
   /** Check 2: the workspace in the path is one this server reaches for this member. */
   readonly workspace: (id: string) => Refused | undefined;
@@ -158,6 +187,13 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
       const access = yield* Access;
 
       const sessionAlive = (sessionId: string, memberId: string) => {
+        if (sessionId.startsWith("token:")) {
+          return (
+            !access.revoking(memberId) &&
+            access.tokenHolds(sessionId.slice("token:".length), memberId) &&
+            members.byId(memberId) !== undefined
+          );
+        }
         const session = db.get<{ userId: string; expiresAt: number | string }>(
           `select userId, expiresAt from session where id = ?`,
           sessionId,
@@ -171,14 +207,18 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
         );
       };
 
-      const fromToken = (token: string | undefined): FrameCaller | Refused => {
+      const fromToken = (token: string | undefined): MemberCaller | Refused => {
         const claims = token === undefined ? undefined : keys.verify(token);
+        const agent = claims?.["via"] === "agent";
         if (
           claims === undefined ||
           claims["aud"] !== "bb-platform" ||
           claims["iss"] !== settings.publicUrl ||
           typeof claims["sub"] !== "string" ||
-          typeof claims["sid"] !== "string" ||
+          (agent
+            ? typeof claims["jti"] !== "string" ||
+              typeof claims["label"] !== "string"
+            : typeof claims["sid"] !== "string") ||
           typeof claims["app"] !== "string" ||
           claims["ws"] !== members.workspace().id
         ) {
@@ -188,16 +228,32 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
           );
         }
         const member = members.byId(claims["sub"]);
+        if (agent) {
+          const sessionId = tokenSession(claims["jti"] as string);
+          if (member === undefined || !sessionAlive(sessionId, member.id)) {
+            return unauthenticated(
+              "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
+            );
+          }
+          return {
+            via: "agent",
+            member,
+            appId: claims["app"],
+            tokenId: claims["jti"] as string,
+            label: claims["label"] as string,
+            sessionId,
+          };
+        }
         if (
           member === undefined ||
-          !sessionAlive(claims["sid"], claims["sub"])
+          !sessionAlive(claims["sid"] as string, claims["sub"])
         ) {
           return unauthenticated("The sign-in this token came from has ended.");
         }
         return {
           via: "browser",
           member,
-          sessionId: claims["sid"],
+          sessionId: claims["sid"] as string,
           appId: claims["app"],
         };
       };
@@ -236,7 +292,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
       };
 
       const stillAllowed = (caller: Caller) =>
-        caller.via === "browser"
+        caller.via !== "app"
           ? sessionAlive(caller.sessionId, caller.member.id)
           : caller.running() &&
             (caller.member === undefined || memberAlive(caller.member.id));
@@ -262,6 +318,12 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
             `${app.name} does not list ${apiName} among the APIs it uses.`,
           );
         }
+        // A token reaches public items only, its own app's included (tokens.ts).
+        if (item.visibility === "private" && caller.via === "agent") {
+          return forbidden(
+            `${what} is private to ${server.name}: a token reaches only what is public.`,
+          );
+        }
         if (item.visibility === "private" && !serves) {
           return forbidden(`${what} is private to ${server.name}.`);
         }
@@ -284,7 +346,9 @@ export class Callers extends Context.Service<Callers, CallersShape>()(
           return forbidden(
             caller.via === "browser"
               ? `You need "${bundle.title}" for this.`
-              : `${caller.member.name} does not have "${bundle.title}".`,
+              : caller.via === "agent"
+                ? `Only the owner has "${bundle.title}", and ${caller.member.name} is not the owner.`
+                : `${caller.member.name} does not have "${bundle.title}".`,
           );
         }
         return { app };

@@ -112,6 +112,7 @@ test("removing a member goes through endEverything", async () => {
     track: () => () => undefined,
     count: () => 0,
     revoking: () => false,
+    tokenHolds: () => false,
     endSession: () => Effect.void,
     closeAll: () => undefined,
   });

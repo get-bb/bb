@@ -25,12 +25,14 @@ import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
+import { AgentTokens } from "./tokens.ts";
 
 export const Services = Box.layer.pipe(
   Layer.provideMerge(Installs.layer),
   Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
   Layer.provideMerge(Callers.layer),
+  Layer.provideMerge(AgentTokens.layer),
   Layer.provideMerge(Members.layer),
   Layer.provideMerge(Access.layer),
   Layer.provideMerge(Auth.layer),
