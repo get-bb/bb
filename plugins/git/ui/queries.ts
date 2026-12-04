@@ -34,21 +34,35 @@ export function useShowCommitButton(): boolean {
   return useSettings().values?.[GIT_SHOW_COMMIT_BUTTON_SETTING] === true;
 }
 
-const workspacePaths = new Map<string, string | null>();
+export interface GitEnvironmentDetails {
+  path: string;
+  hostId: string;
+}
 
-export function useWorkspacePath(environmentId: string): string | null {
+const environmentDetailsCache = new Map<string, GitEnvironmentDetails | null>();
+
+export function useEnvironmentDetails(
+  environmentId: string,
+): GitEnvironmentDetails | null {
   const sdk = useSdk();
-  const [loaded, setLoaded] = useState(() => ({
+  const [loaded, setLoaded] = useState<{
+    environmentId: string;
+    details: GitEnvironmentDetails | null;
+  }>(() => ({
     environmentId,
-    path: workspacePaths.get(environmentId) ?? null,
+    details: environmentDetailsCache.get(environmentId) ?? null,
   }));
   useEffect(() => {
-    if (workspacePaths.has(environmentId)) return;
+    if (environmentDetailsCache.has(environmentId)) return;
     let cancelled = false;
     sdk.environments.get({ environmentId }).then(
       (environment) => {
-        workspacePaths.set(environmentId, environment.path);
-        if (!cancelled) setLoaded({ environmentId, path: environment.path });
+        const details =
+          environment.path === null
+            ? null
+            : { path: environment.path, hostId: environment.hostId };
+        environmentDetailsCache.set(environmentId, details);
+        if (!cancelled) setLoaded({ environmentId, details });
       },
       () => undefined,
     );
@@ -57,21 +71,25 @@ export function useWorkspacePath(environmentId: string): string | null {
     };
   }, [environmentId, sdk]);
   return loaded.environmentId === environmentId
-    ? loaded.path
-    : (workspacePaths.get(environmentId) ?? null);
+    ? loaded.details
+    : (environmentDetailsCache.get(environmentId) ?? null);
 }
 
-export function useGitRepoCount(
-  environmentId: string | null,
-  enabled: boolean,
-): number | undefined {
+export function useGitRepos(environmentId: string | null, enabled = true) {
   const query = useRpcQuery({
     contract: gitRpcContract,
     method: "repos",
     input: { environmentId: environmentId ?? "" },
     enabled: enabled && environmentId !== null,
   });
-  return query.data?.repos.length;
+  return query.data?.repos;
+}
+
+export function useGitRepoCount(
+  environmentId: string | null,
+  enabled: boolean,
+): number | undefined {
+  return useGitRepos(environmentId, enabled)?.length;
 }
 
 export function useGitViewed(args: {

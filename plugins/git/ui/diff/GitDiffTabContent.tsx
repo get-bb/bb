@@ -1,3 +1,4 @@
+import type { ExperimentalLiveFileTarget } from "@get-bb/plugin-sdk/app";
 import { type ReactNode, useEffect } from "react";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import { Skeleton } from "@bb/shared-ui/skeleton";
@@ -96,6 +97,7 @@ interface GitDiffTabContentProps {
   onOpenFilePreview?: (path: string) => void;
   pendingGitDiffScrollPath?: string | null;
   workspaceRootPath?: string | null;
+  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
 }
 
 export function GitDiffTabContent({
@@ -113,6 +115,7 @@ export function GitDiffTabContent({
   onOpenFilePreview,
   pendingGitDiffScrollPath,
   workspaceRootPath,
+  resolveFileTarget,
 }: GitDiffTabContentProps) {
   const { result, error, isLoading, isPlaceholder } = files;
   const mergeBaseRef =
@@ -197,6 +200,7 @@ export function GitDiffTabContent({
         isPlaceholder={isPlaceholder}
         isLive={isLive}
         filePathRoot={workspaceRootPath}
+        resolveFileTarget={resolveFileTarget}
         scrollToPath={pendingGitDiffScrollPath}
         onScrolledToPath={onClearPendingGitDiffIntent}
         onOpenFileInEditor={onOpenFileInEditor}
