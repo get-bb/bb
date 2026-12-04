@@ -3,19 +3,10 @@
 #
 #   gate.sh <worktree> <rev> <tag> [steps]
 #
-# Sends a clean copy of <rev>'s bb-box/ (git archive, through ssh) to omarchy, and there, one
-# whole check at a time (omarchy's own lock, so callers queue), under nice: pnpm install
-# --frozen-lockfile, the steps (default "check package docode web"; any of them, space- or
-# comma-separated), then pnpm pack:package. Prints the summary bee's /tmp/bbx-lead-verify.sh
-# prints (exit code of each step, test counts, failed tests), copies the logs to
-# /tmp/bbx-omarchy-<tag>-<step>.log and the packed tarball to
-# ~/.do-code/bbv2/tarballs/bb-box-<rev>.tgz, removes the copy on omarchy, and exits 1 if a
-# step failed (2 if the run itself could not be made).
-#
-# Safe from several engineers at once: each run has a copy and a ports block of its own on
-# omarchy and waits for omarchy's lock; two runs with the same tag on bee wait for each other.
-# The environment on omarchy is ~/.cache/bb-box-runner/env.sh there (see
-# ~/.do-code/bbv2/port/runner-omarchy-report.md).
+# Default: map the diff against origin/bb-box; explicit steps override the map. Or:
+#   BBX_POST_MERGE=1: all suites, all engines and real-length tests, on the merged hash.
+#   BBX_GATE_PAIR=1: two complete, separate gates under one resource budget. Fail on either.
+# Never modify the previous runner or its running scripts. Jobs share its queue lock.
 set -uo pipefail
 HOST=${BBX_OMARCHY_HOST:-omarchy}
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$HOST")
@@ -24,6 +15,8 @@ usage() { echo "usage: $0 <worktree> <rev> <tag> [steps: check package docode we
 [ $# -ge 3 ] || usage
 wt=$1 rev=$2 tag=$3
 shift 3
+pair=${BBX_GATE_PAIR:-0}; extended=${BBX_POST_MERGE:-0}
+[[ $pair =~ ^[01]$ && $extended =~ ^[01]$ ]] || usage
 steps=$(echo "${*:-check package docode web}" | tr ',' ' ' | xargs)
 [[ $tag =~ ^[A-Za-z0-9._-]+$ ]] || { echo "tag: letters, digits, . _ - only" >&2; exit 2; }
 for s in $steps; do case $s in check | package | docode | web) ;; *) echo "unknown step: $s" >&2; usage ;; esac; done
@@ -31,6 +24,15 @@ for s in $steps; do case $s in check | package | docode | web) ;; *) echo "unkno
 commit=$(git -C "$wt" rev-parse --verify --quiet "$rev^{commit}") || { echo "no commit $rev in $wt" >&2; exit 2; }
 git -C "$wt" cat-file -e "$commit:bb-box" 2>/dev/null || { echo "$rev has no bb-box/" >&2; exit 2; }
 
+if [[ $extended == 1 || $pair == 1 ]]; then
+  steps="check package docode web"
+elif [[ $# == 0 ]]; then
+  if base=$(git -C "$wt" rev-parse --verify origin/bb-box) && git -C "$wt" merge-base --is-ancestor "$base" "$commit"; then
+    # Read the mapping from the candidate, not an engineer's edited working tree. Missing or
+    # broken mapping: run everything. Include both sides of a move with --no-renames.
+    if mapper=$(git -C "$wt" show "$commit:bb-box/tools/gate-map.sh") && mapped=$(git -C "$wt" diff --no-renames --name-only -z "$base" "$commit" | bash -c "$mapper") && [[ $mapped =~ ^(check|package|docode|web)(\ (check|package|docode|web))*$ ]]; then steps=$mapped; fi
+  fi
+fi
 L=/tmp/bbx-omarchy-$tag
 TARBALLS=$HOME/.do-code/bbv2/tarballs
 mkdir -p "$TARBALLS"
@@ -51,8 +53,19 @@ ssh_pid=
 interrupted() {
   echo "interrupted: stopping the run on omarchy"
   [ -n "$ssh_pid" ] && kill "$ssh_pid" 2>/dev/null
-  # The remote half (waiting in the queue, or running) is a process group of this run's own.
-  "${SSH[@]}" "g=\$(cat '$work/pgid' 2>/dev/null) && [ -n \"\$g\" ] && kill -TERM -- -\$g 2>/dev/null" </dev/null
+  # Only PIDs belonging to this invocation: the remote shell and its waiting child, or
+  # the workload in this invocation's scope. No matching by process name.
+  "${SSH[@]}" bash -s -- "$work" "$id" <<'STOP'
+pid=$(cat "$1/pid" 2>/dev/null) || exit 0
+cg=$(systemctl --user show "bbr-$2.scope" -p ControlGroup --value 2>/dev/null)
+if [[ $cg == */bbr-$2.scope && -r /sys/fs/cgroup$cg/cgroup.procs ]]; then
+  while read -r child; do kill -TERM "$child" 2>/dev/null || :; done <"/sys/fs/cgroup$cg/cgroup.procs"
+fi
+if [[ $pid =~ ^[0-9]+$ ]]; then
+  for child in $(ps --ppid "$pid" -o pid=); do kill -TERM "$child" 2>/dev/null || :; done
+  kill -TERM "$pid" 2>/dev/null || :
+fi
+STOP
   remote_cleanup
   exit 130
 }
@@ -71,11 +84,11 @@ fi
 remote() {
   cat <<'REMOTE'
 set -u
-id=$1 steps=$2 tag=$3 rev=$4
+id=$1 steps=$2 tag=$3 rev=$4 pair=$5 extended=$6
 R=$HOME/.cache/bb-box-runner
 W=$R/work/$id
 mkdir -p "$R/queue" "$W/out"
-ps -o pgid= -p $$ | tr -d ' ' >"$W/pgid"
+echo $$ >"$W/pid"
 queued_at=$(date +%s)
 echo "$tag $rev waiting since $(date -u +%H:%M:%S)" >"$R/queue/$id"
 exec 8>"$R/lock"
@@ -91,22 +104,25 @@ echo "$tag $rev since $(date -u +%H:%M:%S) UTC" >"$R/running"
 rm -f "$R/queue/$id"
 
 # Ports: a block of a hundred nobody listens on (the lock means no other run of ours is on one).
-base=
+bases=()
 for b in 21900 22100 22300 22500 22700; do
   if ! ss -ltnH | awk '{print $4}' | sed 's/.*://' | awk -v b="$b" '$1 >= b && $1 < b + 150 { f = 1 } END { exit !f }'; then
-    base=$b
-    break
+    bases+=("$b")
+    (( ${#bases[@]} >= 1 + pair )) && break
   fi
 done
-[ -n "$base" ] || { echo "no free block of ports on omarchy"; exit 3; }
+base=${bases[0]:-}
+(( ${#bases[@]} >= 1 + pair )) || { echo "no free block of ports on omarchy"; exit 3; }
 
 cat >"$W/steps.sh" <<'STEPS'
 set -u
-W=$1 steps=$2 base=$3 id=$4
+W=$1 steps=$2 base=$3 id=$4 extended=$5
 . "$HOME/.cache/bb-box-runner/env.sh"
 export BB_BOX_TEST_PORT=$base DO_CODE_FRAME_PORT=$((base + 100)) DO_CODE_JOIN_PORT=$((base + 110))
 export DOCODE_PREVIEW_TEST_PORT=$((base + 97)) DOCODE_PANEL_TEST_PORT=$((base + 98))
-export TMPDIR=$W/tmp
+export TMPDIR=$W/tmp NODE_COMPILE_CACHE=$W/node-cache
+export BB_BOX_EXTENDED=$extended BB_BOX_ENGINES=chromium DOCODE_BROWSER_TEST_PORT=$((base+96))
+[[ $extended == 0 ]] || export BB_BOX_ENGINES=chromium,firefox,webkit
 mkdir -p "$TMPDIR"
 O=$W/out
 cd "$W/src/bb-box" || exit 1
@@ -123,6 +139,32 @@ step() {
 if step install pnpm install --frozen-lockfile; then
   GATE_LOG_DIR="$O" node check-all.ts $steps && step pack npm pack ./package/dist --silent --pack-destination "$O" && mv "$O"/*.tgz "$O/package.tgz"
 fi
+# Fail closed on a missing result, including an install, build or tarball lost to a signal.
+rc=0
+for name in install build $steps pack; do grep -q "^$name=0 " "$O/status" || rc=1; done
+[ -s "$O/package.tgz" ] || rc=1
+exit $rc
+STEPS
+if [[ $pair == 1 ]]; then
+  mkdir -p "$W/peer/out" && cp -a "$W/src" "$W/peer/src" || exit 2
+fi
+cat >"$W/group.sh" <<'GROUP'
+set -u
+W=$1 steps=$2 id=$3 extended=$4; shift 4
+# Worker pools size themselves to CPUs they can use. Two default-size pools can exceed the
+# desktop's memory even at a low CPU quota. Partition eight logical CPUs for a paired run.
+# omarchy has cores 0..7 with SMT siblings 8..15. The whole scope is also quota/weight capped.
+rc=0
+if [[ $# == 2 ]]; then
+  taskset -c 0-3 bash "$W/steps.sh" "$W" "$steps" "$1" "$id" "$extended" & a=$!
+  taskset -c 4-7 bash "$W/steps.sh" "$W/peer" "$steps" "$2" "$id" "$extended" & b=$!
+  wait "$a" || rc=1; wait "$b" || rc=1
+  cp "$W/peer/out/status" "$W/out/peer-status.log" || rc=1
+  for f in "$W/peer/out/"*.log; do cp "$f" "$W/out/peer-${f##*/}" || rc=1; done
+else
+  taskset -c 0-7 bash "$W/steps.sh" "$W" "$steps" "$1" "$id" "$extended" || rc=1
+fi
+O=$W/out
 cg=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
 mapfile -t procs <"$cg/cgroup.procs"
 left=()
@@ -134,11 +176,13 @@ for p in "${procs[@]}"; do [ "$p" = $$ ] || left+=("$p"); done
   echo "processes left at the end (stopped with the scope): ${#left[@]}"
   for p in "${left[@]}"; do tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | cut -c1-160; echo; done
 } >>"$O/env.txt"
-STEPS
+exit $rc
+GROUP
 
 echo "running on omarchy, ports $base-$((base + 149))"
 systemd-run --user --scope --quiet --collect --unit="bbr-$id" -p CPUWeight=25 -p CPUQuota=800% \
-  nice -n 10 ionice -c 2 -n 7 bash "$W/steps.sh" "$W" "$steps" "$base" "$id"
+  nice -n 10 ionice -c 2 -n 7 bash "$W/group.sh" "$W" "$steps" "$id" "$extended" "${bases[@]}"
+rc=$?
 # Whatever the steps left running (in this run's scope only) is stopped.
 # Stop only children this invocation started, by PID, inside its private scope.
 cg=$(systemctl --user show "bbr-$id.scope" -p ControlGroup --value 2>/dev/null)
@@ -148,24 +192,28 @@ fi
 
 rm -f "$R/running"
 echo "queue_wait=$((waited_until - queued_at))s" >>"$W/out/status"
+exit $rc
 REMOTE
 }
 # In the background and waited for, so that an interruption is handled at once.
-"${SSH[@]}" bash -s -- "$(printf '%q ' "$id" "$steps" "$tag" "$rev")" < <(remote) &
+"${SSH[@]}" bash -s -- "$(printf '%q ' "$id" "$steps" "$tag" "$rev" "$pair" "$extended")" < <(remote) &
 ssh_pid=$!
 wait $ssh_pid
 rc_remote=$?
 
 # 3. Logs and the tarball back to bee, then the copy on omarchy goes.
 rm -f "$L"-*.log "$L-status.txt" "$L-env.txt"
+copy_failed=0
+got_tarball=0
 for f in $("${SSH[@]}" "cd '$work/out' 2>/dev/null && ls" </dev/null); do
   case $f in
-    *.log) scp -q "$HOST:$work/out/$f" "$L-$f" ;;
-    status) scp -q "$HOST:$work/out/status" "$L-status.txt" ;;
-    env.txt) scp -q "$HOST:$work/out/env.txt" "$L-env.txt" ;;
+    *.log) scp -q "$HOST:$work/out/$f" "$L-$f" || copy_failed=1 ;;
+    status) scp -q "$HOST:$work/out/status" "$L-status.txt" || copy_failed=1 ;;
+    env.txt) scp -q "$HOST:$work/out/env.txt" "$L-env.txt" || copy_failed=1 ;;
     package.tgz)
+      [[ $rc_remote == 0 ]] || continue
       scp -q "$HOST:$work/out/package.tgz" "$TARBALLS/.bb-box-$rev.tgz.$$" &&
-        mv -f "$TARBALLS/.bb-box-$rev.tgz.$$" "$TARBALLS/bb-box-$rev.tgz"
+        mv -f "$TARBALLS/.bb-box-$rev.tgz.$$" "$TARBALLS/bb-box-$rev.tgz" && got_tarball=1 || copy_failed=1
       ;;
   esac
 done
@@ -174,7 +222,8 @@ remote_cleanup
 
 # 4. The summary.
 [ -f "$L-status.txt" ] || { echo "the run on omarchy made no status (ssh exit $rc_remote)"; exit 2; }
-failed=0
+failed=$copy_failed
+[ "$got_tarball" = 1 ] || failed=1
 [ "$rc_remote" = 0 ] || failed=1
 while read -r line; do
   case $line in queue_wait=*) echo "$line" ;; *) set -- $line; echo "${1} (${2})"; [ "${1#*=}" = 0 ] || failed=1 ;; esac
