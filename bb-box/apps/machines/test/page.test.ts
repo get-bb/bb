@@ -12,7 +12,7 @@ import {
   tempDir,
   type Running,
 } from "../../../platform/test/platform.ts";
-import { machinesApp, stopDaemons } from "./helpers.ts";
+import { machinesApp, pairDaemon, stopDaemons } from "./helpers.ts";
 
 let platform: Running;
 let browser: Browser;
@@ -114,5 +114,25 @@ describe("Machines' page", () => {
     expect(said).toContain("as the user its program was started by");
     expect(said).not.toMatch(/daemon/i);
     await dialog.getByRole("button", { name: "Done" }).click();
+  });
+
+  test("Cancel on the confirm page refuses the computer asking: its program hears it and stops", async () => {
+    const laptop = await pairDaemon(`${platform.url}/open/machines`, "--name", "not-mine");
+    await bea.goto(laptop.verifyUrl);
+    const page = frame(bea);
+    await page
+      .getByRole("heading", { name: "Connect this computer?" })
+      .waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Cancel" }).click();
+    // Back on Computers, and nothing of it there.
+    await page.getByRole("textbox", { name: "Pairing code" }).waitFor({ timeout: 30_000 });
+    await new Promise<void>((resolve) =>
+      laptop.child.exitCode !== null ? resolve() : laptop.child.once("exit", () => resolve()),
+    );
+    expect(laptop.child.exitCode).toBe(1);
+    expect(laptop.output()).toContain(
+      "Pairing was cancelled on the page. To pair this computer, run the command again.",
+    );
+    expect((await page.locator("body").textContent()) ?? "").not.toContain("not-mine");
   });
 });

@@ -295,7 +295,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           );
         }
         const row = store.get<PairingRow>(
-          "select * from pairing where code = ? and expires_at >= ? and machine is null",
+          "select * from pairing where code = ? and expires_at >= ? and machine is null and refused = 0",
           pairingCode(code),
           Date.now(),
         );
@@ -586,7 +586,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           // Both or neither, and only one confirmation of a code: a second loses.
           const made = store.transaction(() => {
             const taken = store.run(
-              "update pairing set machine = ? where code = ? and machine is null",
+              "update pairing set machine = ? where code = ? and machine is null and refused = 0",
               id,
               row.code,
             );
@@ -607,6 +607,18 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (!made) throw new AppError("NotFound", "That code is not valid or has expired.");
           tell(store, id);
           return view(store.machine(id)!, who);
+        },
+        "pairing.refuse": ({ code }, who) => {
+          // As a confirm: the member's own press on a page.
+          if (who.via !== "browser") {
+            throw new AppError(
+              "Denied",
+              "A pairing is cancelled by a member, on a page: not by an app's backend.",
+            );
+          }
+          const row = pending(code, who);
+          store.run("update pairing set refused = 1 where code = ? and machine is null", row.code);
+          return {};
         },
         delete: ({ machine }, who) => {
           const row = seen(machine, who);

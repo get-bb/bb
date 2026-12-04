@@ -26,9 +26,11 @@ members, apps and computers, and nothing of what an app does with them.
   computers. Started `--read-only`, it stays read-only whatever anyone says here. Anyone may ask
   to pair, so it is bounded by who connected (the platform's `BB-Remote-Address`, counted by
   `addressKey` from `@bb-box/app-kit/address`): one address has at most 5 computers waiting and
-  asks at most 20 times an hour, then is refused with 429 `TooMany` ("This address has asked to
-  pair too many computers just now. Pair the ones waiting, or try again in an hour."); at most
-  200 wait in all. **Behind a proxy on this machine** (`tailscale serve`, nginx), every caller
+  asks at most 20 times an hour, then is refused with 429 `TooMany` (at 5 waiting, words saying
+  that pairing one, cancelling one or ten minutes frees a place; at 20 an hour, "Pair the ones
+  waiting, or try again in an hour."); at most 200 wait in all. Cancel on the confirm page
+  (`pairing.refuse`, the member's own press like `pairing.confirm`) refuses the code at once:
+  it stops counting, and the daemon's next poll hears `refused` and stops. **Behind a proxy on this machine** (`tailscale serve`, nginx), every caller
   is `127.0.0.1`, so the bound is one for everyone, unless the platform runs with
   `BB_BOX_TRUST_PROXY=1`.
 - **Another computer is enrolled** with a token from `enroll`: `node daemon.cjs <server> --enroll

@@ -223,12 +223,21 @@ describe("what a daemon, a page or a member cannot do", () => {
           "This address has asked to pair too many computers just now. Pair the ones waiting, or try again in an hour.",
       },
     };
+    // Five waiting is refused saying what frees one: pairing, cancelling, or ten minutes.
+    const fiveWaiting = {
+      status: 429,
+      body: {
+        name: "TooMany",
+        error:
+          "5 computers from this address are waiting to be paired. Pair one or cancel one on the page its code opens, or wait up to ten minutes for one to run out, then try again.",
+      },
+    };
     // The reviewer's run: one address asks again and again, anonymously (199 times, within
     // the platform's own burst of 200 per address). Five wait; Machines refuses the rest.
     const asked = [];
     for (let i = 0; i < 199; i++) asked.push(await pairStart("203.0.113.5", `flood-${i}`));
     expect(asked.filter((one) => one.status === 200)).toHaveLength(5);
-    expect(asked.at(-1)).toEqual(tooMany);
+    expect(asked.at(-1)).toEqual(fiveWaiting);
     // The platform's allowance for that address refills (20 a second) before it asks again.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     // Another address is not held up by it, nor are the 200 places all taken.
@@ -255,6 +264,44 @@ describe("what a daemon, a page or a member cannot do", () => {
     }
     // None waits now, but that is 20 in an hour.
     expect(await pairStart("203.0.113.5", "one-more")).toEqual(tooMany);
+  });
+
+  test("a code cancelled on its page stops waiting at once, and its program's poll hears it was refused", async () => {
+    const { platform, bea, workspace } = await start({ BB_BOX_TRUST_PROXY: "1" });
+    const viaBea = new Via(platform, bea, workspace);
+    await ready(viaBea);
+    const open = `${platform.url}/open/machines/api/computers/pair`;
+    const post = async (route: string, body: unknown) => {
+      const response = await fetch(`${open}/${route}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "192.0.2.9" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: (await response.json()) as any };
+    };
+    const ask = (hostname: string) =>
+      post("start", { hostname, platform: "linux", home: "/home/someone" });
+    const five = [];
+    for (let i = 0; i < 5; i++) five.push((await ask(`box-${i}`)).body);
+    expect((await ask("box-5")).status).toBe(429);
+    const [first] = five;
+    // An app's backend does not cancel for her.
+    expect(await viaBea.call("pairing.refuse", { code: first.code })).toMatchObject({
+      error: { name: "Denied" },
+    });
+    expect((await post("poll", { pollToken: first.pollToken })).body).toEqual({
+      status: "pending",
+    });
+    await viaBea.pageOk("pairing.refuse", { code: first.code });
+    // Its slot is free at once, not in ten minutes.
+    expect((await ask("box-5")).status).toBe(200);
+    expect((await post("poll", { pollToken: first.pollToken })).body).toEqual({
+      status: "refused",
+    });
+    // Nor can it be paired after.
+    expect((await viaBea.page("pairing.confirm", { code: first.code })).body).toMatchObject({
+      error: { name: "NotFound" },
+    });
   });
 
   test("a computer is paired by its member's own call from a page, never by an app's backend for her, whatever the case, dash or spaces of its code", async () => {

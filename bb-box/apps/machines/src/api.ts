@@ -207,6 +207,17 @@ export const machinesApi = defineApi({
       errors: ["NotFound", "Denied", "Invalid", "TooMany"],
     }),
     /**
+     * Cancel a pairing code: the computer asking is not paired, its program is told so at its
+     * next poll and stops, and the code no longer counts among its address's waiting ones. Only
+     * the member's own call from a page (her press), as for `pairing.confirm`.
+     */
+    "pairing.refuse": mutation({
+      permission: "use",
+      input: s.object({ code }),
+      output: none,
+      errors: ["NotFound", "Denied", "TooMany"],
+    }),
+    /**
      * Rename, share with every member or not, or make read-only: the member it belongs to; one
      * that is an app's, that app's backend as itself (not a page, not a member it acts for). Sharing lets the apps of whoever it is shared with run commands there as the user its
      * daemon runs as, which can read and change whatever that user can: on the server's own
