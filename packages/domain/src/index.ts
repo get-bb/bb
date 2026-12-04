@@ -43,6 +43,7 @@ export * from "./protocol-ids.js";
 export * from "./queued-message.js";
 export * from "./queued-message-lifecycle.js";
 export * from "./system-message.js";
+export * from "./provider-env-redaction.js";
 export * from "./provider-event.js";
 export * from "./thread-provider-state.js";
 export * from "./provider-extension-kind.js";

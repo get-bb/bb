@@ -214,6 +214,70 @@ describe("legacy thread event conversion", () => {
     };
     expect(convertLegacyStoredThreadEvent(stored)).toBe(stored);
   });
+
+  it("masks legacy unmasked credential values in stored provider.env-resolved events", () => {
+    const parsed = parseStoredThreadEvent({
+      type: "provider.env-resolved",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: threadScope(),
+      data: {
+        entries: [
+          {
+            name: "ANTHROPIC_AUTH_TOKEN",
+            source: { plugin: "account-pool" },
+            value: "legacy-pool-token",
+            reason: "Account Pooler hub token",
+          },
+          {
+            name: "GITHUB_TOKEN",
+            source: "shell",
+            value: "legacy-shell-token",
+          },
+          {
+            name: "CUSTOM_SETTING",
+            source: { core: "machine-environment" },
+            value: "legacy-core-value",
+          },
+          {
+            name: "ANTHROPIC_BASE_URL",
+            source: { plugin: "account-pool" },
+            value: "http://127.0.0.1:3334/api/v1/plugins/account-pool/http",
+          },
+        ],
+      },
+    });
+
+    expect(parsed).toEqual({
+      type: "provider.env-resolved",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: threadScope(),
+      entries: [
+        {
+          name: "ANTHROPIC_AUTH_TOKEN",
+          source: { plugin: "account-pool" },
+          value: { masked: true },
+          reason: "Account Pooler hub token",
+        },
+        {
+          name: "GITHUB_TOKEN",
+          source: "shell",
+          value: { masked: true },
+        },
+        {
+          name: "CUSTOM_SETTING",
+          source: { core: "machine-environment" },
+          value: { masked: true },
+        },
+        {
+          name: "ANTHROPIC_BASE_URL",
+          source: { plugin: "account-pool" },
+          value: "http://127.0.0.1:3334/api/v1/plugins/account-pool/http",
+        },
+      ],
+    });
+  });
 });
 
 describe("legacy tool-item adapter", () => {

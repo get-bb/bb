@@ -16,6 +16,7 @@ import {
   isPluginInteractionLifecycle,
   isUserQuestionInteractionLifecycle,
   ownershipChangeOperationMetadataSchema,
+  redactProviderEnvValue,
 } from "@bb/domain";
 import { assertNever } from "./assert-never.js";
 import { getCompactionKey } from "./compaction-lifecycle.js";
@@ -589,7 +590,13 @@ export function parseOperationMessage(
             : "plugin" in entry.source
               ? entry.source.plugin
               : entry.source.core;
-        const value = typeof entry.value === "string" ? entry.value : "••••••";
+        const redactedValue = redactProviderEnvValue(
+          entry.name,
+          entry.source,
+          entry.value,
+        );
+        const value =
+          typeof redactedValue === "string" ? redactedValue : "••••••";
         const reason = entry.reason ? ` — ${entry.reason}` : "";
         return `${entry.name}=${value} (${source})${reason}`;
       })

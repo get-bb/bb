@@ -112,6 +112,53 @@ describe("parseOperationMessage operation titles", () => {
     });
   });
 
+  it("redacts unmasked credential-named entries when rendering legacy provider.env-resolved events", () => {
+    const event: ThreadEvent = {
+      type: "provider.env-resolved",
+      threadId: THREAD_ID,
+      providerThreadId: "provider-thread-1",
+      scope: { kind: "thread" },
+      entries: [
+        {
+          name: "ANTHROPIC_AUTH_TOKEN",
+          source: { plugin: "account-pool" },
+          value: "legacy-cleartext-token",
+          reason: "Account Pooler hub token",
+        },
+        {
+          name: "ANTHROPIC_BASE_URL",
+          source: { plugin: "account-pool" },
+          value: "http://127.0.0.1:3334/hub",
+          reason: "Hub base URL",
+        },
+      ],
+    };
+    const message = parseOperationMessage(
+      event,
+      {
+        id: "event-legacy-provider-env",
+        seq: 2,
+        createdAt: 2,
+      },
+      { includeDiagnosticOperations: true, threadName: "" },
+    );
+
+    expect(message).toMatchObject({
+      kind: "operation",
+      title: "Provider environment resolved",
+    });
+    if (message === null || message.kind !== "operation") {
+      throw new Error("Expected operation message");
+    }
+    expect(message.detail).not.toContain("legacy-cleartext-token");
+    expect(message.detail).toContain(
+      `ANTHROPIC_AUTH_TOKEN=${"\u2022".repeat(6)} (account-pool)`,
+    );
+    expect(message.detail).toContain(
+      "ANTHROPIC_BASE_URL=http://127.0.0.1:3334/hub (account-pool)",
+    );
+  });
+
   describe("provider-unhandled", () => {
     it("uses the projected provider display name for dynamic providers", () => {
       const row = factory().providerUnhandled({

@@ -1,4 +1,5 @@
 import type { ThreadEventItemPresentation } from "./item-presentation.js";
+import { redactUnknownProviderEnvEntries } from "./provider-env-redaction.js";
 import type { ThreadEventType } from "./provider-event.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 
@@ -112,6 +113,16 @@ export function convertLegacyStoredThreadEvent(
         type: "system/interaction/lifecycle",
         data: { interaction: legacyInteractionLifecycleRecord(rest, payload) },
       };
+    }
+    case "provider.env-resolved": {
+      const entries = stored.data.entries;
+      if (!Array.isArray(entries)) {
+        return stored;
+      }
+      const redacted = redactUnknownProviderEnvEntries(entries);
+      return redacted === entries
+        ? stored
+        : { type: stored.type, data: { ...stored.data, entries: redacted } };
     }
     default:
       return stored;

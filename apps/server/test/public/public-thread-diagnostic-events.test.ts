@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { setAppSettings, findTimelineWindowBudgetFloorSequence } from "@bb/db";
 import { defaultAppSettings, threadScope } from "@bb/domain";
+import { groupHostDaemonEvents } from "@bb/host-daemon-contract";
 import { threadTimelineResponseSchema } from "@bb/server-contract";
+import { internalAuthHeaders } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
 import { seedEvent, seedThreadFixture } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
@@ -174,5 +176,113 @@ it("excludes hidden diagnostics from rows and budgets while advancing the histor
       "Model fallback: original → fallback",
       "Model fallback: original → fallback",
     ]);
+  });
+});
+
+it("redacts credential-named provider.env-resolved entries on daemon ingestion and legacy event reads", async () => {
+  await withTestHarness(async (harness) => {
+    const { thread, session } = seedThreadFixture(harness);
+    setAppSettings(harness.db, {
+      ...defaultAppSettings,
+      showDiagnosticEvents: true,
+    });
+
+    seedEvent(harness.deps, {
+      threadId: thread.id,
+      providerThreadId: "provider-session",
+      scope: threadScope(),
+      sequence: 1,
+      type: "provider.env-resolved",
+      data: {
+        entries: [
+          {
+            name: "ANTHROPIC_AUTH_TOKEN",
+            source: { plugin: "account-pool" },
+            value: "legacy-stored-anthropic-token",
+            reason: "Account Pooler hub token for this machine",
+          },
+          {
+            name: "ANTHROPIC_BASE_URL",
+            source: { plugin: "account-pool" },
+            value: "http://127.0.0.1:3334/api/v1/plugins/account-pool/http",
+            reason: "Routed through the Account Pooler hub",
+          },
+        ],
+      },
+    });
+
+    const ingestResponse = await harness.app.request(
+      "/internal/session/events",
+      {
+        method: "POST",
+        headers: internalAuthHeaders(harness),
+        body: JSON.stringify({
+          sessionId: session.id,
+          eventGroups: groupHostDaemonEvents([
+            {
+              threadId: thread.id,
+              event: {
+                type: "provider.env-resolved",
+                threadId: thread.id,
+                providerThreadId: "provider-session",
+                scope: threadScope(),
+                entries: [
+                  {
+                    name: "CODEX_POOL_AUTH_TOKEN",
+                    source: { plugin: "account-pool" },
+                    value: "ingested-codex-pool-token",
+                    reason: "Account Pooler hub token for this machine",
+                  },
+                  {
+                    name: "BB_ACCOUNT_POOL_PARENT_TOKEN",
+                    source: { plugin: "account-pool" },
+                    value: "ingested-parent-pool-token",
+                    reason: "Account Pooler hub token for this machine",
+                  },
+                  {
+                    name: "GITHUB_TOKEN",
+                    source: "shell",
+                    value: "ingested-github-shell-token",
+                  },
+                  {
+                    name: "PATH",
+                    source: "shell",
+                    value: "/usr/bin",
+                  },
+                ],
+              },
+            },
+          ]),
+        }),
+      },
+    );
+    expect(ingestResponse.status).toBe(200);
+
+    const eventsResponse = await harness.app.request(
+      `/api/v1/threads/${thread.id}/events?types=provider.env-resolved`,
+    );
+    expect(eventsResponse.status).toBe(200);
+    const eventsBody = await eventsResponse.text();
+    expect(eventsBody).not.toContain("legacy-stored-anthropic-token");
+    expect(eventsBody).not.toContain("ingested-codex-pool-token");
+    expect(eventsBody).not.toContain("ingested-parent-pool-token");
+    expect(eventsBody).not.toContain("ingested-github-shell-token");
+    expect(eventsBody).toContain(
+      "http://127.0.0.1:3334/api/v1/plugins/account-pool/http",
+    );
+    expect(eventsBody).toContain("/usr/bin");
+
+    const timelineResponse = await harness.app.request(
+      `/api/v1/threads/${thread.id}/timeline`,
+    );
+    expect(timelineResponse.status).toBe(200);
+    const timelineBody = await timelineResponse.text();
+    expect(timelineBody).not.toContain("legacy-stored-anthropic-token");
+    expect(timelineBody).not.toContain("ingested-codex-pool-token");
+    expect(timelineBody).not.toContain("ingested-parent-pool-token");
+    expect(timelineBody).not.toContain("ingested-github-shell-token");
+    expect(timelineBody).toContain(
+      "http://127.0.0.1:3334/api/v1/plugins/account-pool/http",
+    );
   });
 });

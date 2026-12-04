@@ -1,3 +1,4 @@
+import { redactProviderEnvValue } from "@bb/domain";
 import type {
   AgentRuntimeContributedEnvEntry,
   AgentRuntimeShellEnvironment,
@@ -79,7 +80,11 @@ export function resolveThreadEnvironment(args: ResolveThreadEnvironmentArgs): {
   const envVars = buildThreadShellEnvironment(args);
   const droppedContributions: DroppedThreadEnvironmentContribution[] = [];
   const entries: ResolvedThreadEnvironmentEntry[] = Object.entries(envVars).map(
-    ([name, value]) => ({ name, source: "shell", value }),
+    ([name, value]) => ({
+      name,
+      source: "shell",
+      value: redactProviderEnvValue(name, "shell", value),
+    }),
   );
   for (const contribution of args.contributedEnv) {
     const value = resolveContributedEnvValue(contribution, args.baseShellEnv);
@@ -107,7 +112,11 @@ export function resolveThreadEnvironment(args: ResolveThreadEnvironmentArgs): {
     entries.push({
       name: contribution.name,
       source: contribution.source,
-      value: "core" in contribution.source ? { masked: true } : value,
+      value: redactProviderEnvValue(
+        contribution.name,
+        contribution.source,
+        value,
+      ),
       reason: contribution.reason,
     });
   }

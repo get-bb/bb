@@ -31,6 +31,7 @@ import {
 import {
   THREAD_SESSION_OPTIONS_STATE_KIND,
   THREAD_PROVIDER_MODEL_CATALOG_STATE_KIND,
+  redactProviderEnvEntries,
   requireThreadEventScopeTurnId,
   type ClientTurnRequestId,
   type ThreadEventType,
@@ -278,14 +279,21 @@ function resolveProviderIdentifiers(event: HostDaemonEventEnvelope["event"]): {
 
 function toStoredEvent(args: ToStoredEventArgs): AppendDaemonEventInput {
   const envelope = args.envelope;
-  const { scope, type, threadId, ...data } = envelope.event;
+  const event =
+    envelope.event.type === "provider.env-resolved"
+      ? {
+          ...envelope.event,
+          entries: redactProviderEnvEntries(envelope.event.entries),
+        }
+      : envelope.event;
+  const { scope, type, threadId, ...data } = event;
   return {
     threadId: envelope.threadId,
     environmentId: args.environmentId,
-    ...resolveProviderIdentifiers(envelope.event),
+    ...resolveProviderIdentifiers(event),
     scope,
     type,
-    ...deriveStoredEventItemFields(envelope.event),
+    ...deriveStoredEventItemFields(event),
     data: JSON.stringify(data),
   };
 }
