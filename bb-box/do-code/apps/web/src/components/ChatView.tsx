@@ -4,7 +4,7 @@ import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
-import { sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
+import { madeInThisTab, sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
 import { useDoCodeClosedTabs, useDoCodePanelTabs } from "./preview/DoCodePanels";
 import { preloadRightPanelSurfaces } from "./chat/RightPanelSurfaceContent"; // do-code
 import { formatFilePathForClipboard } from "~/model/mediaActions";
@@ -668,10 +668,11 @@ function makeThreadErrorSetter(input: {
 export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
   // do-code: only a thread's creator writes in it; every other member reads, and nothing that
-  // writes is offered to them.
+  // writes (the composer, its mode switch, Implement) is offered to them, nor to anyone while it
+  // is not yet known whose the thread is. A thread this tab made is known to be theirs at once.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
   const canOperateThread =
-    useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess !== "read";
+    useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess === "write";
   // do-code: nor a terminal on the thread's machine, to type in or to read.
   const canOperateTerminal =
     useEnvironmentScope(AuthTerminalOperateScope) && doCodeAccess !== "read";
@@ -1945,7 +1946,7 @@ export default function ChatView(props: ChatViewProps) {
   // composer and its strips. Its approvals and questions are asked on the
   // top-level parent thread.
   const showProviderSubagentBar = isProviderSubagent;
-  const composerMounted = !showProviderSubagentBar && doCodeAccess !== "read"; // do-code
+  const composerMounted = !showProviderSubagentBar && doCodeAccess === "write"; // do-code
   const providerSubagentModelLabel = subagentBarModelLabel(composerCatalog, activeThread?.model);
   const providerSubagentEffortLabel = subagentBarThinkingLabel(
     composerCatalog,
@@ -4413,6 +4414,7 @@ export default function ChatView(props: ChatViewProps) {
               text: outgoingMessageText,
               records: turnContext.records,
             });
+      if (isLocalDraftThread) madeInThisTab(threadIdForSend); // do-code
       const startPromise = isLocalDraftThread
         ? launchThread({
             threadId: threadIdForSend,
@@ -4717,6 +4719,7 @@ export default function ChatView(props: ChatViewProps) {
     };
 
     await sayPlaceOfSource(nextThreadId, activeThread.id); // do-code: it lives where the plan's thread does
+    madeInThisTab(nextThreadId); // do-code
     const createResult = await createThread({
       threadId: nextThreadId,
       model: ctxModel,
