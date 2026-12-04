@@ -228,7 +228,10 @@ export type ThreadDirectory = {
   /** A person by id: their name, for what the model is told about who is speaking. */
   person(
     userId: string,
-  ): Promise<{ id: string; name: string; email?: string; member?: boolean } | undefined>;
+  ): Promise<
+    | { id: string; name: string; email?: string; member?: boolean; role?: "owner" | "member" }
+    | undefined
+  >;
   /** Whether someone is a member here: the platform said so and has not removed them. */
   member(userId: string): Promise<boolean>;
   /** Whether there is such a thread, for a call from one thread to another. */

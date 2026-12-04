@@ -161,12 +161,16 @@ export interface ServerApi extends PluginBase {
   background(work: () => Promise<void>): void;
   /**
    * A person by id: their name, for what is said to people and to the model about who did
-   * something, and whether they are a member here now (`member` false: the platform removed
-   * them). Null for nobody the deployment knows.
+   * something, whether they are a member here now (`member` false: the platform removed
+   * them), and their role. Null for nobody the deployment knows.
    */
-  person(
-    userId: string,
-  ): Promise<{ id: string; name: string; email?: string; member?: boolean } | null>;
+  person(userId: string): Promise<{
+    id: string;
+    name: string;
+    email?: string;
+    member?: boolean;
+    role?: "owner" | "member";
+  } | null>;
   /**
    * Ask to be called again: at a time, and for as long as `working` says something is in flight.
    * The host has one alarm per actor and this is a plugin's share of it.

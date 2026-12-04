@@ -152,6 +152,12 @@ function removePlace(state: MemoryDoc, name: string): Outcome {
 /** Said by a private thread's tools whenever the workspace's memory was what they were asked to write. */
 export const NOT_SHARED =
   "This thread is private, so nothing is written from it to the workspace's memory, which everyone in the workspace reads.";
+/**
+ * Said when the agent of a thread someone other than the owner started is asked to change the
+ * workspace's memory, as that person would be on its page.
+ */
+export const OWNER_ONLY =
+  'Only the owner of this workspace changes the workspace\'s memory, and this thread was started by someone else. Nothing was changed. Save it to the memory of the person who started this thread instead, with scope "person", or tell them to ask the owner.';
 /** Said after what was meant for the workspace's memory was saved for the thread's owner instead. */
 export const MOVED = `${NOT_SHARED} It was saved to the memory of the person who started this thread instead, which only the threads they start read.`;
 
@@ -161,7 +167,7 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 
 const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
   description:
-    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace. Needed where there are two; leave it out where only one memory can be written (a private thread, a thread no person started).',
+    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace, and changed only in threads the workspace\'s owner started (anywhere else, write to "person"). Needed where there are two; leave it out where only one memory can be written (a private thread, a thread no person started).',
 });
 
 /**
@@ -203,14 +209,20 @@ export const memoryPlugin = definePlugin({
         places: state.places.map((place) => ({ ...place })),
         limits: { notes: NOTES_LIMIT },
       });
-      // Everyone's memory is the owner's to change by hand; a member changes her own. The agent
-      // writes it from a thread everyone reads (`target`), whoever started the thread.
+      // Everyone's memory is the owner's to change; a member changes her own. The agent acts as
+      // whoever started its thread, so it writes everyone's memory only in the owner's threads.
+      // A thread no person started (the host's own) is the server's, and writes it.
       const change = async (
         caller: Caller,
         edit: (state: MemoryDoc) => Outcome,
       ): Promise<Memory> => {
-        if (scope === "workspace" && caller.role === "member" && caller.door !== "agent") {
-          deny("Only the owner changes everyone's memory. Your own memory is yours to change.");
+        if (scope === "workspace" && caller.role === "member") {
+          if (caller.door !== "agent") {
+            deny("Only the owner changes everyone's memory. Your own memory is yours to change.");
+          }
+          if (caller.user !== null && (await bb.person(caller.user))?.role !== "owner") {
+            deny(OWNER_ONLY);
+          }
         }
         const outcome = await notes.update(edit);
         if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message);
@@ -307,6 +319,10 @@ export const memoryPlugin = definePlugin({
       }
       const shared = scope === "workspace";
       if (shared && !info.private) {
+        // Asked each time: the owner's agent writes it, and nobody else's.
+        if (person !== null && (await bb.person(person))?.role !== "owner") {
+          return { error: OWNER_ONLY };
+        }
         return { scope, label: "the workspace's memory", moved: "" };
       }
       // From here on it is a person's memory that would be written, asked for or not.
