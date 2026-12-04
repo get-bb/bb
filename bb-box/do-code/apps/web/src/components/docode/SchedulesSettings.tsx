@@ -43,20 +43,23 @@ const OUTCOMES: Readonly<Record<string, string>> = {
 const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** One line under a schedule's name: when it runs, when it next does, and how the last went. */
+/**
+ * One line under a schedule's name, in sentences: when it runs, when it next does, and how the
+ * last went ("Runs every 2h. Next Dec 4, 2026, 7:29 AM. Not run yet.").
+ */
 export function scheduleLine(schedule: Schedule): string {
-  const parts = [schedule.schedule];
-  if (schedule.running) parts.push("running now");
-  else if (!schedule.enabled) parts.push("paused");
-  else if (schedule.nextRunAt !== null) parts.push(`next ${when(schedule.nextRunAt)}`);
+  const parts = [`Runs ${schedule.schedule}`];
+  if (schedule.running) parts.push("Running now");
+  else if (!schedule.enabled) parts.push("Paused");
+  else if (schedule.nextRunAt !== null) parts.push(`Next ${when(schedule.nextRunAt)}`);
   if (schedule.lastRun !== null) {
     parts.push(
-      `last run ${when(schedule.lastRun.at)} ${OUTCOMES[schedule.lastRun.outcome] ?? schedule.lastRun.outcome}`,
+      `Last run ${when(schedule.lastRun.at)} ${OUTCOMES[schedule.lastRun.outcome] ?? schedule.lastRun.outcome}`,
     );
   } else {
-    parts.push("not run yet");
+    parts.push("Not run yet");
   }
-  return parts.join(" · ");
+  return `${parts.join(". ")}.`;
 }
 
 export function SchedulesSettings() {

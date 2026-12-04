@@ -44,18 +44,19 @@ function byRecency(places: ReadonlyArray<Place>): Place[] {
     .map(({ place }) => place);
 }
 
-/** Where a place is and what is known of it, in one line. */
+/** Where a place is and what is known of it, in one line of sentences. */
 export function placeLine(place: Place): string {
   const where = [place.machine, place.path].filter(Boolean).join(": ");
-  return [
+  const parts = [
     where,
-    place.clone === undefined ? "" : `clone ${place.clone}`,
-    place.base === undefined ? "" : `base ${place.base}`,
-    place.setup === undefined ? "" : `setup ${place.setup}`,
+    place.clone === undefined ? "" : `Clone ${place.clone}`,
+    place.base === undefined ? "" : `Base ${place.base}`,
+    place.setup === undefined ? "" : `Setup: ${place.setup}`,
     place.notes ?? "",
   ]
-    .filter((part) => part !== "")
-    .join(" · ");
+    .map((part) => part.trim().replace(/\.$/, ""))
+    .filter((part) => part !== "");
+  return parts.length === 0 ? "" : `${parts.join(". ")}.`;
 }
 
 export function MemorySettings() {

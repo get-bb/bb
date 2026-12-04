@@ -301,7 +301,7 @@ function Changes({ worktree }: { readonly worktree: Worktree }) {
           key={part.text}
           className={part.strong ? "text-warning-foreground" : "text-muted-foreground"}
         >
-          {index > 0 ? " · " : ""}
+          {index > 0 ? ", " : ""}
           {part.text}
         </span>
       ))}

@@ -400,7 +400,9 @@ function projectedWorkEntry(row: OrchestrationV2ProjectedTurnItem): WorkLogEntry
     case "system_notice":
       return {
         ...common,
-        label: item.message,
+        // do-code: closed, a notice row shows its first line (a plugin row's title and detail,
+        // `rowNotice`); its other lines are what it shows opened.
+        label: item.message.trim().split("\n")[0]!.trim(),
         // do-code: a notice is a plugin's row here (a schedule's report, "Working in a new
         // sandbox"), and only one that failed is a warning; the rest are drawn as information.
         ...(item.status === "failed"

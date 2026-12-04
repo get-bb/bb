@@ -2149,8 +2149,8 @@ exports[`createMessageItems > makes the projection's message rows: notices and p
   {
     "completedAt": "2026-11-10T00:00:20.000Z",
     "id": "n1:3",
-    "message": "Door check · Scheduled task
-· Report: Closes.",
+    "message": "Door check: Scheduled task
+Report: Closes.",
     "nativeItemRef": null,
     "nodeId": null,
     "ordinal": 30003,
@@ -2698,8 +2698,8 @@ exports[`createMessageItems > makes the projection's message rows: notices and p
     "item": {
       "completedAt": "2026-11-10T00:00:20.000Z",
       "id": "n1:3",
-      "message": "Door check · Scheduled task
-· Report: Closes.",
+      "message": "Door check: Scheduled task
+Report: Closes.",
       "nativeItemRef": null,
       "nodeId": null,
       "ordinal": 30003,
