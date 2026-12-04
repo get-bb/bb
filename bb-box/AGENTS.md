@@ -13,8 +13,9 @@ change the page in the same commit and say why in the commit message.
 
 - **Stay inside `bb-box/`.** Nothing else in this repository is touched, except a root ignore
   list when a root-wide check would otherwise fail on this folder.
-- **Build only what `docs/slice-1.md` asks for.** Its "left out" table is a list of things not to
-  build. A stand-in is a stand-in: do not grow it.
+- **Build only what the brief asks for.** The first pass was `docs/slice-1.md`; its "left out"
+  table is still a list of things not to build unless a later brief takes one up. The brief
+  now is `docs/installing-apps.md`. A stand-in is a stand-in: do not grow it.
 - **Written fresh.** bb box and agent-server are references to read, not code to carry over. Copy
   a piece only when this slice needs it and copying is plainly simpler than writing it.
 - **TypeScript on Node 24.** Effect inside the platform, and inside each app split out of Do Code
@@ -40,7 +41,7 @@ change the page in the same commit and say why in the commit message.
   suites with `BBX_POST_MERGE=1 gate.sh ...` (locally, `BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`). Keep every boundary assertion in both
   the blocking Chromium run and each applicable engine of the post-merge matrix. A suite's
   engines run side by side, one file per engine (`enginePort` for a fixed port per engine).
-- One commit per step on the `bb-box` branch. Never push, and never touch `main`.
+- One commit per step, on the branch the work was given. Never push, and never touch `main`.
 - Format with oxfmt, never prettier.
 - In anything a person reads, UI or prose: plain words, no "·" separators, minimal UI.
 - A spike lives in `spikes/<name>/` with a README that states the question, how to run it, and

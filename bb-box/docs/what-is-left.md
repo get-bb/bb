@@ -23,7 +23,8 @@ settle first.
 1. **Installing apps.** Two apps are bundled; `BB_BOX_APPS` points the platform
    at a folder instead. Not built: installing an app by pushing it, versions,
    previews of a version before it is live, and the git hosting both need. This
-   is what makes it a platform and not one product.
+   is what makes it a platform and not one product. The plan, and what of it is
+   built, is in [installing-apps.md](installing-apps.md).
 2. **Callers that are not a browser.** No command line, no API tokens, no
    webhooks in, and no MCP server made from the catalog. The catalog is served
    as JSON and nothing reads it but pages.

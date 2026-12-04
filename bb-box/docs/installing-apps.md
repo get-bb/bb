@@ -1,0 +1,248 @@
+# Installing apps
+
+How a workspace's set of apps changes while the platform runs: installing an
+app, replacing it with a new version, going back to an older one, and removing
+it. This is the first of the large pieces in [what-is-left.md](what-is-left.md).
+Written 2026-12-04. Step 1 is being built; the later steps are the plan.
+
+The earlier box prototype (`~/projects/box`, `docs/shape.md` there, idea 5) is
+the reference: every app a git repository on the server, a push built before
+it is accepted, numbered versions, rollback, previews. This page says what is
+taken from it, what is not, and in which order.
+
+## Decided
+
+Decided with the owner of the project on 2026-12-04.
+
+- **Do Code and Machines are ordinary apps that come installed.** Nothing in
+  the platform names them. They can be replaced, rolled back and removed like
+  any other app.
+- **Removing an app removes every app that depends on it**, after a warning
+  that names them. It is transitive.
+- **The server builds from source.** An app may arrive as source with build
+  commands in its manifest; the server runs them before the version can go
+  live (step 3).
+- **An agent in Do Code can deploy an app to the bb box it runs on.** That is
+  the goal of steps 1 and 2.
+- **Only the owner installs.** A backend runs as the platform's user and can
+  read its data folder and signing key ([slice-1.md](slice-1.md), "left
+  out"), so installing an app means trusting its code.
+
+## Words
+
+- **An app** is known by its `id`. It has versions, one of which may be live.
+- **A version** is one folder that follows
+  [protocol/1-manifest.md](protocol/1-manifest.md), numbered from 1 for each
+  app. Its number never changes and is never reused.
+- **Live** is the version the platform runs and serves. An app with no live
+  version is **removed**.
+- **An app that comes with bb box** is a folder in the package (or in the
+  folder `BB_BOX_APPS` names). Every other app was **installed by the owner**.
+
+## Where things are
+
+```
+<package>/apps/<id>/              an app that comes with bb box, run in place
+<data>/versions/<id>/<n>/         version n of an app the owner installed
+<data>/apps/<id>/                 the app's own data, as today
+<data>/platform.sqlite            which apps there are, their versions, which is live
+```
+
+An app that comes with bb box is **run in place**, not copied. It has one
+version whose files are the package's, and updating bb box updates it. In a
+checkout its folder holds source and links to the workspace's packages, which
+a copy would break; in the package, Do Code is about 40 MB, which a copy per
+start of a fresh data folder would make slow.
+
+What the owner installs is copied into the data folder, one folder per
+version, so that going back is possible and the platform never runs files
+somebody else can change under it.
+
+## At start
+
+For each folder of apps that come with bb box:
+
+| What the platform knows of the id                    | What happens                                                                                               |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Nothing                                              | It is installed: one version, "came with bb box", live.                                                    |
+| Its live version is the one that came with bb box    | Nothing to do: the files are the package's, so an update of bb box is already in place.                    |
+| The owner put a version of their own live            | Left alone. The version that came with bb box stays in the list, and the owner can go back to it.          |
+| Removed                                              | Left removed. The owner can install it again from the list.                                                |
+| A folder that is gone (an id the package had before) | The version that came with bb box is marked gone. If it was live, the app is removed, with its dependents. |
+
+`BB_BOX_APPS` keeps its meaning under a new name: the folder of apps that
+come with this bb box. The platform's tests use it as before.
+
+A fresh data folder therefore starts with Do Code and Machines installed, by
+the same code that installs anything else.
+
+## Installing and replacing
+
+One operation takes a folder (packed as a `.tgz`) and makes it a version:
+
+1. **Unpack** into a folder of its own under `<data>/versions/<id>/`. Refused:
+   a link of any kind, an absolute path, a path with `..`, anything that is
+   not a file or a folder, more than the size limit.
+2. **Build**, if the manifest has build commands (step 3).
+3. **Check** the manifest and the catalog, by the rules of protocol page 1.
+4. **Check it against the workspace:**
+   - its API's name is not served by another app;
+   - every API it `uses` is served by an installed app, or by itself;
+   - when it replaces a version: it still serves every API another installed
+     app uses, under the same name, with every public operation and topic the
+     old catalog had (an API only grows, page 1). The schemas themselves are
+     not compared.
+5. **Go live**, below.
+
+The same files as the live version (by a digest of the unpacked folder) are
+not a new version: the answer says it is already live.
+
+A version that fails any of 1 to 4 is refused with one sentence that names
+the file and the problem, and nothing changes. Its folder is removed.
+
+### Going live
+
+Box started the new process beside the old one and switched over, so no
+request was dropped. bb box does not, because both would hold the same data
+folder at once: Do Code's durable agents and its database have one owner
+(the platform itself refuses a second copy on its own data folder for the
+same reason).
+
+So, for an app with a backend:
+
+1. The old backend is stopped, given its `stopSeconds`.
+2. The new one is started, with the app's data folder and secret unchanged.
+3. Calls in between are answered as they are whenever a backend is starting
+   (protocol page 3, "A backend's state").
+4. If the new backend does not answer `GET /bb/health` in time, it is
+   stopped, the old version is started again, and the new one is refused with
+   what its process printed.
+
+An app with only a frontend goes live at once.
+
+Going back to an older version is the same operation with a version that is
+already there. There are no data migrations
+([what-is-left.md](what-is-left.md), "Upkeep"): an older version that cannot
+read what a newer one wrote refuses to start, the platform puts the newer one
+back, and says so.
+
+### What open pages see
+
+- **The rail** gains, loses or renames the app without a reload. The shell
+  waits on the list of apps as it waits on the members today.
+- **A frame of an app whose live version changed** is loaded again. Its
+  frontend and private API are deployed together (design.md, "The rule"), so
+  an old page must not go on calling a new backend.
+- **A frame of a removed app** is closed, and the shell shows the workspace's
+  first page.
+- **Every other frame** is told the workspace's APIs changed (`apis`, in
+  [platform-needs.md](platform-needs.md) under "Later", now built).
+- **Event connections and held calls** of a version that is no longer live
+  end as they do when a backend stops.
+
+## Removing
+
+Removing an app stops its backend, takes it out of the rail and the router,
+and deletes its versions' files. **Its data folder is kept**: installing the
+app again finds it. Deleting the data is a separate act, named as such.
+
+**Dependents go with it.** An app depends on another when it `uses` an API
+the other serves. Removing Machines removes Do Code, and whatever uses Do
+Code's API. The page warns with the full list before it asks.
+
+A caller that is not the page must name the list: the request carries the ids
+it expects to be removed with the app. If that is not exactly the current
+list, it is refused and answered with the current one. Nothing cascades by
+accident from a script or an agent.
+
+An app that comes with bb box can be installed again from the list after it
+is removed.
+
+## What the platform keeps
+
+Two tables in `platform.sqlite`:
+
+- **apps:** the id, the live version (none when removed), when it changed and
+  who changed it.
+- **versions:** the app, the number, where it came from ("came with bb box",
+  uploaded, the command, a push), who installed it and when, a digest of its
+  files, whether it is ready, refused or gone, and the build's output.
+
+Old versions of an app the owner installed are pruned: the live one and the
+four before it are kept.
+
+## Steps
+
+### Step 1: the set of apps changes while the platform runs
+
+- The registry of apps, in the database, with the rules "At start" above.
+- Install, replace, go back, remove (with dependents), owner only, as routes
+  the shell calls: a `.tgz` in, a sentence out.
+- Backends started, swapped and stopped at runtime.
+- The rail and open frames kept current.
+- Tests: an app installed into a running platform is called and shown; a
+  replacement serves the new files and the new backend; a version that does
+  not start leaves the old one serving; removal takes dependents and keeps
+  data; a restart finds the same set; a removed app that comes with bb box
+  stays removed.
+
+No page in Settings yet, and no build. Installing is written as the
+platform's own service with thin routes over it, so that step 2 can offer the
+same operations as an API.
+
+### Step 2: an agent in Do Code deploys an app
+
+The goal the first two steps are measured by: in a Do Code thread, the owner
+asks the agent to build an app and deploy it to the bb box the thread runs
+on, and it appears in the rail.
+
+- **The platform serves an API of its own**, `app.bb.box` (the app id `box`
+  is already the platform's, page 1): the list of apps and versions, remove,
+  go back, and a raw route that takes the `.tgz`. One permission, `install`,
+  granted to the owner. It is in the catalog like any app's API, so the Apps
+  page, Do Code and later the command and MCP are all callers of the same
+  thing.
+- **Do Code uses it.** Its agent has a tool that packs a folder on the
+  thread's computer and hands it to the platform for the thread's person
+  (protocol page 2, "One backend calling another"). The answer is the app's
+  address, or the sentence that refused it, which the agent reads and fixes.
+  A member's thread is refused: only the owner installs.
+- **Something to start from:** a guide the agent can read and a starter app,
+  with app-kit in a form that needs no registry (it is not published).
+- **Apps in Settings:** the list, versions, go back, remove with the warning,
+  install again, delete data. The owner sees and undoes what an agent did.
+
+The agent builds on its computer, where it has a shell, and deploys the built
+folder.
+
+### Step 3: source in, and a command
+
+- **Builds:** the manifest gains build commands. A folder that has them is
+  built on the server before it is checked, with the output kept and shown.
+  The server then needs Node and a package manager, as box did.
+- **A command on the server's own machine:** `bb-box install <folder>` (and
+  `apps`, `remove`). It reaches the running platform through a door in the
+  data folder, so it needs no token: whoever can read that folder can already
+  read the signing key.
+- **Upload** on the Apps page.
+
+### Step 4: box's way
+
+- **Git hosting:** every installed app's source is a repository on the
+  server, so anyone's agent can clone an app and change it. `git push` is one
+  more way to hand over a folder: built before it is accepted.
+- **Previews:** a branch other than `main` runs beside the live version with
+  its own data.
+- **Tokens** for callers that are not a browser, which git and a command on
+  another machine both need (the second large piece in what-is-left.md).
+
+## Open
+
+- Whether the frame in view is reloaded at once when its app's version
+  changes, or the shell asks first. Step 1 reloads at once; Do Code keeps
+  drafts in its backend.
+- Required and optional dependencies (design.md, "Worth borrowing"). Today
+  every API in `uses` is required.
+- An app's variables are named `BB_<APP>_...`, and a longer id of another
+  installed app takes its own (`environment.ts`). Installing `notes-ui`
+  changes what `notes` is given at its next start. Left as it is.
