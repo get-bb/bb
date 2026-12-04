@@ -265,23 +265,9 @@ describe("connectors", () => {
     expect(again.connector.status).toBe("connected");
     expect(again.authorizationUrl).toBeUndefined();
     await remove("sawyer", connector.id);
-
-    // Any member adds one, and their return finds it.
-    const own = await add("maya", { name: "Diary", url: mcp.url });
-    const mine = new URL(own.authorizationUrl!);
-    expect(mine.searchParams.get("redirect_uri")).toBe(
-      "http://docode.test/api/v1/connectors/callback",
-    );
-    const done = await bb.api<ConnectorOutcome>(
-      "maya",
-      "GET",
-      `/api/v1/connectors/callback?code=${mcp.code}&state=${encodeURIComponent(mine.searchParams.get("state")!)}`,
-    );
-    expect(done.connector.status).toBe("connected");
-    await remove("maya", done.connector.id);
   });
 
-  it("lets a second member use the connector the first one added", async () => {
+  it("lets a member use the connector the owner added, and change none of it by hand", async () => {
     const mcp = await fake({ token: TOKEN });
     await fresh();
     const { connector } = await add("sawyer", {
@@ -301,8 +287,20 @@ describe("connectors", () => {
     // One set of credentials for everyone: she acts as whoever gave the token.
     expect(mcp.calls.at(-1)?.authorization).toBe(`Bearer ${TOKEN}`);
 
-    // Any member may remove it, as any member may add one.
-    await remove("maya", connector.id);
+    // The server's connectors are the owner's to change: she adds, reconnects, switches off
+    // and removes none of them, and nothing changes.
+    const refused = async (method: string, path: string, body?: object) =>
+      (await bb.request("maya", method, `/api/v1/connectors${path}`, body)).status;
+    expect([
+      await refused("POST", "", { name: "Maya's sums", url: mcp.url, token: TOKEN }),
+      await refused("POST", `/${connector.id}/connect`, {}),
+      await refused("PATCH", `/${connector.id}`, { enabled: false }),
+      await refused("DELETE", `/${connector.id}`),
+    ]).toEqual([403, 403, 403, 403]);
+    expect(await list("sawyer")).toEqual([
+      expect.objectContaining({ name: "Team sums", enabled: true, status: "connected" }),
+    ]);
+    await remove("sawyer", connector.id);
     expect(await list("sawyer")).toEqual([]);
   });
 

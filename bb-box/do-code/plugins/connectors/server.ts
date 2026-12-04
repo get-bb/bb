@@ -450,10 +450,22 @@ export const connectorsPlugin = definePlugin({
         }
       };
 
+      /**
+       * The server's connectors are the owner's to change by hand, as everyone's skills and
+       * memory are: a member is refused. The agent still adds one, or signs in to it, from a
+       * thread, as it writes everyone's memory. Connectors have no person's own scope.
+       */
+      const byHand = (caller: { role: string; door: string }) => {
+        if (caller.role === "member" && caller.door !== "agent") {
+          deny("Only the owner changes the server's connectors.");
+        }
+      };
+
       bb.implement(connectors.list, async () => ({ connectors: await all() }));
 
       bb.implement(connectors.add, (input, { caller }) =>
         answer(async () => {
+          byHand(caller);
           const name = input.name.trim();
           if (!name || name.length > 60)
             throw new ConnectorError("Give the connector a name of up to 60 characters.");
@@ -503,7 +515,10 @@ export const connectorsPlugin = definePlugin({
       );
 
       bb.implement(connectors.connect, ({ connectorId }, { caller }) =>
-        answer(() => connect(connectorId, caller.user, askedIn(caller))),
+        answer(() => {
+          byHand(caller);
+          return connect(connectorId, caller.user, askedIn(caller));
+        }),
       );
 
       bb.implement(connectors.authorize, ({ code, state }, { caller }) =>
@@ -544,8 +559,9 @@ export const connectorsPlugin = definePlugin({
         }),
       );
 
-      bb.implement(connectors.setEnabled, ({ connectorId, enabled }) =>
+      bb.implement(connectors.setEnabled, ({ connectorId, enabled }, { caller }) =>
         answer(async () => {
+          byHand(caller);
           const found = await list.update((state) => {
             if (!Object.hasOwn(state.connectors, connectorId)) return false;
             state.connectors[connectorId]!.enabled = enabled;
@@ -557,8 +573,9 @@ export const connectorsPlugin = definePlugin({
         }),
       );
 
-      bb.implement(connectors.remove, ({ connectorId }) =>
+      bb.implement(connectors.remove, ({ connectorId }, { caller }) =>
         answer(async () => {
+          byHand(caller);
           await get(connectorId);
           await list.update((state) => void delete state.connectors[connectorId]);
           drop(connectorId);
