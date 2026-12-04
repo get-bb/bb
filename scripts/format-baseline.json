@@ -205,7 +205,6 @@
   "plugins/provider-pi/src/delta-translation.errors.test.ts",
   "plugins/provider-pi/src/delta-translation.ts",
   "plugins/push-notifications/subscriptions.ts",
-  "plugins/scheduled-send/app.tsx",
   "plugins/scheduled-send/tsconfig.json",
   "plugins/storage-retention/app.test.tsx",
   "plugins/theme-preview/skills/bb-theme-authoring/SKILL.md",

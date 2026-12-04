@@ -72,7 +72,8 @@ export const RULES = [
   {
     id: "vitest-shared-worker-projects",
     files: (rel) =>
-      /^(apps|packages|tests)\/.*\/vitest\.config\.[cm]?[jt]s$/u.test(rel),
+      /^(apps|packages|tests)\/.*\/vitest\.config\.[cm]?[jt]s$/u.test(rel) &&
+      !/\/(__fixtures__|fixtures)\//u.test(rel),
     test: (text) =>
       /\b(sharedWorkerProjects|defineWorkspaceTestConfig)\b/u.test(text)
         ? 0
