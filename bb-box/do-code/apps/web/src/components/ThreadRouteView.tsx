@@ -227,6 +227,7 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   }
 
   // do-code: a thread this person may not read says so, in place of a blank page.
-  if (doCodeTeammate === "no-access" || archivedFor === "read") view = <ThreadNoAccess />;
+  if (archivedFor === "read") view = <ThreadNoAccess reason="archived" />;
+  else if (doCodeTeammate === "no-access") view = <ThreadNoAccess />;
   return <ShellMain>{view}</ShellMain>;
 }

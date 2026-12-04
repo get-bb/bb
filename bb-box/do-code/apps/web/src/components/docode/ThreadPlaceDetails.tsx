@@ -13,7 +13,12 @@ import { parseDoCodePlace } from "../../doCodePlace";
 import { frame, inFrame } from "../../frame";
 import { thisPage } from "../../page";
 import { useApiQuery } from "./api";
-import { threadCardIsEmpty, threadComputerOf, type Machine } from "./MachinesModel";
+import {
+  threadCardIsEmpty,
+  threadComputerOf,
+  type LostMachine,
+  type Machine,
+} from "./MachinesModel";
 import { accessOf, asksAsCreator, knownCreator, usePeople } from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
@@ -104,7 +109,13 @@ function ComputersLink({
   );
 }
 
-type Current = { machine: Machine | null; cwd: string | null; home: string | null };
+type Current = {
+  machine: Machine | null;
+  cwd: string | null;
+  home: string | null;
+  /** Set where the thread's computer was removed or is no longer shared with its creator. */
+  lost?: LostMachine | null;
+};
 
 /**
  * The computer the thread works on, as the backend tells its creator (`machines.current`):
@@ -129,6 +140,7 @@ function useThreadComputer(threadId: ThreadId, tracked: string | null, place: st
     reads,
     tracked,
     current: asks && current.error === null ? current.data?.machine : undefined,
+    lost: asks && current.error === null ? (current.data?.lost ?? null) : null,
     me: people.me?.id ?? null,
     members: people.members,
   });

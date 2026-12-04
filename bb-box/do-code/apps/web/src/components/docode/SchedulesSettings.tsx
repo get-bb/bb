@@ -48,18 +48,41 @@ const when = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * One line under a schedule's name, in sentences: when it runs, when it next does, and how the
- * last went ("Runs every 2h. Next Dec 4, 2026, 7:29 AM. Not run yet.").
+ * A schedule that runs once: "30m" (from when it was made) or a timestamp, as against "every 2h"
+ * or five cron fields (`parseSchedule` in `plugins/schedules/time.ts`; only ones it read are kept).
  */
+const runsOnce = (schedule: string) =>
+  !/^every\s/i.test(schedule.trim()) && schedule.trim().split(/\s+/).length !== 5;
+
+/** Its time came and nothing was started: its check found nothing, or could not be run. */
+const NOT_RUN = new Set(["skipped", "check-failed"]);
+
+/**
+ * One line under a schedule's name, in sentences: when it runs, when it next does, and how the
+ * last went ("Runs every 2h. Next Dec 4, 2026, 7:29 AM. Not run yet."). A one-time schedule that
+ * has had its time is spent, not paused: "Ran once, Dec 4, 2026, 7:36 AM, and reported."
+ */
+// do-code: the lines under a row on Do Code's Settings pages are words and sentences, with no
+// "·" between their parts (no "·" separators in bb box).
 export function scheduleLine(schedule: Schedule): string {
-  const parts = [`Runs ${schedule.schedule}`];
+  const once = runsOnce(schedule.schedule);
+  const outcome = (last: { readonly outcome: string }) => OUTCOMES[last.outcome] ?? last.outcome;
+  if (
+    once &&
+    !schedule.running &&
+    !schedule.enabled &&
+    schedule.nextRunAt === null &&
+    schedule.lastRun !== null
+  ) {
+    const last = schedule.lastRun;
+    return `${NOT_RUN.has(last.outcome) ? "Was due once" : "Ran once"}, ${when(last.at)}, and ${outcome(last)}.`;
+  }
+  const parts = [once ? "Runs once" : `Runs ${schedule.schedule}`];
   if (schedule.running) parts.push("Running now");
   else if (!schedule.enabled) parts.push("Paused");
   else if (schedule.nextRunAt !== null) parts.push(`Next ${when(schedule.nextRunAt)}`);
   if (schedule.lastRun !== null) {
-    parts.push(
-      `Last run ${when(schedule.lastRun.at)} ${OUTCOMES[schedule.lastRun.outcome] ?? schedule.lastRun.outcome}`,
-    );
+    parts.push(`Last run ${when(schedule.lastRun.at)} ${outcome(schedule.lastRun)}`);
   } else {
     parts.push("Not run yet");
   }

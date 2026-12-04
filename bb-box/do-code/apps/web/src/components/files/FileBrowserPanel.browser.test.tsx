@@ -49,4 +49,31 @@ describe("FileBrowserPanel", () => {
     );
     expect(column.scrollWidth).toBe(256);
   });
+
+  // No blue in the chrome: the tree's accent (its focused row's tint, its focus ring and the
+  // selected row's focused border) is the app's focus colour, not the tree theme's #009fff.
+  it("draws its focused row and rings in ink, not the tree theme's blue", async () => {
+    await using screen = await render(
+      <FileBrowserPanel
+        cwd="/home/ada/project"
+        projectName="project"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />,
+    );
+    const host = await expect
+      .poll(() => screen.container.querySelector("file-tree-container")?.shadowRoot ?? null)
+      .not.toBeNull()
+      .then(() => screen.container.querySelector("file-tree-container")!.shadowRoot!);
+    const probe = document.createElement("span");
+    probe.style.cssText =
+      "color: var(--trees-accent); background-color: var(--trees-focus-ring-color);";
+    host.append(probe);
+    const style = getComputedStyle(probe);
+    for (const color of [style.color, style.backgroundColor]) {
+      expect(color).not.toBe("rgb(0, 159, 255)");
+    }
+  });
 });

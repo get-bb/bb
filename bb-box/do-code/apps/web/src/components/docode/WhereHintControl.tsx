@@ -35,22 +35,23 @@ import { thisPage } from "../../page";
 import { useComputersSeen } from "../../state/computers";
 import { useThreadShells } from "../../state/entities";
 import { useApiQuery } from "./api";
-import type { Machine } from "./MachinesModel";
+import { computerNote, type Machine } from "./MachinesModel";
 import { usePeopleOwnThreads } from "./people/hooks";
+import { usePeople } from "./people/store";
 import { RepositoryTile } from "./RepositoryTile";
 
 /**
  * The person's computers, as `machines.list` lists them for her: read when the composer opens and
- * again when Machines says one of them changed. Undefined until it answers.
+ * again when Machines says one of them changed (named, shared, online or offline). Undefined
+ * until it answers.
  */
-function useWhereComputers(): ReadonlyArray<WhereComputer> | undefined {
+function useWhereMachines(): ReadonlyArray<Machine> | undefined {
   const seen = useComputersSeen();
   const listed = useApiQuery(
     `where-computers:${seen}`,
     async () =>
-      (
-        (await thisPage().call("machines.list", {})) as { machines: ReadonlyArray<Machine> }
-      ).machines.map((machine) => ({ id: machine.id, name: machine.name })),
+      ((await thisPage().call("machines.list", {})) as { machines: ReadonlyArray<Machine> })
+        .machines,
     { keepAcrossKeys: true },
   );
   return listed.data;
@@ -103,7 +104,28 @@ export function WhereHintChin() {
 function WhereHintControl() {
   const size = useMediaQuery("max-sm") ? "xs" : "sm";
   const kept = useWhereHint();
-  const computers = useWhereComputers();
+  const machines = useWhereMachines();
+  const computers = useMemo<ReadonlyArray<WhereComputer> | undefined>(
+    () => machines?.map((machine) => ({ id: machine.id, name: machine.name })),
+    [machines],
+  );
+  // Under each computer, whose it is where it is not hers, and whether it is offline (as
+  // Machines' page and the thread's card say).
+  const people = usePeople();
+  const me = people.me?.id ?? null;
+  const about = useMemo(
+    () =>
+      new Map(
+        (machines ?? []).map((machine) => [
+          machine.id,
+          {
+            note: computerNote(machine, me, people.members),
+            offline: machine.online === false,
+          },
+        ]),
+      ),
+    [machines, me, people.members],
+  );
   // A computer no longer theirs to use is not offered, nor kept: the agent decides then. One
   // renamed is said by its name now.
   const where = useMemo(() => whereAmong(kept, computers), [kept, computers]);
@@ -190,7 +212,7 @@ function WhereHintControl() {
                     endContent: (
                       <span className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground tabular-nums">
-                          {ago(pair.usedAt, now)}
+                          {about.get(pair.computer.id)?.offline ? "Offline" : ago(pair.usedAt, now)}
                         </span>
                         {sameWhere(where, hint) ? <Chosen /> : null}
                       </span>
@@ -238,6 +260,9 @@ function WhereHintControl() {
                   onClick: () => choose(whereOnComputer(where, computer, recents)),
                   icon: LaptopIcon,
                   label: computer.name,
+                  ...(about.get(computer.id)?.note === undefined
+                    ? {}
+                    : { description: about.get(computer.id)?.note }),
                   ...(where?.machineId === computer.id ? { endContent: <Chosen /> } : {}),
                 })),
               },
