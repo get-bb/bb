@@ -1,0 +1,53 @@
+{
+  "name": "app.local.notes",
+  "permissions": {
+    "use": { "title": "Read and add notes", "grantedTo": "member" }
+  },
+  "operations": {
+    "list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": { "type": "object", "properties": {} },
+      "output": {
+        "type": "object",
+        "properties": {
+          "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } }
+        },
+        "required": ["notes"]
+      },
+      "errors": []
+    },
+    "add": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+        },
+        "required": ["text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": { "note": { "$ref": "#/$defs/note" } },
+        "required": ["note"]
+      },
+      "errors": ["Blank"]
+    }
+  },
+  "topics": {},
+  "$defs": {
+    "note": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "by": { "type": "string" },
+        "at": { "type": "integer" }
+      },
+      "required": ["id", "text", "by", "at"]
+    }
+  }
+}
