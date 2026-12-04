@@ -26,6 +26,7 @@ import {
 } from "@do-code/protocol";
 import { LinkCore } from "@do-code/computers/link";
 import type { OpenHandlers } from "@bb-box/app-kit";
+import { addressKey, remoteAddress } from "@bb-box/app-kit/address";
 import { Context, Effect, Layer } from "effect";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -54,6 +55,11 @@ const STOPS_WITHIN_MS = 20_000;
 export const PAIRING_TTL_MS = 10 * 60_000;
 /** At most this many computers wait to be paired at once. */
 const MAX_PENDING_PAIRINGS = 200;
+/** At most this many of them asked from one address (`addressKey`)... */
+const MAX_PENDING_PER_ADDRESS = 5;
+/** ...which may ask at most this many times an hour. */
+const MAX_STARTS_PER_ADDRESS_HOUR = 20;
+const HOUR_MS = 60 * 60_000;
 /** Letters and digits that are not mistaken for one another when read off a terminal. */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ENROLL_PREFIX = "bbm_enroll_";
@@ -446,8 +452,29 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         });
       };
 
-      /** A computer asks to be paired: a code for the person, a secret for its daemon. */
-      const pairStart = (input: unknown) => {
+      /**
+       * When each address (`addressKey`) asked to pair in the last hour. Kept in memory, like a
+       * member's wrong codes: a restart of Machines forgets it, which no caller can cause.
+       */
+      const startsByAddress = new Map<string, number[]>();
+      const startsWithinHour = (key: string, now: number) => {
+        if (startsByAddress.size > 1000) {
+          for (const [one, times] of startsByAddress) {
+            if (times.every((at) => at <= now - HOUR_MS)) startsByAddress.delete(one);
+          }
+        }
+        const recent = (startsByAddress.get(key) ?? []).filter((at) => at > now - HOUR_MS);
+        if (recent.length === 0) startsByAddress.delete(key);
+        else startsByAddress.set(key, recent);
+        return recent;
+      };
+
+      /**
+       * A computer asks to be paired: a code for the person, a secret for its daemon. One address
+       * has at most 5 waiting and starts at most 20 an hour, so that nobody can take the 200
+       * places of everyone; `address` is who connected, as the platform tells an open route.
+       */
+      const pairStart = (input: unknown, address: string) => {
         const said = (typeof input === "object" && input !== null ? input : {}) as Record<
           string,
           unknown
@@ -460,6 +487,25 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         }
         const now = Date.now();
         store.run("delete from pairing where expires_at < ?", now);
+        const started = startsWithinHour(address, now);
+        const waitingHere =
+          store.get<{ n: number }>(
+            "select count(*) as n from pairing where address = ? and machine is null",
+            address,
+          )?.n ?? 0;
+        if (
+          waitingHere >= MAX_PENDING_PER_ADDRESS ||
+          started.length >= MAX_STARTS_PER_ADDRESS_HOUR
+        ) {
+          return {
+            status: 429,
+            body: {
+              name: "TooMany",
+              error:
+                "This address has asked to pair too many computers just now. Pair the ones waiting, or try again in an hour.",
+            },
+          };
+        }
         const waiting = store.get<{ n: number }>("select count(*) as n from pairing")?.n ?? 0;
         if (waiting >= MAX_PENDING_PAIRINGS) {
           return {
@@ -471,9 +517,10 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         }
         const code = pairingCode();
         const pollToken = randomToken();
+        startsByAddress.set(address, [...started, now]);
         store.run(
-          `insert into pairing (code, poll_hash, name, platform, hostname, home, read_only, expires_at)
-             values (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `insert into pairing (code, poll_hash, name, platform, hostname, home, read_only, expires_at, address)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           code,
           sha256(pollToken),
           slug(text(said["name"], 80) ?? hostname),
@@ -482,6 +529,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           home,
           said["readOnly"] === true ? 1 : 0,
           now + PAIRING_TTL_MS,
+          address,
         );
         return {
           status: 200,
@@ -555,7 +603,10 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
               return json(response, 200, enrolled);
             }
             if (request.method === "POST" && path === "/computers/pair/start") {
-              const started = pairStart(await bodyOf(request));
+              const started = pairStart(
+                await bodyOf(request),
+                addressKey(remoteAddress(request) ?? "unknown"),
+              );
               return json(response, started.status, started.body);
             }
             if (request.method === "POST" && path === "/computers/pair/poll") {

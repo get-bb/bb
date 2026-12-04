@@ -436,6 +436,62 @@ describe("Machines", () => {
       });
     });
 
+    test("one address has at most 5 computers waiting to be paired and starts 20 an hour, so it never takes another's place", async () => {
+      // As behind `tailscale serve`: who connected is the last address of X-Forwarded-For.
+      const { platform, ada, bea, workspace } = await start({ BB_BOX_TRUST_PROXY: "1" });
+      const viaAda = new Via(platform, ada, workspace);
+      const viaBea = new Via(platform, bea, workspace);
+      await ready(viaAda);
+      const pairStart = async (address: string, hostname: string) => {
+        const response = await fetch(`${platform.url}/open/machines/api/computers/pair/start`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": address },
+          body: JSON.stringify({ hostname, platform: "linux", home: "/home/someone" }),
+        });
+        return { status: response.status, body: (await response.json()) as any };
+      };
+      const tooMany = {
+        status: 429,
+        body: {
+          name: "TooMany",
+          error:
+            "This address has asked to pair too many computers just now. Pair the ones waiting, or try again in an hour.",
+        },
+      };
+      // The reviewer's run: one address asks again and again, anonymously (199 times, within
+      // the platform's own burst of 200 per address). Five wait; Machines refuses the rest.
+      const asked = [];
+      for (let i = 0; i < 199; i++) asked.push(await pairStart("203.0.113.5", `flood-${i}`));
+      expect(asked.filter((one) => one.status === 200)).toHaveLength(5);
+      expect(asked.at(-1)).toEqual(tooMany);
+      // The platform's allowance for that address refills (20 a second) before it asks again.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      // Another address is not held up by it, nor are the 200 places all taken.
+      const other = await pairStart("198.51.100.7", "bea-laptop");
+      expect(other.status).toBe(200);
+      expect(await viaBea.pageOk("pairing.confirm", { code: other.body.code })).toMatchObject({
+        name: "bea-laptop",
+      });
+      // Paired, the five no longer wait; the address asks again until 20 in the hour.
+      const codes = asked.filter((one) => one.status === 200).map((one) => one.body.code);
+      for (let round = 0; round < 3; round++) {
+        for (const [i, code] of codes.entries()) {
+          await (i % 2 === 0 ? viaAda : viaBea).pageOk("pairing.confirm", { code });
+        }
+        codes.length = 0;
+        for (let i = 0; i < 5; i++) {
+          const more = await pairStart("203.0.113.5", `again-${round}-${i}`);
+          expect(more.status).toBe(200);
+          codes.push(more.body.code);
+        }
+      }
+      for (const [i, code] of codes.entries()) {
+        await (i % 2 === 0 ? viaAda : viaBea).pageOk("pairing.confirm", { code });
+      }
+      // None waits now, but that is 20 in an hour.
+      expect(await pairStart("203.0.113.5", "one-more")).toEqual(tooMany);
+    });
+
     test("a computer is paired by its member's own call from a page, never by an app's backend for her", async () => {
       const { platform, bea, workspace } = await start();
       const viaBea = new Via(platform, bea, workspace);

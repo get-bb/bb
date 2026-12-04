@@ -59,7 +59,9 @@ const schema = `
     home text not null,
     read_only integer not null,
     expires_at integer not null,
-    machine text
+    machine text,
+    -- Who asked, as \`addressKey\` counts them: one address has at most 5 waiting.
+    address text
   );
   -- Jobs an app asked to be told the end of (\`jobs.watch\`), by the scope on the machine and
   -- the app's own: asked of the daemon again each time it connects, until the end is told.
@@ -145,6 +147,11 @@ export class Store extends Context.Service<Store, StoreShape>()("machines/Store"
           const db = new DatabaseSync(file, { timeout: 5000 });
           db.exec("pragma journal_mode = wal;");
           db.exec(schema);
+          // A pairing table from before `address`: its rows count under no address.
+          const columns = db.prepare("pragma table_info(pairing)").all() as Array<{ name: string }>;
+          if (!columns.some((column) => column.name === "address")) {
+            db.exec("alter table pairing add column address text");
+          }
           chmodSync(file, 0o600);
           return db;
         }),
