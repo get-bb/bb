@@ -118,7 +118,7 @@ function outline(server: Server): string[] {
       delta.kind === "item.textClose" &&
       delta.channel === "agentMessage"
     ) {
-      lines.push(`said ${delta.text.split("\n").at(-1)}`);
+      lines.push(`said ${(delta.text ?? "").split("\n").at(-1)}`);
     }
   }
   return lines;
