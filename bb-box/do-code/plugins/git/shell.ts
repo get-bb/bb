@@ -286,10 +286,14 @@ export function removeScript(
   const base = worktree.base ?? undefined;
   const say = (outcome: Removal["outcome"], reason: string) =>
     `{ echo "outcome=${outcome}"; echo ${q(`reason=${reason}`)}; exit 0; }`;
+  // The repository's folder of worktrees (`~/worktrees/<repo>`) goes with its last one: rmdir
+  // takes only a folder that is empty, and only one inside a folder called worktrees.
+  const tidy = `[ "$(basename "$(dirname "$(dirname "$p")")")" = worktrees ] && rmdir "$(dirname "$p")" 2>/dev/null`;
   return [
     `p=${q(path)}`,
     `if [ ! -e "$p" ]; then`,
     repository === undefined ? `  :` : `  git -C ${q(repository)} worktree prune 2>/dev/null`,
+    `  ${tidy}`,
     `  echo "outcome=removed"; exit 0`,
     `fi`,
     // A process working in it (a terminal, a server, a command still running) means it is in
@@ -321,6 +325,7 @@ export function removeScript(
     branch === undefined || base === undefined
       ? ``
       : `if [ "$(git rev-list --count ${q(`${base}..${branch}`)} 2>/dev/null)" = "0" ] && git branch -D ${q(branch)} >/dev/null 2>&1; then echo "branch=deleted"; fi`,
+    tidy,
     `echo "outcome=removed"`,
   ].join("\n");
 }
