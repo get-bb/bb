@@ -3,12 +3,20 @@
  * is pushed or uploaded is built on the server, in the new version's own folder, before it is
  * checked and started; the build's lines reach a push as it runs and are kept with the version;
  * a build that fails, runs out of time or is stopped changes nothing that is live and leaves
- * nothing behind.
+ * nothing behind; over the raw route and MCP, its refusal carries the end of what it printed.
  *
  * Nothing here needs the internet: the apps' dependencies are tarballs beside them (built.ts).
  */
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -570,6 +578,83 @@ console.log("NODE " + process.execPath);
     expect(app.versions[0].build).toContain(
       "made the page and the catalog of version 2",
     );
+  });
+
+  test("install again over MCP whose build fails is a tool error with the end of what it printed", async () => {
+    const { platform, workspace, owner, git } = await start();
+    // The build fails once a file is in its home: the same commit, built again, then fails.
+    const dir = await committed(
+      git,
+      builtApp({
+        build: ["npm install", "node build.mjs", "node gate.mjs"],
+        files: {
+          "gate.mjs": `import { existsSync } from "node:fs";
+if (existsSync(process.env.HOME + "/closed")) {
+  console.log("the gate is closed");
+  process.exit(4);
+}
+`,
+        },
+      }),
+    );
+    await git.ok(dir, [
+      ...git.auth(owner),
+      "push",
+      repo(platform, "shouter"),
+      "HEAD:main",
+    ]);
+    const removed = await withToken(
+      platform,
+      owner,
+      `/api/w/${workspace}/app.bb.box/apps.remove`,
+      { app: "shouter", with: [] },
+    );
+    expect(removed.status).toBe(200);
+    const home = join(platform.dataDir, "builds", "home");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "closed"), "");
+
+    const client = new Client({ name: "bb-box-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${platform.url}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${owner}` } },
+      }),
+    );
+    try {
+      const described = (await client.callTool({
+        name: "describe_api",
+        arguments: { api: "app.bb.box", operation: "apps.installAgain" },
+      })) as { structuredContent: any };
+      expect(JSON.stringify(described.structuredContent)).toContain(
+        "BuildFailed",
+      );
+      const refused = (await client.callTool({
+        name: "call_operation",
+        arguments: {
+          api: "app.bb.box",
+          operation: "apps.installAgain",
+          input: { app: "shouter" },
+        },
+      })) as {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+        structuredContent: any;
+      };
+      expect(refused.isError).toBe(true);
+      expect(refused.structuredContent.error.name).toBe("BuildFailed");
+      expect(refused.content[0]!.text).toBe(
+        'BuildFailed: Shouter version 2 was not built: "node gate.mjs" exited with code 4. Shouter is not installed. It printed:\n' +
+          refused.structuredContent.error.message.split("It printed:\n")[1],
+      );
+      expect(refused.content[0]!.text).toContain(
+        "$ node gate.mjs\nthe gate is closed",
+      );
+    } finally {
+      await client.close();
+    }
+    const app = await listed(platform, owner, workspace, "shouter");
+    expect(app.live).toBe(null);
+    expect(app.versions[0]).toMatchObject({ n: 2, state: "refused" });
   });
 
   test("a member's push is refused before anything is built", async () => {
