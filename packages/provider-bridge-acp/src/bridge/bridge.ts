@@ -2143,6 +2143,9 @@ function handleElicitationRequest(
       if (!session.pendingElicitations.delete(responder)) {
         return;
       }
+      if (session.activePromptKind === "agent") {
+        armAgentTurnQuietTimer(session);
+      }
       const resolution =
         userQuestionPendingInteractionResolutionSchema.safeParse(result);
       if (!resolution.success) {
@@ -2304,6 +2307,9 @@ function handlePermissionRequest(
       if (!session.pendingPermissions.delete(pending)) {
         return;
       }
+      if (session.activePromptKind === "agent") {
+        armAgentTurnQuietTimer(session);
+      }
       const resolution = pendingInteractionResolutionSchema.safeParse(result);
       const response = resolution.success
         ? resolveAcpPermissionDecision({
@@ -2424,6 +2430,11 @@ async function handleFsWriteTextFile(
     return;
   }
 
+  if (session.stopping) {
+    responder.error(-32000, "ACP session is stopping");
+    return;
+  }
+
   if (
     session.policy.permissionMode === "accept-edits" &&
     !isPathInsideRoots(parsed.data.path, session.policy.workspaceWriteRoots)
@@ -2444,7 +2455,21 @@ async function handleFsWriteTextFile(
     }
     await fs.mkdir(dirname(parsed.data.path), { recursive: true });
     await fs.writeFile(parsed.data.path, parsed.data.content, "utf8");
+    if (session.stopping) {
+      responder.error(-32000, "ACP session is stopping");
+      return;
+    }
 
+    if (
+      session.activePromptKind === null &&
+      !session.awaitingFirstPrompt &&
+      !session.loading &&
+      session.providerThreadId !== ""
+    ) {
+      openAgentTurn(session);
+    } else if (session.activePromptKind === "agent") {
+      armAgentTurnQuietTimer(session);
+    }
     emitForSession(session, ACP_FS_WRITE_METHOD, {
       threadId: session.bbThreadId,
       path: parsed.data.path,
@@ -3087,6 +3112,7 @@ function armAgentTurnQuietTimer(session: AcpThreadSession): void {
 }
 
 function openAgentTurn(session: AcpThreadSession): void {
+  session.turnStartedAtMs ??= Date.now();
   setActivePromptKind(session, "agent");
   emitForSession(session, ACP_TURN_STARTED_METHOD, {
     threadId: session.bbThreadId,
@@ -3101,6 +3127,7 @@ function finishAgentTurn(
   if (session.activePromptKind !== "agent") {
     return;
   }
+  session.turnStartedAtMs = undefined;
   for (const controller of session.pendingToolCalls) controller.abort();
   setActivePromptKind(session, null);
   emitForSession(session, ACP_TURN_COMPLETED_METHOD, {
