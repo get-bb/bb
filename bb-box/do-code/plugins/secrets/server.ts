@@ -312,7 +312,7 @@ export const secretsPlugin = definePlugin({
       await thread.report({
         kind: "secrets.answered",
         data,
-        note: `${who} gave the secrets you asked for, and they were saved to ${file} on "${machine}": ${counts.join("; ")}.${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} also kept in their stored credentials, and so ${kept.length === 1 ? "is" : "are"} in the environment of commands on a sandbox from now on.` : ""} The values were not shown to you. Do not read, print or copy that file: load it where it is needed, for example \`set -a; . ${quote(file)}; set +a\` before a command.`,
+        note: `${who} gave the secrets you asked for, and they were saved to ${file} on "${machine}": ${counts.join("; ")}.${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} also kept in their stored credentials, and so ${kept.length === 1 ? "is" : "are"} in the environment of commands on a machine that started empty from now on.` : ""} The values were not shown to you. Do not read, print or copy that file: load it where it is needed, for example \`set -a; . ${quote(file)}; set +a\` before a command.`,
         key: requestId,
       });
       return { ok: true as const };

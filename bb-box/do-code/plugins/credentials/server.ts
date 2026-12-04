@@ -103,7 +103,7 @@ export const credentialsPlugin = definePlugin({
     id: "credentials",
     name: "Credentials",
     description:
-      "Environment variables and files a person or the server stores once, put onto each sandbox their threads use and kept out of the conversation.",
+      "Environment variables and files a person or the server stores once, put onto the machines that started empty their threads use, and kept out of the conversation.",
     core: true,
   },
   contracts: [credentials],
@@ -573,7 +573,7 @@ export const credentialsPlugin = definePlugin({
           plugin: "credentials",
           kind: "credentials",
           title: "Use these stored credentials in this thread?",
-          detail: `${names.join(", ")}: ${names.length === 1 ? "it is" : "they are"} stored to be asked about first. What is allowed is given to this thread's commands on a sandbox, and its value is masked where it is printed. Only the thread's owner can answer.`,
+          detail: `${names.join(", ")}: ${names.length === 1 ? "it is" : "they are"} stored to be asked about first. What is allowed is given to this thread's commands on a machine that started empty, and its value is masked where it is printed. Only the thread's owner can answer.`,
           data,
           actions: [
             { id: "all", label: names.length === 1 ? "Use it" : "Use all", tone: "primary" },
@@ -635,7 +635,7 @@ export const credentialsPlugin = definePlugin({
         data,
         note:
           allowed.length > 0
-            ? `${who} allowed these stored credentials in this thread: ${allowed.join(", ")}.${declined.length > 0 ? ` Not allowed: ${declined.join(", ")}.` : ""} What was allowed is there for commands on a sandbox from now on. Run again what was held up.`
+            ? `${who} allowed these stored credentials in this thread: ${allowed.join(", ")}.${declined.length > 0 ? ` Not allowed: ${declined.join(", ")}.` : ""} What was allowed is there for commands on a machine that started empty from now on. Run again what was held up.`
             : `${who} chose not to use ${declined.join(", ")} in this thread. Do not ask for ${declined.length === 1 ? "it" : "them"}: run again what was held up, which goes ahead without, or say what cannot be done without ${declined.length === 1 ? "it" : "them"}.`,
         key: requestId,
       });
@@ -736,11 +736,15 @@ export const credentialsPlugin = definePlugin({
           }
           const unique = (names: string[]) => [...new Set(names)].join(", ");
           return [
-            "Stored credentials. On a sandbox (a machine that started empty) these are put in place for you; on a person's own computer none of them are, since it has its owner's own, and on a machine the whole workspace shares only the workspace's are.",
-            there.length > 0 ? `In the environment of every command: ${unique(there)}.` : "",
-            files.length > 0 ? `Files written to the home directory: ${unique(files)}.` : "",
+            "Stored credentials are put in place for you only on a machine that started empty, and on one the whole workspace shares only the workspace's are. A person's own computer gets none of them: it has its owner's own logins.",
+            there.length > 0
+              ? `On such a machine, in the environment of every command: ${unique(there)}.`
+              : "",
+            files.length > 0
+              ? `On such a machine, files written to its home directory: ${unique(files)}.`
+              : "",
             asking.length > 0
-              ? `Not there until the thread's owner agrees, who is asked when you first run something on a sandbox: ${unique(asking)}.`
+              ? `Not there until the thread's owner agrees, who is asked when you first run something on such a machine: ${unique(asking)}.`
               : "",
             "You know their names and never their values: where one is printed you see its name in its place, as ‹NAME›. Do not print them, and do not try to read them another way. For anything not listed, ask with `request_secret`.",
           ]

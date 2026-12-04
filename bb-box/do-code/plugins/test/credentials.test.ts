@@ -280,8 +280,9 @@ describe("stored credentials on a sandbox", () => {
       requestId: "credentials-prompt",
     });
     const told = JSON.stringify((await bb.follow("sawyer", thread.id, settled)).messages.at(-1));
-    expect(told).toContain("In the environment of every command: NPM_TOKEN.");
-    expect(told).toContain("Files written to the home directory: ~/.npmrc.");
+    expect(told).toContain("On such a machine, in the environment of every command: NPM_TOKEN.");
+    expect(told).toContain("On such a machine, files written to its home directory: ~/.npmrc.");
+    expect(told.toLowerCase()).not.toContain("sandbox");
     expect(told).not.toContain(NPM);
     expect(told).not.toContain("file-token");
 

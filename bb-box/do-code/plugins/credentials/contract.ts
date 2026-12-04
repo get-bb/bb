@@ -129,7 +129,8 @@ export const credentials = contract("credentials", {
     input: Type.Object({ scope: ScopeShape, id: Type.String(), inject: InjectShape }),
     own: (input) => input.scope === "personal",
     output: Type.Object({ item: ItemShape }),
-    description: "Say when an item is on a sandbox: always, or only where its owner says",
+    description:
+      "Say when an item is given to a machine that started empty: always, or only where its owner says",
     doors: { http: { method: "POST", path: "/credentials/:id/inject" } },
   }),
   remove: op({
@@ -199,7 +200,7 @@ export const credentials = contract("credentials", {
       files: Type.Array(Type.String()),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Stored credentials were given to a sandbox for a thread",
+    description: "Stored credentials were given to a machine for a thread",
   }),
 
   /**

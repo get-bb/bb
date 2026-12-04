@@ -1120,14 +1120,14 @@ export const machinesPlugin = definePlugin({
               const sandbox = sandboxOf(machine);
               const notes = [
                 rules.endsWithThread(machine, threadId)
-                  ? "this thread's own sandbox, stopped and deleted with the thread"
+                  ? "this thread's own machine, stopped and deleted with the thread"
                   : rules.neverByDefault(machine) && machine.id === working?.id
                     ? "a person's own computer, the one this thread works on"
                     : rules.neverByDefault(machine)
                       ? "a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives"
                       : machine.owner === "workspace"
                         ? "a machine of this workspace, which other threads may be using too"
-                        : "a sandbox of the thread that started this one",
+                        : "a machine of the thread that started this one",
                 rules.advice(machine.traits),
                 machine.realPrograms
                   ? "has real programs"
@@ -1287,7 +1287,7 @@ export const machinesPlugin = definePlugin({
       list: async () => {
         const { machines: list } = await bb.call(machines.overview, { threadId });
         if (list.length === 0) {
-          return "There are no machines this thread may use or ask for. `add` starts a sandbox, where the deployment has a connector for one.";
+          return "There are no computers this thread may use or ask for. A person pairs a computer of their own, or has one shared with them, in the Machines app.";
         }
         return list
           .map((machine) =>

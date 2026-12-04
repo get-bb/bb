@@ -420,7 +420,7 @@ export const gitPlugin = definePlugin({
     };
 
     const noGit = (machine: string) =>
-      `The machine "${machine}" has no git and no other real programs, so there can be no worktree on it. Git needs a machine with real programs: start a sandbox with the machines tool where the deployment has one, or a person can add a machine to the workspace or pair a computer of their own.`;
+      `The machine "${machine}" has no git and no other real programs, so there can be no worktree on it. Use a computer that has git: one of the person's own, or one shared with them, paired in the Machines app.`;
 
     /** The machine a call is for, where its home is, and where the thread is standing on it. */
     const where = async (name: string | undefined) => {

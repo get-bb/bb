@@ -880,8 +880,8 @@ export const githubPlugin = definePlugin({
           const kept = await owner().catch(() => null);
           return [
             kept === null
-              ? "GitHub: the person this thread belongs to has not connected GitHub. On a sandbox, `push` and `pull_request` fail until they connect it in Settings, under GitHub; say so instead of trying other ways in."
-              : `GitHub: connected as ${kept.profile.login}. Pushes, commits and pull requests from this thread are theirs. On a sandbox, git and \`gh\` are already signed in as them; you are never shown the token and must not ask for one.`,
+              ? "GitHub: the person this thread belongs to has not connected GitHub, so `pull_request` fails until they connect it in Settings, under GitHub. On a person's own computer, git and `gh` are signed in as its owner, if at all: `push` pushes as them, and a pull request opened with `gh` there can be tracked."
+              : `GitHub: connected as ${kept.profile.login}: pull requests opened with \`pull_request\` are theirs. On a person's own computer, git and \`gh\` are signed in as its owner, so commits and pushes made there are the owner's. You are never shown the token and must not ask for one.`,
             "Push with `push` and open a pull request with `pull_request` only when the person asked for it. A pull request you opened another way (with `gh`, say) is put on the thread's list with `pull_request` and action `track`, so that people see its state and the thread settles when it is merged.",
           ].join("\n");
         }),
