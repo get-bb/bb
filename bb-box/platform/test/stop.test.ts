@@ -14,6 +14,7 @@ import {
   appsDir,
   cleanUp,
   fixture,
+  restartPort,
   type Running,
   startPlatform,
   waitUntil,
@@ -24,7 +25,9 @@ afterAll(cleanUp);
 const start = async (hold = false) => {
   const platform = await startPlatform({
     apps: appsDir(fixture("apps", "drainer"), fixture("apps", "stubborn")),
-    hold,
+    // Nobody probes this reserved listener while it is down. A randomly chosen block
+    // can have a free-port probe already in flight when its ticket is acquired.
+    ...(hold ? { port: restartPort } : {}),
   });
   await platform.waitFor(/\[drainer\] ready/);
   await platform.waitFor(/\[stubborn\] ready/);

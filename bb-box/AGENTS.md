@@ -37,7 +37,7 @@ change the page in the same commit and say why in the commit message.
 - The checks: `pnpm check`, `pnpm check:package`, `pnpm check:do-code` and
   `pnpm check:do-code-web`. Their browser tests run in the engines `BB_BOX_ENGINES` names, a
   comma list (`chromium`, `chromium,webkit`); unset, Chromium. After merging, run all four
-  suites with `BB_BOX_ENGINES=chromium,firefox,webkit`. Keep every boundary assertion in both
+  suites with `BBX_POST_MERGE=1 gate.sh ...` (locally, `BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`). Keep every boundary assertion in both
   the blocking Chromium run and each applicable engine of the post-merge matrix. A suite's
   engines run side by side, one file per engine (`enginePort` for a fixed port per engine).
 - One commit per step on the `bb-box` branch. Never push, and never touch `main`.

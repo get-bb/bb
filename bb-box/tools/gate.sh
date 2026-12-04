@@ -156,6 +156,7 @@ W=$1 steps=$2 id=$3 extended=$4; shift 4
 # omarchy has cores 0..7 with SMT siblings 8..15. The whole scope is also quota/weight capped.
 rc=0
 if [[ $# == 2 ]]; then
+  export BBX_PAIRED_COPY=1
   taskset -c 0-3 bash "$W/steps.sh" "$W" "$steps" "$1" "$id" "$extended" & a=$!
   taskset -c 4-7 bash "$W/steps.sh" "$W/peer" "$steps" "$2" "$id" "$extended" & b=$!
   wait "$a" || rc=1; wait "$b" || rc=1
