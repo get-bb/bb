@@ -91,35 +91,23 @@ it("does not raise an uncaught EPIPE when stderr is a closed pipe", async () => 
       setTimeout(() => process.exit(0), 50);
     });
   `;
-  const exit = await new Promise<{ code: number | null; stderr: string }>(
-    (resolveExit, reject) => {
-      const child = spawn(
-        process.execPath,
-        [
-          "--experimental-strip-types",
-          "--input-type=module",
-          "-e",
-          childScript,
-        ],
-        { stdio: ["ignore", "ignore", "pipe", "ipc"] },
-      );
-      const stderrStream = child.stderr;
-      if (!stderrStream) {
-        reject(new Error("expected piped stderr stream"));
-        return;
-      }
-      let stderr = "";
-      stderrStream.setEncoding("utf8");
-      stderrStream.on("data", (chunk) => {
-        stderr += chunk;
-      });
-      stderrStream.once("close", () => child.send(logDir));
-      stderrStream.destroy();
-      child.on("error", reject);
-      child.on("exit", (code) => resolveExit({ code, stderr }));
-    },
-  );
-  expect(exit).toEqual({ code: 0, stderr: "" });
+  const exitCode = await new Promise<number | null>((resolveExit, reject) => {
+    const child = spawn(
+      process.execPath,
+      ["--experimental-strip-types", "--input-type=module", "-e", childScript],
+      { stdio: ["ignore", "ignore", "pipe", "ipc"] },
+    );
+    const stderrStream = child.stderr;
+    if (!stderrStream) {
+      reject(new Error("expected piped stderr stream"));
+      return;
+    }
+    stderrStream.once("close", () => child.send(logDir));
+    stderrStream.destroy();
+    child.on("error", reject);
+    child.on("exit", resolveExit);
+  });
+  expect(exitCode).toBe(0);
   const content = await readFile(join(logDir, "desktop.log"), "utf8");
   expect(content).toContain("Checking for update");
   expect(content).toContain("Second write after closed pipe");

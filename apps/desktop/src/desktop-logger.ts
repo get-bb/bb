@@ -4,33 +4,9 @@ import type { DesktopAutoUpdateLogger } from "./desktop-auto-update.js";
 
 const MAX_LOG_BYTES = 10 * 1024 * 1024;
 const MAX_ARCHIVED_LOG_FILES = 4;
-const guardedStderrStreams = new WeakSet<NodeJS.WriteStream>();
-const brokenStderrStreams = new WeakSet<NodeJS.WriteStream>();
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
-
-function isClosedStreamError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    "code" in error &&
-    (error.code === "EPIPE" || error.code === "ERR_STREAM_DESTROYED")
-  );
-}
-
-function ensureStderrGuarded(stream: NodeJS.WriteStream): void {
-  if (guardedStderrStreams.has(stream)) return;
-  guardedStderrStreams.add(stream);
-  stream.on("error", (error: unknown) => {
-    if (isClosedStreamError(error)) {
-      brokenStderrStreams.add(stream);
-      return;
-    }
-    if (stream.listenerCount("error") === 1) {
-      throw error;
-    }
-  });
 }
 
 export function createDesktopLogger(args: {
@@ -39,26 +15,17 @@ export function createDesktopLogger(args: {
   const filePath = join(args.logDir, "desktop.log");
   let logDirReady = false;
   let reportedWriteFailure = false;
-  ensureStderrGuarded(process.stderr);
 
   function writeStderr(message: string): void {
-    const stream = process.stderr;
-    if (
-      brokenStderrStreams.has(stream) ||
-      stream.destroyed ||
-      !stream.writable ||
-      stream.writableEnded
-    ) {
-      return;
-    }
-    ensureStderrGuarded(stream);
+    const stderr = process.stderr;
+    if (!stderr.writable) return;
     try {
-      stream.write(`${message}\n`);
-    } catch (error) {
-      if (isClosedStreamError(error)) {
-        brokenStderrStreams.add(stream);
-      }
-    }
+      stderr.write(`${message}\n`, (error) => {
+        if (error && stderr.listenerCount("error") === 0) {
+          stderr.once("error", () => {});
+        }
+      });
+    } catch {}
   }
 
   function currentLogBytes(): number {
