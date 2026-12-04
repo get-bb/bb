@@ -22,6 +22,8 @@ import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 
 export interface Operation {
   readonly kind: "query" | "mutation";
+  /** What it does, for whoever reads the catalog: a person, an agent. */
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly input: JsonSchema;
@@ -32,6 +34,7 @@ export interface Operation {
 }
 
 export interface Topic {
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly keyed: boolean;
@@ -45,16 +48,20 @@ export interface Topic {
 
 export interface RawRoute {
   readonly prefix: string;
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
 }
 
 export interface Catalog {
   readonly name: string;
+  /** What the API is for, for whoever reads the catalog. */
+  readonly description?: string;
   readonly permissions: Record<
     string,
     {
       readonly title: string;
+      readonly description?: string;
       readonly grantedTo: "member" | "owner";
       /** Held by a backend calling with no member too (docs/protocol/2-calls.md). */
       readonly apps?: boolean;
@@ -488,6 +495,7 @@ const checkCatalog = (
       `"name" must be at least three parts of lowercase letters and digits, separated by dots.`,
     );
   }
+  checkDescription(c, "the API", bad);
   const defs = c["$defs"] ?? {};
   if (!isObject(defs)) throw bad(`"$defs" must be an object of schemas.`);
   for (const [key, schema] of Object.entries(defs)) {
@@ -514,6 +522,7 @@ const checkCatalog = (
         `permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }, with "apps": true or false if it says.`,
       );
     }
+    checkDescription(p, `permissions.${key}`, bad);
   }
   const operations = c["operations"] ?? {};
   if (!isObject(operations)) throw bad(`"operations" must be an object.`);
@@ -527,6 +536,7 @@ const checkCatalog = (
     if (op["kind"] !== "query" && op["kind"] !== "mutation")
       throw bad(`${at}.kind must be "query" or "mutation".`);
     checkAccess(op, at, permissions, bad);
+    checkDescription(op, at, bad);
     for (const part of ["input", "output"] as const) {
       const problem = checkSchema(op[part], `${at}.${part}`, defs);
       if (problem !== undefined) throw bad(problem);
@@ -562,6 +572,7 @@ const checkCatalog = (
       );
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
+    checkDescription(topic, at, bad);
     if (typeof topic["keyed"] !== "boolean")
       throw bad(`${at}.keyed must be true or false.`);
     // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
@@ -610,9 +621,13 @@ const checkCatalog = (
       throw bad(`${at}.prefix "${route["prefix"]}" is declared twice.`);
     prefixes.add(route["prefix"]);
     checkAccess(route, at, permissions, bad);
+    checkDescription(route, at, bad);
   }
   return {
     name: c["name"],
+    ...(c["description"] === undefined
+      ? {}
+      : { description: c["description"] as string }),
     permissions: permissions as Catalog["permissions"],
     operations: operations as unknown as Catalog["operations"],
     topics: topics as unknown as Catalog["topics"],
@@ -620,6 +635,22 @@ const checkCatalog = (
     $defs: defs,
     json: c,
   };
+};
+
+/** An optional `description`: words for whoever reads the catalog, a person or an agent. */
+const checkDescription = (
+  item: Record<string, unknown>,
+  at: string,
+  bad: (p: string) => Bad,
+) => {
+  if (
+    item["description"] !== undefined &&
+    typeof item["description"] !== "string"
+  ) {
+    throw bad(
+      `${at === "the API" ? '"description"' : `${at}.description`} must be a string.`,
+    );
+  }
 };
 
 const checkAccess = (

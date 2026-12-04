@@ -38,6 +38,9 @@ const eventsOf = (name: string, event: unknown, bad: (s: string) => Error) => {
         String(type["const"]),
         {
           json: {
+            ...(typeof (shape as Json)["description"] === "string"
+              ? { description: (shape as Json)["description"] }
+              : {}),
             type: "object",
             properties: fields,
             required: Array.isArray(required)
@@ -68,6 +71,9 @@ export const apiOf = (catalog: unknown): Api => {
   if (!Array.isArray(raw)) throw bad(`"raw" must be a list of routes.`);
   return {
     name: catalog["name"],
+    ...(typeof catalog["description"] === "string"
+      ? { description: catalog["description"] }
+      : {}),
     permissions: catalog["permissions"] as Record<string, Permission>,
     operations: Object.fromEntries(
       Object.entries(operations).map(([op, declared]) => {

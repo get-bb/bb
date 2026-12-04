@@ -36,8 +36,9 @@ Each app on a box has its own id and its own API name. Change these together:
    `visibility` (`public`), `permission` (a bundle under `permissions`), `input` and `output`
    schemas, and `errors` (the names of the errors it may answer with). Schemas are a subset of
    JSON Schema: `type`, `properties`, `required`, `items`, `enum`, `const`, `oneOf`, `minimum`,
-   `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...`. Nothing else, not even
-   `description`: the platform refuses the app.
+   `maximum`, `minLength`, `maxLength`, `$ref` to `#/$defs/...`, and `description`. Nothing
+   else: the platform refuses the app. Give the operation a `description` too, a sentence on
+   what it does: agents read it to find what they can call.
 2. Handle it in `server.js`, in the object given to `serve`: `name: (input, caller) => output`.
    The platform has already checked who is calling, that they hold the permission, and that the
    input fits its schema. `caller` has `id`, `name`, `email` and `role` (`owner` or `member`).

@@ -134,6 +134,11 @@ it in a colour that reads on both light and dark, or style it for each with `@me
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing
   `/` (`/echo`).
+- **`description`**, optional, a string, on the API itself, on a permission bundle, an operation,
+  a topic and a raw route (and in a schema, below): what it is for, in words, for whoever reads
+  the catalog. An agent finding what it can call reads them (page 2, "What a caller may use"),
+  so say what the thing does and what its input means, not how it is built. Kept as written and
+  served with the catalog; nothing is checked against it.
 
 A name from a catalog is only ever looked up among the catalog's own entries: `constructor` or
 `toString` is not a permission bundle or a `$defs` entry because some language's objects have
@@ -144,7 +149,8 @@ one.
 A fixed subset of JSON Schema 2020-12: `type` (`object`, `array`, `string`, `number`, `integer`,
 `boolean`, `null`, or a list of those), `properties`, `required`, `items`, `enum`, `const`,
 `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...` with `$defs`
-at the catalog's top level. Anything else in a schema is refused when the app is loaded.
+at the catalog's top level; and `description`, a string of words for the reader, never checked
+against a value. Anything else in a schema is refused when the app is loaded.
 
 Unknown properties are always allowed and ignored: the platform does not reject an input for
 carrying a field the schema does not name, and a reader skips fields and event types it does not

@@ -72,8 +72,12 @@ for the shell's look. Do not edit them.
 - `topics` (live events) and `raw` (plain HTTP routes) are there too; the starter has none.
 
 Schemas are a fixed subset of JSON Schema: `type`, `properties`, `required`, `items`, `enum`,
-`const`, `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...`
-with `$defs` at the top of the catalog. Anything else, `description` included, refuses the app.
+`const`, `oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, `$ref` to `#/$defs/...` with
+`$defs` at the top of the catalog, and `description`. Anything else refuses the app.
+
+Say what things are with `description`, a string, on the API, each permission, operation, topic
+and raw route, and in schemas: people and agents read them to find what they can call, and
+nothing checks a value against them.
 An input may carry fields its schema does not name; they are passed on. A call's input is at
 most 256 KB unless the operation says `maxInputBytes` (at most 2 MB).
 
