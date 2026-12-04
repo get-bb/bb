@@ -404,19 +404,23 @@ export const gitPlugin = definePlugin({
      * thread is gone. Never a reason to fail.
      */
     const note = async (machineId: string, data: GitData) => {
-      await bb
-        .call(git.noteWorktree, {
-          worktree: {
-            machineId,
-            machine: data.machine,
-            path: data.path,
-            repository: data.repository ?? null,
-            branch: data.branch ?? null,
-            base: data.base ?? null,
-            threadId,
-            createdAt: bb.now(),
-          },
-        })
+      await thread
+        .info()
+        .then(({ createdBy }) =>
+          bb.call(git.noteWorktree, {
+            worktree: {
+              machineId,
+              machine: data.machine,
+              path: data.path,
+              repository: data.repository ?? null,
+              branch: data.branch ?? null,
+              base: data.base ?? null,
+              threadId,
+              createdBy,
+              createdAt: bb.now(),
+            },
+          }),
+        )
         .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }));
     };
     /**

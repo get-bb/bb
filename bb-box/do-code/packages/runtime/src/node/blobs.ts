@@ -43,7 +43,12 @@ function decodeKey(path: string): string | undefined {
 const writeMeta = (path: string, key: string, metadata: BlobMetadata | undefined) =>
   writeFile(
     path + META_SUFFIX,
-    JSON.stringify({ key, contentType: metadata?.contentType, name: metadata?.name }),
+    JSON.stringify({
+      key,
+      contentType: metadata?.contentType,
+      name: metadata?.name,
+      expiresAt: metadata?.expiresAt,
+    }),
   );
 
 /** `BlobStore` over a local directory. Metadata lives in a sidecar file next to each object. */
@@ -99,7 +104,7 @@ export class FileBlobStore implements BlobStore {
     try {
       const info = await stat(path);
       if (!info.isFile()) return undefined;
-      let meta: { contentType?: unknown; name?: unknown } = {};
+      let meta: { contentType?: unknown; name?: unknown; expiresAt?: unknown } = {};
       try {
         meta = JSON.parse(await readFile(path + META_SUFFIX, "utf8"));
       } catch {
@@ -110,6 +115,7 @@ export class FileBlobStore implements BlobStore {
         size: info.size,
         ...(typeof meta.contentType === "string" ? { contentType: meta.contentType } : {}),
         ...(typeof meta.name === "string" ? { name: meta.name } : {}),
+        ...(typeof meta.expiresAt === "number" ? { expiresAt: meta.expiresAt } : {}),
         uploadedAt: info.mtimeMs,
       };
     } catch {

@@ -28,7 +28,10 @@ export const API_NAME = "app.bb.docode";
  * and those shared with them listed, one paired by its code, renamed, shared with everyone or
  * with one member, made read-only, removed, its daemon told to update. A thread's panels on the
  * computer it works on: its terminals, its files listed, searched and read, and a worktree's or
- * repository's state, diff and a file at a revision. A thread as Do Code has it: renamed
+ * repository's state, diff and a file at a revision. The worktrees a person's threads made, on
+ * whatever computer, listed and removed by them alone (`git.listWorktrees`,
+ * `git.removeWorktrees`), and the rules by which the server sweeps them, its owner's to set
+ * (`git.setWorktreeRules`, `git.sweepWorktrees`). A thread as Do Code has it: renamed
  * or titled again, pinned, archived, settled, snoozed, marked unread, watched, deleted, made
  * private or shared, its queue changed and its older messages read; and what a person's page
  * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
@@ -116,6 +119,10 @@ export const SERVED: readonly string[] = [
   "git.status",
   "git.diff",
   "git.fileAt",
+  "git.listWorktrees",
+  "git.removeWorktrees",
+  "git.setWorktreeRules",
+  "git.sweepWorktrees",
   "model-access.providers",
   "model-access.list",
   "model-access.startSignIn",

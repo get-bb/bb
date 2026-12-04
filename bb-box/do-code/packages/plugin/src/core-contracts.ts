@@ -1073,6 +1073,11 @@ export const uploads = contract("uploads", {
       size: Type.Integer({ minimum: 1 }),
       contentType: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
       name: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
+      /**
+       * Made only to be saved by its link (`pages.link`), never sent: kept an hour, where it is
+       * not deleted first. Any other upload waits a week for its message, as a draft may.
+       */
+      brief: Type.Optional(Type.Boolean()),
     }),
     output: Type.Object({ id: Type.String(), url: Type.String(), expiresAt: Type.Number() }),
     description: "A place to upload a file to before the message that carries it",

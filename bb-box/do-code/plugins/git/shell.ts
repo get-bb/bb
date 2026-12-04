@@ -362,13 +362,12 @@ export type Survey = {
 };
 
 /**
- * Shell that looks at worktrees on one machine: the ones given, and with `discover` every
- * linked worktree under `~/worktrees/<repository>/`, where the worktree tool puts them. Read
- * only. It prints a block per worktree, which `parseSurvey` reads.
+ * Shell that looks at the worktrees given, on one machine. Read only. It prints a block per
+ * worktree, which `parseSurvey` reads.
  */
 export function surveyScript(
   given: readonly { path: string; base?: string | null }[],
-  options: { discover: boolean; sizes: boolean },
+  options: { sizes: boolean },
 ): string {
   const lines = given.map(({ path, base }) => `printf '%s\\t%s\\n' ${q(path)} ${q(base ?? "")}`);
   return [
@@ -392,9 +391,6 @@ export function surveyScript(
     `}`,
     `{`,
     ...lines,
-    options.discover
-      ? `for d in "$HOME"/worktrees/*/*; do [ -f "$d/.git" ] && printf '%s\t\n' "$(cd "$d" && pwd -P)"; done`
-      : ``,
     `} | awk -F '\t' '!seen[$1]++' | while IFS=$(printf '\t') read -r p b; do (look "$p" "$b"); done`,
   ].join("\n");
 }

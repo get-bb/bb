@@ -562,6 +562,7 @@ export function createDeployment(platform: Platform): Deployment {
         ...(platform.live === undefined ? {} : { tell: platform.live.member }),
         people: async () => (await listPeople(platform.db)).map((person) => person.id),
         owners: () => listOwners(platform.db),
+        uploads: platform.uploads,
       }),
   };
 }

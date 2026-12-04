@@ -53,6 +53,16 @@ the backend and of the web app; their numbers are the ones below.
    members' pages as it happens follows the same lines: a thread's changes, its tasks and its
    sub-threads only to those who may read it, and a person's use to them and the owner. The
    refusal is "Only <name>, who created this thread, can write in it."
+   Plan mode is the thread's too: set by its creator with `threads.configure` (or
+   `threads.create`), kept from message to message (a message says nothing of it), and left
+   when a proposed plan is carried out (`threads.send` with `planId`). A reader sees that it
+   plans, and its plans, and does neither. The worktrees a person's threads make are that
+   person's: listed and removed on their own Worktrees page (`git.listWorktrees`,
+   `git.removeWorktrees`), never shown to anyone else, the server's owner and a thread's reader
+   included. The rules by which the server sweeps them every hour are the owner's to set. A
+   worktree is only reached through a thread of whoever made it, as them (its own, or another
+   of theirs where it was deleted), so the machines they may use decide; nothing is run on a
+   computer with no thread behind it.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
@@ -85,7 +95,9 @@ the backend and of the web app; their numbers are the ones below.
    never held whole. A person sends at most 4 uploads at once (a fifth is refused, 429), and has
    at most 200 uploads, and 1 GB of them, that no message took yet: asked when a place is
    given and again when the upload is kept, refused in words (409). An upload no message took
-   is kept seven days. What a link names is written in its path base64url, as a picture's path
+   is kept seven days, as a draft may wait that long with it, and one made only to be saved by
+   its link (`uploads.place` with `brief`) an hour; the server's store lets go of what is older
+   as it opens and every hour after. What a link names is written in its path base64url, as a picture's path
    holds a `/`, which the platform's open routes refuse escaped. A file is saved under the
    name it was uploaded or sent with (`uploads.place` takes it and signs it into the place),
    cleaned of folders and control characters and at most 200 characters, or under one made up

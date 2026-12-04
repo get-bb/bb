@@ -3,7 +3,9 @@
 // many bytes at most, until when) with the deployment's secret. `uploads.place` hands such
 // places out, and the other `uploads` operations read a person's own uploads back when the
 // message goes (the page: packages/client/src/page/uploads.ts).
-// What is posted is kept in the deployment's uploads under the person and the upload's id.
+// What is posted is kept in the deployment's uploads under the person and the upload's id, until
+// its message takes it or for a week, and one made only to be saved by its link for an hour: the
+// server's store lets go of what is older every hour (`sweepUploads`).
 import { fail, OpError, uploads as uploadOps } from "@do-code/plugin";
 import { BodyTooLarge, MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_IMAGE_CHARS } from "@do-code/protocol";
 import type { BlobStore } from "@do-code/runtime";
@@ -20,6 +22,19 @@ export const MAX_UPLOADS_AT_ONCE = 4;
 /** How many uploads, and how many bytes of them, one person may have that no message took yet. */
 export const MAX_UNSENT_UPLOADS = 200;
 export const MAX_UNSENT_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Let go of the uploads under `prefix` whose time is up: one made to be saved by its link at its
+ * own time (`expiresAt`, `UPLOAD_BRIEF_MS` after it came), any other `UPLOAD_KEPT_MS` after it
+ * came. Until then each counts towards its person's limits.
+ */
+export async function sweepUploads(store: BlobStore, prefix: string, now: number): Promise<number> {
+  const due = (await store.list(prefix)).filter(
+    (one) => now >= (one.expiresAt ?? one.uploadedAt + UPLOAD_KEPT_MS),
+  );
+  await Promise.all(due.map((one) => store.delete(one.key)));
+  return due.length;
+}
 
 /** What a person has waiting for a message, as a refusal in words where one more is too many. */
 async function unsentRefusal(
@@ -72,7 +87,8 @@ function oneAtATime<T>(store: BlobStore, userId: string, work: () => Promise<T>)
 const encoder = new TextEncoder();
 /**
  * What a place to post to is signed as: who may post which upload, how much of it, of what type
- * (`""`: what the post says), under what name (`""`: none), until when.
+ * (`""`: what the post says), under what name (`""`: none), whether it is made only to be saved
+ * by its link (`brief`), until when.
  */
 type SignedPlace = {
   userId: string;
@@ -80,17 +96,19 @@ type SignedPlace = {
   size: number;
   contentType: string;
   name: string;
+  brief: boolean;
   expiresAt: number;
 };
 const statement = (place: SignedPlace) =>
   encoder.encode(
     [
-      "do-code.upload.v3",
+      "do-code.upload.v4",
       place.userId,
       place.id,
       String(place.size),
       place.contentType,
       place.name,
+      place.brief ? "brief" : "",
       String(place.expiresAt),
     ].join("\n"),
   );
@@ -109,25 +127,28 @@ export const uploadsBase = (platform: Pick<Platform, "config">): string =>
 /**
  * A place for this person to post one upload of at most `size` bytes to, until `expiresAt`. Its
  * `contentType` is what the upload is kept as, whatever the post says, and its `name` (cleaned,
- * `cleanFileName`) what it is saved under again. The name is in the query, never the path.
+ * `cleanFileName`) what it is saved under again. The name is in the query, never the path. A
+ * `brief` one is let go of `UPLOAD_BRIEF_MS` after it comes.
  */
 export async function signUploadPlace(
   secret: string,
-  place: Omit<SignedPlace, "name"> & { name?: string },
+  place: Omit<SignedPlace, "name" | "brief"> & { name?: string; brief?: boolean },
   base: string = UPLOADS_PREFIX,
 ): Promise<string> {
   const { userId, id, size, contentType, expiresAt } = place;
   const name = place.name ?? "";
+  const brief = place.brief === true;
   const signature = await crypto.subtle.sign(
     "HMAC",
     await hmacKey(secret, "sign"),
-    statement({ ...place, name }),
+    statement({ ...place, name, brief }),
   );
   const query = new URLSearchParams({
     u: userId,
     n: String(size),
     t: contentType,
     ...(name === "" ? {} : { f: name }),
+    ...(brief ? { b: "1" } : {}),
     e: String(expiresAt),
     s: toBase64Url(new Uint8Array(signature)),
   });
@@ -162,6 +183,7 @@ export async function receiveUpload(
   const size = Number(url.searchParams.get("n") ?? "");
   const placeType = url.searchParams.get("t") ?? "";
   const name = url.searchParams.get("f") ?? "";
+  const brief = url.searchParams.get("b") === "1";
   const expiresAt = Number(url.searchParams.get("e") ?? "");
   const signature = (url.searchParams.get("s") ?? "").replaceAll("-", "+").replaceAll("_", "/");
   let signed: Uint8Array<ArrayBuffer>;
@@ -183,7 +205,7 @@ export async function receiveUpload(
       "HMAC",
       await hmacKey(secret, "verify"),
       signed,
-      statement({ userId, id, size, contentType: placeType, name, expiresAt }),
+      statement({ userId, id, size, contentType: placeType, name, brief, expiresAt }),
     ));
   if (!ours || now() >= expiresAt || (await wasRemoved(platform.db, userId))) {
     return nothingHere();
@@ -209,6 +231,7 @@ export async function receiveUpload(
       size,
       placeType,
       name,
+      brief,
       expiresAt,
     });
   } finally {
@@ -229,10 +252,11 @@ async function receive(
     size: number;
     placeType: string;
     name: string;
+    brief: boolean;
     expiresAt: number;
   },
 ): Promise<Response> {
-  const { userId, id, size, placeType, name, expiresAt } = place;
+  const { userId, id, size, placeType, name, brief, expiresAt } = place;
   const store = platform.uploads;
   if (request.body === null) return text(400, "Nothing was uploaded.");
   // Counted as they arrive, and written as they do, never held whole: a body sent without a
@@ -291,6 +315,7 @@ async function receive(
     await received.keep(uploadKey(userId, id), {
       contentType: placeType,
       ...(name === "" ? {} : { name }),
+      ...(brief ? { expiresAt: at + UPLOAD_BRIEF_MS } : {}),
     });
     return null;
   });
@@ -305,6 +330,10 @@ async function receive(
 export const UPLOAD_URL_TTL_MS = 10 * 60_000;
 /** How long an upload waits for its message. A draft may be left for days and sent then. */
 export const UPLOAD_KEPT_MS = 7 * 24 * 60 * 60_000;
+/** How long one made only to be saved by its link is kept, where nobody deletes it first. */
+export const UPLOAD_BRIEF_MS = 60 * 60_000;
+/** How often the server lets go of every person's uploads whose time is up (`sweepUploads`). */
+export const UPLOAD_SWEEP_MS = 60 * 60_000;
 /** The most of an upload `uploads.read` hands back: a picture, which a message carries whole. */
 const MAX_READ_BYTES = Math.floor((MAX_MESSAGE_IMAGE_CHARS * 3) / 4);
 
@@ -339,14 +368,7 @@ export function implementUploads(
     name: found.name ?? null,
     uploadedAt: found.uploadedAt,
   });
-  /** What a person left behind: uploads whose message never went. Looked at when they add one. */
-  const sweep = async (userId: string) => {
-    const prefix = uploadKey(userId, "");
-    const old = (await store.list(prefix)).filter((one) => now() - one.uploadedAt > UPLOAD_KEPT_MS);
-    await Promise.all(old.map((one) => store.delete(one.key)));
-  };
-
-  host.core.implement(uploadOps.place, async ({ size, contentType, name }, { caller }) => {
+  host.core.implement(uploadOps.place, async ({ size, contentType, name, brief }, { caller }) => {
     const userId = person(caller);
     const secret = linkSecret(platform);
     if (secret === "") fail("invalid", "This server has no secret to sign an upload's place with.");
@@ -356,7 +378,8 @@ export function implementUploads(
         `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
       );
     }
-    await sweep(userId).catch(() => {});
+    // What they left behind is let go of before it is counted, whenever the hourly sweep was.
+    await sweepUploads(store, uploadKey(userId, ""), now()).catch(() => {});
     const tooMany = await unsentRefusal(store, userId, size);
     if (tooMany !== null) fail("conflict", tooMany);
     const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
@@ -373,6 +396,7 @@ export function implementUploads(
         size,
         contentType: type,
         ...(saved === undefined ? {} : { name: saved }),
+        ...(brief === true ? { brief } : {}),
         expiresAt,
       },
       uploadsBase(platform),

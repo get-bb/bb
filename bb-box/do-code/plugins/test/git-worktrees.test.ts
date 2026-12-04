@@ -39,7 +39,7 @@ describe("the server's worktrees", () => {
     lastRun: WorktreeReport | null;
   };
 
-  it("keeps a deleted thread's worktree in view, and sweeps it by the rules once it is clean", async () => {
+  it("keeps a deleted thread's worktree in view through another thread of whoever made it, and sweeps it by the rules once it is clean", async () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-swept");
     const made = JSON.parse(
@@ -51,7 +51,9 @@ describe("the server's worktrees", () => {
     expect(first).toMatchObject({ threadId: thread.id, branch: made.branch, dirty: 0 });
     expect(first?.thread?.title).toBeTypeOf("string");
 
-    // Work left in it: deleting the thread keeps it, and the index still knows it.
+    // Work left in it: deleting the thread keeps it, and the index still knows it. It is looked
+    // at and removed through another thread of the same person's, as them.
+    await newThread(bb);
     writeFileSync(join(made.path, "draft.txt"), "draft");
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}`);
     const after = (await list()).worktrees.find((one) => one.path === made.path);

@@ -17,11 +17,16 @@ async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promi
   }
 }
 
-/** A plugin that, once a test says so, always asks to be woken at a time already passed. */
+/**
+ * A plugin that, once a test says so, always asks a thread to be woken at a time already passed.
+ * Only in a thread: a store is woken for its own reasons (the server's, to let go of old uploads),
+ * and each of its wake-ups would count here.
+ */
 const stuck = { due: null as number | null, ticks: 0 };
 const plugin = definePlugin({
   manifest: { id: "stuck", name: "stuck", core: true },
   server(bb: ServerApi) {
+    if (bb.realm !== "thread") return;
     bb.wake({
       tick: () => {
         stuck.ticks++;
