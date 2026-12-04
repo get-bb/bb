@@ -3,6 +3,9 @@ import type { CSSProperties } from "react";
 export const PIERRE_TREE_UNSAFE_CSS = `
   :host {
     --trees-bg-override: transparent;
+    /* The tree theme's accent is #009fff: its focused row's tint, its focus ring and a selected
+       row's focused border. Here they are the app's own focus colour, ink, as everywhere. */
+    --trees-accent-override: var(--focus-outline-color);
     --trees-selected-bg-override: color-mix(in srgb, currentColor 12%, transparent);
     --trees-hover-bg-override: color-mix(in srgb, currentColor 7%, transparent);
     --trees-border-color-override: color-mix(in srgb, currentColor 14%, transparent);

@@ -2086,6 +2086,9 @@ code {
 :root {
   --diff-addition: var(--success);
   --diff-deletion: var(--destructive);
+  /* A modified file's mark, a selected line's tint and bar: ink, not the diff theme's blue
+     (#009fff). Added and removed keep their colours, and syntax its theme's. */
+  --diffs-modified-color-override: var(--foreground);
   --diff-addition-foreground: light-dark(var(--color-emerald-600), var(--color-emerald-400));
   --diff-deletion-foreground: light-dark(var(--color-red-600), var(--color-red-400));
 }
