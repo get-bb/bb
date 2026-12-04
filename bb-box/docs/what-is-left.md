@@ -31,9 +31,11 @@ settle first.
    and a command (step 3), previews and git hosting (step 4). This is what
    makes it a platform and not one product. The plan, and what of it is built,
    is in [installing-apps.md](installing-apps.md).
-2. **Callers that are not a browser.** No command line, no API tokens, no
-   webhooks in, and no MCP server made from the catalog. The catalog is served
-   as JSON and nothing reads it but pages.
+2. **Callers that are not a browser.** No command line and no webhooks in. A
+   token that acts as a person, which an app's backend asks for, reaches the
+   public APIs over HTTP and over the box's MCP server (`/mcp`, three tools
+   made from the catalog, step 2 of installing apps). Not built: tokens a
+   person makes in Settings, and sign-in for MCP clients outside the box.
 3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
    Code's lives inside Do Code. Not built: agent kinds as configuration,
    standing agents that outlive a thread, triggers (schedules, Slack, webhooks),

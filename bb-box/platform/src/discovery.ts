@@ -19,7 +19,7 @@ const listed = (caller: Caller, server: App, item: { visibility: string }) =>
   item.visibility === "public" || seesPrivate(caller, server);
 
 /** An item's permission, its title and whether the caller holds it, with the refusal if not. */
-const permissionOf = (
+export const permissionOf = (
   callers: CallersShape,
   caller: Caller,
   server: App,

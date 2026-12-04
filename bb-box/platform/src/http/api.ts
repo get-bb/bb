@@ -3,7 +3,8 @@
  *
  *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2 (or,
  *                                                    for `app.bb.box`, the platform's own,
- *                                                    box/box.ts)
+ *                                                    box/box.ts); checks 3 to 7 and hop 2 are
+ *                                                    calls.ts, shared with the MCP server
  *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog, as the caller may read it
  *   GET  /api/w/<workspace>/apis                     the APIs the caller may use (discovery.ts)
  *   GET  /api/w/<workspace>/members                  the members, for a frame
@@ -20,38 +21,22 @@ import {
 } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { boxAppId } from "../box/api.ts";
-import { Box } from "../box/box.ts";
+import { Calls, endedFor } from "../calls.ts";
 import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
 import { apisFor, catalogFor } from "../discovery.ts";
 import {
   backendFailed,
   backendUnavailable,
   forbidden,
-  invalidInput,
-  platformStopping,
   Refused,
-  tooManyCalls,
-  unauthenticated,
-  unknownMember,
   unknownOperation,
 } from "../errors.ts";
 import { Keys } from "../keys.ts";
 import { Members } from "../members.ts";
 import { Hub } from "../live/hub.ts";
-import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
-import {
-  answer,
-  header,
-  isObject,
-  maxCallBytes,
-  readJson,
-  readJsonBytes,
-} from "./common.ts";
+import { answer, header, isObject, readJson, readJsonBytes } from "./common.ts";
 
-/** How many calls one start of a backend may have in flight (docs/protocol/2-calls.md). */
-export const maxCallsInFlight = 2000;
 /** How long a backend has to say whether a member may subscribe to a key. */
 export const askMs = 5000;
 /** How much of a backend's answer to that is read: enough for a refusal's message. */
@@ -109,10 +94,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const hub = yield* Hub;
     const settings = yield* Settings;
     const members = yield* Members;
-    const box = yield* Box;
-
-    /** Calls in flight from each start of a backend, by its token. */
-    const callsInFlight = new Map<string, number>();
+    const calls = yield* Calls;
 
     const callerFor = (
       request: HttpServerRequest.HttpServerRequest,
@@ -133,20 +115,6 @@ export const ApiRoutes = HttpRouter.use((router) =>
             : undefined,
       });
 
-    /** The refusal for a caller that may no longer go on (`callers.stillAllowed`). */
-    const ended = (caller: Caller) =>
-      caller.via === "browser"
-        ? unauthenticated("The sign-in this token came from has ended.")
-        : caller.via === "agent"
-          ? unauthenticated(
-              "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
-            )
-          : caller.running()
-            ? unknownMember(
-                `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
-              )
-            : unauthenticated("This start of the calling backend has ended.");
-
     const call = (
       request: HttpServerRequest.HttpServerRequest,
       parts: ReadonlyArray<string>,
@@ -159,141 +127,14 @@ export const ApiRoutes = HttpRouter.use((router) =>
         ];
         const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
-        // 3: an installed app serves the API, and it has the operation.
-        const server = apps.serving(apiName);
-        const op = server?.api?.operations[operation];
-        if (
-          server?.api === undefined ||
-          op === undefined ||
-          !Object.hasOwn(server.api.operations, operation)
-        ) {
-          return yield* unknownOperation(
-            `No app here serves ${apiName}/${operation}.`,
-          );
-        }
-        // 4 and 5: the calling app may use it, and the member has its permission.
-        yield* check(
-          callers.mayUse(caller, server, op, `${apiName}/${operation}`),
+        // Checks 3 to 7, then hop 2 (or, for `app.bb.box`, the platform's own): calls.ts.
+        const { status, body } = yield* calls.call(
+          caller,
+          apiName,
+          operation,
+          (limit) => readJsonBytes(request, limit),
         );
-        // 6: the body is JSON, no larger than the operation allows, and fits the input schema.
-        const { value: input, bytes } = yield* readJsonBytes(
-          request,
-          op.maxInputBytes ?? maxCallBytes,
-        );
-        const problem = validate(op.input, input, server.api.$defs);
-        if (problem !== undefined) return yield* invalidInput(problem);
-        // Access again, now that the body has arrived: a slow body must not outlive a removal.
-        if (!callers.stillAllowed(caller)) return yield* ended(caller);
-        // The platform's own API: answered here, in process (box/box.ts).
-        if (server.id === boxAppId) {
-          return HttpServerResponse.jsonUnsafe(
-            yield* box.call(
-              operation,
-              input as Record<string, unknown>,
-              caller,
-            ),
-          );
-        }
-        // 7: the backend is running.
-        const port = backends.port(server.id);
-        if (port === undefined) {
-          return yield* backendUnavailable(
-            `${server.name} is not running right now.`,
-          );
-        }
-        // The bytes that were checked, as they came: written again, they could be larger.
-        const sent = forward(port, server, op.errors, operation, bytes, {
-          token: callers.callerToken(server, caller, `${apiName}/${operation}`),
-        });
-        if (caller.via === "browser") return yield* sent;
-        // A start of a backend may have so many calls in flight and no more: what bounds a loop
-        // of calls between backends (A calls B calls A), far above anything real. A token's
-        // calls are counted per token, with the same bound.
-        const counted =
-          caller.via === "app" ? caller.appToken : caller.sessionId;
-        const inFlight = callsInFlight.get(counted) ?? 0;
-        if (inFlight >= maxCallsInFlight) {
-          return yield* tooManyCalls(
-            caller.via === "app"
-              ? `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`
-              : `This token already has ${maxCallsInFlight} calls in flight.`,
-          );
-        }
-        callsInFlight.set(counted, inFlight + 1);
-        return yield* Effect.ensuring(
-          sent,
-          Effect.sync(() => {
-            const left = (callsInFlight.get(counted) ?? 1) - 1;
-            if (left === 0) callsInFlight.delete(counted);
-            else callsInFlight.set(counted, left);
-          }),
-        );
-      });
-
-    /** Hop 2: the call to the backend, with a caller token made for it. */
-    const forward = (
-      port: number,
-      server: App,
-      declared: ReadonlyArray<string>,
-      operation: string,
-      input: Uint8Array<ArrayBuffer>,
-      { token }: { token: string },
-    ): Effect.Effect<HttpServerResponse.HttpServerResponse, Refused> =>
-      Effect.gen(function* () {
-        const result = yield* Effect.tryPromise({
-          try: async (signal) => {
-            const response = await fetch(
-              `http://127.0.0.1:${port}/bb/op/${operation}`,
-              {
-                method: "POST",
-                headers: {
-                  "bb-caller": token,
-                  "content-type": "application/json",
-                },
-                body: input,
-                signal: AbortSignal.any([
-                  signal,
-                  backends.stopping,
-                  AbortSignal.timeout(60_000),
-                ]),
-                // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
-                redirect: "manual",
-              },
-            );
-            return { status: response.status, text: await response.text() };
-          },
-          catch: () =>
-            backends.stopping.aborted
-              ? platformStopping()
-              : backendUnavailable(`${server.name} did not answer.`),
-        });
-        let body: unknown;
-        try {
-          body = JSON.parse(result.text);
-        } catch {
-          return yield* backendFailed(
-            `${server.name} answered with something that is not JSON.`,
-          );
-        }
-        if (result.status === 200) return HttpServerResponse.jsonUnsafe(body);
-        const error =
-          isObject(body) && isObject(body["error"]) ? body["error"] : undefined;
-        if (
-          result.status === 422 &&
-          error !== undefined &&
-          typeof error["name"] === "string" &&
-          declared.includes(error["name"])
-        ) {
-          const message =
-            typeof error["message"] === "string"
-              ? error["message"]
-              : error["name"];
-          return HttpServerResponse.jsonUnsafe(
-            { error: { name: error["name"], message, from: "app" } },
-            { status: 422 },
-          );
-        }
-        return yield* backendFailed(`${server.name} could not do this.`);
+        return HttpServerResponse.jsonUnsafe(body, { status });
       });
 
     /**
@@ -445,7 +286,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
         yield* check(callers.workspace(workspace));
         const body = yield* readJson(request);
         const input = isObject(body) ? body : {};
-        if (!callers.stillAllowed(caller)) return yield* ended(caller);
+        if (!callers.stillAllowed(caller)) return yield* endedFor(caller);
         const connection =
           typeof input["connection"] === "string"
             ? hub.connection(input["connection"])
@@ -541,7 +382,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
               );
         if (result === "Ended")
           return yield* forbidden("Your access to this has ended.");
-        if (result === "Unauthenticated") return yield* ended(caller);
+        if (result === "Unauthenticated") return yield* endedFor(caller);
         if (result === "Unsubscribed") {
           return yield* new Refused({
             status: 409,

@@ -318,7 +318,21 @@ The survey behind this is kept outside the repository
    goal.
 8. **The box's MCP server** at `/mcp`, made from the catalog, taking the same
    tokens: three fixed tools that list the APIs, describe one, and call an
-   operation.
+   operation. **Built** (`platform/src/mcp.ts`, `platform/src/http/mcp.ts`;
+   page 2, "Over MCP"): `list_apis`, `describe_api` and `call_operation`, in
+   the platform's process, made from `apis`, the catalog route and the
+   router's own call (now `platform/src/calls.ts`, shared by both). Decided
+   as it was built: the protocol part is written in the platform (five
+   methods of stateless JSON-RPC), not taken from the official SDK, whose
+   server would bring a web framework and a schema library; the SDK's client
+   and pi-mcp's test it. Stateless: one message a request, answered as JSON,
+   no session, no stream (`GET` and `DELETE` are `405`). Only a token that
+   acts as a person is taken: a frame's token and a backend's own are `401`.
+   Any `Origin`, as on `/api`: the `Host` guard keeps out another name's
+   page, and a browser never sends the token by itself. A refusal is a tool
+   result marked as an error, with HTTP's body and a text that names it,
+   never a protocol error. Describing an API the token's app does not use is
+   allowed, as reading its catalog is, and says it is not held and why.
 9. **Every Do Code thread connected to it,** with the thread's token.
 10. **Apps in Settings:** the list, versions, go back, remove with the
     warning, install again, delete data. The owner sees and undoes what an
