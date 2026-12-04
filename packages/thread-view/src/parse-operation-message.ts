@@ -133,6 +133,8 @@ function threadInterruptedTitle(
       return "Stopped — host daemon restarted";
     case "provider-turn-idle":
       return "Stopped — provider turn stopped responding";
+    case "server-restarted":
+      return "Stopped because the bb server restarted";
     default:
       return assertNever(reason);
   }

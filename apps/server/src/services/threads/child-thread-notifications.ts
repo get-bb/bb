@@ -141,6 +141,8 @@ function childThreadInterruptionCauseText(
       return " because its host was removed";
     case "provider-turn-idle":
       return " because its provider turn went idle";
+    case "server-restarted":
+      return " because the bb server restarted";
     case "manual-stop":
       return "";
   }

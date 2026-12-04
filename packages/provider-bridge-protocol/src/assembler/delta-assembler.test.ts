@@ -36,6 +36,59 @@ function bashOpen(providerItemId: string): ThreadDelta {
 }
 
 describe("delta assembler", () => {
+  it("derives item ids from the provider's item ids when the host asks for stable ids", () => {
+    const stable = (): DeltaAssembler =>
+      createDeltaAssembler({
+        providerId: "pi",
+        textDeltaFlushMs: 0,
+        stableItemId: (threadId, providerItemId) =>
+          `stable:${threadId}:${providerItemId}`,
+      });
+    const deltas: ThreadDelta[] = [
+      { kind: "turn.open" },
+      bashOpen("call-1"),
+      {
+        kind: "item.textDelta",
+        key: { providerItemId: "message-1" },
+        channel: "agentMessage",
+        text: "hello",
+      },
+    ];
+    const first = assemble(stable(), ...deltas);
+    const second = assemble(stable(), ...deltas);
+    const itemIds = (events: ThreadEvent[]): string[] =>
+      events.flatMap((event) =>
+        event.type === "item/started" ? [event.item.id] : [],
+      );
+    expect(itemIds(first)).toEqual([
+      "stable:thr_1:call-1",
+      "stable:thr_1:message-1",
+    ]);
+    expect(itemIds(second)).toEqual(itemIds(first));
+  });
+
+  it("adopts a turn that is already open instead of starting another", () => {
+    const assembler = createAssembler();
+    assembler.adoptOpenTurn(THREAD_ID, "turn-before-restart");
+    expect(assembler.getOpenTurnId(THREAD_ID)).toBe("turn-before-restart");
+
+    const events = assemble(
+      assembler,
+      { kind: "input.accepted", clientRequestId: CREQ },
+      { kind: "turn.open" },
+      { kind: "turn.boundary", status: "completed" },
+    );
+    expect(events.map((event) => event.type)).toEqual([
+      "turn/input/accepted",
+      "turn/completed",
+    ]);
+    expect(events.map((event) => event.scope)).toEqual([
+      turnScope("turn-before-restart"),
+      turnScope("turn-before-restart"),
+    ]);
+    expect(assembler.getOpenTurnId(THREAD_ID)).toBeUndefined();
+  });
+
   it("queues accepted input and drains it right after turn/started", () => {
     const assembler = createAssembler();
     expect(

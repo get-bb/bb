@@ -262,9 +262,17 @@ describe("a provider placed in the bb server", () => {
     const settled = await waitForStatus(harness, running.id, "error");
     expect(settled.environmentId).toBeNull();
     expect(completedTurns(harness, running.id)).toEqual(["interrupted"]);
-    expect(storedTypes(harness, running.id)).toContain(
-      "system/thread/interrupted",
-    );
+    const afterRestart = storedRows(harness, running.id);
+    expect(
+      afterRestart.find((row) => row.type === "system/thread/interrupted")
+        ?.data,
+    ).toMatchObject({ reason: "server-restarted" });
+    expect(
+      afterRestart.find((row) => row.type === "system/error")?.data,
+    ).toMatchObject({
+      message: "Thread interrupted because the bb server restarted",
+    });
+    expect(JSON.stringify(afterRestart).toLowerCase()).not.toContain("daemon");
     expect(await getThread(harness, finished.id)).toMatchObject({
       status: "idle",
     });

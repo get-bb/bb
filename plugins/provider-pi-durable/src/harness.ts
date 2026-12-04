@@ -15,6 +15,22 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 
 export const PI_CONTEXT = BACKGROUND_CONTEXT;
 
+const CRASH_ON_CLOSE_FLAG = "__bbPiDurableCrashOnClose";
+
+function crashesOnClose(): boolean {
+  return (globalThis as Record<string, unknown>)[CRASH_ON_CLOSE_FLAG] === true;
+}
+
+async function closeHarness(harness: Harness): Promise<void> {
+  if (crashesOnClose()) {
+    (harness as unknown as { fail(error: unknown): void }).fail(
+      new Error("crash"),
+    );
+    return;
+  }
+  await harness.close(PI_CONTEXT).catch(() => undefined);
+}
+
 export interface ThreadHarness {
   harness: Harness;
   conversation: Conversation;
@@ -115,7 +131,9 @@ export function createThreadHarnesses(
       settled.delete(threadId);
       if (opening !== undefined) {
         const thread = await opening.catch(() => null);
-        await thread?.harness.close(PI_CONTEXT).catch(() => undefined);
+        if (thread !== null) {
+          await closeHarness(thread.harness);
+        }
       }
       for (const suffix of ["", "-wal", "-shm"]) {
         rmSync(`${pathOf(threadId)}${suffix}`, { force: true });
@@ -129,7 +147,9 @@ export function createThreadHarnesses(
       await Promise.all(
         openings.map(async (opening) => {
           const thread = await opening.catch(() => null);
-          await thread?.harness.close(PI_CONTEXT).catch(() => undefined);
+          if (thread !== null) {
+            await closeHarness(thread.harness);
+          }
         }),
       );
     },

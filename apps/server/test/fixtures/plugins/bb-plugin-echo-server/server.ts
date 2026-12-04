@@ -7,7 +7,7 @@ import type {
 const PROVIDER_ID = "echo-server-agent";
 const MODEL = "echo-server-1";
 const STAMP_TOOL = "echo_server_stamp";
-const CHUNK_DELAY_MS = 15;
+const CHUNK_DELAY_MS = 70;
 const WAKE_DELAY_MS = 200;
 const SLOW_TURN_MS = 30_000;
 const TRICKLE_GAP_MS = 300;

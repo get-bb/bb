@@ -176,6 +176,57 @@ export function createPiBridge(
     return tracked;
   }
 
+  async function recover(
+    threadId: string,
+    clientRequestId: string | null,
+  ): Promise<boolean> {
+    if (!harnesses.exists(threadId)) {
+      return false;
+    }
+    const thread = await harnesses.open(threadId, null);
+    const { conversation, harness } = thread;
+    const record =
+      clientRequestId === null
+        ? (await harness.inspect(PI_CONTEXT)).submissions.findLast(
+            (submission) =>
+              submission.conversationId === conversation.id &&
+              submission.type === "input",
+          )
+        : await conversation.commit(
+            (tx) => tx.submissionByRequest(conversation.id, clientRequestId),
+            PI_CONTEXT,
+          );
+    if (
+      record === undefined ||
+      record.type !== "input" ||
+      record.entry === undefined
+    ) {
+      return false;
+    }
+    const submission = await harness.submission(record.id, PI_CONTEXT);
+    if (submission === undefined) {
+      return false;
+    }
+    const agent = await conversation.agent(PI_CONTEXT);
+    track(
+      threadId,
+      thread,
+      {
+        submission,
+        translator: new RunTranslator({
+          clientRequestId: record.requestId ?? clientRequestId,
+          contextWindow:
+            agent.model === undefined ? null : contextWindowFor(agent.model),
+          presenterFor,
+          startEntryId: record.entry,
+        }),
+      },
+      record.entry,
+    );
+    harness.resume();
+    return true;
+  }
+
   return {
     async threadStart(params) {
       await harnesses.open(params.threadId, modelRefFor(params.options.model));
@@ -225,6 +276,23 @@ export function createPiBridge(
         },
         record.entry,
       );
+    },
+
+    async recoverThreads(params) {
+      const inFlight: string[] = [];
+      for (const candidate of params.threads) {
+        try {
+          if (await recover(candidate.threadId, candidate.clientRequestId)) {
+            inFlight.push(candidate.threadId);
+          }
+        } catch (error) {
+          args.log(
+            `thread ${candidate.threadId} could not be recovered`,
+            error,
+          );
+        }
+      }
+      return { inFlight };
     },
 
     async threadStop(params) {

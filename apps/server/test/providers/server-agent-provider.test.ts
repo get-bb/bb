@@ -1,4 +1,5 @@
-import { dirname, resolve } from "node:path";
+import { rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { environments, hosts } from "@bb/db";
@@ -39,6 +40,13 @@ async function installServerAgent(harness: TestAppHarness): Promise<void> {
   const registration = harness.deps.providerRegistry.get(PROVIDER_ID);
   expect(registration?.placement).toBe("server");
   expect(registration?.serverBridge).not.toBeNull();
+}
+
+async function bridgeProblems(harness: TestAppHarness): Promise<string[]> {
+  const lines =
+    (await harness.pluginService.readLogTail("provider-pi-durable", 1_000)) ??
+    [];
+  return lines.filter((line) => line.includes("server bridge"));
 }
 
 function itemRows(rows: StoredRow[], itemType: string): StoredRow[] {
@@ -213,4 +221,237 @@ describe("the server agent: a pi-durable harness as a server-placed provider", (
     await waitForTimeline(harness, thread.id, "echo: once more", SLOW);
     await waitForStatus(harness, thread.id, "idle", SLOW);
   }, 60_000);
+});
+
+type RestartKind = "a clean stop" | "a crash";
+
+interface FlightCase {
+  during: string;
+  prompt: string;
+  inFlight: (rows: StoredRow[]) => boolean;
+  finalText: string;
+}
+
+const LONG_WORDS = 240;
+
+function longReply(words: number): string {
+  const lines: string[] = [];
+  for (let at = 0; at < words; at += 10) {
+    lines.push(
+      Array.from(
+        { length: Math.min(10, words - at) },
+        (_, index) => `word${at + index + 1}`,
+      ).join(" "),
+    );
+  }
+  return `${lines.join("\n")}\nend of the long reply`;
+}
+
+const FLIGHT_CASES: FlightCase[] = [
+  {
+    during: "a sleeping tool",
+    prompt: '/tool wait {"seconds":4}',
+    inFlight: (rows) =>
+      rows.some(
+        (row) =>
+          row.type === "item/toolCall/progress" &&
+          row.data.message === "waited 1s of 4s",
+      ),
+    finalText: "The tool returned:\n\nWaited 4 seconds.",
+  },
+  {
+    during: "streaming text",
+    prompt: `/long ${LONG_WORDS}`,
+    inFlight: (rows) =>
+      rows
+        .filter((row) => row.type === "item/agentMessage/delta")
+        .map((row) => String(row.data.delta))
+        .join("")
+        .includes("word31 "),
+    finalText: longReply(LONG_WORDS),
+  },
+];
+
+function setCrashOnClose(crash: boolean): void {
+  (globalThis as Record<string, unknown>).__bbPiDurableCrashOnClose = crash;
+}
+
+function itemEventCounts(
+  rows: StoredRow[],
+): Map<string, { started: number; completed: number }> {
+  const counts = new Map<string, { started: number; completed: number }>();
+  for (const row of rows) {
+    if (row.type !== "item/started" && row.type !== "item/completed") {
+      continue;
+    }
+    const id = String((row.data.item as { id?: string }).id);
+    const count = counts.get(id) ?? { started: 0, completed: 0 };
+    if (row.type === "item/started") {
+      count.started += 1;
+    } else {
+      count.completed += 1;
+    }
+    counts.set(id, count);
+  }
+  return counts;
+}
+
+describe("the server agent across a server restart", () => {
+  let harness: TestAppHarness;
+
+  beforeEach(async () => {
+    setCrashOnClose(false);
+    harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+    await installServerAgent(harness);
+  }, 60_000);
+
+  afterEach(async () => {
+    setCrashOnClose(false);
+    await harness.cleanup();
+    expect(harness.db.select().from(hosts).all()).toEqual([]);
+    expect(harness.db.select().from(environments).all()).toEqual([]);
+  });
+
+  async function restart(kind: RestartKind): Promise<void> {
+    setCrashOnClose(kind === "a crash");
+    await harness.shutdown();
+    setCrashOnClose(false);
+    const first = harness;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: first.config.dataDir, db: first.db },
+    });
+    expect(harness.deps.providerRegistry.get(PROVIDER_ID)).toBeNull();
+    await harness.pluginService.reload();
+    expect(harness.deps.providerRegistry.get(PROVIDER_ID)?.placement).toBe(
+      "server",
+    );
+  }
+
+  for (const kind of ["a clean stop", "a crash"] satisfies RestartKind[]) {
+    for (const flight of FLIGHT_CASES) {
+      it(`B2: a turn in flight during ${flight.during} carries on after ${kind} and finishes`, async () => {
+        const thread = await createThread(harness, flight.prompt);
+        await waitFor(
+          "the turn to be in flight",
+          () => flight.inFlight(storedRows(harness, thread.id)),
+          SLOW,
+        );
+        const before = storedRows(harness, thread.id);
+        expect(before.map((row) => row.type)).not.toContain("turn/completed");
+        expect(await getThread(harness, thread.id)).toMatchObject({
+          status: "active",
+        });
+
+        await restart(kind);
+
+        expect(await getThread(harness, thread.id)).toMatchObject({
+          environmentId: null,
+          status: "active",
+        });
+        await waitForStatus(harness, thread.id, "idle", 40_000);
+
+        const rows = storedRows(harness, thread.id);
+        const types = rows.map((row) => row.type);
+        expect(rows.length).toBeGreaterThan(before.length);
+        expect(types.filter((type) => type === "turn/started")).toHaveLength(1);
+        expect(
+          types.filter((type) => type === "turn/input/accepted"),
+        ).toHaveLength(1);
+        expect(
+          types.filter((type) => type === "client/turn/requested"),
+        ).toHaveLength(1);
+        expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+        expect(types.indexOf("turn/completed")).toBeGreaterThanOrEqual(
+          before.length,
+        );
+        expect(types).not.toContain("system/thread/interrupted");
+        expect(types).not.toContain("system/error");
+
+        const counts = itemEventCounts(rows);
+        expect(counts.size).toBeGreaterThan(0);
+        for (const [itemId, count] of counts) {
+          expect({ itemId, ...count }).toEqual({
+            itemId,
+            started: 1,
+            completed: 1,
+          });
+        }
+        const messages = completedItems(rows, "agentMessage");
+        for (const message of messages) {
+          expect(streamedText(rows, String(message.id))).toBe(message.text);
+        }
+        expect(messages.at(-1)?.text).toBe(flight.finalText);
+        const progress = rows
+          .filter((row) => row.type === "item/toolCall/progress")
+          .map((row) => String(row.data.message));
+        expect(new Set(progress).size).toBe(progress.length);
+
+        const timeline = await timelineText(harness, thread.id);
+        expect(timeline).toContain(
+          JSON.stringify(flight.finalText).slice(1, -1),
+        );
+        expect(timeline.toLowerCase()).not.toContain("daemon");
+        expect(JSON.stringify(rows).toLowerCase()).not.toContain("daemon");
+
+        expect(await bridgeProblems(harness)).toEqual([]);
+
+        await send(harness, thread.id, "after the restart");
+        await waitForTimeline(
+          harness,
+          thread.id,
+          "echo: after the restart",
+          SLOW,
+        );
+        await waitForStatus(harness, thread.id, "idle", SLOW);
+        expect(completedTurns(harness, thread.id)).toEqual([
+          "completed",
+          "completed",
+        ]);
+      }, 90_000);
+    }
+  }
+
+  it("B2: work the bridge no longer has ends as interrupted by the restart, with no word of a daemon", async () => {
+    const thread = await createThread(harness, '/tool wait {"seconds":30}');
+    await waitFor(
+      "the tool to be running",
+      () =>
+        storedRows(harness, thread.id).some(
+          (row) => row.type === "item/toolCall/progress",
+        ),
+      SLOW,
+    );
+    setCrashOnClose(true);
+    await harness.shutdown();
+    const storage = join(
+      harness.config.dataDir,
+      "plugins",
+      "provider-pi-durable",
+      "files",
+      "threads",
+    );
+    for (const suffix of ["", "-wal", "-shm"]) {
+      await rm(join(storage, `${thread.id}.sqlite${suffix}`), {
+        force: true,
+      });
+    }
+    await restart("a clean stop");
+
+    await waitForStatus(harness, thread.id, "error", SLOW);
+    expect(completedTurns(harness, thread.id)).toEqual(["interrupted"]);
+    const rows = storedRows(harness, thread.id);
+    expect(
+      rows.find((row) => row.type === "system/thread/interrupted")?.data,
+    ).toMatchObject({ reason: "server-restarted" });
+    expect(rows.find((row) => row.type === "system/error")?.data).toMatchObject(
+      {
+        message: "Thread interrupted because the bb server restarted",
+      },
+    );
+    const timeline = await timelineText(harness, thread.id);
+    expect(timeline).toContain("bb server restarted");
+    expect(timeline.toLowerCase()).not.toContain("daemon");
+    expect(JSON.stringify(rows).toLowerCase()).not.toContain("daemon");
+  }, 90_000);
 });

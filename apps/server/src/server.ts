@@ -171,7 +171,7 @@ import {
 import { createDefaultServerMoveEnvironment } from "./services/server-move/environment.js";
 import { readServerMoveHealth } from "./services/server-move/health.js";
 import { createServerBridgeRuntime } from "./services/providers/server-bridge-runtime.js";
-import { reconcileServerPlacedThreads } from "./services/threads/server-placed-thread.js";
+import { recoverServerPlacedThreads } from "./services/threads/server-placed-thread.js";
 import type { RestoredServerMoveRun } from "./services/server-move/reconcile.js";
 import {
   serverMoveFreezeMiddleware,
@@ -824,7 +824,7 @@ export function createApp(
     serverBridges: {
       create: (args) => createServerBridgeRuntime(deps, args),
       registered: (providerId) => {
-        void reconcileServerPlacedThreads(deps, providerId).catch(
+        void recoverServerPlacedThreads(deps, providerId).catch(
           (error: unknown) => {
             deps.logger.error(
               { err: error, providerId },

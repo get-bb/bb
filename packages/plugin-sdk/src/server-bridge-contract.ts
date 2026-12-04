@@ -56,6 +56,23 @@ export interface PluginServerBridgeThreadStopParams {
   activeTurnId: string | null;
 }
 
+/** One thread core held as working when the bridge registered. */
+export interface PluginServerBridgeRecoverableThread {
+  threadId: string;
+  providerThreadId: string;
+  /** The message core was waiting on an answer to, when it knows one. */
+  clientRequestId: ClientTurnRequestId | null;
+}
+
+export interface PluginServerBridgeRecoverThreadsParams {
+  threads: PluginServerBridgeRecoverableThread[];
+}
+
+export interface PluginServerBridgeRecoverThreadsResult {
+  /** The threads whose work the bridge still has and will carry to its end. */
+  inFlight: string[];
+}
+
 export interface PluginServerBridgeThreadIdentity {
   providerThreadId: string;
 }
@@ -115,6 +132,23 @@ export interface PluginServerBridge {
   threadStop(
     params: PluginServerBridgeThreadStopParams,
   ): Promise<{ providerCheckpointId?: string }>;
+  /**
+   * Called once when the bridge registers, with the threads core still holds
+   * as working from before the server restarted. A bridge that keeps its work
+   * durable carries each one on and names it in `inFlight`; core ends the rest
+   * as interrupted by the restart. A bridge without this call has nothing to
+   * recover.
+   *
+   * For a thread in `inFlight` the bridge emits the open turn again from its
+   * start, through its end, with the `providerItemId`s it used before the
+   * restart. Core keeps the turn and item ids it already stored and drops
+   * whatever part of that it already has, so the bridge needs no record of
+   * how far its output got. `providerItemId`s must therefore be unique in a
+   * thread and the same after a restart.
+   */
+  recoverThreads?(
+    params: PluginServerBridgeRecoverThreadsParams,
+  ): Promise<PluginServerBridgeRecoverThreadsResult>;
   /** Called when the provider's registration is replaced or removed. */
   dispose?(): void | Promise<void>;
 }

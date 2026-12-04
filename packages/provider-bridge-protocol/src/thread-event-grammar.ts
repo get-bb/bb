@@ -49,6 +49,27 @@ export class ThreadEventGrammar {
     this.#byThreadId.delete(threadId);
   }
 
+  adoptOpenTurn(
+    threadId: string,
+    turn: {
+      turnId: string;
+      openItemIds: Iterable<string>;
+      settledItemIds: Iterable<string>;
+    },
+  ): void {
+    const state = this.#stateFor(threadId);
+    state.completedTurnIds.delete(turn.turnId);
+    state.startedTurnIds.add(turn.turnId);
+    for (const itemId of turn.settledItemIds) {
+      state.openItemIds.delete(itemId);
+      state.settledItemIds.add(itemId);
+    }
+    for (const itemId of turn.openItemIds) {
+      state.settledItemIds.delete(itemId);
+      state.openItemIds.add(itemId);
+    }
+  }
+
   observe(event: ThreadEvent): ThreadEventGrammarResult {
     const state = this.#stateFor(event.threadId);
     switch (event.type) {

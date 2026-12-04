@@ -1,7 +1,15 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { getLastStoredProviderThreadId, getThread } from "@bb/db";
 import {
+  findLastRootStoredTurnStarted,
+  findLatestUnresolvedClientTurnRequestIdAfterSequence,
+  getLastStoredProviderThreadId,
+  getThread,
+  hasStoredTurnCompleted,
+  listStoredEventRows,
+} from "@bb/db";
+import {
+  clientTurnRequestIdSchema,
   getThreadEventScopeTurnId,
   normalizeProviderThreadNameEvent,
   threadEventSchema,
@@ -34,6 +42,10 @@ import {
   runThreadPluginToolCall,
   unsupportedToolCallResponse,
 } from "../plugins/thread-tool-call.js";
+import {
+  createReplayLedger,
+  type ReplayLedger,
+} from "./server-bridge-replay.js";
 
 export const SERVER_PLACEMENT_HOST_ID = "bb-server";
 
@@ -56,6 +68,7 @@ export interface ServerBridgeRuntime {
   readonly providerId: string;
   dispose(): Promise<void>;
   hasSession(threadId: string): boolean;
+  recoverThreads(threadIds: readonly string[]): Promise<Set<string>>;
   resolveInteraction(args: {
     providerRequestId: string;
     resolution: PendingInteractionResolution;
@@ -102,12 +115,18 @@ export function createServerBridgeRuntime(
   const activeTurnIds = new Map<string, string>();
   const interactionWaiters = new Map<string, PendingInteractionWaiter>();
   const toolCallAborts = new Map<string, Set<AbortController>>();
+  const ledgers = new Map<string, ReplayLedger>();
   const grammar = new ThreadEventGrammar();
   let disposed = false;
   let intake: Promise<void> = Promise.resolve();
 
   const assembler = createDeltaAssembler({
     providerId,
+    stableItemId: (threadId, providerItemId) =>
+      `sp-${createHash("sha256")
+        .update(`${threadId}\0${providerItemId}`)
+        .digest("hex")
+        .slice(0, 24)}`,
     onDeferredEvents: (threadId, events) => {
       acceptEvents(threadId, events);
     },
@@ -182,7 +201,17 @@ export function createServerBridgeRuntime(
     }
     const accepted: ThreadEvent[] = [];
     for (const assembled of events) {
-      const stamped = stamp(assembled, threadId, session.providerThreadId);
+      const ledger = ledgers.get(threadId);
+      const stamped =
+        ledger === undefined
+          ? stamp(assembled, threadId, session.providerThreadId)
+          : ledger.admit(stamp(assembled, threadId, session.providerThreadId));
+      if (ledger?.finished === true) {
+        ledgers.delete(threadId);
+      }
+      if (stamped === null) {
+        continue;
+      }
       const verdict = grammar.observe(stamped);
       if (verdict.kind === "violation") {
         args.reportProblem(
@@ -367,6 +396,34 @@ export function createServerBridgeRuntime(
       assembler.assemble({ threadId, deltas: [{ kind: "session.reset" }] }),
     );
     grammar.clearThread(threadId);
+    ledgers.delete(threadId);
+  }
+
+  function adoptStoredOpenTurn(threadId: string): ReplayLedger | null {
+    const started = findLastRootStoredTurnStarted(deps.db, { threadId });
+    if (
+      started === null ||
+      hasStoredTurnCompleted(deps.db, { threadId, turnId: started.turnId })
+    ) {
+      return null;
+    }
+    const ledger = createReplayLedger({
+      turnId: started.turnId,
+      rows: listStoredEventRows(deps.db, {
+        threadId,
+        afterSequence: started.sequence - 1,
+      }).filter((row) => row.turnId === started.turnId),
+    });
+    const itemIds = ledger.itemIds();
+    assembler.adoptOpenTurn(threadId, started.turnId);
+    grammar.adoptOpenTurn(threadId, {
+      turnId: started.turnId,
+      openItemIds: itemIds.open,
+      settledItemIds: itemIds.settled,
+    });
+    activeTurnIds.set(threadId, started.turnId);
+    ledgers.set(threadId, ledger);
+    return ledger;
   }
 
   function announceIdentity(threadId: string, providerThreadId: string): void {
@@ -392,6 +449,71 @@ export function createServerBridgeRuntime(
 
     whenEventsStored() {
       return intake;
+    },
+
+    async recoverThreads(threadIds) {
+      const recover = bridge.recoverThreads?.bind(bridge);
+      if (recover === undefined) {
+        return new Set();
+      }
+      const candidates = new Map<
+        string,
+        { providerThreadId: string; clientRequestId: string | null }
+      >();
+      for (const threadId of threadIds) {
+        const session = ownedThreadSession(threadId);
+        if (session === null || session.attached) {
+          continue;
+        }
+        resetAssembly(threadId);
+        const ledger = adoptStoredOpenTurn(threadId);
+        candidates.set(threadId, {
+          providerThreadId: session.providerThreadId,
+          clientRequestId:
+            ledger?.clientRequestIds.at(-1) ??
+            findLatestUnresolvedClientTurnRequestIdAfterSequence(deps.db, {
+              afterSequence: 0,
+              threadId,
+            }),
+        });
+      }
+      if (candidates.size === 0) {
+        return new Set();
+      }
+      let inFlight: Set<string>;
+      try {
+        const result = await recover({
+          threads: [...candidates].map(([threadId, candidate]) => ({
+            threadId,
+            providerThreadId: candidate.providerThreadId,
+            clientRequestId:
+              candidate.clientRequestId === null
+                ? null
+                : clientTurnRequestIdSchema.parse(candidate.clientRequestId),
+          })),
+        });
+        inFlight = new Set(
+          result.inFlight.filter((threadId) => candidates.has(threadId)),
+        );
+      } catch (error) {
+        args.reportProblem(
+          `could not recover threads after a restart: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        inFlight = new Set();
+      }
+      for (const [threadId, candidate] of candidates) {
+        if (inFlight.has(threadId)) {
+          sessions.set(threadId, {
+            attached: true,
+            providerThreadId: candidate.providerThreadId,
+          });
+          continue;
+        }
+        resetAssembly(threadId);
+        activeTurnIds.delete(threadId);
+      }
+      await intake;
+      return inFlight;
     },
 
     async submitTurn(turn) {

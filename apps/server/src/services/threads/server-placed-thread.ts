@@ -279,7 +279,7 @@ export async function stopServerPlacedThread(
   });
 }
 
-export async function reconcileServerPlacedThreads(
+export async function recoverServerPlacedThreads(
   deps: ServerPlacedDeps,
   providerId: string,
 ): Promise<void> {
@@ -289,29 +289,29 @@ export async function reconcileServerPlacedThreads(
       hostId: SERVER_PLACEMENT_HOST_ID,
     }),
   );
-  const threadIds = new Set([
-    ...listNonDeletedThreadIdsForProviderInStatuses(deps.db, {
-      providerId,
-      statuses: ["active", "starting", "stopping"],
-    }),
-    ...[...requested].filter(
-      (threadId) => getThread(deps.db, threadId)?.providerId === providerId,
-    ),
-  ]);
-  const now = Date.now();
+  const threadIds = [
+    ...new Set([
+      ...listNonDeletedThreadIdsForProviderInStatuses(deps.db, {
+        providerId,
+        statuses: ["active", "starting", "stopping"],
+      }),
+      ...[...requested].filter(
+        (threadId) => getThread(deps.db, threadId)?.providerId === providerId,
+      ),
+    ]),
+  ].filter((threadId) => bridge?.hasSession(threadId) !== true);
+  const inFlight =
+    bridge === null
+      ? new Set<string>()
+      : await bridge.recoverThreads(threadIds);
   for (const threadId of threadIds) {
-    if (bridge?.hasSession(threadId) === true) {
+    if (!inFlight.has(threadId)) {
+      await runThreadLifecycle(deps, threadId, { type: "server-work.lost" });
       continue;
     }
-    await runThreadLifecycle(deps, threadId, { type: "server.restarted" });
-    await runThreadLifecycle(deps, threadId, {
-      type: "daemon.reported",
-      commandsPending: false,
-      eventsPending: false,
-      now,
-      revivalBlocked: false,
-      running: false,
-      sameInstance: false,
-    });
+    const thread = getThread(deps.db, threadId);
+    if (thread?.status === "stopping") {
+      await stopServerPlacedThread(deps, thread);
+    }
   }
 }
