@@ -830,8 +830,10 @@ describe("parseStandaloneComposerSlashCommand", () => {
     expect(parseStandaloneComposerSlashCommand(" /plan ")).toBe("plan");
   });
 
-  it("parses standalone /default command", () => {
-    expect(parseStandaloneComposerSlashCommand("/default")).toBe("default");
+  it("parses standalone /build command, named as the mode switch names the mode", () => {
+    expect(parseStandaloneComposerSlashCommand("/build")).toBe("default");
+    expect(parseStandaloneComposerSlashCommand(" /Build ")).toBe("default");
+    expect(parseStandaloneComposerSlashCommand("/default")).toBeNull();
   });
 
   it("ignores slash commands with extra message text", () => {
