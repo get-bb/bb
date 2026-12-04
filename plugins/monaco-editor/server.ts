@@ -52,7 +52,7 @@ export const rpcContract = defineRpcContract({
     ]),
   },
   tree: {
-    input: z.object({ source: sourceSchema }).strict(),
+    input: fileSchema,
     output: z.object({
       root: z.string(),
       entries: z.array(
@@ -260,8 +260,8 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
 
-    async tree({ source }) {
-      const target = await resolveTarget(source, ".");
+    async tree({ path: filePath, source }) {
+      const target = await resolveTarget(source, filePath);
       const result = await bb.sdk.files.listPaths({
         path: target.rootPath,
         includeFiles: true,

@@ -37,3 +37,39 @@ it("reads an absolute host file with an explicit host and no environment", async
     await harness.lifecycle.dispose();
   }
 });
+
+it("lists an explicit host file's folder on that host", async () => {
+  const source = {
+    kind: "host",
+    environmentId: null,
+    projectId: null,
+    threadId: null,
+    experimental_hostId: "editor-test-host",
+  };
+  const listPaths = vi.fn(() => ({
+    paths: [{ path: "example.ts", kind: "file" }],
+    truncated: false,
+  }));
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "monaco-editor",
+    sdk: { files: { listPaths } },
+  });
+  try {
+    await plugin(bb);
+    await expect(
+      harness.callRpc("tree", { path: "/fixture/project/example.ts", source }),
+    ).resolves.toEqual({
+      root: "/fixture/project",
+      entries: [{ path: "example.ts", kind: "file" }],
+      truncated: false,
+    });
+    expect(listPaths).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        hostId: "editor-test-host",
+        path: "/fixture/project",
+      }),
+    );
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
