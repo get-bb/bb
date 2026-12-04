@@ -75,6 +75,7 @@ export interface MachineToolsArgs {
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
   callerEnded?(callId: string): boolean;
   attachments?: ConversationAttachments;
+  threadOf?(conversationId: ConversationId): Promise<string | undefined>;
 }
 
 export interface MachineTools {
@@ -520,7 +521,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   const list = defineTool<typeof listParameters>({
     name: "machines",
     description:
-      "List the machines this agent can reach: name, id, whether each is online, and where its home directory is. Call it before the first use of bash, read, write or edit.",
+      "List the machines this agent can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. Call it before the first use of bash, read, write or edit.",
     parameters: listParameters,
     replay: "safe",
     structuredOutputSchema: obj({
@@ -532,11 +533,13 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           access: str(),
           platform: nullable(str()),
           homeDirectory: nullable(str()),
+          madeByThisThread: bool(),
         }),
       ),
     }),
-    execute: async (_input, _api, context) => {
+    execute: async (_input, api, context) => {
       const found = await machines.list();
+      const ownThreadId = await args.threadOf?.(api.conversationId);
       const described = await Promise.all(
         found.map(async (machine: Machine) => {
           const about = machine.online
@@ -559,6 +562,9 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
             access: describeAccess(machine),
             platform: about?.platform ?? null,
             homeDirectory: about?.homeDirectory ?? null,
+            madeByThisThread:
+              ownThreadId !== undefined &&
+              machine.ownerThreadId === ownThreadId,
           };
         }),
       );
@@ -569,7 +575,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
             : described
                 .map(
                   (machine) =>
-                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}`,
+                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}${machine.madeByThisThread ? ", made by this thread" : ""}`,
                 )
                 .join("\n"),
         ),

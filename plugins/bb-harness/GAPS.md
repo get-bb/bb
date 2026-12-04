@@ -50,12 +50,15 @@ Agreed as later work, in rough order of value.
 - **Attaching an environment to a thread.** A server thread has no diff, terminal or files
   view, and no commit, push or pull request tied to it. The environment calls are reachable
   through the `bb` tool, but nothing binds an environment to the thread.
-- **Machines beyond listing.** A script can start a machine from a machine provider with
-  `hosts.experimental_create`; the `bb` tool records the calling thread as its owner, bb removes
-  it when the thread is archived or deleted, and `hosts.list({ ownerThreadId })` tells the
-  thread which it made (`bb-harness-thread-environments.test.ts`, with a stand-in provider).
-  Not done: a first run against a real provider, the agent being told about its machines each
-  turn, a cap per thread, asking for a machine, previewing a port.
+- **Machines and environments of its own.** A script can start a machine
+  (`hosts.experimental_create`) and make an environment of a project on a machine
+  (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool
+  makes the calling thread their owner, bb removes them after the thread is archived or
+  deleted as it does for a thread's own environment, the `machines` tool marks the ones the
+  thread made, and each turn's instructions list them
+  (`bb-harness-thread-environments.test.ts`, with a stand-in machine provider). Not done: a
+  first run against a real machine provider, binding one of these environments to the thread
+  (the item above), showing them in the app, asking for a machine, previewing a port.
 - **Timers and schedules.** None, and a timer waking a thread after a restart is unproven.
 - **A to-do list** the person can see.
 - **Approvals.** Full access only. `bash`, `write` and `edit` are refused on a machine capped

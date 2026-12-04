@@ -5,6 +5,7 @@ export interface MachineRecord {
   name: string;
   status: string;
   maxPermissionMode: PermissionMode;
+  ownerThreadId?: string | null;
 }
 
 export interface Machine {
@@ -12,6 +13,7 @@ export interface Machine {
   name: string;
   online: boolean;
   permissionCeiling: PermissionMode;
+  ownerThreadId: string | null;
 }
 
 export interface Machines {
@@ -54,6 +56,7 @@ export function createMachines(
       name: record.name,
       online: record.status === "connected",
       permissionCeiling: record.maxPermissionMode,
+      ownerThreadId: record.ownerThreadId ?? null,
     }));
   }
 

@@ -19,6 +19,7 @@ const QUEUED_RESPONSES = 16;
 interface ScriptMessage {
   role: string;
   content: unknown;
+  sections?: Record<string, string | null>;
 }
 
 interface ScriptContext {
@@ -76,6 +77,18 @@ function contentOf(context: ScriptContext): string {
   return `content: ${JSON.stringify(users)}`;
 }
 
+function instructionsOf(context: ScriptContext): string {
+  return context.messages
+    .filter((message) => message.role === "system")
+    .flatMap((message) => [
+      messageText(message.content, "\n"),
+      ...Object.values(message.sections ?? {}).filter(
+        (section) => section !== null,
+      ),
+    ])
+    .join("\n");
+}
+
 function toolLines(text: string): ToolLine[] {
   const lines: ToolLine[] = [];
   for (const line of text.split("\n")) {
@@ -120,6 +133,14 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   }
   if (/^\/content\b/mu.test(said)) {
     return fauxAssistantMessage(contentOf(context));
+  }
+  const about = /^\/instructions\s+(.+)$/mu.exec(said);
+  if (about?.[1] !== undefined) {
+    const wanted = about[1].trim();
+    const part = instructionsOf(context)
+      .split("\n\n")
+      .find((paragraph) => paragraph.includes(wanted));
+    return fauxAssistantMessage(`instructions: ${part ?? "(nothing)"}`);
   }
   if (tools.length > 0) {
     return fauxAssistantMessage(

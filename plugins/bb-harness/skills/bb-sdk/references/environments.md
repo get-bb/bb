@@ -63,15 +63,32 @@ Create an environment before any thread exists; setup runs as for a thread. Expe
 {
   hold: "user";
   hostId?: string;
+  machine?: {
+    hostId: string;
+    type: "existing";
+  } | {
+    inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+    machineProviderId: string;
+    type: "new";
+  };
   name?: string;
   projectId: string;
   provider?: {
     id: string;
     inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
   };
+  wait?: boolean;
 } | {
   hold: "plugin";
   hostId?: string;
+  machine?: {
+    hostId: string;
+    type: "existing";
+  } | {
+    inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+    machineProviderId: string;
+    type: "new";
+  };
   name?: string;
   pluginId: string;
   projectId: string;
@@ -79,6 +96,26 @@ Create an environment before any thread exists; setup runs as for a thread. Expe
     id: string;
     inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
   };
+  wait?: boolean;
+} | {
+  hold: "thread";
+  hostId?: string;
+  machine?: {
+    hostId: string;
+    type: "existing";
+  } | {
+    inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+    machineProviderId: string;
+    type: "new";
+  };
+  name?: string;
+  projectId: string;
+  provider?: {
+    id: string;
+    inputs?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+  };
+  threadId: string;
+  wait?: boolean;
 }
 ```
 
