@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, test } from "vitest";
 import { appArchive } from "./archives.ts";
@@ -651,5 +652,52 @@ describe("removing and deleting data", () => {
       repo(platform, "jot"),
     ]);
     expect(cloned.output).toContain("remote: There is no app jot here");
+  });
+});
+
+describe("the guide", () => {
+  test("its commands, as the box serves it, deploy the starter and clone it back", async () => {
+    const { platform, workspace, owner, git } = await start();
+    const served = await fetch(
+      `${platform.url}/api/w/${workspace}/raw/box/guide.md`,
+      { headers: { authorization: `Bearer ${owner}` } },
+    );
+    const guide = await served.text();
+    const blocks = [
+      .../## Deploying\n([\s\S]*?)\n## /
+        .exec(guide)![1]!
+        .matchAll(/```sh\n([\s\S]*?)```/g),
+    ].map((match) => match[1]!);
+    // The first block, then the flag that gives git the token, as outside Do Code.
+    const first = blocks[0]!
+      .split("\n")
+      .filter((line) => !line.startsWith("git push"));
+    const flagged = blocks.find(
+      (block) => block.includes("push") && block.includes("extraHeader"),
+    )!;
+    const cloning = blocks.find((block) => block.includes(" clone "))!;
+    const work = tempDir("guide-work");
+    mkdirSync(join(work, "my-app"));
+    execFileSync("tar", ["-xzf", checkoutStarter, "-C", join(work, "my-app")]);
+    const pushed = spawnSync(
+      "bash",
+      ["-ec", `${first.join("\n")}\n${flagged}`],
+      {
+        cwd: work,
+        env: { ...git.env, BB_BOX_TOKEN: owner },
+        encoding: "utf8",
+      },
+    );
+    expect(pushed.stderr).toContain("remote: Notes version 1 is live.");
+    expect(pushed.status).toBe(0);
+    const clone = tempDir("guide-clone");
+    execFileSync("bash", ["-ec", cloning], {
+      cwd: clone,
+      env: { ...git.env, BB_BOX_TOKEN: owner },
+      stdio: "ignore",
+    });
+    expect(readFileSync(join(clone, "notes", "app.json"), "utf8")).toBe(
+      readFileSync(join(work, "my-app", "app.json"), "utf8"),
+    );
   });
 });

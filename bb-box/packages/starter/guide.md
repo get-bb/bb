@@ -11,7 +11,7 @@ platform leaves such a line out of the guide it serves, and test/guide.test.ts l
 An app on a bb box is a folder: a manifest, an API, a backend that serves the API, and a page
 the shell shows in a frame. Everyone in the workspace can open it from the rail; the box signs
 them in and checks every call before it reaches your code. Start from the starter, change it,
-pack it, and hand it to the box. Only the workspace's owner can install an app.
+and push it to the box with git. Only the workspace's owner can install an app.
 
 ## The shape of an app
 
@@ -145,40 +145,57 @@ member's permissions.
 
 ## Deploying
 
-Pack the folder's contents, with `app.json` at the top of the archive, and send it to the box:
+Push the folder to the app's git repository on the box, on the branch `main`. The address is the
+app's `id`; the first push makes the repository:
 
 ```sh
-tar -czf my-app.tgz -C my-app .
-curl -sS -X POST --data-binary @my-app.tgz \
-  -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: application/gzip" \
-  "{{BOX_URL}}/api/w/{{WORKSPACE}}/raw/box/install"
+cd my-app
+git init -q && git add -A && git commit -q -m "Notes"
+git push "{{BOX_URL}}/git/notes.git" HEAD:main
 ```
 
 {{TODO: the variables a command in Do Code is given (BB_BOX_URL, BB_BOX_WORKSPACE, BB_BOX_TOKEN), and which threads have them}}
 
-The answer is JSON:
+In a Do Code thread, git is given the token by itself. Anywhere else, give it with the one flag
+(or type the token as the password when git asks, with any user name):
 
-- `200` `{ "app": "notes", "version": 2, "message": "Notes version 2 is live." }`: installed and
-  live. Open it and call it (below). With the same files as the live version, the message says
-  it is already live, and nothing changed.
-- `400` `InvalidInput`: the archive, `app.json`, `api.json`, or a check against the workspace
-  refused it, in one sentence naming the file (an API another app serves, an API in `uses` that
-  no installed app serves, a public operation another app uses that this version drops). Fix
-  that and send it again. Nothing changed.
-- `422` `NotLive`: the backend did not answer its health check in time, or exited. The version
-  before is live again (if there was one), and what the backend printed follows "It printed:".
-  Run it yourself as in "Check that it starts", fix it, and send it again.
-- `408` `TimedOut`: nothing more of the archive arrived for 30 seconds. Nothing was installed;
-  send it again.
-- `403` `Forbidden`: only the workspace's owner installs apps. Ask the owner.
+```sh
+git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push "{{BOX_URL}}/git/notes.git" HEAD:main
+```
 
-Each refusal is `{ "error": { "name": ..., "message": ... } }`, the message a sentence to show.
+The box installs the pushed commit, and accepts the push only once that version is live. The
+answer is in the push's output, on the lines that begin `remote:`:
 
-There is no limit of size: the box unpacks the archive as it arrives, and cuts it off only once
-nothing more has arrived for 30 seconds. It holds only files and folders: links, absolute paths
-and `..` are refused.
+- `remote: Notes version 2 is live.`, and the push is accepted: `main` on the box is that commit.
+  Open it and call it (below). With the same files as the live version, it says it is already
+  live, and nothing changed.
+- Anything else, with `! [remote rejected] HEAD -> main (pre-receive hook declined)`: nothing
+  changed, and the lines before say why in a sentence. One that names a file is the manifest, the
+  catalog, or a check against the workspace (an API another app serves, an API in `uses` that no
+  installed app serves, a public operation another app uses that this version drops). One that
+  says the version "did not go live" means the backend did not answer its health check in time,
+  or exited: what it printed follows "It printed:", and the version before is live again. Run it
+  yourself as in "Check that it starts", fix it, commit, and push again.
+- `main moved since you fetched it`: someone else pushed meanwhile. `git pull --rebase`, then push.
+- `Only the owner has "Install and remove apps"`: only the workspace's owner deploys. Ask the owner.
 
-Each install of an app is a new version, numbered from 1, and never reused. The box stops the
+`id` in `app.json` must be the name in the address. Only `main` is installed: another branch or a
+tag is kept on the box, and nothing is installed from it. A forced push to `main` is a push like
+another. What is pushed is what runs: nothing is installed or built on the box, so a backend whose
+`package.json` names `dependencies` is refused unless its `node_modules` is pushed with it.
+
+To change an app someone else wrote, on any computer: clone it, change it, commit, push.
+
+```sh
+git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" clone "{{BOX_URL}}/git/notes.git"
+cd notes
+git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push origin HEAD:main
+```
+
+An app that was sent as a `.tgz`, or came with bb box, has no repository: a clone says so, and a
+push to its address installs what it pushes in its place.
+
+Each push or install of an app is a new version, numbered from 1, and never reused. The box stops the
 old backend, starts the new one in its place with the same data folder, and keeps it only once
 it answers its health check; if it does not in 30 seconds, it is stopped and the old version is
 started again. A call made in between is refused `502 BackendUnavailable`; try it again. The page is
@@ -188,8 +205,30 @@ The owner goes back to a version that is kept in Settings, on the Apps page, or 
 own API, `app.bb.box`: `apps.list` gives every app and its versions, and `apps.makeLive` with
 `{ "app": "notes", "version": 1 }` makes one live again (an older version that cannot read what a
 newer one wrote refuses to start, and the newer one stays live). Removing an app (`apps.remove`)
-also removes the apps that use its API, which the call must name; it keeps every app's data, so
-installing it again finds it.
+also removes the apps that use its API, which the call must name; it keeps every app's data and
+repository, so installing it again, or pushing to it, finds them. Going back does not move `main`.
+
+### Without git
+
+On a computer without git, pack the folder's contents, with `app.json` at the top of the archive,
+and send it to the box:
+
+```sh
+tar -czf my-app.tgz -C my-app .
+curl -sS -X POST --data-binary @my-app.tgz \
+  -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: application/gzip" \
+  "{{BOX_URL}}/api/w/{{WORKSPACE}}/raw/box/install"
+```
+
+The answer is JSON: `200` `{ "app": "notes", "version": 2, "message": "Notes version 2 is live." }`,
+or a refusal `{ "error": { "name": ..., "message": ... } }` with the same sentences as a push:
+`400` `InvalidInput` (the archive, a file, or a check against the workspace), `422` `NotLive`
+(the backend did not start; "It printed:"), `408` `TimedOut` (nothing more of the archive arrived
+for 30 seconds; send it again), `403` `Forbidden` (only the owner installs).
+
+There is no limit of size, on a push or an archive: the box reads either as it arrives, and cuts
+it off only once nothing more has arrived for 30 seconds. An app holds only files and folders:
+links, absolute paths and `..` are refused.
 
 ## Trying it
 
