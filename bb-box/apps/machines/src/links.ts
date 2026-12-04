@@ -98,7 +98,11 @@ export type Stopper = (
 export interface LinksShape {
   /** The link to a computer, made when first needed. */
   readonly core: (machineId: string) => LinkCore;
-  /** Connected, and every stop written down for it done (or given up on for now). */
+  /**
+   * Connected, its daemon has said hello over this connection (so what the list says of it, its
+   * jobs' folder and what it can do, is this daemon's), and every stop written down for it done
+   * (or given up on for now).
+   */
   readonly online: (machineId: string) => boolean;
   /** Resolves once the stops written down for it, as of now, are done or given up on for now. */
   readonly stopped: (machineId: string) => Promise<void>;
@@ -131,6 +135,8 @@ type Link = {
   socket: WebSocket | undefined;
   /** False from a connection's start until the stops written down for it are done. */
   ready: boolean;
+  /** Whether the daemon has said hello over this connection. */
+  said: boolean;
   /** The stops being done, one after another. */
   stops: Promise<void>;
 };
@@ -210,6 +216,7 @@ export class Links extends Context.Service<Links, LinksShape>()(
             core: undefined as never,
             socket: undefined,
             ready: false,
+            said: false,
             stops: Promise.resolve(),
           };
           (made as { core: LinkCore }).core = new LinkCore((frame) =>
@@ -433,10 +440,10 @@ export class Links extends Context.Service<Links, LinksShape>()(
         }
         link.socket = socket;
         link.ready = false;
+        link.said = false;
         // Which start of Machines this is: one that is not the start the daemon last heard
         // from has nobody for the commands and terminals it runs, and the daemon ends them.
         socket.send(JSON.stringify({ t: "host", boot }));
-        let said = false;
         // What was written down to stop comes before anything else is asked of it.
         const ready = runStops(machineId, link).then(() => {
           if (link.socket !== socket) return;
@@ -444,7 +451,7 @@ export class Links extends Context.Service<Links, LinksShape>()(
           tell(store, machineId);
           // Requests about jobs asked over the connection before are asked again over this one.
           link.core.onOnline((frame) => send(link, frame));
-          if (said)
+          if (link.said)
             for (const wake of helloWaiters.get(machineId) ?? []) wake();
         });
         let refused = 0;
@@ -466,7 +473,7 @@ export class Links extends Context.Service<Links, LinksShape>()(
                 text(info.home, 1000) ?? null,
                 machineId,
               );
-              said = true;
+              link.said = true;
               tell(store, machineId);
               void ready.then(() => {
                 if (link.socket !== socket) return;
@@ -498,6 +505,7 @@ export class Links extends Context.Service<Links, LinksShape>()(
           if (link.socket !== socket) return;
           link.socket = undefined;
           link.ready = false;
+          link.said = false;
           link.core.onOffline();
           tell(store, machineId);
         });
@@ -792,7 +800,7 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
         core: (machineId) => linkOf(machineId).core,
         online: (machineId) => {
           const link = links.get(machineId);
-          return link?.socket !== undefined && link.ready;
+          return link?.socket !== undefined && link.ready && link.said;
         },
         stopped: async (machineId) => {
           const link = links.get(machineId);
@@ -814,7 +822,7 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
         },
         whenOnline: (machineId, ms) => {
           const link = links.get(machineId);
-          if (link?.socket !== undefined && link.ready)
+          if (link?.socket !== undefined && link.ready && link.said)
             return Promise.resolve(true);
           return new Promise<boolean>((resolve) => {
             const all = helloWaiters.get(machineId) ?? new Set();
