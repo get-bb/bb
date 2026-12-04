@@ -1,7 +1,7 @@
 /**
  * A backend that asks the platform for tokens that act as its caller (POST /bb/token) and ends
  * them by label (POST /bb/token/revoke), as Do Code does for a thread; and says who it was told is
- * calling (tokens.test.ts). The everywhere fixture runs this same file from its own folder: the
+ * calling (tokens.test.ts), and what it may use (apis.test.ts). The everywhere fixture runs this same file from its own folder: the
  * catalog is the api.json of the folder the backend runs in.
  */
 import { readFileSync } from "node:fs";
@@ -83,6 +83,23 @@ serve(
           body: { error: { name: error.name, message: error.message } },
         };
       }
+    },
+    reset: () => ({ reset: true }),
+    // What the platform answers this backend at GET /api/w/<ws>/apis, as itself or for the caller.
+    apis: async (
+      { asMember }: { asMember?: boolean },
+      caller: { id: string },
+    ) => {
+      const response = await fetch(
+        `${process.env["BB_PLATFORM_URL"]}/api/w/${process.env["BB_WORKSPACE"]}/apis`,
+        {
+          headers: {
+            authorization: `Bearer ${appToken()}`,
+            ...(asMember === true ? { "bb-member": caller.id } : {}),
+          },
+        },
+      );
+      return { status: response.status, body: await response.json() };
     },
     whoami: (
       _input: unknown,

@@ -4,7 +4,8 @@
  *   POST /api/w/<workspace>/<api-name>/<operation>   the router: seven checks, then hop 2 (or,
  *                                                    for `app.bb.box`, the platform's own,
  *                                                    box/box.ts)
- *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog
+ *   GET  /api/w/<workspace>/catalog/<api-name>       an API's catalog, as the caller may read it
+ *   GET  /api/w/<workspace>/apis                     the APIs the caller may use (discovery.ts)
  *   GET  /api/w/<workspace>/members                  the members, for a frame
  *   GET  /.well-known/jwks.json                      the platform's public keys
  *
@@ -22,6 +23,7 @@ import { Backends } from "../backends.ts";
 import { boxAppId } from "../box/api.ts";
 import { Box } from "../box/box.ts";
 import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
+import { apisFor, catalogFor } from "../discovery.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -380,12 +382,32 @@ export const ApiRoutes = HttpRouter.use((router) =>
       name: string,
     ) =>
       Effect.gen(function* () {
-        yield* check(callerFor(request));
+        const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
         const server = apps.serving(name);
         if (server?.api === undefined)
           return yield* unknownOperation(`No app here serves ${name}.`);
-        return HttpServerResponse.jsonUnsafe(server.api.json);
+        return HttpServerResponse.jsonUnsafe(
+          catalogFor(caller, server, server.api),
+        );
+      });
+
+    /** What the caller may use (docs/protocol/2-calls.md, "What a caller may use"). */
+    const apiList = (
+      request: HttpServerRequest.HttpServerRequest,
+      workspace: string,
+    ) =>
+      Effect.gen(function* () {
+        const caller = yield* check(callerFor(request));
+        yield* check(callers.workspace(workspace));
+        const app = caller.via === "app" ? caller.app : apps.byId(caller.appId);
+        if (app === undefined)
+          return yield* forbidden(
+            "The app holding this token is not installed.",
+          );
+        return HttpServerResponse.jsonUnsafe(
+          apisFor(callers, caller, app, apps.all, workspace),
+        );
       });
 
     /**
@@ -584,6 +606,22 @@ export const ApiRoutes = HttpRouter.use((router) =>
           request.method === "GET"
             ? memberList(request, segments[2]!)
             : Effect.fail(unknownOperation("Ask for the members with GET."));
+        return Effect.map(answer(handled, cors), (response) =>
+          HttpServerResponse.setHeaders(response, cors),
+        );
+      }
+      if (
+        segments.length === 4 &&
+        segments[0] === "api" &&
+        segments[1] === "w" &&
+        segments[3] === "apis"
+      ) {
+        const handled =
+          request.method === "GET"
+            ? apiList(request, segments[2]!)
+            : Effect.fail(
+                unknownOperation("Ask for the APIs you may use with GET."),
+              );
         return Effect.map(answer(handled, cors), (response) =>
           HttpServerResponse.setHeaders(response, cors),
         );

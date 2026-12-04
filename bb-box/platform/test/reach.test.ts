@@ -221,9 +221,14 @@ describe('"uses": ["*"]', () => {
       "test.bb.everywhere",
       "test.bb.minter",
     ]);
-    expect(issued["test.bb.minter"].operations).toEqual(["whoami"]);
+    expect(issued["test.bb.minter"].operations.sort()).toEqual([
+      "reset",
+      "whoami",
+    ]);
     expect(issued["test.bb.everywhere"].operations.sort()).toEqual([
+      "apis",
       "relay",
+      "reset",
       "revoke",
       "token",
       "whoami",

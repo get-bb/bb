@@ -202,6 +202,13 @@ curl -sS -X POST -H "Authorization: Bearer $BB_BOX_TOKEN" -H "Content-Type: appl
   -d '{}' "{{BOX_URL}}/api/w/{{WORKSPACE}}/app.local.notes/list"
 ```
 
+What the token reaches, with each operation's description, whether this person may call it and
+the path to call it at (the input and output schemas are at each API's `catalog`):
+
+```sh
+curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "{{BOX_URL}}/api/w/{{WORKSPACE}}/apis"
+```
+
 A token reaches the public operations, topics and raw routes of the APIs the app that gave it
 uses, never a private one. An app that uses every API (`"uses": ["*"]`, as Do Code does) gives
 tokens that reach every app's public API, one installed a moment ago included: call it as soon

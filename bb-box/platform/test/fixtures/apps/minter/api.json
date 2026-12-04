@@ -5,6 +5,11 @@
     "use": {
       "title": "Use it",
       "grantedTo": "member"
+    },
+    "admin": {
+      "title": "Run it",
+      "grantedTo": "owner",
+      "description": "What only the owner may do here."
     }
   },
   "operations": {
@@ -125,6 +130,37 @@
           }
         },
         "required": ["status", "body"]
+      },
+      "errors": []
+    },
+    "reset": {
+      "kind": "mutation",
+      "description": "Something only the owner may do.",
+      "visibility": "public",
+      "permission": "admin",
+      "input": {
+        "type": "object"
+      },
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    },
+    "apis": {
+      "kind": "query",
+      "description": "What this backend may use, asked with its own token.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "asMember": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output": {
+        "type": "object"
       },
       "errors": []
     }

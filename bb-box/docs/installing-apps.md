@@ -322,6 +322,52 @@ The survey behind this is kept outside the repository
     warning, install again, delete data. The owner sees and undoes what an
     agent did.
 
+**Built: pieces 1 to 5** (the platform's half; protocol pages 1 and 2 have
+the contract):
+
+- **Descriptions** on an API, a permission, an operation, a topic, a raw
+  route and any schema (`description`, never checked against a value), in
+  app-kit's `s.*` and `defineApi` too.
+- **`app.bb.box`** (`platform/src/box/`): an app with id `box` in the live set
+  from the start, with no folder and no backend, answered in the platform's
+  process. Operations `apps.list`, `apps.makeLive`, `apps.remove`,
+  `apps.installAgain`, `guide`; raw routes `/install` (POST a `.tgz`),
+  `/starter.tgz` and `/guide.md`. Permissions `read` (members) and `install`
+  (the owner). The guide is served with this box's addresses filled in.
+- **A token that acts as a person** (`platform/src/tokens.ts`): a backend asks
+  with `POST /bb/token` `{ member, label }` and ends them with
+  `POST /bb/token/revoke` `{ label }`; a row each in `agent_tokens`.
+- **Reach and `"uses": ["*"]`** (`mayUseApi` in `platform/src/apps.ts`, one
+  rule for the router, raw routes, frames and tokens).
+- **Discovery:** `GET /api/w/<workspace>/apis` (`platform/src/discovery.ts`).
+
+Decided as they were built:
+
+- **The platform's API is an app in the set,** not a set of routes beside it:
+  the same seven checks, the same catalog route, the same discovery, and
+  `uses` can name it. It cannot be removed.
+- **A token is a signed token and a row.** The row makes revoking by label,
+  ending with the app and ending with the member exact, and lets an end hold
+  across a restart. An app that is removed ends its tokens for good: the same
+  app installed again does not bring them back.
+- **A token reaches more than the API and raw routes:** also the event
+  connection and its subscriptions, the members route and raw WebSockets, all
+  with the same checks (public items only). Never the shell's routes or the
+  backends'.
+- **Calls in flight are capped per token** (2,000, as for one start of a
+  backend), and its raw and event connections count as a sign-in's do.
+- **Private items are never a token's,** not even its own app's: an agent
+  reaches what any app could, as the person. Do Code's own operations stay
+  out of reach of its threads.
+- **The catalog route leaves out what a caller could never call:** private
+  items, for anyone but the serving app's own frame and backend. Any caller
+  may still read any API's catalog.
+- **`apis` says why** a caller does not hold an item (`refusal`, the sentence
+  the call would get), not only that it does not.
+- **The list of apps says `usesEveryApi`**, for the Apps page to show.
+- **The guide as served drops a line that is only a `{{TODO: ...}}`,** so the
+  gap Do Code still has to fill (a thread's variables) is never shown.
+
 **Accepted knowingly:**
 
 - An owner's thread can install code that runs as the platform's user, and

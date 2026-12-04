@@ -341,8 +341,9 @@ the operation's `maxInputBytes`, all of it within 30 seconds). One call costs wh
 costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
 token (the first test of `platform/test/backend-calls.test.ts` prints it).
 
-`GET /api/w/<workspace>/catalog/<api-name>` takes a backend's token too. Following another app's
-topics is page 3, "Following a topic from a backend".
+`GET /api/w/<workspace>/catalog/<api-name>` and `GET /api/w/<workspace>/apis` (below, "What a
+caller may use") take a backend's token too, with `BB-Member` or without. Following another
+app's topics is page 3, "Following a topic from a backend".
 
 ## A token that acts as a person
 
@@ -409,6 +410,91 @@ connections, and, as for a start of a backend, at most 2,000 calls in flight at 
 The backend that serves a call made with it gets the usual caller token (Hop 2) with
 `via: "agent"`, `app` the app that asked for the token, and `sub`, `name`, `email` and `role` the
 member's: app-kit's `serve` hands it to the handler as a `Caller` with `via` `"agent"`.
+
+## What a caller may use
+
+```
+GET /api/w/<workspace>/apis
+Authorization: Bearer <a frame's token, a token that acts as a person, or BB_APP_TOKEN>
+```
+
+answers, for that caller, the APIs it may call and what is in each, with the words their
+catalogs give, so that an agent (or a page, or a backend) finds what it can do without reading
+every catalog. A backend's call is as itself, or for the member `BB-Member` names (above,
+"One backend calling another"). Any other method is `404 UnknownOperation`.
+
+```json
+{
+  "workspace": "ws_...",
+  "caller": {
+    "via": "agent",
+    "app": "do-code",
+    "member": { "id": "mem_...", "name": "Bea", "role": "member" }
+  },
+  "apis": [
+    {
+      "name": "app.bb.box",
+      "app": "box",
+      "appName": "bb box",
+      "description": "...",
+      "catalog": "/api/w/ws_.../catalog/app.bb.box",
+      "operations": [
+        {
+          "name": "apps.makeLive",
+          "kind": "mutation",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "Install and remove apps",
+          "holds": false,
+          "refusal": "Only the owner has \"Install and remove apps\", and Bea is not the owner.",
+          "path": "/api/w/ws_.../app.bb.box/apps.makeLive"
+        }
+      ],
+      "topics": [
+        {
+          "name": "...",
+          "description": "...",
+          "visibility": "public",
+          "keyed": false,
+          "permission": "...",
+          "permissionTitle": "...",
+          "holds": true
+        }
+      ],
+      "raw": [
+        {
+          "prefix": "/install",
+          "description": "...",
+          "visibility": "public",
+          "permission": "install",
+          "permissionTitle": "...",
+          "holds": false,
+          "refusal": "...",
+          "path": "/api/w/ws_.../raw/box/install"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `apis` are those the calling app may use: its `uses`, its own, or every API with `"uses": ["*"]`
+  (page 1), sorted by name. `member` is `null` for a backend calling as itself.
+- An operation, topic or raw route is listed when it is public, or when it is private and the
+  caller is the serving app's own frame or backend. A token that acts as a person never sees a
+  private one, not even its own app's (it could never call it).
+- `holds` is the answer checks 4 and 5 of Hop 1 would give this caller now; when it is `false`,
+  `refusal` is the sentence the call would be refused with. Check 4 of a raw route and of a
+  subscription is the same (page 3).
+- `description`s appear where the catalog has them (page 1). The input, output and event schemas
+  are in the catalog, at `catalog`; paths are on the address the caller used.
+
+**The catalog route gives a caller what it may use too.** `GET /api/w/<workspace>/catalog/<api>`
+answers the file as written to the serving app's own frame and backend; to any other caller,
+without its private operations, topics and raw routes (the rest as written: `name`,
+`description`, `permissions`, `$defs`). Any caller with a token may read any API's catalog, as
+before; only what it could never call is left out.
 
 ## Retries
 
