@@ -1,6 +1,5 @@
 import { rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { environments, hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
@@ -18,16 +17,16 @@ import {
   waitForTimeline,
   type StoredRow,
 } from "../helpers/server-placed.js";
-import { setToolMode, turnOnBbHarness } from "../helpers/bb-harness.js";
+import {
+  installBbHarnessPlugin,
+  setToolMode,
+  turnOnBbHarness,
+} from "../helpers/bb-harness.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
 
-const PLUGIN_ROOT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../../plugins/bb-harness",
-);
 const PROVIDER_ID = "bb-harness";
 const SLOW = 20_000;
 
@@ -37,7 +36,7 @@ function createThread(harness: TestAppHarness, prompt: string) {
 
 async function installBbHarness(harness: TestAppHarness): Promise<void> {
   turnOnBbHarness(harness);
-  const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+  const entry = await installBbHarnessPlugin(harness);
   expect(entry.statusDetail ?? entry.status).toBe("running");
   await setToolMode(harness, "direct");
   const registration = harness.deps.providerRegistry.get(PROVIDER_ID);
@@ -47,7 +46,7 @@ async function installBbHarness(harness: TestAppHarness): Promise<void> {
 
 async function bridgeProblems(harness: TestAppHarness): Promise<string[]> {
   const lines =
-    (await harness.pluginService.readLogTail("bb-harness", 1_000)) ?? [];
+    (await harness.pluginService.readLogTail("bb--harness", 1_000)) ?? [];
   return lines.filter((line) => line.includes("server bridge"));
 }
 
@@ -431,7 +430,7 @@ describe("bb harness across a server restart", () => {
     const storage = join(
       harness.config.dataDir,
       "plugins",
-      "bb-harness",
+      "bb--harness",
       "files",
     );
     for (const suffix of ["", "-wal", "-shm"]) {

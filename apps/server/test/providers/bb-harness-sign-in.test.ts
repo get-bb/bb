@@ -1,13 +1,16 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hosts } from "@bb/db";
 import {
   startModelStandIn,
   type ModelStandIn,
 } from "../helpers/model-stand-in.js";
-import { setToolMode, turnOnBbHarness } from "../helpers/bb-harness.js";
+import {
+  installBbHarnessPlugin,
+  setToolMode,
+  turnOnBbHarness,
+} from "../helpers/bb-harness.js";
 import {
   api,
   completedTurns,
@@ -25,11 +28,7 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 
-const PLUGIN_ROOT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../../plugins/bb-harness",
-);
-const PLUGIN_ID = "bb-harness";
+const PLUGIN_ID = "bb--harness";
 const PROVIDER_ID = "bb-harness";
 const LARGE = "stand-in/standin-large";
 const SMALL = "stand-in/standin-small";
@@ -104,7 +103,7 @@ describe("bb harness: signing in to model providers", () => {
 
   async function install(): Promise<void> {
     turnOnBbHarness(harness);
-    const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+    const entry = await installBbHarnessPlugin(harness);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     await setToolMode(harness, "direct");
   }

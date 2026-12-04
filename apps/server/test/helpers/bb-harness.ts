@@ -13,7 +13,7 @@ export const BB_HARNESS_PLUGIN_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../../../plugins/bb-harness",
 );
-export const BB_HARNESS_PLUGIN_ID = "bb-harness";
+export const BB_HARNESS_PLUGIN_ID = "bb--harness";
 export const BB_HARNESS_PROVIDER_ID = "bb-harness";
 
 process.env.BB_HARNESS_ECHO = "1";
@@ -64,12 +64,18 @@ export function turnOnBbHarness(harness: Pick<TestAppHarness, "db">): void {
   setExperiments(harness.db, { bbHarness: true });
 }
 
+export function installBbHarnessPlugin(
+  harness: Pick<TestAppHarness, "pluginService">,
+): ReturnType<TestAppHarness["pluginService"]["install"]> {
+  return harness.pluginService.install("builtin:bb-harness", { kind: "root" });
+}
+
 export async function installBbHarness(
   harness: TestAppHarness,
   mode?: ToolMode,
 ): Promise<void> {
   turnOnBbHarness(harness);
-  const entry = await harness.pluginService.installPath(BB_HARNESS_PLUGIN_ROOT);
+  const entry = await installBbHarnessPlugin(harness);
   if ((entry.statusDetail ?? entry.status) !== "running") {
     throw new Error(
       `bb harness plugin is ${entry.statusDetail ?? entry.status}`,

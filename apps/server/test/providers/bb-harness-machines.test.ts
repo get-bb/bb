@@ -29,6 +29,7 @@ import {
 } from "../helpers/server-placed.js";
 import {
   endNaps,
+  installBbHarnessPlugin,
   nap,
   setToolMode,
   sleeping,
@@ -218,7 +219,7 @@ describe("bb harness's tools on machines", () => {
     harness = await startTestServer({ seedFirstPartyProviders: false });
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
     turnOnBbHarness(harness);
-    const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+    const entry = await installBbHarnessPlugin(harness);
     expect(entry.statusDetail ?? entry.status).toBe("running");
     await setToolMode(harness, "direct");
   }, 60_000);
@@ -669,7 +670,7 @@ describe.skipIf(process.platform === "win32")(
       harness = await createTestAppHarness({ seedFirstPartyProviders: false });
       stopListening = await listen(harness);
       turnOnBbHarness(harness);
-      const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+      const entry = await installBbHarnessPlugin(harness);
       expect(entry.statusDetail ?? entry.status).toBe("running");
       await setToolMode(harness, "direct");
       machine = connectMachine(harness, "bee", { dataDir: daemonData });

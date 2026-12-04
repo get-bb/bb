@@ -15,6 +15,7 @@ import {
   nap,
   scriptLine,
   scriptRow,
+  BB_HARNESS_PLUGIN_ID,
   BB_HARNESS_PLUGIN_ROOT,
   BB_HARNESS_PROVIDER_ID,
   setToolMode,
@@ -22,7 +23,6 @@ import {
   startedItems,
   toolItems,
   toolLine,
-  turnOnBbHarness,
   type ItemRow,
   type Machine,
 } from "../helpers/bb-harness.js";
@@ -496,8 +496,14 @@ describe("bb harness's code mode", () => {
       expect(existsSync(join(bundle, "dist", "codemode-worker.js"))).toBe(true);
       expect(existsSync(join(bundle, "dist", "quickjs.wasm"))).toBe(true);
       expect(existsSync(join(bundle, "node_modules"))).toBe(false);
+      const manifestPath = join(bundle, "package.json");
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        name: string;
+      };
+      manifest.name = "bb-plugin-harness-bundle-copy";
+      await writeFile(manifestPath, JSON.stringify(manifest));
 
-      turnOnBbHarness(harness);
+      await harness.pluginService.setEnabled(BB_HARNESS_PLUGIN_ID, false);
       const entry = await harness.pluginService.installPath(bundle);
       expect(entry.statusDetail ?? entry.status).toBe("running");
       expect(entry.rootDir).toBe(bundle);

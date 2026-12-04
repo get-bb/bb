@@ -1412,7 +1412,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         artifact: "server",
       })
     ) {
-      if (initializedSourceBuiltinIds.has(row.id)) return buildSource();
+      if (
+        initializedSourceBuiltinIds.has(row.id) ||
+        BUNDLED_PLUGINS.some(
+          (plugin) =>
+            plugin.name === row.sourceBuiltinName && plugin.buildsFromSource,
+        )
+      ) {
+        return buildSource();
+      }
       initializedSourceBuiltinIds.add(row.id);
       const { digest } = await hashFile(manifest.serverEntry);
       return { path: manifest.serverEntry, digest, loader: "esm" };

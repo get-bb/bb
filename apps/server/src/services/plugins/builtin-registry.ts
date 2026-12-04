@@ -8,6 +8,7 @@ export interface BundledPluginDefinition {
   pluginId: string;
   autoInstall: boolean;
   defaultEnabled: boolean;
+  buildsFromSource?: boolean;
 }
 
 export interface BundledPluginRegistration extends BundledPluginDefinition {
@@ -129,6 +130,12 @@ export const BUILTIN_PLUGINS = [
     name: "provider-pi",
     pluginId: "provider-pi",
     defaultEnabled: true,
+  },
+  {
+    name: "bb-harness",
+    pluginId: "bb--harness",
+    defaultEnabled: true,
+    buildsFromSource: true,
   },
   {
     name: "provider-usage",
