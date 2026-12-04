@@ -3,6 +3,7 @@ import {
   composerDraftStorage,
   keptComposerDrafts,
 } from "./composerDraftKeeping";
+import { flushFrameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
 import {
@@ -109,6 +110,17 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("beforeunload", () => {
     composerDebouncedStorage.flush();
   });
+}
+
+/**
+ * do-code: write the drafts to the backend now, not after the wait a keystroke's change has
+ * (the store's 300 ms, then a draft key's 600 ms in kept.ts). For a draft emptied by a send and
+ * a file taken out of one: a page left in that wait would bring the sent words, or the file, back
+ * (K24). Nothing sent as a page goes reaches the backend, so it cannot wait for then.
+ */
+function keepDraftsNow(): void {
+  composerDebouncedStorage.flush();
+  flushFrameStorage();
 }
 
 export const PersistedComposerImageAttachment = Schema.Struct({
@@ -2245,6 +2257,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
+          keepDraftsNow();
         },
         setFileUpload: (threadRef, fileId, attachmentId) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -2735,6 +2748,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
+          keepDraftsNow();
         },
         clearComposerPromptAndImages: (threadRef) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
