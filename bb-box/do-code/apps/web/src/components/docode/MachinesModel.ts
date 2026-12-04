@@ -63,6 +63,18 @@ export interface ThreadComputer {
  * `none` only where the backend says the thread has no computer at all; null where there is
  * nothing to say.
  */
+/**
+ * Whether a thread's card has nothing to say to this person: one she reads, which tracked no
+ * worktree. Its computer is its creator's to be told (`machines.current`), so there is no name
+ * she may know, nor a branch or changes; the card, and its toggle, are not drawn.
+ */
+export function threadCardIsEmpty(input: {
+  readonly reads: boolean;
+  readonly worktreePath: string | null | undefined;
+}): boolean {
+  return input.reads && input.worktreePath == null;
+}
+
 export function threadComputerOf(input: {
   readonly reads: boolean;
   /** The machine named by what the thread tracked, if anything. */

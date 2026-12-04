@@ -269,6 +269,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { threadCardIsEmpty } from "./docode/MachinesModel"; // do-code
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { resolveEffectiveEnvMode, shouldShowComposerContextStrip } from "./BranchToolbar.logic";
 import { ModelsUnavailableBanner } from "./chat/ModelsUnavailableBanner";
@@ -5105,7 +5106,13 @@ export default function ChatView(props: ChatViewProps) {
   // thread's toggle is in the header whether the right panel is open or not: with the panel
   // open it is drawn by `threadPanelHeaderControl`, which was left showing it while the card
   // was switched off, so that it was there only then and opened nothing.
-  const showThreadPanelToggle = routeKind !== "draft";
+  // Nor for a card with nothing in it for this person (ThreadDetailsPanel).
+  const showThreadPanelToggle =
+    routeKind !== "draft" &&
+    !threadCardIsEmpty({
+      reads: doCodeAccess === "read",
+      worktreePath: activeThread?.worktreePath,
+    });
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}

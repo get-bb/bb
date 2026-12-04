@@ -1,4 +1,8 @@
-import { ThreadPlaceRows, ThreadSourceControl } from "../docode/ThreadPlaceDetails"; // do-code
+import {
+  ThreadPlaceRows,
+  ThreadSourceControl,
+  useThreadCardIsEmpty,
+} from "../docode/ThreadPlaceDetails"; // do-code
 import type { ThreadId } from "@do-code/shared/types";
 
 import type { DraftId } from "../../composerDraftStore";
@@ -20,7 +24,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   // do-code: a draft's card held only the controls switched off below, so it is not drawn.
   // A thread's says where it works and what it changed (ThreadPlaceDetails), and the threads
   // it is related to.
-  if (props.draftId) {
+  // Nor one with nothing in it for this person (a reader's, of a thread with no worktree).
+  const empty = useThreadCardIsEmpty(props.threadId);
+  if (props.draftId || empty) {
     return null;
   }
 

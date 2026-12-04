@@ -66,3 +66,15 @@ describe("the computer a thread's card names", async () => {
     ).toBeNull();
   });
 });
+
+describe("a thread's card, for whoever reads it", () => {
+  it("is not drawn for a reader of a thread with no worktree: there is nothing she may know", async () => {
+    const { threadCardIsEmpty } = await import("./MachinesModel");
+    expect(threadCardIsEmpty({ reads: true, worktreePath: null })).toBe(true);
+    expect(threadCardIsEmpty({ reads: true, worktreePath: undefined })).toBe(true);
+    // Her card on a worktree thread names its computer, repository and folder.
+    expect(threadCardIsEmpty({ reads: true, worktreePath: "/w/server/repo" })).toBe(false);
+    // Its creator's card says where it works, or that it has no machine yet.
+    expect(threadCardIsEmpty({ reads: false, worktreePath: null })).toBe(false);
+  });
+});

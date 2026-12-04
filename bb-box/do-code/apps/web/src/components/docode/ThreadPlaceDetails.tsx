@@ -13,7 +13,7 @@ import { parseDoCodePlace } from "../../doCodePlace";
 import { frame, inFrame } from "../../frame";
 import { thisPage } from "../../page";
 import { useApiQuery } from "./api";
-import { threadComputerOf, type Machine } from "./MachinesModel";
+import { threadCardIsEmpty, threadComputerOf, type Machine } from "./MachinesModel";
 import { accessOf, knownCreator, usePeople } from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
@@ -145,6 +145,13 @@ function formatCardCount(count: number): string {
 type Density = "full" | "compact" | "essential";
 
 /** The machine, the repository and the directory: rows of the card's first section. */
+/** Whether the thread's card would be empty for this person (`threadCardIsEmpty`). */
+export function useThreadCardIsEmpty(threadId: ThreadId): boolean {
+  const thread = useThreadShell(scopeThreadRef(threadId));
+  const reads = accessOf(usePeople(), threadId) === "read";
+  return threadCardIsEmpty({ reads, worktreePath: thread?.worktreePath });
+}
+
 export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density }) {
   const thread = useThreadShell(scopeThreadRef(props.threadId));
   const place = parseDoCodePlace(thread?.worktreePath);
