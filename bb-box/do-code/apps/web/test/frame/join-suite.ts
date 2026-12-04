@@ -1818,9 +1818,9 @@ export function joinSuite(engine: Engine) {
         "api",
       ];
       // A part that is not served yet, though it is to be, says so in one line where it would be:
-      // the server's worktrees and their rules, remote connectors, and API tokens, webhooks and
-      // Do Code's own MCP server.
-      const NOT_YET = ["worktrees", "skills", "api"];
+      // remote connectors, and API tokens, webhooks and Do Code's own MCP server. (Worktrees are
+      // served: each person's own, and the rules the owner's.)
+      const NOT_YET = ["skills", "api"];
       const notYet: string[] = [];
       for (const name of pages) {
         const before = ada.errors.length;

@@ -68,7 +68,6 @@ export const DOORS: ReadonlyArray<readonly [string, string, string]> = [
   ["GET", "/model-access/sign-ins/step", "model-access.signIn"],
   ["GET", "/models", "models.list"],
   ["GET", "/pages/panels/:threadId", "pages.panels"],
-  ["GET", "/pages/previews/:threadId", "pages.previews"],
   ["GET", "/panels/:threadId", "panels.list"],
   ["DELETE", "/panels/:threadId/:panelId", "panels.close"],
   ["GET", "/panels/:threadId/:panelId/page", "panels.page"],
