@@ -61,7 +61,7 @@ describe("isTestSource", () => {
     "packages/config/src/verified-process-stop.ts",
     "apps/host-daemon/src/server-move/pending-server.ts",
     "packages/scripts/src/lib/pid-file.ts",
-    "docs/debugging-and-qa.md",
+    "docs/windows-ci.md",
   ])("leaves production file %s alone", (path) => {
     expect(isTestSource(path)).toBe(false);
   });
