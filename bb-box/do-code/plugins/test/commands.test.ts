@@ -210,7 +210,8 @@ describe("background commands on a machine with real programs", () => {
     expect(moved.call.status).toBe("done");
     expect(moved.call.output).toContain("early");
     expect(moved.call.output).toContain("moved to the background as b1");
-    expect(moved.call.output).not.toContain("late");
+    // Match an output line, not the path to the log (which may include “isolated”).
+    expect(moved.call.output).not.toMatch(/^late$/m);
     await say(bb, thread.id, "carry on");
     const after = await bb.follow(
       "sawyer",
@@ -220,7 +221,7 @@ describe("background commands on a machine with real programs", () => {
     const [row] = rowsOf(after);
     expect(row).toMatchObject({ status: "error" });
     expect(row!.data).toMatchObject({ id: "b1", status: "failed", exitCode: 7 });
-    expect((row!.data as CommandEnded).output).toContain("late");
+    expect((row!.data as CommandEnded).output).toMatch(/^late$/m);
   }, 40_000);
 
   it("lists background commands for the agent, shows what one printed, and stops it", async () => {

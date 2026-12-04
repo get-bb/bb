@@ -50,3 +50,5 @@ hash with separate source trees, ports, temp files and logs, inside *one* nice-1
 800%-quota scope. Both must succeed. A peer's logs are suffixed `-peer-<step>.log`, its status
 `-peer-status.log`. The normal gate still queues fairly with users of the old runner. Queue time
 is an explicit field, not an improvement in suite execution time.
+
+On omarchy, each clean copy reserves 300 ports: platform +0, package +60, web fixtures +96..133, Machines +160 and Do Code app +230. The latter two no longer queue for the platform suite's eight random blocks. Remote test workers are bounded (platform 4, Machines 2, app 3); local per-area loops still use only their assigned 100 ports.

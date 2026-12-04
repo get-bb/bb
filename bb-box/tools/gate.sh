@@ -105,8 +105,8 @@ rm -f "$R/queue/$id"
 
 # Ports: a block of a hundred nobody listens on (the lock means no other run of ours is on one).
 bases=()
-for b in 21900 22100 22300 22500 22700; do
-  if ! ss -ltnH | awk '{print $4}' | sed 's/.*://' | awk -v b="$b" '$1 >= b && $1 < b + 150 { f = 1 } END { exit !f }'; then
+for b in 21900 22200 22500 22800 23100; do
+  if ! ss -ltnH | awk '{print $4}' | sed 's/.*://' | awk -v b="$b" '$1 >= b && $1 < b + 300 { f = 1 } END { exit !f }'; then
     bases+=("$b")
     (( ${#bases[@]} >= 1 + pair )) && break
   fi
@@ -118,6 +118,7 @@ cat >"$W/steps.sh" <<'STEPS'
 set -u
 W=$1 steps=$2 base=$3 id=$4 extended=$5
 . "$HOME/.cache/bb-box-runner/env.sh"
+export BBX_MACHINES_PORT=$((base + 160)) BBX_DOCODE_APP_PORT=$((base + 230))
 export BB_BOX_TEST_PORT=$base DO_CODE_FRAME_PORT=$((base + 100)) DO_CODE_JOIN_PORT=$((base + 110))
 export DOCODE_PREVIEW_TEST_PORT=$((base + 97)) DOCODE_PANEL_TEST_PORT=$((base + 98))
 export TMPDIR=$W/tmp NODE_COMPILE_CACHE=$W/node-cache
@@ -135,7 +136,7 @@ step() {
   echo "$name=$rc $(($(date +%s) - t))s" >>"$O/status"
   return $rc
 }
-{ echo "node $(node --version), pnpm $(pnpm --version), ports $base-$((base + 149)), nice $(nice), whole-run CPU 800%"; uptime; } >"$O/env.txt"
+{ echo "node $(node --version), pnpm $(pnpm --version), ports $base-$((base + 299)), nice $(nice), whole-run CPU 800%"; uptime; } >"$O/env.txt"
 if step install pnpm install --frozen-lockfile; then
   GATE_LOG_DIR="$O" node check-all.ts $steps && step pack npm pack ./package/dist --silent --pack-destination "$O" && mv "$O"/*.tgz "$O/package.tgz"
 fi
@@ -180,7 +181,7 @@ for p in "${procs[@]}"; do [ "$p" = $$ ] || left+=("$p"); done
 exit $rc
 GROUP
 
-echo "running on omarchy, ports $base-$((base + 149))"
+echo "running on omarchy, ports $base-$((base + 299))"
 systemd-run --user --scope --quiet --collect --unit="bbr-$id" -p CPUWeight=25 -p CPUQuota=800% \
   nice -n 10 ionice -c 2 -n 7 bash "$W/group.sh" "$W" "$steps" "$id" "$extended" "${bases[@]}"
 rc=$?
