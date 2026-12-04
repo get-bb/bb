@@ -14,9 +14,10 @@
  * - What the model was shown never holds a token.
  * - A thread deleted or archived: its token no longer works.
  *
- * Deploying by `git push` (the way the skill and the guide teach once the box's git door is in)
- * is a variant of `deploy` below: the same folder, then `git init`, a commit, and
- * `git push "$BB_BOX_URL/git/jot.git" HEAD:main`, whose output holds the box's sentence.
+ * - Ada's thread deploys by `git push`, the way the skill and the guide teach: a plain push to
+ *   the box's repository of the app, with no flag and no token named, whose output holds the
+ *   box's sentence; a change pushed is version 2; a clone on another folder gives the source
+ *   back. Bea's thread is refused the push with the owner sentence.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -133,6 +134,24 @@ const deploy = [
   "sed -i 's/app\\.local\\.notes/app.local.jot/' api.json public/app.js",
   "tar -czf ../jot.tgz .",
   `curl -sS -X POST --data-binary @../jot.tgz ${BEARER} -H "Content-Type: application/gzip" -w '\\nstatus %{http_code}\\n' ${API}/raw/box/install"`,
+].join("\n");
+
+/**
+ * The same, by git: the starter named Pad, committed, and pushed to the box's repository of it.
+ * A plain push: the thread's commands are given what makes git carry the token to the box. What
+ * git said (its `remote:` lines are on stderr), then how the push ended.
+ */
+const GIT_AS = "git -c user.name=Agent -c user.email=agent@example.com";
+const push = [
+  'work=$(mktemp -d) && cd "$work"',
+  `curl -fsS -o starter.tgz ${BEARER} ${API}/raw/box/starter.tgz" || exit 1`,
+  "mkdir pad && tar -xzf starter.tgz -C pad && cd pad || exit 1",
+  `sed -i 's/"id": "notes"/"id": "pad"/; s/"name": "Notes"/"name": "Pad"/' app.json`,
+  "sed -i 's/app\\.local\\.notes/app.local.pad/' api.json public/app.js",
+  `git init -q && git add -A && ${GIT_AS} commit -qm Pad || exit 1`,
+  'git push "$BB_BOX_URL/git/pad.git" HEAD:main 2>&1',
+  'echo "push ended $?"',
+  'echo "folder=$PWD"',
 ].join("\n");
 
 /** An operation called from a command with the thread's token; the answer, then its status. */
@@ -263,6 +282,56 @@ describe("a thread on a computer of its person's own", () => {
     ).toContain('bb.api("app.local.jot")');
   });
 
+  let padFolder: string;
+
+  test("of the owner deploys by a plain git push, pushes a change as version 2, and clones the source back", async () => {
+    const pushed = await run(ada, adas, push);
+    expect(pushed).toContain("remote: Pad version 1 is live.");
+    expect(pushed).toContain("push ended 0");
+    // The token is never said, by git or by the box.
+    expect(pushed).not.toContain(adaToken);
+    padFolder = /^folder=(.+)$/m.exec(pushed)![1]!;
+    const added = await run(
+      ada,
+      adas,
+      callOp("app.local.pad/add", { text: "Pushed" }),
+    );
+    expect(added).toContain("status 200");
+
+    // A change, committed and pushed: the next version, and the page serves it.
+    const changed = await run(
+      ada,
+      adas,
+      [
+        `cd ${JSON.stringify(padFolder)} || exit 1`,
+        "echo '// changed in the thread' >> public/app.js",
+        `${GIT_AS} commit -qam Changed || exit 1`,
+        'git push "$BB_BOX_URL/git/pad.git" HEAD:main 2>&1',
+        'echo "push ended $?"',
+      ].join("\n"),
+    );
+    expect(changed).toContain("remote: Pad version 2 is live.");
+    expect(changed).toContain("push ended 0");
+    expect(
+      await (await fetch(`${platform.url}/apps/pad/app.js`)).text(),
+    ).toContain("// changed in the thread");
+
+    // The source comes back to another folder, as a later thread would take it.
+    const cloned = await run(
+      ada,
+      adas,
+      [
+        'work=$(mktemp -d) && cd "$work"',
+        'git clone -q "$BB_BOX_URL/git/pad.git" pad 2>&1; echo "clone ended $?"',
+        "tail -n 1 pad/public/app.js",
+        "git -C pad log --format=%s",
+      ].join("\n"),
+    );
+    expect(cloned).toContain("clone ended 0");
+    expect(cloned).toContain("// changed in the thread");
+    expect(cloned).toMatch(/Changed\nPad/);
+  });
+
   test("of a member is refused the deploy with the owner sentence, and still lists and reads the guide", async () => {
     const hers = await thread(bea);
     threads.push([bea, hers]);
@@ -283,6 +352,18 @@ describe("a thread on a computer of its person's own", () => {
         (one: { id: string }) => one.id === "jot",
       ).live,
     ).toBe(1);
+
+    // By git as well: the owner sentence, in the push's own output; Pad stays at version 2.
+    const pushedByBea = await run(bea, hers, push);
+    expect(pushedByBea).toContain(
+      'Only the owner has "Install and remove apps", and Bea is not the owner.',
+    );
+    expect(pushedByBea).not.toContain("push ended 0");
+    expect(
+      (await people.ada.call("GET", "/shell/apps/installed")).body.apps.find(
+        (one: { id: string }) => one.id === "pad",
+      ).live,
+    ).toBe(2);
 
     const apis = await run(
       bea,

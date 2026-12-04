@@ -161,8 +161,8 @@ token that acts as that person, with at least half an hour left on it. git there
 `$BB_BOX_URL/git/` by itself. On a computer someone else shared with them there is no token:
 install from a computer of their own.
 
-In a Do Code thread, git is given the token by itself. Anywhere else, give it with the one flag
-(or type the token as the password when git asks, with any user name):
+Anywhere else, give git the token with the one flag (or type it as the password when git asks,
+with any user name):
 
 ```sh
 git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push "{{BOX_URL}}/git/notes.git" HEAD:main
