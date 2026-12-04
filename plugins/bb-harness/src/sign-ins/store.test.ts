@@ -34,8 +34,10 @@ describe("the store of sign-ins", () => {
     expect(text).not.toContain("sk-secret-1");
     expect(text).not.toContain("token-secret-2");
     expect(text).not.toContain("refresh-of");
-    for (const name of [SIGN_INS_FILE_NAME, SIGN_INS_KEY_FILE_NAME]) {
-      expect(statSync(join(directory, name)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      for (const name of [SIGN_INS_FILE_NAME, SIGN_INS_KEY_FILE_NAME]) {
+        expect(statSync(join(directory, name)).mode & 0o777).toBe(0o600);
+      }
     }
     expect(store.records()).toEqual({
       anthropic: { type: "api_key", at: 1_000 },

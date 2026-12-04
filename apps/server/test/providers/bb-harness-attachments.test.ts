@@ -448,7 +448,9 @@ describe("pictures and files sent to bb harness", () => {
     const script = rows.find(
       (row) => row.type === "toolCall" && row.tool === "codemode",
     );
-    expect(String(script?.result)).toContain(`"path":"${scripted}"`);
+    expect(String(script?.result)).toContain(
+      `"path":${JSON.stringify(scripted)}`,
+    );
     expect(rows.at(-2)).toMatchObject({
       type: "fileChange",
       status: "completed",

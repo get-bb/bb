@@ -639,8 +639,10 @@ describe("bb harness: signing in to model providers", () => {
       PLUGIN_ID,
       "files",
     );
-    for (const name of ["sign-ins.json", "sign-ins.key"]) {
-      expect(statSync(join(directory, name)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      for (const name of ["sign-ins.json", "sign-ins.key"]) {
+        expect(statSync(join(directory, name)).mode & 0o777).toBe(0o600);
+      }
     }
     const book = JSON.parse(
       readFileSync(join(directory, "sign-ins.json"), "utf8"),

@@ -132,7 +132,9 @@ describe("putting a file on a machine in pieces", () => {
       created: false,
     });
     expect(await readFile(target, "utf8")).toBe("#!/bin/sh\necho new\n");
-    expect((await stat(target)).mode & 0o777).toBe(0o755);
+    if (process.platform !== "win32") {
+      expect((await stat(target)).mode & 0o777).toBe(0o755);
+    }
   });
 
   it("writes nothing when the bytes that arrived are not the file that was sent", async () => {

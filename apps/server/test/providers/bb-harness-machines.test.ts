@@ -285,127 +285,132 @@ describe("bb harness's tools on machines", () => {
     expect(machine.methods).toEqual([]);
   }, 60_000);
 
-  it("B3: bash, read, write and edit run on the machine they name, each as a tool row with input, live output and result", async () => {
-    machine = connectMachine(harness, "bee");
-    const file = join(directory, "notes.txt");
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      [
-        toolLine("machines", {}),
-        toolLine("write", {
-          machine: "bee",
-          path: file,
-          content: "one\ntwo\nthree\n",
+  it.skipIf(process.platform === "win32")(
+    "B3: bash, read, write and edit run on the machine they name, each as a tool row with input, live output and result",
+    async () => {
+      machine = connectMachine(harness, "bee");
+      const file = join(directory, "notes.txt");
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        [
+          toolLine("machines", {}),
+          toolLine("write", {
+            machine: "bee",
+            path: file,
+            content: "one\ntwo\nthree\n",
+          }),
+          toolLine("edit", {
+            machine: "bee",
+            path: file,
+            old_text: "two",
+            new_text: "2",
+          }),
+          toolLine("read", { machine: machine.hostId, path: file }),
+          toolLine("bash", {
+            machine: "BEE",
+            command:
+              "printf 'start\\n'; sleep 1; cat notes.txt; printf 'end\\n'",
+            cwd: directory,
+          }),
+        ].join("\n"),
+        { permissionMode: "full" },
+      );
+      expect(thread.environmentId).toBeNull();
+      const firstOutput = await waitFor(
+        "the command's first output while it is still running",
+        () => {
+          const rows = storedRows(harness, thread.id);
+          const output = rows.find(
+            (row) => row.type === "item/commandExecution/outputDelta",
+          );
+          return output !== undefined &&
+            completed(rows, "commandExecution").length === 0
+            ? output
+            : null;
+        },
+        SLOW,
+      );
+      expect(firstOutput.data.delta).toBe("start\n");
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+
+      const rows = storedRows(harness, thread.id);
+      expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+      expect(distinct(machine.methods)).toEqual([
+        "describe",
+        "write",
+        "edit",
+        "read",
+        "commandStart",
+        "commandRead",
+      ]);
+      expect(await readFile(file, "utf8")).toBe("one\n2\nthree\n");
+
+      expect(completed(rows, "toolCall")).toEqual([
+        expect.objectContaining({
+          tool: "machines",
+          status: "completed",
+          result: expect.stringMatching(
+            new RegExp(`^bee \\(id ${machine.hostId}\\): online, `, "u"),
+          ),
         }),
-        toolLine("edit", {
-          machine: "bee",
-          path: file,
-          old_text: "two",
-          new_text: "2",
+      ]);
+
+      expect(started(rows, "fileChange")).toEqual([
+        expect.objectContaining({
+          changes: [expect.objectContaining({ path: `bee:${file}` })],
         }),
-        toolLine("read", { machine: machine.hostId, path: file }),
-        toolLine("bash", {
-          machine: "BEE",
+        expect.objectContaining({
+          changes: [expect.objectContaining({ path: `bee:${file}` })],
+        }),
+      ]);
+      const [written, edited] = completed(rows, "fileChange") as {
+        status: string;
+        changes: { path: string; kind: string; diff: string }[];
+      }[];
+      expect(written).toMatchObject({
+        status: "completed",
+        changes: [{ path: `bee:${file}`, kind: "add" }],
+      });
+      expect(written?.changes[0]?.diff).toContain("+one\n+two\n+three");
+      expect(edited).toMatchObject({
+        status: "completed",
+        changes: [{ path: `bee:${file}`, kind: "update" }],
+      });
+      expect(edited?.changes[0]?.diff).toContain(" one\n-two\n+2\n three");
+
+      expect(completed(rows, "fileRead")).toEqual([
+        expect.objectContaining({
+          path: `${machine.hostId}:${file}`,
+          status: "completed",
+        }),
+      ]);
+
+      expect(started(rows, "commandExecution")).toEqual([
+        expect.objectContaining({
           command: "printf 'start\\n'; sleep 1; cat notes.txt; printf 'end\\n'",
-          cwd: directory,
+          cwd: `BEE:${directory}`,
         }),
-      ].join("\n"),
-      { permissionMode: "full" },
-    );
-    expect(thread.environmentId).toBeNull();
-    const firstOutput = await waitFor(
-      "the command's first output while it is still running",
-      () => {
-        const rows = storedRows(harness, thread.id);
-        const output = rows.find(
-          (row) => row.type === "item/commandExecution/outputDelta",
-        );
-        return output !== undefined &&
-          completed(rows, "commandExecution").length === 0
-          ? output
-          : null;
-      },
-      SLOW,
-    );
-    expect(firstOutput.data.delta).toBe("start\n");
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-
-    const rows = storedRows(harness, thread.id);
-    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-    expect(distinct(machine.methods)).toEqual([
-      "describe",
-      "write",
-      "edit",
-      "read",
-      "commandStart",
-      "commandRead",
-    ]);
-    expect(await readFile(file, "utf8")).toBe("one\n2\nthree\n");
-
-    expect(completed(rows, "toolCall")).toEqual([
-      expect.objectContaining({
-        tool: "machines",
+      ]);
+      const [command] = completed(rows, "commandExecution");
+      expect(command).toMatchObject({
         status: "completed",
-        result: expect.stringMatching(
-          new RegExp(`^bee \\(id ${machine.hostId}\\): online, `, "u"),
-        ),
-      }),
-    ]);
-
-    expect(started(rows, "fileChange")).toEqual([
-      expect.objectContaining({
-        changes: [expect.objectContaining({ path: `bee:${file}` })],
-      }),
-      expect.objectContaining({
-        changes: [expect.objectContaining({ path: `bee:${file}` })],
-      }),
-    ]);
-    const [written, edited] = completed(rows, "fileChange") as {
-      status: string;
-      changes: { path: string; kind: string; diff: string }[];
-    }[];
-    expect(written).toMatchObject({
-      status: "completed",
-      changes: [{ path: `bee:${file}`, kind: "add" }],
-    });
-    expect(written?.changes[0]?.diff).toContain("+one\n+two\n+three");
-    expect(edited).toMatchObject({
-      status: "completed",
-      changes: [{ path: `bee:${file}`, kind: "update" }],
-    });
-    expect(edited?.changes[0]?.diff).toContain(" one\n-two\n+2\n three");
-
-    expect(completed(rows, "fileRead")).toEqual([
-      expect.objectContaining({
-        path: `${machine.hostId}:${file}`,
-        status: "completed",
-      }),
-    ]);
-
-    expect(started(rows, "commandExecution")).toEqual([
-      expect.objectContaining({
-        command: "printf 'start\\n'; sleep 1; cat notes.txt; printf 'end\\n'",
-        cwd: `BEE:${directory}`,
-      }),
-    ]);
-    const [command] = completed(rows, "commandExecution");
-    expect(command).toMatchObject({
-      status: "completed",
-      exitCode: 0,
-      aggregatedOutput: "start\none\n2\nthree\nend\n",
-    });
-    const outputRows = rows.filter(
-      (row) => row.type === "item/commandExecution/outputDelta",
-    );
-    expect(outputRows.length).toBeGreaterThanOrEqual(2);
-    expect(outputRows.map((row) => String(row.data.delta)).join("")).toBe(
-      "start\none\n2\nthree\nend\n",
-    );
-    expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
-      "The tool returned:\n\nstart\none\n2\nthree\nend\nExit code: 0.",
-    );
-  }, 60_000);
+        exitCode: 0,
+        aggregatedOutput: "start\none\n2\nthree\nend\n",
+      });
+      const outputRows = rows.filter(
+        (row) => row.type === "item/commandExecution/outputDelta",
+      );
+      expect(outputRows.length).toBeGreaterThanOrEqual(2);
+      expect(outputRows.map((row) => String(row.data.delta)).join("")).toBe(
+        "start\none\n2\nthree\nend\n",
+      );
+      expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
+        "The tool returned:\n\nstart\none\n2\nthree\nend\nExit code: 0.",
+      );
+    },
+    60_000,
+  );
 
   it("C3: a command that cannot start says why, and one the machine never takes ends as interrupted, saying the machine could not be reached", async () => {
     setSeam({ startWithinMs: 600 });
@@ -450,61 +455,70 @@ describe("bb harness's tools on machines", () => {
     expect(completedTurns(harness, second.id)).toEqual(["completed"]);
   }, 60_000);
 
-  it("C3: stopping a thread, and deleting one, kills the command it was running on the machine", async () => {
-    machine = connectMachine(harness, "bee", {
-      dataDir: join(directory, "daemon"),
-    });
-    const marker = join(directory, "stopped.txt");
-    const command = (tag: string): string =>
-      `echo begun; sleep ${nap(`31.${tag}`)}; echo ended >> ${marker}`;
-    const stoppedThread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command: command("0101") }),
-    );
-    const deletedThread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command: command("0202") }),
-    );
-    for (const thread of [stoppedThread, deletedThread]) {
-      await waitFor(
-        "the command's first output",
-        () =>
-          storedRows(harness, thread.id).some(
-            (row) => row.type === "item/commandExecution/outputDelta",
-          ),
-        SLOW,
+  it.skipIf(process.platform === "win32")(
+    "C3: stopping a thread, and deleting one, kills the command it was running on the machine",
+    async () => {
+      machine = connectMachine(harness, "bee", {
+        dataDir: join(directory, "daemon"),
+      });
+      const marker = join(directory, "stopped.txt");
+      const command = (tag: string): string =>
+        `echo begun; sleep ${nap(`31.${tag}`)}; echo ended >> ${marker}`;
+      const stoppedThread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        toolLine("bash", { machine: "bee", command: command("0101") }),
       );
-    }
-    expect(sleeping("31.0101")).toBe(true);
-    expect(sleeping("31.0202")).toBe(true);
+      const deletedThread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        toolLine("bash", { machine: "bee", command: command("0202") }),
+      );
+      for (const thread of [stoppedThread, deletedThread]) {
+        await waitFor(
+          "the command's first output",
+          () =>
+            storedRows(harness, thread.id).some(
+              (row) => row.type === "item/commandExecution/outputDelta",
+            ),
+          SLOW,
+        );
+      }
+      expect(sleeping("31.0101")).toBe(true);
+      expect(sleeping("31.0202")).toBe(true);
 
-    await api(harness, "POST", `/threads/${stoppedThread.id}/stop`);
-    await waitForStatus(harness, stoppedThread.id, "idle", SLOW);
-    await waitFor("the stopped command to be gone", () => !sleeping("31.0101"));
-    expect(
-      completed(storedRows(harness, stoppedThread.id), "commandExecution"),
-    ).toEqual([expect.objectContaining({ status: "interrupted" })]);
-    expect(completedTurns(harness, stoppedThread.id)).toEqual(["interrupted"]);
+      await api(harness, "POST", `/threads/${stoppedThread.id}/stop`);
+      await waitForStatus(harness, stoppedThread.id, "idle", SLOW);
+      await waitFor(
+        "the stopped command to be gone",
+        () => !sleeping("31.0101"),
+      );
+      expect(
+        completed(storedRows(harness, stoppedThread.id), "commandExecution"),
+      ).toEqual([expect.objectContaining({ status: "interrupted" })]);
+      expect(completedTurns(harness, stoppedThread.id)).toEqual([
+        "interrupted",
+      ]);
 
-    const response = await fetch(
-      `${harness.baseUrl}/api/v1/threads/${deletedThread.id}`,
-      {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ childThreadsConfirmed: false }),
-      },
-    );
-    expect(response.status).toBeLessThan(300);
-    await waitFor("the deleted thread's command to be gone", () =>
-      sleeping("31.0202") ? null : true,
-    );
-    expect(
-      machine.methods.filter((method) => method === "commandKill"),
-    ).toEqual(["commandKill", "commandKill"]);
-    expect(existsSync(marker)).toBe(false);
-  }, 60_000);
+      const response = await fetch(
+        `${harness.baseUrl}/api/v1/threads/${deletedThread.id}`,
+        {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ childThreadsConfirmed: false }),
+        },
+      );
+      expect(response.status).toBeLessThan(300);
+      await waitFor("the deleted thread's command to be gone", () =>
+        sleeping("31.0202") ? null : true,
+      );
+      expect(
+        machine.methods.filter((method) => method === "commandKill"),
+      ).toEqual(["commandKill", "commandKill"]);
+      expect(existsSync(marker)).toBe(false);
+    },
+    60_000,
+  );
 
   it("C2: the provider offers full access and nothing else, and a thread asked for another mode is refused", async () => {
     expect(
@@ -636,425 +650,431 @@ async function listen(harness: TestAppHarness): Promise<() => Promise<void>> {
 
 const stops = new WeakMap<TestAppHarness, ReturnType<typeof serve>>();
 
-describe("a command on a machine across a server restart", () => {
-  let harness: TestAppHarness;
-  let stopListening: () => Promise<void>;
-  let directory: string;
-  let daemonData: string;
-  let machine: Machine;
-  let marker: string;
+describe.skipIf(process.platform === "win32")(
+  "a command on a machine across a server restart",
+  () => {
+    let harness: TestAppHarness;
+    let stopListening: () => Promise<void>;
+    let directory: string;
+    let daemonData: string;
+    let machine: Machine;
+    let marker: string;
 
-  beforeEach(async () => {
-    await loadHostHandlers();
-    setSeam({});
-    directory = await mkdtemp(join(tmpdir(), "bb-bb-harness-machine-"));
-    daemonData = join(directory, "daemon");
-    marker = join(directory, "marker.txt");
-    harness = await createTestAppHarness({ seedFirstPartyProviders: false });
-    stopListening = await listen(harness);
-    turnOnBbHarness(harness);
-    const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
-    expect(entry.statusDetail ?? entry.status).toBe("running");
-    await setToolMode(harness, "direct");
-    machine = connectMachine(harness, "bee", { dataDir: daemonData });
-  }, 60_000);
+    beforeEach(async () => {
+      await loadHostHandlers();
+      setSeam({});
+      directory = await mkdtemp(join(tmpdir(), "bb-bb-harness-machine-"));
+      daemonData = join(directory, "daemon");
+      marker = join(directory, "marker.txt");
+      harness = await createTestAppHarness({ seedFirstPartyProviders: false });
+      stopListening = await listen(harness);
+      turnOnBbHarness(harness);
+      const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
+      expect(entry.statusDetail ?? entry.status).toBe("running");
+      await setToolMode(harness, "direct");
+      machine = connectMachine(harness, "bee", { dataDir: daemonData });
+    }, 60_000);
 
-  afterEach(async () => {
-    setSeam({});
-    machine.stop();
-    await stopListening();
-    await harness.cleanup();
-    endNaps();
-    await rm(directory, { recursive: true, force: true });
-  });
-
-  async function stopServer(kind: RestartKind): Promise<Machine> {
-    const first = machine;
-    setSeam({ crashOnClose: kind === "a crash" });
-    await stopListening();
-    await harness.shutdown();
-    first.stop();
-    return first;
-  }
-
-  async function startServerAgain(
-    options: { seam?: Seam; connect?: boolean } = {},
-  ): Promise<void> {
-    setSeam(options.seam ?? {});
-    const before = harness;
-    const hostId = machine.hostId;
-    harness = await createTestAppHarness({
-      seedFirstPartyProviders: false,
-      restartOn: { dataDir: before.config.dataDir, db: before.db },
+    afterEach(async () => {
+      setSeam({});
+      machine.stop();
+      await stopListening();
+      await harness.cleanup();
+      endNaps();
+      await rm(directory, { recursive: true, force: true });
     });
-    stopListening = await listen(harness);
-    if (options.connect !== false) {
+
+    async function stopServer(kind: RestartKind): Promise<Machine> {
+      const first = machine;
+      setSeam({ crashOnClose: kind === "a crash" });
+      await stopListening();
+      await harness.shutdown();
+      first.stop();
+      return first;
+    }
+
+    async function startServerAgain(
+      options: { seam?: Seam; connect?: boolean } = {},
+    ): Promise<void> {
+      setSeam(options.seam ?? {});
+      const before = harness;
+      const hostId = machine.hostId;
+      harness = await createTestAppHarness({
+        seedFirstPartyProviders: false,
+        restartOn: { dataDir: before.config.dataDir, db: before.db },
+      });
+      stopListening = await listen(harness);
+      if (options.connect !== false) {
+        machine = connectMachine(harness, "bee", {
+          id: hostId,
+          dataDir: daemonData,
+        });
+      }
+      await harness.pluginService.reload();
+    }
+
+    async function runningCommand(command: string): Promise<string> {
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        toolLine("bash", { machine: "bee", command }),
+      );
+      await waitFor(
+        "the command's first output",
+        () =>
+          storedRows(harness, thread.id).some(
+            (row) => row.type === "item/commandExecution/outputDelta",
+          ),
+        SLOW,
+      );
+      return thread.id;
+    }
+
+    async function recordDirectory(): Promise<string> {
+      const [only, ...others] = await readdir(join(daemonData, "commands"));
+      expect(others).toEqual([]);
+      return join(daemonData, "commands", String(only));
+    }
+
+    function commandRow(threadId: string): Record<string, unknown> {
+      const rows = storedRows(harness, threadId);
+      const opened = started(rows, "commandExecution");
+      const closed = completed(rows, "commandExecution");
+      expect(opened).toHaveLength(1);
+      expect(closed).toHaveLength(1);
+      expect(closed[0]?.id).toBe(opened[0]?.id);
+      return closed[0] ?? {};
+    }
+
+    function outputOf(threadId: string): string {
+      return storedRows(harness, threadId)
+        .filter((row) => row.type === "item/commandExecution/outputDelta")
+        .map((row) => String(row.data.delta))
+        .join("");
+    }
+
+    for (const kind of ["a clean stop", "a crash"] satisfies RestartKind[]) {
+      for (const moment of [
+        "is still running",
+        "has finished meanwhile",
+      ] as const) {
+        it(`C3: a command in flight during ${kind} keeps running on the machine, and when the server is back and it ${moment} the same row carries on to its real result`, async () => {
+          const command = `echo begun | tee -a ${marker}; sleep 3; echo ended | tee -a ${marker}`;
+          const threadId = await runningCommand(command);
+          const rowBefore = started(
+            storedRows(harness, threadId),
+            "commandExecution",
+          )[0];
+          expect(outputOf(threadId)).toBe("begun\n");
+
+          const first = await stopServer(kind);
+          expect(first.methods).not.toContain("commandKill");
+          if (moment === "has finished meanwhile") {
+            await waitFor(
+              "the command to finish with no server",
+              async () => (await readFile(marker, "utf8")) === "begun\nended\n",
+              SLOW,
+            );
+          } else {
+            expect(await readFile(marker, "utf8")).toBe("begun\n");
+          }
+          await startServerAgain();
+          expect(await getThread(harness, threadId)).toMatchObject({
+            status: "active",
+          });
+          await waitForStatus(harness, threadId, "idle", SLOW);
+
+          const row = commandRow(threadId);
+          expect(row.id).toBe(rowBefore?.id);
+          expect(row).toMatchObject({
+            command,
+            status: "completed",
+            exitCode: 0,
+            aggregatedOutput: "begun\nended\n",
+          });
+          expect(outputOf(threadId)).toBe("begun\nended\n");
+          expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
+          expect(distinct(first.methods)).toEqual([
+            "commandStart",
+            "commandRead",
+          ]);
+          expect(distinct(machine.methods)).toEqual(["commandRead"]);
+          expect(
+            String(
+              completed(storedRows(harness, threadId), "agentMessage").at(-1)
+                ?.text,
+            ),
+          ).toBe("The tool returned:\n\nbegun\nended\nExit code: 0.");
+          expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+          expect(await timelineText(harness, threadId)).not.toMatch(
+            /daemon|disconnected|interrupted/iu,
+          );
+        }, 90_000);
+      }
+    }
+
+    it("C3: a result that cannot be collected because the process that ran the command is gone ends the row as interrupted and says so, keeping the output it wrote", async () => {
+      const threadId = await runningCommand(
+        `echo begun | tee -a ${marker}; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
+      );
+      await stopServer("a crash");
+      const record = await recordDirectory();
+      const pidFile = join(record, "pid");
+      expect(
+        await stopVerifiedProcess({
+          pid: Number(await readFile(pidFile, "utf8")),
+          startedAt: (await stat(pidFile)).mtime.toISOString(),
+          verifyTokens: [record],
+          signal: "SIGKILL",
+          timeoutMs: 5_000,
+          killTimeoutMs: 5_000,
+        }),
+      ).toMatchObject({ kind: "stopped" });
+      await startServerAgain();
+      await waitForStatus(harness, threadId, "idle", SLOW);
+
+      expect(commandRow(threadId)).toMatchObject({
+        status: "interrupted",
+        aggregatedOutput:
+          "begun\nThe result of this command on bee cannot be collected: the process that ran it there ended without recording how the command finished (the machine or its bb daemon was restarted, or that process was killed). Any output above is what it wrote before that. The command may have partially run.",
+      });
+      expect(machine.methods).not.toContain("commandStart");
+      expect(await readFile(marker, "utf8")).toBe("begun\n");
+      expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+      expect(
+        String(
+          completed(storedRows(harness, threadId), "agentMessage").at(-1)?.text,
+        ),
+      ).toContain("ended without recording how the command finished");
+    }, 90_000);
+
+    it("C3: a result the machine dropped at its bounds ends the row as interrupted and says so, with the exit code it kept", async () => {
+      const threadId = await runningCommand(
+        `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}; exit 7`,
+      );
+      await stopServer("a crash");
+      const record = await recordDirectory();
+      await waitFor("the command to finish", () =>
+        existsSync(join(record, "result.json")),
+      );
+      await writeFile(join(record, "dropped"), "", "utf8");
+      await rm(join(record, "output"));
+      await startServerAgain();
+      await waitForStatus(harness, threadId, "idle", SLOW);
+
+      expect(commandRow(threadId)).toMatchObject({
+        status: "interrupted",
+        aggregatedOutput:
+          "The result of this command on bee cannot be collected: the machine keeps a finished command for 24 hours and keeps the 200 most recent, and this one passed those limits, so its output was dropped. Exit code: 7.",
+      });
+      expect(machine.methods).not.toContain("commandStart");
+      expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
+      expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    }, 90_000);
+
+    it("C3: a command the machine has no record of ends the row as interrupted and says so, and is not started again", async () => {
+      const threadId = await runningCommand(
+        `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`,
+      );
+      await stopServer("a clean stop");
+      const record = await recordDirectory();
+      await waitFor("the machine to record the result", () =>
+        existsSync(join(record, "result.json")),
+      );
+      await rm(join(daemonData, "commands"), { recursive: true });
+      await startServerAgain();
+      await waitForStatus(harness, threadId, "idle", SLOW);
+
+      expect(commandRow(threadId)).toMatchObject({
+        status: "interrupted",
+        aggregatedOutput:
+          "The result of this command on bee cannot be collected: the machine has no record of it. Either the request to start it never arrived or the machine's bb data was removed. It may not have run.",
+      });
+      expect(machine.methods).not.toContain("commandStart");
+      expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
+      expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    }, 90_000);
+
+    it("C3: a command whose start had not reached the machine when the server went is not started later, and its row says the machine has no record of it", async () => {
+      machine.hold = { method: "commandStart", when: "before" };
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        toolLine("bash", { machine: "bee", command: `echo ran >> ${marker}` }),
+      );
+      await waitFor("the start to be on its way", () => machine.held === 1);
+      await stopServer("a crash");
+      await startServerAgain();
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+
+      expect(commandRow(thread.id)).toMatchObject({
+        status: "interrupted",
+        aggregatedOutput:
+          "The result of this command on bee cannot be collected: the machine has no record of it. Either the request to start it never arrived or the machine's bb data was removed. It may not have run.",
+      });
+      expect(distinct(machine.methods)).toEqual(["commandRead"]);
+      expect(existsSync(marker)).toBe(false);
+      expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+    }, 90_000);
+
+    it("C3: with the machine not connected after the restart the row waits, then ends as interrupted saying the machine could not be reached", async () => {
+      const threadId = await runningCommand(
+        `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`,
+      );
+      await stopServer("a crash");
+      const restartedAt = Date.now();
+      await startServerAgain({
+        seam: { unreachableAfterMs: 2_000 },
+        connect: false,
+      });
+      await waitForStatus(harness, threadId, "idle", SLOW);
+
+      expect(Date.now() - restartedAt).toBeGreaterThanOrEqual(2_000);
+      const row = commandRow(threadId);
+      expect(row.status).toBe("interrupted");
+      expect(String(row.aggregatedOutput)).toMatch(
+        /^The result of this command on bee cannot be collected: the machine has not been reachable for \d+ seconds\. The command may still be running there, and nothing has collected its result\.$/u,
+      );
+      expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
+      expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    }, 90_000);
+
+    it("C3: a machine that connects a little after the restart still gives its result", async () => {
+      const command = `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`;
+      const threadId = await runningCommand(command);
+      await stopServer("a crash");
+      const hostId = machine.hostId;
+      await startServerAgain({
+        seam: { unreachableAfterMs: 20_000 },
+        connect: false,
+      });
+      await new Promise((done) => {
+        setTimeout(done, 1_500);
+      });
+      expect(await getThread(harness, threadId)).toMatchObject({
+        status: "active",
+      });
+      expect(
+        completed(storedRows(harness, threadId), "commandExecution"),
+      ).toEqual([]);
       machine = connectMachine(harness, "bee", {
         id: hostId,
         dataDir: daemonData,
       });
-    }
-    await harness.pluginService.reload();
-  }
+      await waitForStatus(harness, threadId, "idle", SLOW);
 
-  async function runningCommand(command: string): Promise<string> {
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command }),
-    );
-    await waitFor(
-      "the command's first output",
-      () =>
-        storedRows(harness, thread.id).some(
-          (row) => row.type === "item/commandExecution/outputDelta",
-        ),
-      SLOW,
-    );
-    return thread.id;
-  }
+      expect(commandRow(threadId)).toMatchObject({
+        status: "completed",
+        exitCode: 0,
+        aggregatedOutput: "begun\nended\n",
+      });
+      expect(distinct(machine.methods)).toEqual(["commandRead"]);
+      expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
+    }, 90_000);
 
-  async function recordDirectory(): Promise<string> {
-    const [only, ...others] = await readdir(join(daemonData, "commands"));
-    expect(others).toEqual([]);
-    return join(daemonData, "commands", String(only));
-  }
+    it("C3: a thread stopped after the restart while the machine is not connected still has its command killed once the machine connects", async () => {
+      const threadId = await runningCommand(
+        `echo begun; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
+      );
+      await stopServer("a crash");
+      const hostId = machine.hostId;
+      await startServerAgain({ connect: false });
+      await waitFor(
+        "the thread to be followed again",
+        async () => (await getThread(harness, threadId)).status === "active",
+        SLOW,
+      );
+      await api(harness, "POST", `/threads/${threadId}/stop`);
+      await waitForStatus(harness, threadId, "idle", SLOW);
+      expect(sleeping("32.7")).toBe(true);
 
-  function commandRow(threadId: string): Record<string, unknown> {
-    const rows = storedRows(harness, threadId);
-    const opened = started(rows, "commandExecution");
-    const closed = completed(rows, "commandExecution");
-    expect(opened).toHaveLength(1);
-    expect(closed).toHaveLength(1);
-    expect(closed[0]?.id).toBe(opened[0]?.id);
-    return closed[0] ?? {};
-  }
+      machine = connectMachine(harness, "bee", {
+        id: hostId,
+        dataDir: daemonData,
+      });
+      await waitFor("the command to be killed", () => !sleeping("32.7"), SLOW);
+      expect(machine.methods).toContain("commandKill");
+      expect(machine.methods).not.toContain("commandStart");
+      expect(existsSync(marker)).toBe(false);
+      expect(completedTurns(harness, threadId)).toEqual(["interrupted"]);
+    }, 90_000);
 
-  function outputOf(threadId: string): string {
-    return storedRows(harness, threadId)
-      .filter((row) => row.type === "item/commandExecution/outputDelta")
-      .map((row) => String(row.data.delta))
-      .join("");
-  }
-
-  for (const kind of ["a clean stop", "a crash"] satisfies RestartKind[]) {
-    for (const moment of [
-      "is still running",
-      "has finished meanwhile",
-    ] as const) {
-      it(`C3: a command in flight during ${kind} keeps running on the machine, and when the server is back and it ${moment} the same row carries on to its real result`, async () => {
-        const command = `echo begun | tee -a ${marker}; sleep 3; echo ended | tee -a ${marker}`;
-        const threadId = await runningCommand(command);
-        const rowBefore = started(
-          storedRows(harness, threadId),
-          "commandExecution",
-        )[0];
-        expect(outputOf(threadId)).toBe("begun\n");
-
-        const first = await stopServer(kind);
-        expect(first.methods).not.toContain("commandKill");
-        if (moment === "has finished meanwhile") {
-          await waitFor(
-            "the command to finish with no server",
-            async () => (await readFile(marker, "utf8")) === "begun\nended\n",
-            SLOW,
-          );
-        } else {
-          expect(await readFile(marker, "utf8")).toBe("begun\n");
-        }
-        await startServerAgain();
-        expect(await getThread(harness, threadId)).toMatchObject({
-          status: "active",
-        });
-        await waitForStatus(harness, threadId, "idle", SLOW);
-
-        const row = commandRow(threadId);
-        expect(row.id).toBe(rowBefore?.id);
-        expect(row).toMatchObject({
-          command,
-          status: "completed",
-          exitCode: 0,
-          aggregatedOutput: "begun\nended\n",
-        });
-        expect(outputOf(threadId)).toBe("begun\nended\n");
-        expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
-        expect(distinct(first.methods)).toEqual([
-          "commandStart",
-          "commandRead",
-        ]);
-        expect(distinct(machine.methods)).toEqual(["commandRead"]);
-        expect(
-          String(
-            completed(storedRows(harness, threadId), "agentMessage").at(-1)
-              ?.text,
-          ),
-        ).toBe("The tool returned:\n\nbegun\nended\nExit code: 0.");
-        expect(completedTurns(harness, threadId)).toEqual(["completed"]);
-        expect(await timelineText(harness, threadId)).not.toMatch(
-          /daemon|disconnected|interrupted/iu,
-        );
-      }, 90_000);
-    }
-  }
-
-  it("C3: a result that cannot be collected because the process that ran the command is gone ends the row as interrupted and says so, keeping the output it wrote", async () => {
-    const threadId = await runningCommand(
-      `echo begun | tee -a ${marker}; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
-    );
-    await stopServer("a crash");
-    const record = await recordDirectory();
-    const pidFile = join(record, "pid");
-    expect(
-      await stopVerifiedProcess({
-        pid: Number(await readFile(pidFile, "utf8")),
-        startedAt: (await stat(pidFile)).mtime.toISOString(),
-        verifyTokens: [record],
-        signal: "SIGKILL",
-        timeoutMs: 5_000,
-        killTimeoutMs: 5_000,
-      }),
-    ).toMatchObject({ kind: "stopped" });
-    await startServerAgain();
-    await waitForStatus(harness, threadId, "idle", SLOW);
-
-    expect(commandRow(threadId)).toMatchObject({
-      status: "interrupted",
-      aggregatedOutput:
-        "begun\nThe result of this command on bee cannot be collected: the process that ran it there ended without recording how the command finished (the machine or its bb daemon was restarted, or that process was killed). Any output above is what it wrote before that. The command may have partially run.",
-    });
-    expect(machine.methods).not.toContain("commandStart");
-    expect(await readFile(marker, "utf8")).toBe("begun\n");
-    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
-    expect(
-      String(
-        completed(storedRows(harness, threadId), "agentMessage").at(-1)?.text,
-      ),
-    ).toContain("ended without recording how the command finished");
-  }, 90_000);
-
-  it("C3: a result the machine dropped at its bounds ends the row as interrupted and says so, with the exit code it kept", async () => {
-    const threadId = await runningCommand(
-      `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}; exit 7`,
-    );
-    await stopServer("a crash");
-    const record = await recordDirectory();
-    await waitFor("the command to finish", () =>
-      existsSync(join(record, "result.json")),
-    );
-    await writeFile(join(record, "dropped"), "", "utf8");
-    await rm(join(record, "output"));
-    await startServerAgain();
-    await waitForStatus(harness, threadId, "idle", SLOW);
-
-    expect(commandRow(threadId)).toMatchObject({
-      status: "interrupted",
-      aggregatedOutput:
-        "The result of this command on bee cannot be collected: the machine keeps a finished command for 24 hours and keeps the 200 most recent, and this one passed those limits, so its output was dropped. Exit code: 7.",
-    });
-    expect(machine.methods).not.toContain("commandStart");
-    expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
-    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
-  }, 90_000);
-
-  it("C3: a command the machine has no record of ends the row as interrupted and says so, and is not started again", async () => {
-    const threadId = await runningCommand(
-      `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`,
-    );
-    await stopServer("a clean stop");
-    const record = await recordDirectory();
-    await waitFor("the machine to record the result", () =>
-      existsSync(join(record, "result.json")),
-    );
-    await rm(join(daemonData, "commands"), { recursive: true });
-    await startServerAgain();
-    await waitForStatus(harness, threadId, "idle", SLOW);
-
-    expect(commandRow(threadId)).toMatchObject({
-      status: "interrupted",
-      aggregatedOutput:
-        "The result of this command on bee cannot be collected: the machine has no record of it. Either the request to start it never arrived or the machine's bb data was removed. It may not have run.",
-    });
-    expect(machine.methods).not.toContain("commandStart");
-    expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
-    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
-  }, 90_000);
-
-  it("C3: a command whose start had not reached the machine when the server went is not started later, and its row says the machine has no record of it", async () => {
-    machine.hold = { method: "commandStart", when: "before" };
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("bash", { machine: "bee", command: `echo ran >> ${marker}` }),
-    );
-    await waitFor("the start to be on its way", () => machine.held === 1);
-    await stopServer("a crash");
-    await startServerAgain();
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-
-    expect(commandRow(thread.id)).toMatchObject({
-      status: "interrupted",
-      aggregatedOutput:
-        "The result of this command on bee cannot be collected: the machine has no record of it. Either the request to start it never arrived or the machine's bb data was removed. It may not have run.",
-    });
-    expect(distinct(machine.methods)).toEqual(["commandRead"]);
-    expect(existsSync(marker)).toBe(false);
-    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-  }, 90_000);
-
-  it("C3: with the machine not connected after the restart the row waits, then ends as interrupted saying the machine could not be reached", async () => {
-    const threadId = await runningCommand(
-      `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`,
-    );
-    await stopServer("a crash");
-    const restartedAt = Date.now();
-    await startServerAgain({
-      seam: { unreachableAfterMs: 2_000 },
-      connect: false,
-    });
-    await waitForStatus(harness, threadId, "idle", SLOW);
-
-    expect(Date.now() - restartedAt).toBeGreaterThanOrEqual(2_000);
-    const row = commandRow(threadId);
-    expect(row.status).toBe("interrupted");
-    expect(String(row.aggregatedOutput)).toMatch(
-      /^The result of this command on bee cannot be collected: the machine has not been reachable for \d+ seconds\. The command may still be running there, and nothing has collected its result\.$/u,
-    );
-    expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
-    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
-  }, 90_000);
-
-  it("C3: a machine that connects a little after the restart still gives its result", async () => {
-    const command = `echo begun | tee -a ${marker}; sleep 1; echo ended | tee -a ${marker}`;
-    const threadId = await runningCommand(command);
-    await stopServer("a crash");
-    const hostId = machine.hostId;
-    await startServerAgain({
-      seam: { unreachableAfterMs: 20_000 },
-      connect: false,
-    });
-    await new Promise((done) => {
-      setTimeout(done, 1_500);
-    });
-    expect(await getThread(harness, threadId)).toMatchObject({
-      status: "active",
-    });
-    expect(
-      completed(storedRows(harness, threadId), "commandExecution"),
-    ).toEqual([]);
-    machine = connectMachine(harness, "bee", {
-      id: hostId,
-      dataDir: daemonData,
-    });
-    await waitForStatus(harness, threadId, "idle", SLOW);
-
-    expect(commandRow(threadId)).toMatchObject({
-      status: "completed",
-      exitCode: 0,
-      aggregatedOutput: "begun\nended\n",
-    });
-    expect(distinct(machine.methods)).toEqual(["commandRead"]);
-    expect(await readFile(marker, "utf8")).toBe("begun\nended\n");
-  }, 90_000);
-
-  it("C3: a thread stopped after the restart while the machine is not connected still has its command killed once the machine connects", async () => {
-    const threadId = await runningCommand(
-      `echo begun; sleep ${nap("32.7")}; echo ended | tee -a ${marker}`,
-    );
-    await stopServer("a crash");
-    const hostId = machine.hostId;
-    await startServerAgain({ connect: false });
-    await waitFor(
-      "the thread to be followed again",
-      async () => (await getThread(harness, threadId)).status === "active",
-      SLOW,
-    );
-    await api(harness, "POST", `/threads/${threadId}/stop`);
-    await waitForStatus(harness, threadId, "idle", SLOW);
-    expect(sleeping("32.7")).toBe(true);
-
-    machine = connectMachine(harness, "bee", {
-      id: hostId,
-      dataDir: daemonData,
-    });
-    await waitFor("the command to be killed", () => !sleeping("32.7"), SLOW);
-    expect(machine.methods).toContain("commandKill");
-    expect(machine.methods).not.toContain("commandStart");
-    expect(existsSync(marker)).toBe(false);
-    expect(completedTurns(harness, threadId)).toEqual(["interrupted"]);
-  }, 90_000);
-
-  it("C3: a read cut off by a restart is done again, and waits for the machine when it connects a little later", async () => {
-    const file = join(directory, "notes.txt");
-    await writeFile(file, "alpha beta gamma\n", "utf8");
-    machine.hold = { method: "read", when: "before" };
-    const thread = await createServerPlacedThread(
-      harness,
-      PROVIDER_ID,
-      toolLine("read", { machine: "bee", path: file }),
-    );
-    await waitFor("the read to reach the machine", () => machine.held === 1);
-    await stopServer("a crash");
-    const hostId = machine.hostId;
-    await startServerAgain({ connect: false });
-    await new Promise((done) => {
-      setTimeout(done, 1_000);
-    });
-    expect(completed(storedRows(harness, thread.id), "fileRead")).toEqual([]);
-    machine = connectMachine(harness, "bee", {
-      id: hostId,
-      dataDir: daemonData,
-    });
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-
-    const rows = storedRows(harness, thread.id);
-    expect(started(rows, "fileRead")).toHaveLength(1);
-    expect(completed(rows, "fileRead")).toEqual([
-      expect.objectContaining({ status: "completed", path: `bee:${file}` }),
-    ]);
-    expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
-      "The tool returned:\n\nalpha beta gamma\n",
-    );
-    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-  }, 90_000);
-
-  for (const when of ["before", "after"] as const) {
-    it(`C3: an edit cut off by a restart ${when} the machine made it is made exactly once, and its row ends with the change`, async () => {
+    it("C3: a read cut off by a restart is done again, and waits for the machine when it connects a little later", async () => {
       const file = join(directory, "notes.txt");
       await writeFile(file, "alpha beta gamma\n", "utf8");
-      machine.hold = { method: "edit", when };
+      machine.hold = { method: "read", when: "before" };
       const thread = await createServerPlacedThread(
         harness,
         PROVIDER_ID,
-        toolLine("edit", {
-          machine: "bee",
-          path: file,
-          old_text: "beta",
-          new_text: "beta beta",
-        }),
+        toolLine("read", { machine: "bee", path: file }),
       );
-      await waitFor("the edit to reach the machine", () => machine.held === 1);
-      expect(await readFile(file, "utf8")).toBe(
-        when === "before" ? "alpha beta gamma\n" : "alpha beta beta gamma\n",
-      );
-      const first = await stopServer("a crash");
-      await startServerAgain();
+      await waitFor("the read to reach the machine", () => machine.held === 1);
+      await stopServer("a crash");
+      const hostId = machine.hostId;
+      await startServerAgain({ connect: false });
+      await new Promise((done) => {
+        setTimeout(done, 1_000);
+      });
+      expect(completed(storedRows(harness, thread.id), "fileRead")).toEqual([]);
+      machine = connectMachine(harness, "bee", {
+        id: hostId,
+        dataDir: daemonData,
+      });
       await waitForStatus(harness, thread.id, "idle", SLOW);
 
-      expect(await readFile(file, "utf8")).toBe("alpha beta beta gamma\n");
       const rows = storedRows(harness, thread.id);
-      expect(started(rows, "fileChange")).toHaveLength(1);
-      const changes = completed(rows, "fileChange") as {
-        status: string;
-        changes: { diff: string }[];
-      }[];
-      expect(changes).toHaveLength(1);
-      expect(changes[0]?.status).toBe("completed");
-      expect(changes[0]?.changes[0]?.diff).toContain(
-        "-alpha beta gamma\n+alpha beta beta gamma",
+      expect(started(rows, "fileRead")).toHaveLength(1);
+      expect(completed(rows, "fileRead")).toEqual([
+        expect.objectContaining({ status: "completed", path: `bee:${file}` }),
+      ]);
+      expect(String(completed(rows, "agentMessage").at(-1)?.text)).toBe(
+        "The tool returned:\n\nalpha beta gamma\n",
       );
-      expect(first.methods).toEqual(["edit"]);
-      expect(machine.methods).toEqual(["edit"]);
       expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
     }, 90_000);
-  }
-});
+
+    for (const when of ["before", "after"] as const) {
+      it(`C3: an edit cut off by a restart ${when} the machine made it is made exactly once, and its row ends with the change`, async () => {
+        const file = join(directory, "notes.txt");
+        await writeFile(file, "alpha beta gamma\n", "utf8");
+        machine.hold = { method: "edit", when };
+        const thread = await createServerPlacedThread(
+          harness,
+          PROVIDER_ID,
+          toolLine("edit", {
+            machine: "bee",
+            path: file,
+            old_text: "beta",
+            new_text: "beta beta",
+          }),
+        );
+        await waitFor(
+          "the edit to reach the machine",
+          () => machine.held === 1,
+        );
+        expect(await readFile(file, "utf8")).toBe(
+          when === "before" ? "alpha beta gamma\n" : "alpha beta beta gamma\n",
+        );
+        const first = await stopServer("a crash");
+        await startServerAgain();
+        await waitForStatus(harness, thread.id, "idle", SLOW);
+
+        expect(await readFile(file, "utf8")).toBe("alpha beta beta gamma\n");
+        const rows = storedRows(harness, thread.id);
+        expect(started(rows, "fileChange")).toHaveLength(1);
+        const changes = completed(rows, "fileChange") as {
+          status: string;
+          changes: { diff: string }[];
+        }[];
+        expect(changes).toHaveLength(1);
+        expect(changes[0]?.status).toBe("completed");
+        expect(changes[0]?.changes[0]?.diff).toContain(
+          "-alpha beta gamma\n+alpha beta beta gamma",
+        );
+        expect(first.methods).toEqual(["edit"]);
+        expect(machine.methods).toEqual(["edit"]);
+        expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+      }, 90_000);
+    }
+  },
+);

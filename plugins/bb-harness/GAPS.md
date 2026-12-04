@@ -75,6 +75,7 @@ Agreed as later work, in rough order of value.
 - **Waiting for a child inside a turn.** The agent is told to end its turn or go on with other
   work; there is no tool that blocks until a child reports.
 - **Mobile and desktop apps, macOS and Windows.** Only the web app on Linux has been looked at.
+- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode` and `bb-harness-code-mode-restart`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
 - **Deleting a conversation.** pi-durable cannot, so a deleted thread's rows stay in the
   harness file.
 

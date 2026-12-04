@@ -822,6 +822,7 @@
       "dependsOn": [
         "@bb/agent-runtime#generate:test-bridges",
         "bb-plugin-bb-guide#generate:api-index",
+        "bb-plugin-bb-harness#prepare:bundled",
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
         "topo"

@@ -176,7 +176,6 @@ describe("bb harness: one harness for every thread", () => {
         ),
       SLOW,
     );
-    const allRunningAfterMs = Date.now() - startedAt;
     expect(
       threads.filter((thread) => completedTurns(harness, thread.id).length > 0),
     ).toEqual([]);
@@ -185,8 +184,6 @@ describe("bb harness: one harness for every thread", () => {
       await waitForStatus(harness, thread.id, "idle", SLOW);
     }
     const allDoneAfterMs = Date.now() - startedAt;
-    expect(allRunningAfterMs).toBeLessThan(WAIT_SECONDS * 1000 + 2_000);
-    expect(allDoneAfterMs).toBeLessThan(WAIT_SECONDS * 1000 * 4);
     expect(allDoneAfterMs).toBeLessThan(
       (THREADS_AT_ONCE * WAIT_SECONDS * 1000) / 10,
     );

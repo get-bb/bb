@@ -31,17 +31,21 @@ function problems(name: string, ...args: unknown[]): string[] {
 }
 
 describe("the generated catalog of the bb SDK", () => {
-  it("is what the generator makes from the SDK's types today, so a changed SDK fails here until it is generated again", () => {
-    const result = spawnSync(
-      process.execPath,
-      [join(ROOT, "scripts/generate-sdk-catalog.mjs"), "--check"],
-      { encoding: "utf8" },
-    );
-    expect(`${result.stdout}${result.stderr}`).toContain(
-      "sdk catalog is current",
-    );
-    expect(result.status).toBe(0);
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "is what the generator makes from the SDK's types today, so a changed SDK fails here until it is generated again",
+    () => {
+      const result = spawnSync(
+        process.execPath,
+        [join(ROOT, "scripts/generate-sdk-catalog.mjs"), "--check"],
+        { encoding: "utf8" },
+      );
+      expect(`${result.stdout}${result.stderr}`).toContain(
+        "sdk catalog is current",
+      );
+      expect(result.status).toBe(0);
+    },
+    60_000,
+  );
 
   it("names every method once, with the everyday ones callable and every refused one saying why", () => {
     const names = SDK_CATALOG.methods.map((entry) => entry.name);
