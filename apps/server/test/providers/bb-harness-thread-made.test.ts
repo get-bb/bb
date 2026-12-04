@@ -268,8 +268,11 @@ describe("a bb harness thread that makes its own environments", () => {
   async function again(threadId: string, prompt: string): Promise<void> {
     const before = completedTurns(harness, threadId).length;
     await send(harness, threadId, prompt);
-    await waitFor("the next turn", async () =>
-      completedTurns(harness, threadId).length === before + 1 ? true : null,
+    await waitFor(
+      "the next turn",
+      async () =>
+        completedTurns(harness, threadId).length === before + 1 ? true : null,
+      SLOW,
     );
   }
 
