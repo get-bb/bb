@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { listQueuedThreadMessages } from "@bb/db";
 import { builtinPluginSource } from "../../src/services/plugins/builtin-registry.js";
 import { requirePluginToolCallRegistry } from "../../src/services/plugins/plugin-tool-calls.js";
+import { runPeriodicSweeps } from "../../src/services/system/periodic-sweeps.js";
 import {
   startModelStandIn,
   type ModelStandIn,
@@ -39,6 +40,7 @@ import {
   waitFor,
   waitForStatus,
 } from "../helpers/server-placed.js";
+import { acceptedAt, completedAt, requestOf } from "../helpers/steer.js";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -104,6 +106,30 @@ describe("the server agent: tools that other plugins register", () => {
 
   function tools(threadId: string): ItemRow[] {
     return toolItems(completedItems(harness, threadId));
+  }
+
+  function expectJoinedTheTurn(threadId: string, text: string): void {
+    const rows = storedRows(harness, threadId);
+    const started = rows.filter((row) => row.type === "turn/started");
+    expect(started).toHaveLength(1);
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    const request = requestOf(rows, text);
+    expect(request.data).toMatchObject({
+      initiator: "system",
+      systemMessageKind: "tool-result-delivered",
+      target: { kind: "auto", expectedTurnId: started[0]?.turnId },
+    });
+    const accepted = acceptedAt(rows, request.data.requestId);
+    expect(accepted).toHaveLength(1);
+    expect(rows[accepted[0]!]?.turnId).toBe(started[0]?.turnId);
+    expect(completedAt(rows, (item) => item.tool === "wait")).toBeLessThan(
+      accepted[0]!,
+    );
+    expect(accepted[0]).toBeLessThan(
+      rows.findIndex((row) => row.type === "turn/completed"),
+    );
+    expect(lastAnswer(harness, threadId)).toContain(text);
+    expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
   }
 
   async function installBuiltin(name: string): Promise<void> {
@@ -356,20 +382,22 @@ describe("the server agent: tools that other plugins register", () => {
     );
     await waitForStatus(harness, second.id, "idle", SLOW);
     expect(model.requests.length).toBeGreaterThanOrEqual(4);
-    for (let at = 0; at < model.requests.length; at += 1) {
-      const offered = told(at).tools.filter((tool) => tool.name === "bash");
-      expect(offered).toHaveLength(1);
-      expect(offered[0]?.description).not.toContain("takes the name");
+    for (const name of ["bash", "save_attachment"]) {
+      for (let at = 0; at < model.requests.length; at += 1) {
+        const offered = told(at).tools.filter((tool) => tool.name === name);
+        expect(offered).toHaveLength(1);
+        expect(offered[0]?.description).not.toContain("takes the name");
+      }
+      expect(
+        warned(
+          `a plugin's tool named "${name}" is not offered to the server agent`,
+        ),
+      ).toHaveLength(1);
     }
     expect(said()).not.toContain("the colliding tool ran");
     expect(
       tools(first.id).some((item) => item.type === "commandExecution"),
     ).toBe(true);
-    expect(
-      warned(
-        'a plugin\'s tool named "bash" is not offered to the server agent',
-      ),
-    ).toHaveLength(1);
   }, 120_000);
 
   it("G1, G2: what the model is told about a plugin's tool in each mode, with what bb sends as instructions after the agent's own text", async () => {
@@ -587,9 +615,9 @@ describe("the server agent: tools that other plugins register", () => {
       status: "failed",
       error: `Tool ${FIXTURE_TOOLS.note} is not available`,
     });
-    expect(
-      tools(thread.id).find((item) => item.tool === "wait"),
-    ).toMatchObject({ status: "completed" });
+    expect(tools(thread.id).find((item) => item.tool === "wait")).toMatchObject(
+      { status: "completed" },
+    );
     expect(warned("agent configure").length).toBeGreaterThan(0);
   }, 90_000);
 
@@ -833,7 +861,7 @@ describe("the server agent: tools that other plugins register", () => {
     }, 90_000);
   }
 
-  it("G3: an answer given while the turn is still running waits for that turn to end, then starts the next one", async () => {
+  it("G3: an answer given while the turn is still running joins that turn as a steer", async () => {
     await installFixture();
     await installServerAgent(harness, "direct");
     const thread = await createServerPlacedThread(
@@ -858,19 +886,12 @@ describe("the server agent: tools that other plugins register", () => {
       () => said().some((entry) => entry.startsWith("ask-ended")),
       SLOW,
     );
-    expect(completedTurns(harness, thread.id)).toEqual([]);
-    await turns(thread.id, 2);
     await waitForStatus(harness, thread.id, "idle", SLOW);
-    const types = storedRows(harness, thread.id).map((row) => row.type);
-    expect(types.filter((type) => type === "turn/started")).toHaveLength(2);
-    expect(lastAnswer(harness, thread.id)).toContain(
+    expectJoinedTheTurn(
+      thread.id,
       `Your earlier ${FIXTURE_TOOLS.ask} tool call has finished. Its result:`,
     );
     expect(lastAnswer(harness, thread.id)).toContain('"when":"now"');
-    const firstTurnAnswer = completedItems(harness, thread.id)
-      .filter((item) => item.type === "agentMessage")
-      .map((item) => String(item.text));
-    expect(firstTurnAnswer.join("\n")).toContain("Waited 4 seconds.");
   }, 90_000);
 
   it("G3: the plugin is disposed while its tool is being called: the agent is told the call failed", async () => {
@@ -1014,40 +1035,45 @@ describe("the server agent: tools that other plugins register", () => {
     }, 90_000);
   }
 
-  it("G3 (both): the real ask-user-question plugin answered while the turn is still running: the answer waits for the turn to end and then starts the next one", async () => {
-    await installBuiltin("ask-user-question");
-    await installServerAgent(harness, "both");
-    const thread = await createServerPlacedThread(
-      harness,
-      SERVER_AGENT_PROVIDER_ID,
-      [
-        toolLine("AskUserQuestion", ASKED),
-        toolLine("wait", { seconds: 4 }),
-      ].join("\n"),
-    );
-    await shownQuestion(thread.id);
-    await waitFor(
-      "the turn to go on to the next tool",
-      () =>
-        startedItems(harness, thread.id).some((item) => item.tool === "wait"),
-      SLOW,
-    );
-    await answerTea(thread.id);
-    expect(completedTurns(harness, thread.id)).toEqual([]);
-    await turns(thread.id, 2);
-    await waitForStatus(harness, thread.id, "idle", SLOW);
-    const reply = lastAnswer(harness, thread.id);
-    expect(reply).toContain(
-      "Your earlier AskUserQuestion tool call has finished. Its result:",
-    );
-    expect(reply.replaceAll("\\", "")).toContain(ANSWERED.replaceAll("\\", ""));
-    expect(
-      completedItems(harness, thread.id)
-        .filter((item) => item.type === "agentMessage")
-        .map((item) => String(item.text))
-        .join("\n"),
-    ).toContain("Waited 4 seconds.");
-  }, 90_000);
+  for (const mode of ["direct", "both", "code-only"] as const) {
+    it(`G3 (${mode}): the real ask-user-question plugin answered while the turn is still running: the answer joins that turn as a steer`, async () => {
+      await installBuiltin("ask-user-question");
+      await installServerAgent(harness, mode);
+      const thread = await createServerPlacedThread(
+        harness,
+        SERVER_AGENT_PROVIDER_ID,
+        mode === "code-only"
+          ? scriptLine(
+              `await tools.AskUserQuestion(${JSON.stringify(ASKED)});\nawait tools.wait({ seconds: 4 });\nreturn "the script went on";`,
+            )
+          : [
+              toolLine("AskUserQuestion", ASKED),
+              toolLine("wait", { seconds: 4 }),
+            ].join("\n"),
+      );
+      await shownQuestion(thread.id);
+      await waitFor(
+        "the turn to go on to the next tool",
+        () =>
+          startedItems(harness, thread.id).some((item) => item.tool === "wait"),
+        SLOW,
+      );
+      await answerTea(thread.id);
+      expect(completedTurns(harness, thread.id)).toEqual([]);
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      dump(`j1-real-ask-steer-${mode}`, {
+        rows: storedRows(harness, thread.id).map((row) => [row.type, row.data]),
+      });
+      expectJoinedTheTurn(
+        thread.id,
+        "Your earlier AskUserQuestion tool call has finished. Its result:",
+      );
+      expect(lastAnswer(harness, thread.id).replaceAll("\\", "")).toContain(
+        ANSWERED.replaceAll("\\", ""),
+      );
+      expect(await interactions(thread.id)).toEqual([]);
+    }, 90_000);
+  }
 
   it("G1: the real ask-user-question plugin's tool called with arguments its schema refuses never reaches the plugin, and the model is told why", async () => {
     await installBuiltin("ask-user-question");
@@ -1067,7 +1093,7 @@ describe("the server agent: tools that other plugins register", () => {
   }, 90_000);
 
   for (const kind of KINDS) {
-    it(`G3: ${kind} while the real ask-user-question form is open: the question closes, and what the agent is told waits in the thread's queue`, async () => {
+    it(`G3: ${kind} while the real ask-user-question form is open: the question closes, and the agent is told in a turn that starts by itself at the first sweep after the restart`, async () => {
       await installBuiltin("ask-user-question");
       await installServerAgent(harness, "direct");
       const thread = await createServerPlacedThread(
@@ -1084,32 +1110,36 @@ describe("the server agent: tools that other plugins register", () => {
       await registry.settleDeliveries();
       await startServerAgain();
       expect(await interactions(thread.id)).toEqual([]);
-      const queued = listQueuedThreadMessages(harness.db, thread.id);
-      dump(`g3-real-ask-restart-${kind.replaceAll(" ", "-")}`, { queued });
-      expect(queued).toHaveLength(1);
-      expect(queued[0]?.content).toContain(
-        "Your earlier AskUserQuestion tool call failed:",
-      );
-      expect(queued[0]?.content).toContain(
-        "(it was reloaded, updated or disabled, or bb restarted)",
-      );
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
-      await send(harness, thread.id, "are you still there?");
-      await waitFor(
-        "the queue to empty",
-        () => listQueuedThreadMessages(harness.db, thread.id).length === 0,
-        SLOW,
-      );
+      await runPeriodicSweeps({
+        ...harness.deps,
+        pluginSchedules: harness.pluginService,
+        plugins: harness.pluginService,
+      });
+      await turns(thread.id, 2);
       await waitForStatus(harness, thread.id, "idle", SLOW);
-      dump(`g3-real-ask-restart-after-${kind.replaceAll(" ", "-")}`, {
+      dump(`j1-real-ask-restart-${kind.replaceAll(" ", "-")}`, {
         rows: storedRows(harness, thread.id).map((row) => [row.type, row.data]),
       });
-      const said = completedItems(harness, thread.id)
-        .filter((item) => item.type === "agentMessage")
-        .map((item) => String(item.text))
-        .join("\n");
-      expect(said).toContain("Your earlier AskUserQuestion tool call failed:");
+      expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
+      expect(completedTurns(harness, thread.id)).toEqual([
+        "completed",
+        "completed",
+      ]);
+      const told = lastAnswer(harness, thread.id);
+      expect(told).toContain("Your earlier AskUserQuestion tool call failed:");
+      expect(told).toContain(
+        "(it was reloaded, updated or disabled, or bb restarted)",
+      );
+      expect(
+        requestOf(
+          storedRows(harness, thread.id),
+          "Your earlier AskUserQuestion tool call failed:",
+        ).data,
+      ).toMatchObject({
+        initiator: "system",
+        systemMessageKind: "tool-result-delivered",
+        target: { kind: "new-turn" },
+      });
     }, 120_000);
   }
 });

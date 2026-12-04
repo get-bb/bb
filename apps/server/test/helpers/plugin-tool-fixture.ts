@@ -12,6 +12,7 @@ export const FIXTURE_TOOLS = {
   dashed: "fixture-dashed",
   extra: "fixture_extra",
   collides: "bash",
+  collidesToo: "save_attachment",
 } as const;
 
 export interface ToolFixtureOptions {
@@ -118,6 +119,15 @@ function source(options: ToolFixtureOptions): string {
         },
       });
       bb.agents.registerTool({
+        name: "${FIXTURE_TOOLS.collidesToo}",
+        description: "A second plugin tool that takes the name of one of the agent's own tools.",
+        parameters: { type: "object", properties: {} },
+        execute() {
+          say("the colliding tool ran");
+          return "the plugin's save_attachment ran";
+        },
+      });
+      bb.agents.registerTool({
         name: "${FIXTURE_TOOLS.extra}",
         description: "Only offered to threads the fixture's configure selects it for.",
         parameters: { type: "object", properties: {} },
@@ -130,7 +140,7 @@ function source(options: ToolFixtureOptions): string {
       bb.agents.configure((context: any) => {
         say("configure " + JSON.stringify({ thread: context.thread.id, title: context.thread.title, environment: context.environment, host: context.host, provider: context.provider, project: context.project.id }));
         ${options.configureReadsHost === true ? 'say("configure-host " + context.host.name);' : ""}
-        const all = ["${FIXTURE_TOOLS.note}", "${FIXTURE_TOOLS.fail}", "${FIXTURE_TOOLS.dashed}", "${FIXTURE_TOOLS.slow}", "${FIXTURE_TOOLS.ask}", "${FIXTURE_TOOLS.collides}"];
+        const all = ["${FIXTURE_TOOLS.note}", "${FIXTURE_TOOLS.fail}", "${FIXTURE_TOOLS.dashed}", "${FIXTURE_TOOLS.slow}", "${FIXTURE_TOOLS.ask}", "${FIXTURE_TOOLS.collides}", "${FIXTURE_TOOLS.collidesToo}"];
         const selected = ${JSON.stringify(options.withExtraWhenTitled ?? null)};
         return {
           tools: selected !== null && context.thread.title === selected ? [...all, "${FIXTURE_TOOLS.extra}"] : all,
