@@ -175,6 +175,10 @@ test("a person lists and removes the worktrees their threads made and nobody els
 });
 
 test("a renamed computer keeps its worktrees: listed, removed and swept by its id; one read-only or no longer shared is listed with why it cannot be reached", async () => {
+  // Only what this test makes is looked at: a test before it that failed may have left its own.
+  const before = new Set([...pathsOf(await listOf(ada)), ...pathsOf(await listOf(bea))]);
+  const made = (listed: Listed) => listed.worktrees.filter((one) => !before.has(one.path));
+  const madePaths = (listed: Listed) => made(listed).map((one) => one.path);
   const one = await threadOf(ada);
   const two = await threadOf(ada);
   await demoIn(one);
@@ -191,11 +195,11 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   await machinesAsAda.ok("update", { machine: computer.id, name: "renamed-box" });
   const listed = await listOf(ada);
   expect(listed.unreachable).toEqual([]);
-  expect(listed.worktrees).toMatchObject([
+  expect(made(listed)).toMatchObject([
     { path: onePath, machine: "renamed-box" },
     { path: twoPath, machine: "renamed-box" },
   ]);
-  const { machineId } = listed.worktrees[0]!;
+  const { machineId } = made(listed)[0]!;
 
   // Removed by its id, under its new name.
   expect(
@@ -208,13 +212,13 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   await bea.ok("threads.archive", { threadId: beas });
   await ada.ok("git.sweepWorktrees", {});
   expect(await there(beasPath)).toBe("gone");
-  expect(pathsOf(await listOf(bea))).toEqual([]);
+  expect(madePaths(await listOf(bea))).toEqual([]);
   await ada.ok("git.setWorktreeRules", { rules: listed.rules });
 
   // Read-only, it cannot be reached: its worktree is still listed, as last known, and why is said.
   await machinesAsAda.ok("update", { machine: computer.id, readOnly: true });
   const readOnly = await listOf(ada);
-  expect(pathsOf(readOnly)).toEqual([twoPath]);
+  expect(madePaths(readOnly)).toEqual([twoPath]);
   expect(readOnly.unreachable).toEqual([
     {
       machineId,
@@ -232,7 +236,7 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   const laterPath = await worktreeIn(bea, later, "renamed-later");
   await machinesAsAda.ok("update", { machine: computer.id, shared: false });
   const unshared = await listOf(bea);
-  expect(pathsOf(unshared)).toEqual([laterPath]);
+  expect(madePaths(unshared)).toEqual([laterPath]);
   expect(unshared.unreachable).toEqual([
     {
       machineId,
@@ -242,8 +246,8 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
     },
   ]);
   await machinesAsAda.ok("update", { machine: computer.id, shared: true });
-  expect(pathsOf(await listOf(bea))).toEqual([laterPath]);
-  expect(pathsOf(await listOf(ada))).toEqual([twoPath]);
+  expect(madePaths(await listOf(bea))).toEqual([laterPath]);
+  expect(madePaths(await listOf(ada))).toEqual([twoPath]);
 });
 
 type Card = {
@@ -256,7 +260,13 @@ const cardsOf = async (threadId: string) =>
   ((await ada.ok("resources.list", { threadId })) as { resources: Card[] }).resources;
 
 test("a thread's own worktree goes by its computer's id: after a rename its card's status, diff, commit and remove work, and one written by name is found once and written again", async () => {
-  await machinesAsAda.ok("update", { machine: computer.id, name: "card-old" });
+  // Shared and writable again, whatever a test before it that failed left it as.
+  await machinesAsAda.ok("update", {
+    machine: computer.id,
+    name: "card-old",
+    readOnly: false,
+    shared: true,
+  });
   const threadId = await threadOf(ada);
   await demoIn(threadId);
   const path = await worktreeIn(ada, threadId, "card-before");
