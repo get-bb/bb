@@ -52,12 +52,8 @@ while True:
         if not data:
             break
         os.write(1, data)
-    if 0 in ready:
-        data = os.read(0, 65536)
-        if not data:
-            end()
-        while data:
-            data = data[os.write(master, data):]
+    # A size before what is typed: the daemon sends a resize ahead of the keys that follow
+    # it, and a program they start (\`stty size\`, a full-screen one) has to find the new size.
     if 3 in ready:
         data = os.read(3, 4096)
         if not data:
@@ -70,6 +66,12 @@ while True:
                 size(master, int(c), int(r))
             except Exception:
                 pass
+    if 0 in ready:
+        data = os.read(0, 65536)
+        if not data:
+            end()
+        while data:
+            data = data[os.write(master, data):]
 status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 if status < 0:
     signal.signal(-status, signal.SIG_DFL)
