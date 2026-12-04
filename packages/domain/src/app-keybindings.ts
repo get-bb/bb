@@ -287,6 +287,7 @@ export function normalizeAppShortcutInputKey(
   const layoutKey = usableLayoutKey(options?.layoutMap, input.code);
   if (options?.isMac) {
     if (fromCode === null) return layoutAppShortcutKey(input);
+    if (input.key.toLowerCase() === fromCode) return fromCode;
     if (layoutKey !== null && !isNonLatinCharacter(layoutKey)) {
       return layoutKey;
     }
