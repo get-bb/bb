@@ -4020,6 +4020,10 @@ export default function ChatView(props: ChatViewProps) {
     pressed?: Pressed<TakenSend>,
   ) => {
     e?.preventDefault();
+    // do-code: where a new thread is to work, as the composer shows it at the press. It goes with
+    // the message that starts a thread and with no other, and is read before the send waits for
+    // anything: a choice changed meanwhile, here or in another tab, is not what this one sends.
+    const doCodeWhere = isLocalDraftThread ? readWhereHint() : null;
     const takeComposer = () => {
       if (pressed) {
         pressed.taken = true;
@@ -4383,9 +4387,6 @@ export default function ChatView(props: ChatViewProps) {
         messageId: messageIdForSend,
       });
     }
-    // do-code: the choice as it stands at the send, which is what the composer shows. It goes
-    // with the message that starts a thread and with no other.
-    const doCodeWhere = isLocalDraftThread ? readWhereHint() : null;
     setOptimisticUserMessages((existing) => [
       ...existing,
       {
