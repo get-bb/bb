@@ -5,9 +5,6 @@
 // and is said written before its row says so; each command reads the thread's row again
 // afterwards, so the sidebar shows it at once.
 import {
-  configuring,
-  configuringMode,
-  creating,
   launching,
   queue,
   sending,
@@ -37,7 +34,6 @@ export type SendInput = {
   attachments: readonly SentAttachment[];
   delivery: Delivery;
   model?: ModelPick;
-  planId?: string;
 };
 
 /** A new thread under the page's own id; it names its request itself. */
@@ -60,17 +56,9 @@ export type ComposerCommands = {
   launch(input: LaunchInput): Promise<void>;
   /**
    * What a draft about to be launched shows (home.ts): a private thread, or one everyone here
-   * sees. Said by the tab that sends it, for that one launch or command.
+   * sees. Said by the tab that sends it, for that one launch.
    */
   sayPlace(threadId: string, what: PlaceFor, hidden: boolean): void;
-  /** A new thread with no message yet ("Implement in a new thread" sends right after). */
-  create(input: ThreadInput): Promise<void>;
-  /** The thread's model and thinking, or its mode, from its next request on. */
-  configure(input: {
-    threadId: string;
-    model?: ModelPick;
-    interactionMode?: string;
-  }): Promise<void>;
   queueEdit(input: { threadId: string; queuedId: string; text: string }): Promise<void>;
   queueRemove(input: { threadId: string; queuedId: string }): Promise<void>;
   queueReorder(input: {
@@ -121,7 +109,6 @@ const NO_FACTS: Omit<NonNullable<ThreadSummary["facts"]>, "lastUserMessageAt"> =
   queued: 0,
   queueHeld: false,
   lastError: null,
-  hasPlan: false,
   pullRequests: [],
 };
 
@@ -214,26 +201,6 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
       }
     },
 
-    async create(input) {
-      await deps.ready();
-      const call = creating({ ...input, requestId: requestId() });
-      await run(input.threadId, [
-        {
-          ...call,
-          input: { ...call.input, ...deps.place(input.threadId, { command: true }) },
-        },
-      ]);
-    },
-
-    configure: ({ threadId, model, interactionMode }) =>
-      one(
-        threadId,
-        model !== undefined
-          ? configuring(threadId, model)
-          : interactionMode !== undefined
-            ? configuringMode(threadId, interactionMode)
-            : { reject: "Nothing to change." },
-      ),
     queueEdit: ({ threadId, queuedId, text }) =>
       one(threadId, queue.edit(threadId, queuedId, text)),
     queueRemove: ({ threadId, queuedId }) => one(threadId, queue.remove(threadId, queuedId)),

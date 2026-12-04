@@ -1064,7 +1064,6 @@ function FontFamilySettingsRow({
 }
 
 const LEGACY_FEATURE_TARGET_IDS: ReadonlySet<string> = new Set([
-  "legacy-plan-mode",
   "legacy-context-window-indicator",
   "legacy-sidebar",
 ]);
@@ -1098,7 +1097,6 @@ function LegacyFeaturesSection() {
         {/* Mounted only while open, so a search target inside mounts once it can be seen. */}
         {open ? (
           <SettingsGroup>
-            {/* do-code: no "Plan mode (legacy)" switch: the server offers no Plan or Build. */}
             <SettingsRow
               {...searchableSetting("legacy-context-window-indicator")}
               description="Shows context window usage as a circular indicator in the composer."

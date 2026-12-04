@@ -31,7 +31,6 @@ import type { AuditRecord } from "./kernel.ts";
 const shaped = <T>() => Type.Unsafe<T>(Type.Any());
 
 const Ok = Type.Object({ ok: Type.Literal(true) });
-const InteractionModeSchema = Type.Union([Type.Literal("default"), Type.Literal("plan")]);
 const Thinking = Type.Union([
   Type.Literal("off"),
   Type.Literal("minimal"),
@@ -235,8 +234,6 @@ export const threads = contract("threads", {
       messageId: Type.Optional(ClientId),
       model: Type.Optional(Type.String()),
       thinking: Type.Optional(Thinking),
-      /** `plan` starts it planning rather than doing. */
-      interactionMode: Type.Optional(InteractionModeSchema),
       /** Only its owner and the people they invite read it. Absent: the person's default. */
       private: Type.Optional(Type.Boolean()),
       requestId: Type.Optional(Type.String({ maxLength: 100 })),
@@ -527,12 +524,6 @@ export const threads = contract("threads", {
       whenBusy: Type.Optional(Type.Union([Type.Literal("steer"), Type.Literal("followUp")])),
       timezone: Type.Optional(Type.String()),
       /**
-       * Carry out a proposed plan: the plan is marked completed, the thread leaves plan mode,
-       * and the plan is put in front of the model with the message. Refused with `conflict`
-       * unless it is the thread's active proposed plan.
-       */
-      planId: Type.Optional(Type.String({ maxLength: 100 })),
-      /**
        * Where its sender would have the thread work: a repository and a machine picked before
        * writing (the protocol's `WhereHint`). It is told to the model with the message and shown
        * under it. A computer named by its id (`machineId`) puts the thread on it, and is taken
@@ -657,12 +648,9 @@ export const threads = contract("threads", {
       threadId: Type.String(),
       model: Type.Optional(Type.String()),
       thinking: Type.Optional(Thinking),
-      interactionMode: Type.Optional(InteractionModeSchema),
     }),
     output: Ok,
-    description:
-      "Change the model or the reasoning level, from the next request on, or whether the thread plans or does, from the next tool call on. " +
-      "In the `plan` interaction mode the agent may call only the tools that read, and ends with a proposed plan.",
+    description: "Change the model or the reasoning level, from the next request on.",
     doors: { http: { method: "PATCH", path: "/threads/:threadId/agent" } },
   }),
   reset: op({
@@ -746,7 +734,6 @@ export const threads = contract("threads", {
       private: Type.Boolean(),
       model: Type.String(),
       thinking: Thinking,
-      interactionMode: Type.Optional(InteractionModeSchema),
     }),
     output: Ok,
   }),
@@ -1187,13 +1174,11 @@ export const threadHost = contract("threadHost", {
     list(): Promise<Resource[]>;
     watch(listener: () => void): Promise<Stop>;
   }>({ description: "What a thread is working on" }),
-  /** What the thread's agent has planned, and what becomes of it as the thread goes on. */
+  /** The to-do lists the thread's agent keeps, and word when they change. */
   plans: service<{
     list(): Promise<StoredPlan[]>;
     watch(listener: () => void): Promise<Stop>;
-    /** Mark an active proposed plan completed and return it. Null if it is not one. */
-    implement(planId: string): Promise<(StoredPlan & { kind: "proposed" }) | null>;
-  }>({ description: "The thread's proposed plans and to-do lists" }),
+  }>({ description: "The thread's to-do lists" }),
   /** The pages pinned beside the thread, and word when they change. */
   panels: service<{
     list(): Promise<ThreadPanel[]>;

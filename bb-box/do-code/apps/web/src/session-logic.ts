@@ -1,12 +1,9 @@
-import type { Plan } from "@do-code/protocol";
 import { resolveThreadWorkingStartedAt } from "~/model/state/models";
 import {
   type AssetResource,
-  type OrchestrationV2PlanArtifact,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2TurnItem,
-  type PlanId,
   type RunId,
   type ToolActivitySurface,
   type ToolActivityIcon,
@@ -37,7 +34,6 @@ import {
   isImageAttachment,
   type ChatAttachment,
   type ChatMessage,
-  type ProposedPlan,
   type SessionPhase,
   type TurnDiffSummary,
 } from "./types";
@@ -101,15 +97,6 @@ export interface ActivePlanState {
   }>;
 }
 
-export interface LatestProposedPlanState {
-  readonly id: PlanId;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly runId: RunId | null;
-  readonly planMarkdown: string;
-  readonly status: OrchestrationV2PlanArtifact["status"];
-}
-
 export type TimelineAttempt = Pick<
   OrchestrationV2RunAttempt,
   "id" | "runId" | "attemptOrdinal" | "rootNodeId" | "status" | "completedAt"
@@ -122,12 +109,6 @@ export type TimelineEntry = (
       readonly createdAt: string;
       readonly message: ChatMessage;
       readonly projectedItem?: OrchestrationV2ProjectedTurnItem;
-    }
-  | {
-      readonly id: string;
-      readonly kind: "proposed-plan";
-      readonly createdAt: string;
-      readonly proposedPlan: ProposedPlan;
     }
   | {
       readonly id: string;
@@ -481,8 +462,6 @@ export interface TimelineEntriesInput {
   readonly attachmentUrlById?: ReadonlyMap<string, string>;
   /** The attempts of the thread's runs (threadOpen.ts), on each run's root node. */
   readonly attempts?: ReadonlyArray<TimelineAttempt>;
-  /** The thread's plans (`ThreadState.plans`): a proposed plan's card says its status. */
-  readonly plans?: ReadonlyArray<Plan>;
 }
 
 export interface TimelineEntriesProjection {
@@ -498,7 +477,6 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
   const attemptByRootNodeId = new Map(
     (input.attempts ?? []).map((attempt) => [attempt.rootNodeId, attempt] as const),
   );
-  const planById = new Map((input.plans ?? []).map((plan) => [plan.id, plan] as const));
 
   // do-code: a row of a run's work is on the run's root node, or on none (a thread's nodes are
   // its sub-threads', on which no row is).
@@ -583,26 +561,6 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         createdAt,
         message,
         projectedItem: row,
-        ...attemptMetadata,
-      });
-      continue;
-    }
-
-    if (item.type === "proposed_plan") {
-      const plan = planById.get(item.planId);
-      const proposedPlan = {
-        id: item.planId,
-        runId: item.runId,
-        planMarkdown: item.markdown,
-        status: plan?.kind === "proposed" ? plan.status : ("active" as const),
-        createdAt,
-        updatedAt: DateTime.formatIso(item.updatedAt),
-      };
-      entries.push({
-        id: item.id,
-        kind: "proposed-plan",
-        createdAt,
-        proposedPlan,
         ...attemptMetadata,
       });
       continue;
@@ -808,8 +766,7 @@ function reuseTimelineEntries(
     !shallow(input.optimisticMessages, before.optimisticMessages) ||
     !shallow(input.anchoredMessages, before.anchoredMessages) ||
     !shallow(input.attachmentUrlById, before.attachmentUrlById) ||
-    !shallow(input.attempts, before.attempts) ||
-    !shallow(input.plans, before.plans)
+    !shallow(input.attempts, before.attempts)
   ) {
     return null;
   }

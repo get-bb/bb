@@ -31,7 +31,7 @@ import {
   type TimelineEntry,
   type WorkLogEntry,
 } from "../../session-logic";
-import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
+import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import {
   type MessageId,
   type OrchestrationV2ProjectedTurnItem,
@@ -53,9 +53,6 @@ import { describeWork, workHeadlinesEqual, type WorkHeadline } from "./workHeadl
 function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
     return entry.message.role === "assistant" ? (entry.message.runId ?? null) : null;
-  }
-  if (entry.kind === "proposed-plan") {
-    return entry.proposedPlan.runId;
   }
   if (entry.kind === "html-render") return entry.runId;
   return entry.kind === "work" ? (entry.entry.runId ?? null) : null;
@@ -579,12 +576,6 @@ type MessagesTimelineRowContent =
       projectedItem: OrchestrationV2ProjectedTurnItem;
       subagents?: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
       resourceSummary?: boolean;
-    }
-  | {
-      kind: "proposed-plan";
-      id: string;
-      createdAt: string;
-      proposedPlan: ProposedPlan;
     }
   | {
       kind: "html-render";
@@ -1719,16 +1710,6 @@ export function deriveMessagesTimelineRows(input: {
       continue;
     }
 
-    if (timelineEntry.kind === "proposed-plan") {
-      nextRows.push({
-        kind: "proposed-plan",
-        id: timelineEntry.id,
-        createdAt: timelineEntry.createdAt,
-        proposedPlan: timelineEntry.proposedPlan,
-      });
-      continue;
-    }
-
     if (timelineEntry.kind === "html-render") {
       nextRows.push({
         kind: "html-render",
@@ -2148,9 +2129,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       const bc = b as typeof a;
       return a.createdAt === bc.createdAt && a.label === bc.label && a.active === bc.active;
     }
-
-    case "proposed-plan":
-      return a.proposedPlan === (b as typeof a).proposedPlan;
 
     case "html-render": {
       // Entries rebuild on any tool update; an equal page must keep its mounted frame.

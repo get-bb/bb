@@ -52,7 +52,6 @@ function mockThreadShell() {
     place: null,
     model: "openai/gpt-5.4",
     thinking: "off",
-    interactionMode: "default",
     createdAt: SHELL_NOW,
     updatedAt: SHELL_NOW,
     archivedAt: state.archivedAt ? Date.parse(state.archivedAt) : null,
@@ -78,7 +77,6 @@ function mockThreadShell() {
       lastError: failed
         ? { message: "It failed.", ...(state.limited ? { class: "usage_limit" } : {}) }
         : null,
-      hasPlan: false,
       pullRequests: [],
     },
   } as ThreadSummary);

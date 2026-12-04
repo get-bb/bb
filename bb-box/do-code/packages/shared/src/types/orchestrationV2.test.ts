@@ -42,7 +42,6 @@ describe("orchestration V2 contracts", () => {
         providerInstanceId: "codex",
         modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5-codex" },
         runtimeMode: "full-access",
-        interactionMode: "default",
         branch: null,
         worktreePath: null,
         activeProviderThreadId: null,
@@ -156,7 +155,6 @@ describe("orchestration V2 contracts", () => {
         instanceId: "claudeAgent",
         model: "claude-sonnet-4-6",
       },
-      interactionMode: "plan",
     });
 
     expect(command.type).toBe("delegated_task.request");

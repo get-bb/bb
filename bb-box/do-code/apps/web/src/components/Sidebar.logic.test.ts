@@ -51,7 +51,7 @@ import {
 } from "./Sidebar.logic";
 import { ProjectId, ProviderInstanceId, RunId, ThreadId } from "@do-code/shared/types";
 
-import { DEFAULT_INTERACTION_MODE, type Thread } from "../types";
+import type { Thread } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
 
 describe("resolveSidebarRowAccessibility", () => {
@@ -476,10 +476,8 @@ describe("hasUnseenCompletion", () => {
   it("returns true when a thread completed after its last visit", () => {
     expect(
       hasUnseenCompletion({
-        hasActionableProposedPlan: false,
         hasPendingApprovals: false,
         hasPendingUserInput: false,
-        interactionMode: "default",
         latestRun: makeLatestRun(),
         lastVisitedAt: "2026-03-09T10:04:00.000Z",
         runtime: null,
@@ -490,10 +488,8 @@ describe("hasUnseenCompletion", () => {
   it("treats a missing client visit marker as read", () => {
     expect(
       hasUnseenCompletion({
-        hasActionableProposedPlan: false,
         hasPendingApprovals: false,
         hasPendingUserInput: false,
-        interactionMode: "default",
         latestRun: makeLatestRun(),
         lastVisitedAt: undefined,
         runtime: null,
@@ -1153,10 +1149,8 @@ describe("formatWorkingDurationLabel", () => {
 
 describe("resolveThreadStatusPill", () => {
   const baseThread = {
-    hasActionableProposedPlan: false,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
-    interactionMode: "plan" as const,
     latestRun: null,
     lastVisitedAt: undefined,
     runtime: {
@@ -1181,7 +1175,7 @@ describe("resolveThreadStatusPill", () => {
     ).toMatchObject({ label: "Pending Approval", pulse: false });
   });
 
-  it("shows awaiting input when plan mode is blocked on user answers", () => {
+  it("shows awaiting input when the thread waits on answers", () => {
     expect(
       resolveThreadStatusPill({
         thread: {
@@ -1198,23 +1192,6 @@ describe("resolveThreadStatusPill", () => {
         thread: baseThread,
       }),
     ).toMatchObject({ label: "Working", pulse: true });
-  });
-
-  it("shows plan ready when a settled plan turn has a proposed plan ready for follow-up", () => {
-    expect(
-      resolveThreadStatusPill({
-        thread: {
-          ...baseThread,
-          hasActionableProposedPlan: true,
-          latestRun: makeLatestRun(),
-          runtime: {
-            ...baseThread.runtime,
-            status: "completed",
-            activeRunId: null,
-          },
-        },
-      }),
-    ).toMatchObject({ label: "Plan Ready", pulse: false });
   });
 
   it("does not manufacture completed state without a client visit marker", () => {
@@ -1238,7 +1215,6 @@ describe("resolveThreadStatusPill", () => {
       resolveThreadStatusPill({
         thread: {
           ...baseThread,
-          interactionMode: "default",
           latestRun: makeLatestRun(),
           lastVisitedAt: "2026-03-09T10:04:00.000Z",
           runtime: {
@@ -1256,7 +1232,6 @@ describe("resolveThreadStatusPill", () => {
       resolveThreadStatusPill({
         thread: {
           ...baseThread,
-          interactionMode: "default",
           latestRun: { ...makeLatestRun(), status: "failed" },
           lastVisitedAt: "2026-03-09T10:04:00.000Z",
           runtime: {
@@ -1275,23 +1250,8 @@ describe("resolveThreadStatusPill", () => {
       resolveThreadStatusPill({
         thread: {
           ...baseThread,
-          interactionMode: "default",
           latestRun: { ...makeLatestRun(), status: "failed" },
           lastVisitedAt: null,
-          runtime: { ...baseThread.runtime, status: "failed", activeRunId: null },
-        },
-      }),
-    ).toMatchObject({ label: "Failed" });
-  });
-
-  it("shows failed, not plan ready, when a plan run proposed a plan and then failed", () => {
-    expect(
-      resolveThreadStatusPill({
-        thread: {
-          ...baseThread,
-          hasActionableProposedPlan: true,
-          latestRun: { ...makeLatestRun(), status: "failed" },
-          lastVisitedAt: "2026-03-09T10:04:00.000Z",
           runtime: { ...baseThread.runtime, status: "failed", activeRunId: null },
         },
       }),
@@ -1303,7 +1263,6 @@ describe("resolveThreadStatusPill", () => {
       resolveThreadStatusPill({
         thread: {
           ...baseThread,
-          interactionMode: "default",
           latestRun: { ...makeLatestRun(), status: "failed" },
           lastVisitedAt: "2026-03-09T10:06:00.000Z",
           runtime: { ...baseThread.runtime, status: "failed", activeRunId: null },
@@ -1353,26 +1312,7 @@ describe("resolveProjectStatusIndicator", () => {
     ).toMatchObject({ label: "Pending Approval", dotClass: "bg-amber-500" });
   });
 
-  it("prefers plan-ready over completed when no stronger action is needed", () => {
-    expect(
-      resolveProjectStatusIndicator([
-        {
-          label: "Completed",
-          colorClass: "text-emerald-600",
-          dotClass: "bg-emerald-500",
-          pulse: false,
-        },
-        {
-          label: "Plan Ready",
-          colorClass: "text-violet-600",
-          dotClass: "bg-violet-500",
-          pulse: false,
-        },
-      ]),
-    ).toMatchObject({ label: "Plan Ready", dotClass: "bg-violet-500" });
-  });
-
-  it("ranks waiting below active work and above plan-ready", () => {
+  it("ranks waiting below active work and above completed", () => {
     const waiting = {
       label: "Waiting" as const,
       colorClass: "text-sidebar-muted-foreground",
@@ -1394,9 +1334,9 @@ describe("resolveProjectStatusIndicator", () => {
     expect(
       resolveProjectStatusIndicator([
         {
-          label: "Plan Ready",
-          colorClass: "text-violet-600",
-          dotClass: "bg-violet-500",
+          label: "Completed",
+          colorClass: "text-emerald-600",
+          dotClass: "bg-emerald-500",
           pulse: false,
         },
         waiting,
@@ -1410,10 +1350,8 @@ function makeThread(overrides: ThreadFixtureOverrides = {}): Thread {
     id: ThreadId.make("thread-1"),
     title: "Thread",
     model: { model: "gpt-5.4", ...overrides?.model },
-    interactionMode: DEFAULT_INTERACTION_MODE,
     runtime: null,
     messages: [],
-    proposedPlans: [],
     createdAt: "2026-03-09T10:00:00.000Z",
     archivedAt: null,
     settledOverride: null,

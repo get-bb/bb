@@ -302,7 +302,7 @@ const SHELL_CASES: Array<{ name: string; states: ThreadState[]; summary?: object
     ],
   },
   {
-    name: "a thread in plan mode with a plan, working in a worktree",
+    name: "a thread saved in plan mode with a proposed plan, working in a worktree",
     summary: { interactionMode: "plan", archivedAt: at(40), pinnedAt: at(2) },
     states: [
       stateOf(

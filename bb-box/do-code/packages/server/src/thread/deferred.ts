@@ -67,7 +67,7 @@ export function deferredSection(tools: readonly Listed[]): string | undefined {
 
 /**
  * The `load_tools` tool and the section that names what it loads. `hidden` says which deferred
- * tools are not to be offered: those switched off for the thread, and those a mode offers.
+ * tools are not to be offered: those switched off for the thread.
  */
 export function deferredTools(hidden: () => Promise<ReadonlySet<string>>): Extension {
   return defineExtension({
@@ -120,21 +120,17 @@ export function deferredTools(hidden: () => Promise<ReadonlySet<string>>): Exten
 }
 
 /**
- * What the conversation's `modelTools` should be for a mode, keeping every tool it loaded: the
- * stored filter is replaced as a whole, and a tool loaded with `load_tools` is a name in its `add`.
- * `null` where nothing is added, which is what a thread that never loaded anything has.
+ * The conversation's `modelTools` with only the tools it loaded: a tool loaded with `load_tools`
+ * is a name in its `add`, and anything else the stored filter held is dropped. `null` where
+ * nothing is added, which is what a thread that never loaded anything has.
  */
 export function keepLoaded(
   stored: { add?: readonly string[] } | readonly string[] | undefined,
-  modeTool: string,
-  planning: boolean,
 ): { add: string[] } | null {
-  const before =
+  const add =
     stored === undefined || Array.isArray(stored)
       ? []
-      : ((stored as { add?: readonly string[] }).add ?? []);
-  const add = before.filter((name) => name !== modeTool);
-  if (planning) add.push(modeTool);
+      : [...((stored as { add?: readonly string[] }).add ?? [])];
   return add.length === 0 ? null : { add };
 }
 

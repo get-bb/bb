@@ -59,10 +59,8 @@ import {
   reconcileMountedTerminalThreadIds,
   resolveTerminalWorktreePath,
   resolveDraftPromotionNavigationTarget,
-  resolveEffectiveInteractionMode,
   resolveSendEnvMode,
   startNewThreadForProject,
-  shouldShowPlanFollowUpPrompt,
   shouldWriteThreadErrorToCurrentServerThread,
 } from "./ChatView.logic";
 
@@ -81,7 +79,6 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     id: threadId,
     title: "Thread",
     model: { model: "gpt-5.4" },
-    interactionMode: "default",
     runtime: null,
     createdAt: now,
     updatedAt: now,
@@ -184,28 +181,6 @@ describe("resolveDraftPromotionNavigationTarget", () => {
         backgroundSubmissionPending: true,
       }),
     ).toBeNull();
-  });
-});
-
-describe("resolveEffectiveInteractionMode", () => {
-  it("forces build mode when legacy plan mode is disabled", () => {
-    expect(
-      resolveEffectiveInteractionMode({
-        planModeEnabled: false,
-        composerInteractionMode: "plan",
-        threadInteractionMode: "plan",
-      }),
-    ).toBe("default");
-  });
-
-  it("uses the saved mode while legacy plan mode is enabled", () => {
-    expect(
-      resolveEffectiveInteractionMode({
-        planModeEnabled: true,
-        composerInteractionMode: null,
-        threadInteractionMode: "plan",
-      }),
-    ).toBe("plan");
   });
 });
 
@@ -312,31 +287,6 @@ describe("branchMismatchKey", () => {
   it("returns null without a thread or mismatch", () => {
     expect(branchMismatchKey(null, { threadBranch: "a", currentBranch: "b" })).toBeNull();
     expect(branchMismatchKey("thread-1", null)).toBeNull();
-  });
-});
-
-describe("shouldShowPlanFollowUpPrompt", () => {
-  const base = {
-    pendingUserInputCount: 0,
-    interactionMode: "plan" as const,
-    latestTurnSettled: true,
-    hasActionableProposedPlan: true,
-    hasComposerAttachments: false,
-  };
-
-  it("shows plan actions for a settled actionable plan without attachments", () => {
-    expect(shouldShowPlanFollowUpPrompt(base)).toBe(true);
-  });
-
-  it("hides plan actions while the composer has staged attachments", () => {
-    expect(shouldShowPlanFollowUpPrompt({ ...base, hasComposerAttachments: true })).toBe(false);
-  });
-
-  it("preserves the existing plan follow-up gates", () => {
-    expect(shouldShowPlanFollowUpPrompt({ ...base, pendingUserInputCount: 1 })).toBe(false);
-    expect(shouldShowPlanFollowUpPrompt({ ...base, interactionMode: "default" })).toBe(false);
-    expect(shouldShowPlanFollowUpPrompt({ ...base, latestTurnSettled: false })).toBe(false);
-    expect(shouldShowPlanFollowUpPrompt({ ...base, hasActionableProposedPlan: false })).toBe(false);
   });
 });
 

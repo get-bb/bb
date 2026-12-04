@@ -108,7 +108,6 @@ function factsFromStatus(summary: ThreadSummary, firstMessageId?: string): Threa
     queued: 0,
     queueHeld: false,
     lastError: summary.status === "error" ? { message: "The run failed." } : null,
-    hasPlan: false,
     pullRequests: [],
   };
 }
@@ -155,8 +154,6 @@ export function threadShellOf(
     id: summary.id as ThreadId,
     title: parentId === null ? summary.title : formatSubagentDisplayTitle(summary.title),
     model: rowModelOf(summary.model, summary.thinking),
-    // The thread's own mode, as its composer set it. A summary from before there was one is doing.
-    interactionMode: summary.interactionMode ?? "default",
     ...placeFieldsOf(summary.id, summary.facts?.workplace),
     pullRequests: summary.facts?.pullRequests ?? [],
     lineage: {
@@ -193,8 +190,6 @@ export function threadShellOf(
     latestUserAuthoredMessageAt: isoOrNull(facts.lastUserMessageAt),
     hasPendingApprovals: pendingKind !== null && pendingKind !== "user_input",
     hasPendingUserInput: pendingKind === "user_input",
-    // "Plan Ready": the thread is in plan mode, at rest, with a plan nobody has acted on.
-    hasActionableProposedPlan: facts.hasPlan === true,
     // The summary does not count items; these say only whether there is anything.
     itemCount: items,
     visibleItemCount: items,
@@ -219,7 +214,6 @@ export function threadShellOf(
 export function draftThreadShellOf(input: {
   readonly id: ThreadId;
   readonly model: ModelChoice;
-  readonly interactionMode: EnvironmentThreadShell["interactionMode"];
   readonly branch: string | null;
   readonly worktreePath: string | null;
   /** ISO. */
@@ -229,7 +223,6 @@ export function draftThreadShellOf(input: {
     id: input.id,
     title: "New thread",
     model: input.model,
-    interactionMode: input.interactionMode,
     branch: input.branch,
     worktreePath: input.worktreePath,
     doCodeRepository: null,
@@ -240,7 +233,6 @@ export function draftThreadShellOf(input: {
     latestUserMessageAt: null,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
-    hasActionableProposedPlan: false,
     itemCount: 0,
     visibleItemCount: 0,
     createdAt: input.createdAt,

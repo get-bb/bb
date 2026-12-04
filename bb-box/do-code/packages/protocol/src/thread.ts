@@ -1,7 +1,7 @@
 import type { ThinkingLevel } from "./agent.ts";
 import { type ChatEvent, type ChatState, type Json, reduceChat } from "./chat.ts";
 import type { ThreadFacts } from "./facts.ts";
-import type { InteractionMode, Plan } from "./modes.ts";
+import type { Plan } from "./plans.ts";
 import type { Presence } from "./people.ts";
 
 /**
@@ -110,8 +110,6 @@ export type ThreadSummary = {
   /** `provider/model` it runs on. */
   model: string;
   thinking: ThinkingLevel;
-  /** Whether its agent is planning or doing. */
-  interactionMode: InteractionMode;
   createdAt: number;
   updatedAt: number;
   archivedAt: number | null;
@@ -218,7 +216,6 @@ export type ThreadInfo = {
   parentId: string | null;
   model: string;
   thinking: ThinkingLevel;
-  interactionMode: InteractionMode;
   createdAt: number;
   /** The plugins this thread's agent runs with, by id. */
   plugins: string[];
@@ -230,7 +227,7 @@ export type ThreadState = ChatState & {
   status: ThreadStatus;
   resources: Resource[];
   requests: PendingRequest[];
-  /** What its agent has planned, oldest first: proposed plans and to-do lists. */
+  /** Its agent's to-do lists, oldest first. */
   plans: Plan[];
   /** The pages pinned beside the thread, in the order they were opened. */
   panels: ThreadPanel[];
@@ -339,8 +336,6 @@ export type CreateThreadRequest = {
   /** `provider/model`. Absent: the person's default, else the deployment's. */
   model?: string;
   thinking?: ThinkingLevel;
-  /** Absent: doing rather than planning. */
-  interactionMode?: InteractionMode;
   private?: boolean;
   /** Identifies this request, so that sending it twice starts one thread. */
   requestId?: string;

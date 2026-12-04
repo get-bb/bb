@@ -149,8 +149,7 @@ export type Page = {
   threadViews(): Promise<ThreadViews | undefined>;
   /**
    * The signed-in person's composer commands (threadCommands.ts): sending, starting a thread,
-   * configuring it and its queue, on the gateway's `threads.*` operations. Undefined when nobody
-   * is signed in.
+   * and its queue, on the gateway's `threads.*` operations. Undefined when nobody is signed in.
    */
   threadCommands(): Promise<ThreadCommands | undefined>;
 };

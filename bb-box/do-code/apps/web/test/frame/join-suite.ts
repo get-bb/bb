@@ -672,8 +672,9 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       await app(bea).getByText("No threads yet").waitFor({ timeout: 30_000 });
       await rail(ada.page, "Do Code").click();
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      // The model the backend offers: the echo model.
+      // The model the backend offers: the echo model. Nothing switches a mode: there is none.
       await app(ada).getByText("Echo", { exact: true }).first().waitFor();
+      expect(await app(ada).getByRole("button", { name: "Plan mode" }).count()).toBe(0);
     });
 
     chat(
@@ -2096,113 +2097,46 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       },
     );
 
-    files(
-      "what the page makes itself reaches Ada's disk: a proposed plan as Markdown, a theme of hers as a file",
-      async () => {
-        const placed = () =>
-          ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
-        const placedBefore = placed();
-        const briefs: boolean[] = [];
-        const noteBrief = (request: Request) => {
-          if (request.url().endsWith("/uploads.place"))
-            briefs.push((request.postData() ?? "").includes('"brief":true'));
-        };
-        ada.page.on("request", noteBrief);
-        // A plan, in plan mode, as the agent proposes one. Ada switches the thread to plan mode in
-        // the composer, which tells the thread then and only then; her messages say nothing of it.
-        await beforeLeaving(ada);
-        await ada.page.goto(`${platform.url}/a/do-code`);
-        await app(ada).getByTestId("sidebar-new-thread").click();
-        await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-        await send(ada, "Plan the pricing cache first.");
-        await expect
-          .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
-          .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-        await idle(ada);
-        const threadId = idOf(ada.page.url());
-        const address = ada.page.url();
-        const configures = () =>
-          ada.requests.asked.filter((one) => one.url.endsWith("/threads.configure")).length;
-        expect(configures()).toBe(0);
-        /** The thread's mode, as its row says it. */
-        const modeOfThread = async () => {
-          const listed = (await asAda("threads.list", {})).body as {
-            threads: { id: string; interactionMode?: string }[];
-          };
-          return listed.threads.find((one) => one.id === threadId)?.interactionMode;
-        };
-        const modeSwitch = app(ada).getByRole("button", { name: "Plan mode" });
-        // Which way it stands first: a press then turns it on, not off.
-        await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("false");
-        await modeSwitch.click();
-        await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("true");
-        await expect.poll(configures).toBe(1);
-        await expect.poll(modeOfThread).toBe("plan");
-        const markdown = "# Cache the pricing client\n\n1. Add an LRU map.\n2. Read through it.";
-        await sendUntilSent(
-          ada,
-          `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
-        );
-        await app(ada).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
-        await idle(ada);
-        // A message sent in plan mode changed nothing of it.
-        expect(configures()).toBe(1);
-        expect(await modeSwitch.getAttribute("aria-pressed")).toBe("true");
-        // Bea reads the thread: the plan, and nothing to switch or carry out.
-        await beforeLeaving(bea);
-        await bea.page.goto(address);
-        await app(bea).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
-        expect(await app(bea).getByRole("button", { name: "Plan mode" }).count()).toBe(0);
-        expect(await app(bea).getByRole("button", { name: "Implement" }).count()).toBe(0);
-        await shot(bea, "/tmp/bbx-c2-plan-bea.png");
-        const plan = await saving(ada, async () => {
-          await app(ada).getByRole("button", { name: "Plan actions" }).click();
-          await app(ada).getByRole("menuitem", { name: "Download as markdown" }).click();
-        });
-        expect(plan.name).toBe("cache-the-pricing-client.md");
-        expect(plan.bytes.toString("utf8")).toBe(`${markdown}\n`);
-        // Ada carries it out: the plan is done, and the thread is back to building, for Bea too.
-        await shot(ada, "/tmp/bbx-c2-plan-ada.png");
-        await app(ada).getByRole("button", { name: "Implement" }).click();
-        await expect
-          .poll(() => modeSwitch.getAttribute("aria-pressed"), { timeout: 30_000 })
-          .toBe("false");
-        expect(configures()).toBe(1);
-        await idle(ada);
-        await expect.poll(modeOfThread).toBe("default");
-        // A theme of her own, made from Do Code's, exported.
-        await beforeLeaving(ada);
-        await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
-        await app(ada)
-          .getByRole("button", { name: "Duplicate Do Code" })
-          .click({ timeout: 30_000 });
-        const editor = app(ada).getByRole("dialog", { name: "Create theme" });
-        // The editor is there first, as anything the page opens is waited for; then its name,
-        // which it opens with. (A poll alone has a second for both: on a loaded machine the
-        // editor took longer to open, with the right name in it.)
-        await editor.getByLabel("Theme name").waitFor({ timeout: 30_000 });
-        await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
-        await editor.getByRole("button", { name: "Create theme" }).click();
-        const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });
-        await exported.waitFor({ timeout: 30_000 });
-        const theme = await saving(ada, () => exported.click());
-        expect(theme.name).toBe("do-code-copy.json");
-        expect(JSON.parse(theme.bytes.toString("utf8"))).toMatchObject({
-          id: "do-code-copy",
-          name: "Do Code copy",
-        });
-        // Each went up as an upload of hers to be saved by its link, and is let go after; each
-        // placed as brief, which the server lets go of within the hour if the page does not.
-        expect(placed() - placedBefore).toBe(2);
-        expect(briefs).toEqual([true, true]);
-        ada.page.off("request", noteBrief);
-        // Back to the theme she had, with her own taken away.
-        await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
-        await app(ada).getByRole("button", { name: "Remove theme" }).click();
-        await exported.waitFor({ state: "detached" });
-        await quiet(ada);
-      },
-    );
+    files("what the page makes itself reaches Ada's disk: a theme of hers as a file", async () => {
+      const placed = () =>
+        ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
+      const placedBefore = placed();
+      const briefs: boolean[] = [];
+      const noteBrief = (request: Request) => {
+        if (request.url().endsWith("/uploads.place"))
+          briefs.push((request.postData() ?? "").includes('"brief":true'));
+      };
+      ada.page.on("request", noteBrief);
+      // A theme of her own, made from Do Code's, exported.
+      await beforeLeaving(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+      await app(ada).getByRole("button", { name: "Duplicate Do Code" }).click({ timeout: 30_000 });
+      const editor = app(ada).getByRole("dialog", { name: "Create theme" });
+      // The editor is there first, as anything the page opens is waited for; then its name,
+      // which it opens with. (A poll alone has a second for both: on a loaded machine the
+      // editor took longer to open, with the right name in it.)
+      await editor.getByLabel("Theme name").waitFor({ timeout: 30_000 });
+      await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
+      await editor.getByRole("button", { name: "Create theme" }).click();
+      const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });
+      await exported.waitFor({ timeout: 30_000 });
+      const theme = await saving(ada, () => exported.click());
+      expect(theme.name).toBe("do-code-copy.json");
+      expect(JSON.parse(theme.bytes.toString("utf8"))).toMatchObject({
+        id: "do-code-copy",
+        name: "Do Code copy",
+      });
+      // It went up as an upload of hers to be saved by its link, and is let go after; it was
+      // placed as brief, which the server lets go of within the hour if the page does not.
+      expect(placed() - placedBefore).toBe(1);
+      expect(briefs).toEqual([true]);
+      ada.page.off("request", noteBrief);
+      // Back to the theme she had, with her own taken away.
+      await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
+      await app(ada).getByRole("button", { name: "Remove theme" }).click();
+      await exported.waitFor({ state: "detached" });
+      await quiet(ada);
+    });
 
     settings(
       "a computer pairs by its code on Machines' page: opening its link confirms nothing, Ada confirms, shares it with Bea alone, who sees it as hers to use",

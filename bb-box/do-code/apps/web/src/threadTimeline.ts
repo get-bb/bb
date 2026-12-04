@@ -585,8 +585,8 @@ function subagentItem(facts: SubagentFacts, common: ReturnType<typeof base>) {
 
 /**
  * The rows of a message: a person's message; each text part of a reply, each part of thinking;
- * its calls: the plans they wrote (a proposed plan's card, a to-do list the strip over the
- * composer reads), the sub-threads they started (a sub-thread's card) and the rest as tool
+ * its calls: the to-do lists they wrote (which the strip over the composer reads), the
+ * sub-threads they started (a sub-thread's card) and the rest as tool
  * calls (the work log's rows); its notices (an error, a compaction, any other) and plugins' rows
  * (a request for secrets answered, a sub-thread's word, an approval or a question answered, any
  * other as a notice); and, for a reply that failed or was stopped, its run's error or its
@@ -668,30 +668,16 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         return;
       }
       case "tool": {
-        // A plan is drawn where the call that wrote it is; the call is not also a tool row.
-        const plan =
-          part.name === "plan" || part.name === "todo"
-            ? placed.plans.get(part.toolCallId)
-            : undefined;
+        // A to-do list is drawn where the call that wrote it is; the call is not also a tool row.
+        const plan = part.name === "todo" ? placed.plans.get(part.toolCallId) : undefined;
         if (plan !== undefined) {
-          const common = row(id, ordinal, "completed", at, part.endedAt ?? end ?? at);
-          push(
-            plan.kind === "proposed"
-              ? {
-                  ...common,
-                  type: "proposed_plan",
-                  planId: plan.id,
-                  markdown: plan.markdown,
-                  streaming: false,
-                }
-              : {
-                  ...common,
-                  type: "todo_list",
-                  planId: plan.id,
-                  steps: plan.steps,
-                  ...(plan.explanation === undefined ? {} : { explanation: plan.explanation }),
-                },
-          );
+          push({
+            ...row(id, ordinal, "completed", at, part.endedAt ?? end ?? at),
+            type: "todo_list",
+            planId: plan.id,
+            steps: plan.steps,
+            ...(plan.explanation === undefined ? {} : { explanation: plan.explanation }),
+          });
           return;
         }
         // An earlier call that wrote a list since replaced says nothing by itself. One that was

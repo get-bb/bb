@@ -47,7 +47,6 @@ describe("threadFacts", () => {
       queued: 0,
       queueHeld: false,
       lastError: null,
-      hasPlan: false,
       pullRequests: [],
     });
   });

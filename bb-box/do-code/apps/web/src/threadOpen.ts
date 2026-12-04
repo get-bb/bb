@@ -16,7 +16,6 @@ import type {
 import { formatSubagentDisplayTitle } from "~/model/state/subagentDisplay";
 import type { ThreadId } from "@do-code/shared/types";
 
-import { hasActionablePlan } from "./threadPlans";
 import { rowModelOf, placeFieldsOf, viewerFieldsOf } from "./threadShell";
 import type { TimelineAttempt } from "./session-logic";
 
@@ -88,7 +87,6 @@ export function unlistedThreadShellOf(input: {
     id: summary.id as ThreadId,
     title: parentId === null ? title : formatSubagentDisplayTitle(title),
     model: rowModelOf(summary.model, summary.thinking),
-    interactionMode: summary.interactionMode ?? "default",
     // Where the thread works, as its resources say.
     ...placeFieldsOf(summary.id, workplaceOf(state.resources ?? [])),
     pullRequests: summary.facts?.pullRequests ?? [],
@@ -103,7 +101,6 @@ export function unlistedThreadShellOf(input: {
       input.latestUserMessage === null ? null : new Date(input.latestUserMessage.at).toISOString(),
     hasPendingApprovals: pending === "approval",
     hasPendingUserInput: pending === "user_input",
-    hasActionableProposedPlan: hasActionablePlan(state),
     itemCount: input.itemCount,
     visibleItemCount: input.itemCount,
     createdAt: new Date(summary.createdAt).toISOString(),

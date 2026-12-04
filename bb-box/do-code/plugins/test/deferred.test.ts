@@ -17,12 +17,11 @@ describe("naming a deferred tool", () => {
     expect(long.endsWith("…")).toBe(true);
   });
 
-  it("keeps what was loaded when the mode's own tool comes and goes", () => {
-    expect(keepLoaded(undefined, "plan", false)).toBeNull();
-    expect(keepLoaded(undefined, "plan", true)).toEqual({ add: ["plan"] });
-    expect(keepLoaded({ add: ["visual"] }, "plan", true)).toEqual({ add: ["visual", "plan"] });
-    expect(keepLoaded({ add: ["visual", "plan"] }, "plan", false)).toEqual({ add: ["visual"] });
-    expect(keepLoaded({ add: ["plan"] }, "plan", false)).toBeNull();
+  it("keeps what was loaded, and only that", () => {
+    expect(keepLoaded(undefined)).toBeNull();
+    expect(keepLoaded(["bash"])).toBeNull();
+    expect(keepLoaded({ add: ["visual"] })).toEqual({ add: ["visual"] });
+    expect(keepLoaded({ add: ["visual"], remove: ["bash"] } as never)).toEqual({ add: ["visual"] });
   });
 });
 
@@ -87,8 +86,6 @@ describe("deferred tools in a thread", () => {
     const prompt = await say(thread.id, "/prompt deferred-tools");
     expect(prompt).toContain(`first call \`${LOAD_TOOLS}\``);
     for (const name of DEFERRED) expect(prompt).toContain(`- ${name}: `);
-    // The plan tool is the mode's to offer, and is not named.
-    expect(prompt).not.toContain("- plan:");
     // The rules every page is held to are not there until a page tool is.
     expect(await say(thread.id, "/prompt page-style")).toContain('no section "page-style"');
   });
@@ -106,8 +103,6 @@ describe("deferred tools in a thread", () => {
     expect(await say(thread.id, "/prompt deferred-tools")).toContain("- schedule: ");
     const again = await callTool(bb, thread.id, LOAD_TOOLS, { names: ["schedule"] });
     expect(again.call.output).toContain("Already available: schedule");
-    const refused = await callTool(bb, thread.id, LOAD_TOOLS, { names: ["plan"] });
-    expect(refused.call.status).toBe("error");
   });
 
   it("is loaded by the echo model before it calls one, and the page rules come with it", async () => {
@@ -122,20 +117,6 @@ describe("deferred tools in a thread", () => {
     const style = await say(thread.id, "/prompt page-style");
     expect(style).toContain("--success-surface");
     expect(style).toContain("no fetch");
-  });
-
-  it("stays loaded through plan mode and back", async () => {
-    const thread = await newThread(bb);
-    await callTool(bb, thread.id, LOAD_TOOLS, { names: ["visual"] });
-    const configure = (interactionMode: string) =>
-      bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}/agent`, { interactionMode });
-    await configure("plan");
-    const planning = await offered(thread.id);
-    expect(planning).toEqual(expect.arrayContaining(["visual", "plan"]));
-    await configure("default");
-    const after = await offered(thread.id);
-    expect(after).toContain("visual");
-    expect(after).not.toContain("plan");
   });
 
   it("stays offered in a thread that called it before it was deferred", async () => {

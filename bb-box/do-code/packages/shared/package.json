@@ -187,10 +187,6 @@
       "types": "./src/markdownListIndentation.ts",
       "import": "./src/markdownListIndentation.ts"
     },
-    "./proposedPlanText": {
-      "types": "./src/proposedPlanText.ts",
-      "import": "./src/proposedPlanText.ts"
-    },
     "./markdownPipeline": {
       "types": "./src/markdownPipeline.ts",
       "import": "./src/markdownPipeline.ts"

@@ -34,13 +34,15 @@ beforeEach(() => {
 describe("saveMade in the frame", () => {
   it("saves by the upload's link", async () => {
     mocks.link.mockResolvedValue({ url: "/open/do-code/uploads/up1", expiresAt: 0 });
-    await saveMade("plan.md", "text/markdown", "# Plan");
+    await saveMade("theme.json", "application/json", "{}");
     expect(mocks.saved).toHaveBeenCalledWith(expect.stringContaining("/open/do-code/uploads/up1"));
   });
 
   it("says the file was gone when the backend links nothing for it", async () => {
     mocks.link.mockRejectedValue(new PageMissingError());
-    await expect(saveMade("plan.md", "text/markdown", "# Plan")).rejects.toThrow(GONE_BEFORE_SAVED);
+    await expect(saveMade("theme.json", "application/json", "{}")).rejects.toThrow(
+      GONE_BEFORE_SAVED,
+    );
     expect(mocks.saved).not.toHaveBeenCalled();
   });
 });

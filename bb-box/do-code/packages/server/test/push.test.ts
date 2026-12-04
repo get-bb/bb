@@ -78,7 +78,6 @@ const facts = (over: Partial<ThreadFacts> = {}): ThreadFacts => ({
   queued: 0,
   queueHeld: false,
   lastError: null,
-  hasPlan: false,
   pullRequests: [],
   ...over,
 });
@@ -220,7 +219,7 @@ describe("what a thread's facts make news", () => {
     expect(pushEventOf(undefined, asks("r1"))).toBeNull();
     expect(pushEventOf(working, facts({ latestRun: run("interrupted") }))).toBeNull();
     expect(pushEventOf(working, working)).toBeNull();
-    expect(pushEventOf(done, { ...done, hasPlan: true })).toBeNull();
+    expect(pushEventOf(done, { ...done, queueHeld: true })).toBeNull();
     expect(pushEventOf(done, facts({ latestRun: run("running", "m2") }))).toBeNull();
     expect(pushEventOf(facts(), facts())).toBeNull();
   });

@@ -1,6 +1,5 @@
 import type { ChatMessage, ChatState } from "./chat.ts";
 import { resetAtOf } from "./chat-error.ts";
-import { activeProposedPlan, type InteractionMode, type Plan } from "./modes.ts";
 import type { PendingRequest, Resource } from "./thread.ts";
 
 /** The kind of resource a tracked pull request is. */
@@ -64,12 +63,6 @@ export type ThreadFacts = {
    * (milliseconds since the epoch), where the provider said.
    */
   lastError: { message: string; class?: string; resetAt?: number } | null;
-  /**
-   * A plan is ready to be carried out: the thread is in plan mode, at rest, and has a proposed
-   * plan nobody has acted on. Facts stored before threads had plans lack it, so what reads
-   * stored facts takes absent for false.
-   */
-  hasPlan: boolean;
   /**
    * The pull requests the thread tracks, in the order they were tracked, the last few of them.
    * Facts stored before there were any lack it, so what reads stored facts uses `?? []`.
@@ -178,8 +171,6 @@ export const messageKey = (message: ChatMessage) => message.clientId ?? message.
 export function threadFacts(
   state: Pick<ChatState, "messages" | "busy" | "queued"> & {
     requests: PendingRequest[];
-    plans?: readonly Plan[];
-    interactionMode?: InteractionMode;
     resources?: readonly Resource[];
   },
 ): ThreadFacts {
@@ -260,10 +251,6 @@ export function threadFacts(
     queued: ours.length,
     queueHeld: ours.some((item) => item.held === true),
     lastError,
-    hasPlan:
-      state.interactionMode === "plan" &&
-      !state.busy &&
-      activeProposedPlan(state.plans ?? []) !== undefined,
     pullRequests: pullRequestFacts(state.resources ?? []),
     ...(workplace === null ? {} : { workplace }),
   };

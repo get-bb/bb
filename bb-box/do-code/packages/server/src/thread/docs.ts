@@ -1,5 +1,5 @@
 import { checkpointDocument } from "../document-checkpoints.ts";
-import type { InteractionMode, ThinkingLevel, ThreadKind, ThreadStatus } from "@do-code/protocol";
+import type { ThinkingLevel, ThreadKind, ThreadStatus } from "@do-code/protocol";
 import { defineDoc } from "@earendil-works/pi-durable";
 
 export const DEFAULT_THREAD_TITLE = "New thread";
@@ -19,8 +19,6 @@ export type ThreadRecord = {
   /** `provider/modelId` it runs on. */
   model: string;
   thinking: ThinkingLevel;
-  /** The composer's mode. Absent in a thread from before there was one. */
-  interactionMode?: InteractionMode;
   /** The tools the model is not offered: they are left out of each request made of it. */
   withheld?: string[];
   /**

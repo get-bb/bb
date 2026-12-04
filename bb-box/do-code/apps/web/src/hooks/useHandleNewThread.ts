@@ -68,8 +68,6 @@ export function useNewThreadHandler() {
     const currentRouteTarget = getCurrentRouteTarget();
     const carrySourceShell =
       currentRouteTarget?.kind === "server" ? readThreadShell(currentRouteTarget.threadRef) : null;
-    const carrySourceDraft =
-      currentRouteTarget?.kind === "draft" ? getDraftSession(currentRouteTarget.draftId) : null;
     const carrySourceComposer = currentRouteTarget
       ? getComposerDraft(
           currentRouteTarget.kind === "server"
@@ -78,11 +76,6 @@ export function useNewThreadHandler() {
         )
       : null;
     const carryModel = carrySourceComposer?.model ?? carrySourceShell?.model ?? null;
-    const carryInteractionMode =
-      carrySourceComposer?.interactionMode ??
-      carrySourceShell?.interactionMode ??
-      carrySourceDraft?.interactionMode ??
-      null;
     // Every thread is in the server's one workspace.
     const project = readProject() ?? undefined;
     const abandonedSinceRequest = () =>
@@ -172,10 +165,7 @@ export function useNewThreadHandler() {
           };
         }
         if (workspaceContext) {
-          setDraftThreadContext(emptyStoredDraftThread.draftId, {
-            ...workspaceContext,
-            ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
-          });
+          setDraftThreadContext(emptyStoredDraftThread.draftId, workspaceContext);
         }
         const storedDraft = getComposerDraft(emptyStoredDraftThread.draftId);
         if (!hasExplicitComposerModel(storedDraft)) {
@@ -188,7 +178,6 @@ export function useNewThreadHandler() {
         setLandingDraftThreadId(emptyStoredDraftThread.draftId, {
           threadId: emptyStoredDraftThread.threadId,
           ...workspaceContext,
-          ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         });
         const opened = {
           draftId: emptyStoredDraftThread.draftId,
@@ -227,7 +216,6 @@ export function useNewThreadHandler() {
       setLandingDraftThreadId(currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
         createdAt: latestActiveDraftThread.createdAt,
-        interactionMode: latestActiveDraftThread.interactionMode,
         ...pickExplicitWorkspaceOptions(options),
       });
       return Promise.resolve({
@@ -257,7 +245,6 @@ export function useNewThreadHandler() {
         setLandingDraftThreadId(racedDraft.draftId, {
           threadId: racedDraft.threadId,
           createdAt: racedDraft.createdAt,
-          interactionMode: racedDraft.interactionMode,
           ...pickExplicitWorkspaceOptions(options),
         });
         await router.navigate({
@@ -279,7 +266,6 @@ export function useNewThreadHandler() {
             envMode: initialEnvMode,
             newWorktreesStartFromOrigin: true,
           }),
-        ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
       });
       applyStickyState(draftId);
       const modelOverride = resolveModelOverride(draftId);

@@ -150,7 +150,6 @@ describe("a new thread", () => {
       text: "hi",
       attachments: [],
       model: { model: "echo/echo-1" },
-      interactionMode: "plan",
       where: { repository: "acme/app" },
     });
     expect(said).toEqual([
@@ -165,7 +164,6 @@ describe("a new thread", () => {
       id: "thr_new",
       model: "echo/echo-1",
       requestId: expect.any(String),
-      interactionMode: "plan",
       private: true,
     });
     expect(calls[1]!.input).toEqual({
@@ -177,44 +175,24 @@ describe("a new thread", () => {
       delivery: "auto",
     });
   });
-
-  it("for Implement is made where the command was said to put it", async () => {
-    const { commands, said, calls } = page([]);
-    await commands.create({
-      threadId: "thr_plan",
-      model: { model: "echo/echo-1", thinking: "high" },
-      interactionMode: "default",
-    });
-    expect(said).toEqual([`place thr_plan {"command":true}`, "threads.create", "refresh thr_plan"]);
-    expect(calls[0]!.input).toMatchObject({
-      id: "thr_plan",
-      thinking: "high",
-      private: true,
-    });
-  });
 });
 
-describe("the thread's settings and queue", () => {
-  it("are one call each, and then the row is read again", async () => {
-    const { commands, said, calls } = page();
-    await commands.configure({ threadId: T, model: { model: "acme/thinker", thinking: "high" } });
-    await commands.configure({ threadId: T, interactionMode: "plan" });
+describe("the thread's queue", () => {
+  it("is one call each, and then the row is read again", async () => {
+    const { commands, said } = page();
     await commands.queueEdit({ threadId: T, queuedId: "q", text: "new" });
     await commands.queueReorder({ threadId: T, queuedId: "q", beforeId: null });
     await commands.queueRemove({ threadId: T, queuedId: "q" });
     await commands.queuePromote({ threadId: T, queuedId: "q" });
     await commands.queueResume({ threadId: T });
     expect(said.filter((one) => !one.startsWith("refresh"))).toEqual([
-      "threads.configure",
-      "threads.configure",
       "threads.queueEdit",
       "threads.queueReorder",
       "threads.queueRemove",
       "threads.queuePromote",
       "threads.queueResume",
     ]);
-    expect(said.filter((one) => one.startsWith("refresh"))).toHaveLength(7);
-    expect(calls[1]!.input).toEqual({ threadId: T, interactionMode: "plan" });
+    expect(said.filter((one) => one.startsWith("refresh"))).toHaveLength(5);
     await expect(commands.queueEdit({ threadId: T, queuedId: "q", text: "" })).rejects.toThrow(
       "A queued message needs some text.",
     );

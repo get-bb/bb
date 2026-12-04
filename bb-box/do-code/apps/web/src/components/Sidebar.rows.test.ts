@@ -28,7 +28,6 @@ const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
     place: null,
     model: "anthropic/claude",
     thinking: "medium",
-    interactionMode: "default",
     createdAt: T0,
     updatedAt: s(1),
     archivedAt: null,
@@ -45,7 +44,6 @@ const facts = (patch: Partial<ThreadFacts> = {}): ThreadFacts => ({
   queued: 0,
   queueHeld: false,
   lastError: null,
-  hasPlan: false,
   pullRequests: [],
   ...patch,
 });
@@ -198,24 +196,24 @@ describe("the sidebar row", () => {
   });
 });
 
-describe("plans", () => {
-  it("reads as Plan Ready in plan mode, at rest, with a plan nobody has acted on", () => {
-    const pill = (hasPlan: boolean, interactionMode: "plan" | "default", status?: "running") => {
+describe("a thread saved in plan mode", () => {
+  it("reads as any other thread: plan mode is gone, and the row has no mode", () => {
+    // What a server from before plan mode was cut said of such a thread.
+    const old = { interactionMode: "plan" } as Partial<ThreadSummary>;
+    const pill = (status?: "running") => {
       const shell = rowOf(
         {
           latestRun:
             status === "running" ? running : { ...running, status: "completed", endedAt: s(3) },
-          hasPlan,
+          ...({ hasPlan: true } as Partial<ThreadFacts>),
         },
-        { interactionMode, viewer: viewer({ visitedAt: s(9) }) },
+        { ...old, viewer: viewer({ visitedAt: s(9) }) },
       );
-      expect(shell).toMatchObject({ interactionMode, hasActionableProposedPlan: hasPlan });
+      expect(shell).not.toHaveProperty("interactionMode");
+      expect(shell).not.toHaveProperty("hasActionableProposedPlan");
       return resolveThreadStatusPill({ thread: shell })?.label ?? null;
     };
-    expect(pill(true, "plan")).toBe("Plan Ready");
-    expect(pill(false, "plan")).toBeNull();
-    // The backend only says so in plan mode, and the app asks for the mode as well.
-    expect(pill(true, "default")).toBeNull();
-    expect(pill(true, "plan", "running")).toBe("Working");
+    expect(pill()).toBeNull();
+    expect(pill("running")).toBe("Working");
   });
 });

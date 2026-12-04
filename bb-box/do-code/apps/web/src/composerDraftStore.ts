@@ -8,7 +8,6 @@ import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacy
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
 import {
   ProjectId,
-  ProviderInteractionMode,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PastedTextAttachmentSource,
   ThreadContextRecord,
@@ -22,12 +21,7 @@ import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
-import {
-  DEFAULT_INTERACTION_MODE,
-  type ChatFileAttachment,
-  type ChatImageAttachment,
-  videoMimeType,
-} from "./types";
+import { type ChatFileAttachment, type ChatImageAttachment, videoMimeType } from "./types";
 import {
   type TerminalContextDraft,
   migrateLegacyTerminalContextPlaceholders,
@@ -210,7 +204,6 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   model: Schema.optionalKey(PersistedModelChoice),
   /** Picked by the person (not carried from the last pick or a new thread's model). */
   modelExplicit: Schema.optionalKey(Schema.Boolean),
-  interactionMode: Schema.optionalKey(ProviderInteractionMode),
 });
 type PersistedComposerThreadDraftState = typeof PersistedComposerThreadDraftState.Type;
 
@@ -236,7 +229,6 @@ const PersistedDraftThreadState = Schema.Struct({
    */
   projectId: Schema.optionalKey(ProjectId),
   createdAt: Schema.String,
-  interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   envMode: DraftThreadEnvModeSchema,
@@ -295,7 +287,6 @@ export interface ComposerThreadDraftState {
   model: ModelChoice | null;
   /** The model was picked by the person, not carried over. */
   modelExplicit?: boolean;
-  interactionMode: ProviderInteractionMode | null;
 }
 
 export function composerDraftHasUserContent(
@@ -318,7 +309,6 @@ export function composerDraftHasUserContent(
 export interface DraftSessionState {
   threadId: ThreadId;
   createdAt: string;
-  interactionMode: ProviderInteractionMode;
   branch: string | null;
   worktreePath: string | null;
   envMode: DraftThreadEnvMode;
@@ -360,7 +350,6 @@ interface ComposerDraftStoreState {
       createdAt?: string;
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
-      interactionMode?: ProviderInteractionMode;
     },
   ) => void;
   setDraftThreadContext: (
@@ -371,7 +360,6 @@ interface ComposerDraftStoreState {
       createdAt?: string;
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
-      interactionMode?: ProviderInteractionMode;
     },
   ) => void;
   markDraftThreadPromoting: (threadRef: ComposerThreadTarget, promotedTo?: ScopedThreadRef) => void;
@@ -396,10 +384,6 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     thinking: ThinkingLevel,
     options: { model: string; persistSticky?: boolean },
-  ) => void;
-  setInteractionMode: (
-    threadRef: ComposerThreadTarget,
-    interactionMode: ProviderInteractionMode | null | undefined,
   ) => void;
   addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => boolean;
   addImages: (
@@ -534,7 +518,6 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   reviewComments: EMPTY_REVIEW_COMMENTS,
   threadContexts: EMPTY_THREAD_CONTEXTS,
   model: null,
-  interactionMode: null,
 });
 
 function createEmptyThreadDraft(): ComposerThreadDraftState {
@@ -548,7 +531,6 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     reviewComments: [],
     threadContexts: [],
     model: null,
-    interactionMode: null,
   };
 }
 
@@ -639,8 +621,7 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.terminalContexts.length === 0 &&
     draft.reviewComments.length === 0 &&
     draft.threadContexts.length === 0 &&
-    draft.model === null &&
-    draft.interactionMode === null
+    draft.model === null
   );
 }
 
@@ -858,7 +839,6 @@ function createDraftThreadState(
     createdAt?: string;
     envMode?: DraftThreadEnvMode;
     startFromOrigin?: boolean;
-    interactionMode?: ProviderInteractionMode;
   },
 ): DraftThreadState {
   const nextWorktreePath =
@@ -874,8 +854,6 @@ function createDraftThreadState(
   return {
     threadId,
     createdAt: options?.createdAt ?? existingThread?.createdAt ?? new Date().toISOString(),
-    interactionMode:
-      options?.interactionMode ?? existingThread?.interactionMode ?? DEFAULT_INTERACTION_MODE,
     branch: nextBranch,
     worktreePath: nextWorktreePath,
     envMode:
@@ -904,7 +882,6 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     !!left &&
     left.threadId === right.threadId &&
     left.createdAt === right.createdAt &&
-    left.interactionMode === right.interactionMode &&
     left.branch === right.branch &&
     left.worktreePath === right.worktreePath &&
     left.envMode === right.envMode &&
@@ -991,11 +968,6 @@ function normalizePersistedDraftThreads(
           typeof createdAt === "string" && createdAt.length > 0
             ? createdAt
             : new Date().toISOString(),
-        interactionMode:
-          candidateDraftThread.interactionMode === "plan" ||
-          candidateDraftThread.interactionMode === "default"
-            ? candidateDraftThread.interactionMode
-            : DEFAULT_INTERACTION_MODE,
         branch: typeof branch === "string" ? branch : null,
         worktreePath: normalizedWorktreePath,
         envMode: normalizeDraftThreadEnvMode(candidateDraftThread.envMode, normalizedWorktreePath),
@@ -1032,7 +1004,6 @@ function normalizePersistedDraftThreads(
         draftThreadsByThreadKey[threadKey] = {
           threadId: parsedThreadRef?.threadId ?? (threadKey as ThreadId),
           createdAt: new Date().toISOString(),
-          interactionMode: DEFAULT_INTERACTION_MODE,
           branch: null,
           worktreePath: null,
           envMode: "local",
@@ -1105,10 +1076,6 @@ function normalizePersistedDraftsByThreadId(
     const threadContexts = Array.isArray(draftCandidate.threadContexts)
       ? draftCandidate.threadContexts.filter(isThreadContextRecord)
       : [];
-    const interactionMode =
-      draftCandidate.interactionMode === "plan" || draftCandidate.interactionMode === "default"
-        ? draftCandidate.interactionMode
-        : null;
     const contextIds = new Map<string, string>();
     for (const [kind, entries] of [
       ["image", attachments],
@@ -1146,8 +1113,7 @@ function normalizePersistedDraftsByThreadId(
       terminalContexts.length === 0 &&
       reviewComments.length === 0 &&
       threadContexts.length === 0 &&
-      model === null &&
-      !interactionMode
+      model === null
     ) {
       continue;
     }
@@ -1168,7 +1134,6 @@ function normalizePersistedDraftsByThreadId(
       ...(reviewComments.length > 0 ? { reviewComments } : {}),
       ...(threadContexts.length > 0 ? { threadContexts } : {}),
       ...(model !== null ? { model, ...(modelExplicit ? { modelExplicit: true } : {}) } : {}),
-      ...(interactionMode ? { interactionMode } : {}),
     };
   }
 
@@ -1303,8 +1268,7 @@ export function partializeComposerDraftStoreState(
       draft.terminalContexts.length === 0 &&
       draft.reviewComments.length === 0 &&
       draft.threadContexts.length === 0 &&
-      draft.model === null &&
-      draft.interactionMode === null
+      draft.model === null
     ) {
       continue;
     }
@@ -1348,7 +1312,6 @@ export function partializeComposerDraftStoreState(
       ...(draft.model !== null
         ? { model: { ...draft.model }, ...(draft.modelExplicit ? { modelExplicit: true } : {}) }
         : {}),
-      ...(draft.interactionMode ? { interactionMode: draft.interactionMode } : {}),
     };
     persistedDraftsByThreadKey[threadKey] = persistedDraft;
   }
@@ -1603,7 +1566,6 @@ function toHydratedThreadDraft(
     threadContexts: persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
     model,
     ...(model !== null && persistedDraft.modelExplicit ? { modelExplicit: true } : {}),
-    interactionMode: persistedDraft.interactionMode ?? null,
   };
 }
 
@@ -1613,7 +1575,6 @@ function toHydratedDraftThreadState(
   return {
     threadId: persistedDraftThread.threadId,
     createdAt: persistedDraftThread.createdAt,
-    interactionMode: persistedDraftThread.interactionMode,
     branch: persistedDraftThread.branch,
     worktreePath: persistedDraftThread.worktreePath,
     envMode: persistedDraftThread.envMode,
@@ -1755,7 +1716,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 options.createdAt === undefined
                   ? existing.createdAt
                   : options.createdAt || existing.createdAt,
-              interactionMode: options.interactionMode ?? existing.interactionMode,
               branch: nextBranch,
               worktreePath: nextWorktreePath,
               envMode:
@@ -1765,7 +1725,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             };
             const isUnchanged =
               nextDraftThread.createdAt === existing.createdAt &&
-              nextDraftThread.interactionMode === existing.interactionMode &&
               nextDraftThread.branch === existing.branch &&
               nextDraftThread.worktreePath === existing.worktreePath &&
               nextDraftThread.envMode === existing.envMode &&
@@ -2012,35 +1971,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ? { stickyModel: nextSticky, stickyThinkingByModel: nextThinkingByModel }
                 : {}),
             };
-          });
-        },
-        setInteractionMode: (threadRef, interactionMode) => {
-          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
-          if (threadKey.length === 0) {
-            return;
-          }
-          const nextInteractionMode =
-            interactionMode === "plan" || interactionMode === "default" ? interactionMode : null;
-          set((state) => {
-            const existing = state.draftsByThreadKey[threadKey];
-            if (!existing && nextInteractionMode === null) {
-              return state;
-            }
-            const base = existing ?? createEmptyThreadDraft();
-            if (base.interactionMode === nextInteractionMode) {
-              return state;
-            }
-            const nextDraft: ComposerThreadDraftState = {
-              ...base,
-              interactionMode: nextInteractionMode,
-            };
-            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) {
-              delete nextDraftsByThreadKey[threadKey];
-            } else {
-              nextDraftsByThreadKey[threadKey] = nextDraft;
-            }
-            return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
         addImage: (threadRef, image) => {

@@ -13,19 +13,19 @@ describe("searchSlashCommandItems", () => {
   it("moves exact provider command matches ahead of broader description matches", () => {
     const items = [
       {
-        id: "slash:build",
+        id: "slash:model",
         type: "slash-command",
-        command: "build",
-        label: "/build",
-        description: "Switch this thread to Build",
+        command: "model",
+        label: "/model",
+        description: "Switch response model for this thread",
       },
       {
-        id: "provider-slash-command:claudeAgent:ui",
+        id: "provider-slash-command:claudeAgent:thread",
         type: "provider-slash-command",
         provider: claudeDriver,
-        command: { name: "ui" },
-        label: "/ui",
-        description: "Explore, build, and refine UI.",
+        command: { name: "thread" },
+        label: "/thread",
+        description: "Summarize what was said.",
       },
       {
         id: "provider-slash-command:claudeAgent:frontend-design",
@@ -39,9 +39,9 @@ describe("searchSlashCommandItems", () => {
       Extract<ComposerCommandItem, { type: "slash-command" | "provider-slash-command" | "skill" }>
     >;
 
-    expect(searchSlashCommandItems(items, "ui").map((item) => item.id)).toEqual([
-      "provider-slash-command:claudeAgent:ui",
-      "slash:build",
+    expect(searchSlashCommandItems(items, "thread").map((item) => item.id)).toEqual([
+      "provider-slash-command:claudeAgent:thread",
+      "slash:model",
     ]);
   });
 

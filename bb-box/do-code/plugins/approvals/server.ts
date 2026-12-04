@@ -9,12 +9,7 @@ import {
   timeline,
 } from "@do-code/plugin";
 import { hook, section, ToolTask } from "@do-code/plugin/agent";
-import {
-  type PendingRequest,
-  PLAN_MODE_TOOLS,
-  planModeAllows,
-  planModeRefusal,
-} from "@do-code/protocol";
+import type { PendingRequest } from "@do-code/protocol";
 import { connectors } from "../connectors/contract.ts";
 import { machines } from "../machines/contract.ts";
 import {
@@ -439,7 +434,6 @@ export const approvalsPlugin = definePlugin({
 
       bb.implement(tools.thread, async (): Promise<ToolsList> => {
         const held = await rulesNow(true);
-        const info = await thread.info();
         const kept = await requestsDoc.get();
         // A connector's tools are told apart by which connector they are of.
         const offered = await bb
@@ -456,7 +450,7 @@ export const approvalsPlugin = definePlugin({
               ? tool.source
               : { kind: "connector", id: connector.connectorId, name: connector.connector };
           const line = listed(held, tool.name, tool.description);
-          // The thread's mode, laid over what the rules say. What is off or never stays so.
+          // A tool whose every ask was allowed for this thread is shown as allowed.
           if (
             line.effective === "ask" &&
             line.abilities.every(
@@ -464,13 +458,6 @@ export const approvalsPlugin = definePlugin({
             )
           ) {
             line.effective = "allow";
-          }
-          if (
-            info.interactionMode === "plan" &&
-            !PLAN_MODE_TOOLS.includes(tool.name) &&
-            line.effective !== "off"
-          ) {
-            line.effective = "deny";
           }
           const key = `${source.kind}:${source.id}`;
           const group = groups.get(key) ?? { source, tools: [] };
@@ -527,13 +514,6 @@ export const approvalsPlugin = definePlugin({
       };
 
       const check = async (call: ToolCall): Promise<{ block: string } | undefined> => {
-        // The thread's mode is read at each call, so a change holds from the next one.
-        const modes = await thread.info();
-        if (modes.interactionMode === "plan" && !planModeAllows(call.name, call.arguments)) {
-          // The thread refuses this itself, in the same words. Said here as well, so that a
-          // call that reached the guard is never let through by it.
-          return { block: planModeRefusal(call.name) };
-        }
         const held = await rulesNow();
         // What holds by the rules, for everything either the server or the owner set one for.
         const base: Rules = {};

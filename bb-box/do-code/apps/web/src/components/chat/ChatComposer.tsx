@@ -27,7 +27,6 @@ import type {
   ProjectId,
   ProviderApprovalDecision,
   ThreadContextRecord,
-  ProviderInteractionMode,
   ResolvedKeybindingsConfig,
   RuntimeRequestId,
   ScopedThreadRef,
@@ -259,8 +258,7 @@ import { ComposerImageThumbnail } from "./ComposerImageThumbnail";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
-import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
-import { ComposerControl, ComposerControlIcon, ComposerControlSeparator } from "./ComposerControl";
+import { ComposerControl, ComposerControlSeparator } from "./ComposerControl";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import {
@@ -988,16 +986,13 @@ function ComposerCommandMenuLayer(props: { anchor: HTMLElement | null; children:
 }
 import { toastManager } from "~/toasts";
 import {
-  BotIcon,
   CircleAlertIcon,
   CornerDownLeftIcon,
-  ListTodoIcon,
   PlayIcon,
   PlusIcon,
   ShieldIcon,
   XIcon,
 } from "~/lib/icons";
-import { proposedPlanTitle } from "@do-code/shared/proposedPlanText";
 import {
   composerModelOf,
   defaultThinkingOf,
@@ -1020,7 +1015,6 @@ import {
   type ComposerPromptHistoryPosition,
 } from "./composerPromptHistory";
 import type { PendingUserInputDraftAnswer } from "../../pendingUserInput";
-import type { LatestProposedPlanState } from "../../session-logic";
 import type { PendingApproval, PendingUserInput } from "../../threadRequests";
 import {
   resolveComposerDispatchMode,
@@ -1155,8 +1149,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
   alternateShortcutLabel: string | null;
-  showPlanFollowUpPrompt: boolean;
-  promptHasText: boolean;
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   isConnecting: boolean;
@@ -1169,7 +1161,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
   onResume: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
 }) {
   return (
     <>
@@ -1183,8 +1174,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
-        showPlanFollowUpPrompt={props.showPlanFollowUpPrompt}
-        promptHasText={props.promptHasText}
         isSendBusy={props.isSendBusy}
         sendDisabledReason={props.sendDisabledReason}
         isConnecting={props.isConnecting}
@@ -1198,7 +1187,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
         onResume={props.onResume}
         onPreviousPendingQuestion={props.onPreviousPendingQuestion}
         onInterrupt={props.onInterrupt}
-        onImplementPlanInNewThread={props.onImplementPlanInNewThread}
       />
     </>
   );
@@ -1251,8 +1239,6 @@ export interface ChatComposerHandle {
     model: ModelChoice;
     /** The composer has models to offer, so a message can be sent. */
     modelsOffered: boolean;
-    interactionMode: ProviderInteractionMode;
-    interactionModeEnabled: boolean;
   };
   validateProviderInput: (providerInput: string) => boolean;
 }
@@ -1311,13 +1297,9 @@ export interface ChatComposerProps {
   activePendingQuestionIndex: number;
   respondingRequestIds: RuntimeRequestId[];
 
-  showPlanFollowUpPrompt: boolean;
-  activeProposedPlan: LatestProposedPlanState | null;
   activeTasksProgress: ComposerTasksProgress | null;
   activeTaskSteps: readonly ComposerTaskStep[] | null;
   threadSyncPhase: ThreadSyncPhase | null;
-
-  interactionMode: ProviderInteractionMode;
 
   /** The model picker opens on every model (a thread something ran in), not the starred ones. */
   modelPickerOpensOnAll: boolean;
@@ -1367,7 +1349,6 @@ export interface ChatComposerProps {
   ) => void;
   onResume: () => void;
   onInterrupt: () => void;
-  onImplementPlanInNewThread: () => void;
   onRespondToApproval: (
     requestId: RuntimeRequestId,
     decision: ProviderApprovalDecision,
@@ -1385,8 +1366,6 @@ export interface ChatComposerProps {
   ) => void;
 
   onProviderModelSelect: (model: string, options?: { focusComposer?: boolean }) => void;
-  toggleInteractionMode: () => void;
-  handleInteractionModeChange: (mode: ProviderInteractionMode) => void;
 
   focusComposer: () => void;
   scheduleComposerFocus: () => void;
@@ -1460,9 +1439,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activePendingDraftAnswers,
     activePendingQuestionIndex,
     respondingRequestIds,
-    showPlanFollowUpPrompt,
-    activeProposedPlan,
-    interactionMode,
     modelPickerOpensOnAll,
     catalog,
     modelsKnown,
@@ -1492,7 +1468,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onSend,
     onResume,
     onInterrupt,
-    onImplementPlanInNewThread,
     onRespondToApproval,
     onSelectActivePendingUserInputOption,
     onAdvanceActivePendingUserInput,
@@ -1500,8 +1475,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onPreviousActivePendingUserInputQuestion,
     onChangeActivePendingUserInputCustomAnswer,
     onProviderModelSelect,
-    toggleInteractionMode,
-    handleInteractionModeChange,
     focusComposer,
     scheduleComposerFocus,
     setThreadError,
@@ -1761,9 +1734,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     externalSendDisabledReason ??
     (activePendingProgress ? attachmentBlockReason : (attachmentBlockReason ?? null));
   const isSendDisabled = sendDisabledReason !== null;
-  // do-code: plan mode is the thread's; whoever has the composer writes in the thread, and can
-  // switch it while there is a model to plan with.
-  const planModeEnabled = !noProviderAvailable;
 
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
     meterEnabled: settings.contextWindowMeterEnabled,
@@ -1925,24 +1895,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           label: "/model",
           description: "Switch response model for this thread",
         },
-        ...(planModeEnabled
-          ? ([
-              {
-                id: "slash:plan",
-                type: "slash-command",
-                command: "plan",
-                label: "/plan",
-                description: "Switch this thread to Plan",
-              },
-              {
-                id: "slash:build",
-                type: "slash-command",
-                command: "build",
-                label: "/build",
-                description: "Switch this thread to Build",
-              },
-            ] as const)
-          : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
       const query = composerTrigger.query.trim().toLowerCase();
       const slashCommandItems = slashCommandItemsForPromptPosition(
@@ -1981,16 +1933,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
-  const showComposerTopDrawer =
-    isComposerApprovalState ||
-    pendingUserInputs.length > 0 ||
-    (!isComposerCollapsedMobile && showPlanFollowUpPrompt && activeProposedPlan !== null);
+  const showComposerTopDrawer = isComposerApprovalState || pendingUserInputs.length > 0;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile && !isComposerApprovalState;
   // do-code: pictures and files are uploaded (`uploads.place`): no Attach where that is not served.
   const uploadsServed = serves("uploads.place");
   const showComposerAttachAction =
     uploadsServed && fileStagingLimit !== null && !activePendingProgress;
-  const composerFooterHasWideActions = showPlanFollowUpPrompt || activePendingProgress !== null;
+  const composerFooterHasWideActions = activePendingProgress !== null;
 
   const isComposerMenuLoading =
     (composerTriggerKind === "path" && pathTriggerQuery.length > 0 && workspaceEntries.isPending) ||
@@ -2871,24 +2820,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "slash-command") {
-      if (item.command === "model") {
-        const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
-          expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
-          focusEditorAfterReplace: false,
-        });
-        if (applied) {
-          setComposerHighlightedItemId(null);
-          setIsComposerModelPickerOpen(true);
-        }
-        return;
-      }
-      if (!planModeEnabled) return;
-      handleInteractionModeChange(item.command === "plan" ? "plan" : "default");
+      // "/model", the one built-in command, opens the model picker.
       const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
         expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+        focusEditorAfterReplace: false,
       });
       if (applied) {
         setComposerHighlightedItemId(null);
+        setIsComposerModelPickerOpen(true);
       }
       return;
     }
@@ -3019,7 +2958,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (activePendingProgress) {
       return activePendingProgress.isLastQuestion && Boolean(activePendingResolvedAnswers);
     }
-    return showPlanFollowUpPrompt || composerSendState.hasSendableContent;
+    return composerSendState.hasSendableContent;
   };
 
   const submitComposer = (
@@ -3211,11 +3150,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       sendShortcut: settings.sendShortcut,
       prompt: promptRef.current,
     });
-    if (key === "Tab" && event.shiftKey && submissionIntent === null) {
-      if (!planModeEnabled) return false;
-      toggleInteractionMode();
-      return true;
-    }
     const { trigger } = resolveActiveComposerTrigger();
     const menuIsActive = composerMenuOpenRef.current || trigger !== null;
     if (key === "Escape") {
@@ -4141,37 +4075,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     );
   const restingBlockDefs = [
-    // do-code: Plan or Build, the thread's mode; switching it tells the thread at once.
-    ...(planModeEnabled
-      ? [
-          {
-            id: "mode",
-            content: (
-              <ComposerControl
-                size={composerControlsCollapsed ? "xs" : "sm"}
-                className="shrink-0 whitespace-nowrap"
-                aria-pressed={interactionMode === "plan"}
-                aria-label="Plan mode"
-                title={
-                  interactionMode === "plan"
-                    ? "Plan mode: the agent proposes a plan before it changes anything"
-                    : "Build mode: the agent does the work"
-                }
-                data-interaction-mode={interactionMode}
-                onClick={toggleInteractionMode}
-              >
-                <ComposerControlIcon
-                  icon={interactionMode === "plan" ? ListTodoIcon : BotIcon}
-                  size={composerControlsCollapsed ? "xs" : "sm"}
-                />
-                <span data-composer-control-label className="sr-only sm:not-sr-only">
-                  {interactionMode === "plan" ? "Plan" : "Build"}
-                </span>
-              </ComposerControl>
-            ),
-          },
-        ]
-      : []),
     // do-code: which of the person's accounts with the model's provider the thread runs on,
     // where they have more than one.
     ...(activeThreadId !== null
@@ -4946,12 +4849,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     void onInterrupt();
   };
   const handleInterruptPrimaryActionStable = useStableCallback(handleInterruptPrimaryAction);
-  const handleImplementPlanInNewThreadPrimaryAction = () => {
-    void onImplementPlanInNewThread();
-  };
-  const handleImplementPlanInNewThreadPrimaryActionStable = useStableCallback(
-    handleImplementPlanInNewThreadPrimaryAction,
-  );
   const scheduleComposerCollapseCheck = () => {
     if (!isMobileViewport || mobileComposerExpandInFlightRef.current) {
       return;
@@ -5195,8 +5092,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         threadContexts: composerThreadContexts,
         model: composerModel.choice,
         modelsOffered: !noProviderAvailable,
-        interactionMode,
-        interactionModeEnabled: planModeEnabled,
       }),
       validateProviderInput: (providerInput: string) => {
         const validationMessage = getComposerSubmissionValidationMessage({
@@ -5246,8 +5141,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       routeKind,
       noProviderAvailable,
       null,
-      interactionMode,
-      planModeEnabled,
       restoreAfterTimelineReachedEnd,
       getTimelineScrollableNode,
       isTimelineAtLogicalEnd,
@@ -5410,11 +5303,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onToggleOption={onSelectActivePendingUserInputOption}
                     onAdvance={onAdvanceActivePendingUserInput}
                     onDismiss={onDismissActivePendingUserInput}
-                  />
-                ) : !isComposerCollapsedMobile && showPlanFollowUpPrompt && activeProposedPlan ? (
-                  <ComposerPlanFollowUpBanner
-                    key={activeProposedPlan.id}
-                    planTitle={proposedPlanTitle(activeProposedPlan.planMarkdown) ?? null}
                   />
                 ) : null}
               </ComposerBanner.Root>
@@ -6013,16 +5901,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               ? isChoiceOnlyPendingQuestion
                                 ? "Choose an option above"
                                 : "Type your own answer, or leave this blank to use the selected option"
-                              : showPlanFollowUpPrompt && activeProposedPlan
-                                ? "Add feedback to refine the plan, or leave this blank to implement it"
-                                : projectSelectionRequired
-                                  ? "Choose a project above to start a thread"
-                                  : showProviderUnavailable
-                                    ? "Enable a provider in Settings to send a message"
-                                    : phase === "disconnected"
-                                      ? DISCONNECTED_COMPOSER_PLACEHOLDER
-                                      : // do-code: a short placeholder; @, $ and / announce themselves as they are typed.
-                                        restingPlaceholder
+                              : projectSelectionRequired
+                                ? "Choose a project above to start a thread"
+                                : showProviderUnavailable
+                                  ? "Enable a provider in Settings to send a message"
+                                  : phase === "disconnected"
+                                    ? DISCONNECTED_COMPOSER_PLACEHOLDER
+                                    : // do-code: a short placeholder; @, $ and / announce themselves as they are typed.
+                                      restingPlaceholder
                         }
                         disabled={
                           isConnecting ||
@@ -6044,8 +5930,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           pendingAction={pendingPrimaryAction}
                           isRunning={false}
                           canInterrupt={false}
-                          showPlanFollowUpPrompt={false}
-                          promptHasText={false}
                           isSendBusy={isSendBusy}
                           sendDisabledReason={sendDisabledReason}
                           isConnecting={isConnecting}
@@ -6059,9 +5943,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           preserveComposerFocusOnPointerDown
                           onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                           onInterrupt={handleInterruptPrimaryActionStable}
-                          onImplementPlanInNewThread={
-                            handleImplementPlanInNewThreadPrimaryActionStable
-                          }
                         />
                       </div>
                     ) : null}
@@ -6156,10 +6037,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             },
                           },
                         )}
-                        showPlanFollowUpPrompt={
-                          pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                        }
-                        promptHasText={prompt.trim().length > 0}
                         isSendBusy={isSendBusy}
                         sendDisabledReason={sendDisabledReason}
                         isConnecting={isConnecting}
@@ -6177,9 +6054,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onResume={onResume}
                         onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                         onInterrupt={handleInterruptPrimaryActionStable}
-                        onImplementPlanInNewThread={
-                          handleImplementPlanInNewThreadPrimaryActionStable
-                        }
                       />
                     </div>
                   </div>
@@ -6227,10 +6101,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       canInterrupt={canInterrupt}
                       followUpBehavior={settings.followUp}
                       canSteer={!isCompacting}
-                      showPlanFollowUpPrompt={
-                        pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                      }
-                      promptHasText={prompt.trim().length > 0}
                       isSendBusy={isSendBusy}
                       sendDisabledReason={sendDisabledReason}
                       isConnecting={isConnecting}
@@ -6248,7 +6118,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onResume={onResume}
                       onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                       onInterrupt={handleInterruptPrimaryActionStable}
-                      onImplementPlanInNewThread={handleImplementPlanInNewThreadPrimaryActionStable}
                     />
                   </div>
                 ) : null}

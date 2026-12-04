@@ -1,8 +1,6 @@
 import {
-  DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
   DEFAULT_SERVER_SETTINGS,
-  isInteractionMode,
   NO_VIEWER,
   pullRequestsOverAt,
   type ThreadPart,
@@ -44,7 +42,6 @@ export type ThreadRow = {
   unsettled_at: number | null;
   auto_settle_disabled_at: number | null;
   last_person_message_at: number | null;
-  interaction_mode: string | null;
 };
 
 /** One person's row for a thread, as it is read beside the thread. Null where they have none. */
@@ -89,8 +86,7 @@ export const viewerOf = (row: ViewerRow): ThreadViewer =>
 
 export const THREAD_COLUMNS = `t.id, t.kind, t.title, t.status, t.private, t.created_by,
   t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
-  t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at,
-  t.interaction_mode`;
+  t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at`;
 
 type SharedSummary = Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">;
 
@@ -112,9 +108,6 @@ export const sharedSummary = (row: ThreadRow): SharedSummary => {
     place: row.place,
     model: row.model,
     thinking: (row.thinking as ThinkingLevel) ?? DEFAULT_THINKING,
-    interactionMode: isInteractionMode(row.interaction_mode)
-      ? row.interaction_mode
-      : DEFAULT_INTERACTION_MODE,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     archivedAt: row.archived_at,
@@ -270,7 +263,6 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
       set("status", change.status);
       set("model", change.model);
       set("thinking", change.thinking);
-      set("interaction_mode", change.interactionMode);
       set("updated_at", change.updatedAt);
       set("facts", change.facts === undefined ? undefined : JSON.stringify(change.facts));
       if (sets.length === 0) return;

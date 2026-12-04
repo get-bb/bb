@@ -22,7 +22,6 @@ const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
     place: null,
     model: "anthropic/claude",
     thinking: "medium",
-    interactionMode: "default",
     createdAt: s(0),
     updatedAt: s(1),
     archivedAt: null,
@@ -39,7 +38,6 @@ const factsOf = (over: Partial<ThreadFacts> = {}): ThreadFacts => ({
   queued: 0,
   queueHeld: false,
   lastError: null,
-  hasPlan: false,
   pullRequests: [],
   ...over,
 });
@@ -235,12 +233,17 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
       }),
     }),
   ],
-  "plan ready": [summaryOf({ interactionMode: "plan", facts: factsOf({ hasPlan: true }) })],
-  "stored facts without hasPlan/pullRequests": [
+  // What a server from before plan mode was cut said of a thread in plan mode with a plan.
+  "saved in plan mode with a plan": [
+    summaryOf({
+      ...({ interactionMode: "plan" } as Partial<ThreadSummary>),
+      facts: { ...factsOf(), hasPlan: true } as ThreadFacts,
+    }),
+  ],
+  "stored facts without pullRequests": [
     summaryOf({
       facts: {
         ...factsOf(),
-        hasPlan: undefined,
         pullRequests: undefined,
       } as unknown as ThreadFacts,
     }),
@@ -332,8 +335,6 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
   ],
   "no thinking, blank model": [summaryOf({ model: " ", thinking: "off", facts: factsOf() })],
   "empty thinking": [summaryOf({ thinking: "" as ThreadSummary["thinking"], facts: factsOf() })],
-  "plan mode": [summaryOf({ interactionMode: "plan", facts: factsOf() })],
-  "no interaction mode": [summaryOf({ interactionMode: undefined as never, facts: factsOf() })],
   "started by a schedule": [summaryOf({ createdBy: null, facts: factsOf() })],
   "a sub-thread": [
     summaryOf({ parentId: "p1", title: "Subagent: /root/work/fix_tests", facts: factsOf() }),

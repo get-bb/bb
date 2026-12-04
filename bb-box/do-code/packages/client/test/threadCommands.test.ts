@@ -5,7 +5,6 @@ import type { MessageFile, MessageImage, ThreadSummary } from "@do-code/protocol
 import { describe, expect, it } from "vitest";
 import {
   configuring,
-  configuringMode,
   creating,
   launching,
   queue,
@@ -91,21 +90,16 @@ const cases: Case[] = [
     ours: () => sending({ ...message, delivery: "auto", images: [], files: [] }),
   },
   {
-    name: "Implement: a message that carries out a plan",
-    ours: () => sending({ ...message, delivery: "auto", planId: "plan_1" }),
-  },
-  {
     name: "a message of blanks is refused",
     ours: () => sending({ ...message, text: "  ", delivery: "auto" }),
   },
   {
-    name: "a new thread for Implement in a new thread",
+    name: "a new thread with no message",
     ours: () =>
       creating({
         threadId: "thr_new",
         requestId: "req_1",
         model: { model: "acme/thinker", thinking: "high" },
-        interactionMode: "default",
       }),
   },
   {
@@ -115,7 +109,6 @@ const cases: Case[] = [
         threadId: "thr_new",
         requestId: "req_1",
         model: { model: "echo/echo-1", thinking: "low" },
-        interactionMode: "plan",
         first: { messageId: "msg_1", text: "hello" },
       }),
   },
@@ -126,7 +119,6 @@ const cases: Case[] = [
         threadId: "thr_new",
         requestId: "req_1",
         model: { model: "echo/echo-1" },
-        interactionMode: "default",
         first: {
           messageId: "msg_1",
           text: "look",
@@ -153,10 +145,6 @@ const cases: Case[] = [
   {
     name: "a model chosen with no thinking",
     ours: () => configuring(T, { model: "acme/thinker" }),
-  },
-  {
-    name: "the thread made to plan",
-    ours: () => configuringMode(T, "plan"),
   },
   {
     name: "a queued message's words changed",

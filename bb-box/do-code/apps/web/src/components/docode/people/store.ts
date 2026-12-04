@@ -251,31 +251,15 @@ export function setDraftPrivate(draftThreadId: string, hidden: boolean) {
 }
 
 /**
- * Say whether a thread this tab is about to make is private, for the launch or command that
- * follows: kept by the page (`ThreadCommands.sayPlace`), so it cannot be lost or late. Returns
- * whether it was said (always, once the page can make commands).
+ * This tab is about to launch a draft with this first message: say what the draft shows, for
+ * that launch. Kept by the page (`ThreadCommands.sayPlace`), so it cannot be lost or late.
+ * Returns whether it was said (always, once the page can make commands).
  */
-async function sayPlace(
-  threadId: string,
-  hidden: boolean,
-  what: { messageId: string } | { command: true },
-) {
+export async function sayDraftPlace(draftThreadId: string, messageId: string): Promise<boolean> {
   const commands = await thisPage().threadCommands();
   if (commands === undefined) return false;
-  commands.sayPlace(threadId, what, hidden);
+  commands.sayPlace(draftThreadId, { messageId }, privateOfDraft(state, draftThreadId));
   return true;
-}
-/** This tab is about to launch a draft with this first message: what the draft shows. */
-export const sayDraftPlace = (draftThreadId: string, messageId: string): Promise<boolean> =>
-  sayPlace(draftThreadId, privateOfDraft(state, draftThreadId), { messageId });
-/**
- * This tab is about to make a thread out of another by command (a plan carried out in a new
- * thread), under an id it has just made up: it is private where the thread it comes from is.
- */
-export function sayPlaceOfSource(newThreadId: string, sourceThreadId: string): Promise<boolean> {
-  return sayPlace(newThreadId, state.threads.get(sourceThreadId)?.private ?? false, {
-    command: true,
-  });
 }
 
 /**

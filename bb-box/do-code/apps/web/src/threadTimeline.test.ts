@@ -194,7 +194,7 @@ const CASES: Record<string, () => { state: ThreadState; aliases?: IdAliases }> =
       reply("a2", 21, [text("it finished")], { wake: true }),
     ]),
   }),
-  "plans: a proposed one, a to-do list, and one replaced": () => ({
+  "plans: a to-do list, one replaced, and proposed ones from before plan mode was cut": () => ({
     state: stateOf(
       [
         user("u1", 1),
@@ -681,11 +681,14 @@ describe("createMessageItems", () => {
     expect(own("a reply known by its live id").get("live:7:0")?.type).toBe("assistant_message");
     expect(own("a thread with a past").get("u5")!.ordinal).toBeGreaterThan(PAST_ORDINALS);
     expect(own("a reply being written").get("a1:1")!.status).toBe("running");
-    const planned = own("plans: a proposed one, a to-do list, and one replaced");
+    const planned = own(
+      "plans: a to-do list, one replaced, and proposed ones from before plan mode was cut",
+    );
+    // A proposed plan's call is a tool call like any other now: no card.
     expect(["a1:1", "a1:3", "a2:0"].map((id) => planned.get(id)?.type)).toEqual([
-      "proposed_plan",
+      "dynamic_tool",
       "todo_list",
-      "proposed_plan",
+      "dynamic_tool",
     ]);
     expect(planned.get("a1:0")).toBeUndefined();
     const tools = own("tool calls of every kind");
