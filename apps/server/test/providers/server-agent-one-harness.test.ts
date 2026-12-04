@@ -25,6 +25,7 @@ const PLUGIN_ROOT = resolve(
 );
 const PLUGIN_ID = "provider-pi-durable";
 const PROVIDER_ID = "server-agent";
+process.env.BB_SERVER_AGENT_ECHO = "1";
 const SLOW = 30_000;
 const THREADS_AT_ONCE = 50;
 const WAIT_SECONDS = 3;

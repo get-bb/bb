@@ -32,6 +32,7 @@ const PLUGIN_ROOT = resolve(
   "../../../../plugins/provider-pi-durable",
 );
 const PROVIDER_ID = "server-agent";
+process.env.BB_SERVER_AGENT_ECHO = "1";
 const HOST_ENTRY_PATH = join(PLUGIN_ROOT, "host.ts");
 const SLOW = 30_000;
 

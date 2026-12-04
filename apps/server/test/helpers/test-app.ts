@@ -114,19 +114,28 @@ export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   liveCommandsClock?: () => number;
   seedFirstPartyProviders?: boolean;
   restartOn?: { dataDir: string; db: DbConnection };
+  logSink?: (line: string) => void;
   extraProviders?: readonly {
     declaration: PluginProviderDeclaration;
     pluginId: string;
   }[];
 };
 
-function createTestLogger() {
-  return {
-    debug(): void {},
-    error(): void {},
-    info(): void {},
-    warn(): void {},
+function createTestLogger(sink?: (line: string) => void) {
+  const write = (...said: unknown[]): void => {
+    sink?.(
+      said
+        .map((part) =>
+          part instanceof Error
+            ? `${part.message} ${part.stack ?? ""}`
+            : typeof part === "string"
+              ? part
+              : JSON.stringify(part),
+        )
+        .join(" "),
+    );
   };
+  return { debug: write, error: write, info: write, warn: write };
 }
 
 export const testLogger = createTestLogger();
@@ -180,9 +189,10 @@ export async function createTestAppHarness(
     liveCommandsClock,
     seedFirstPartyProviders = true,
     restartOn,
+    logSink,
     ...configOverrides
   } = overrides;
-  const logger = createTestLogger();
+  const logger = createTestLogger(logSink);
   const dataDir =
     restartOn?.dataDir ?? (await mkdtemp(join(tmpdir(), "bb-server-test-")));
   const db = restartOn?.db ?? createTestDb();

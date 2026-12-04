@@ -1,3 +1,4 @@
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type {
   Conversation,
   ConversationId,
@@ -58,6 +59,16 @@ export interface PiBridgeArgs {
   presenters: ReadonlyMap<string, ToolPresenter>;
   stops?: StopLedger;
   stopLeftover?(memos: Readonly<Record<string, unknown>> | undefined): void;
+  agent?: AgentChoices;
+}
+
+export interface AgentChoices {
+  settingsFor(options: TurnStartParams["options"]): {
+    model: ModelRef;
+    thinkingLevel?: ModelThinkingLevel;
+    instructions?: string;
+  };
+  contextWindowOf(model: ModelRef): number | null;
 }
 
 export function providerThreadIdFor(conversationId: ConversationId): string {
@@ -133,6 +144,12 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
   const { host } = args;
   const server = args.harness;
   const runs = new Map<string, Run>();
+  const settingsFor =
+    args.agent?.settingsFor ??
+    ((options: TurnStartParams["options"]) => ({
+      model: modelRefFor(options.model),
+    }));
+  const windowOf = args.agent?.contextWindowOf ?? contextWindowFor;
   let disposed = false;
 
   function presenterFor(toolName: string): ToolPresenter {
@@ -279,8 +296,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       submissionId: record.id,
       translator: new RunTranslator({
         clientRequestId: record.requestId ?? clientRequestId,
-        contextWindow:
-          agent.model === undefined ? null : contextWindowFor(agent.model),
+        contextWindow: agent.model === undefined ? null : windowOf(agent.model),
         presenterFor,
         startEntryId: record.entry,
       }),
@@ -326,7 +342,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     async threadStart(params) {
       const conversation = await server.ensureConversation(
         params.threadId,
-        modelRefFor(params.options.model),
+        settingsFor(params.options).model,
       );
       return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
@@ -348,9 +364,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           `The conversation of thread ${params.threadId} is not in this server's storage`,
         );
       }
-      const model = modelRefFor(params.options.model);
+      const settings = settingsFor(params.options);
+      const { model } = settings;
       args.stops?.clear(conversation.id);
-      await conversation.configure({ model }, PI_CONTEXT);
+      await conversation.configure(settings, PI_CONTEXT);
       const submission = await conversation.submit(
         {
           type: "input",
@@ -371,7 +388,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         submissionId: record.id,
         translator: new RunTranslator({
           clientRequestId: params.clientRequestId,
-          contextWindow: contextWindowFor(model),
+          contextWindow: windowOf(model),
           presenterFor,
           startEntryId: record.entry,
         }),

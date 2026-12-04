@@ -321,6 +321,9 @@ export class RunTranslator {
         attach: "currentOrLast",
       });
     }
+    if (outcome.status === "failed") {
+      out.push({ kind: "provider.error", message: outcome.message });
+    }
     out.push({
       kind: "turn.boundary",
       status: outcome.status,
