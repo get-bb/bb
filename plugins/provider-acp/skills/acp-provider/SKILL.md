@@ -72,7 +72,9 @@ Grok Build advertises its models (Grok, Composer, Claude, GPT, Gemini and open
 models) with each model's reasoning levels and Fast option, so the picker lists
 every model in one searchable list, each with its own ladder (for example `max`
 on Claude Opus), without switching models. Sign in with `grok login`; Settings → Provider usage shows the plan
-limit and pay-as-you-go spend from `grok usage`. Cursor CLI users switch with
+limit and pay-as-you-go spend from `grok usage` (falling back to
+`$GROK_HOME/auth.json` or `~/.grok/auth.json` and the Grok CLI billing service
+on 1.0.x CLIs without `whoami`). Cursor CLI users switch with
 `cursor-agent update --channel grok`, which points `cursor-agent`, `agent` and
 `grok` at Grok Build.
 
