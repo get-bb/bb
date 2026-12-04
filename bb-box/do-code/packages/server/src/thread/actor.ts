@@ -1177,6 +1177,11 @@ export class ThreadActor implements Actor {
         await this.#queue.hold(true);
         await this.#queueChanged(harness, realm);
       }
+      // What was sent into the run and not taken in yet is taken out of it now, before it is
+      // stopped, and put first in the queue, held with the rest: the hold is of what waits when
+      // Stop is pressed, so a steer that comes back after the run has rested would meet nothing
+      // held and start a run of its own.
+      await this.#takeBack(harness, realm, input.holdQueue === true, true);
       const root = await this.#root(harness);
       // Only a run that is going is stopped: an input that has not begun one has no reply.
       const running = (await harness.snapshot(LiveDoc, root.id, context))?.run !== undefined;
@@ -1198,7 +1203,6 @@ export class ThreadActor implements Actor {
         await this.#replace({ harness, realm });
         return { ok: true as const };
       }
-      await this.#takeBack(harness, realm, input.holdQueue === true);
       await this.#rest(harness, realm);
       return { ok: true as const };
     });
@@ -1641,11 +1645,14 @@ export class ThreadActor implements Actor {
   }
 
   /**
-   * Messages sent into a run that ended without taking them in (it was stopped first) go back to
-   * the queue, first and in the order they were sent, held if `held`: nothing lost. One the run
-   * placed in its transcript, or is yet to, is not: nothing sent twice.
+   * Messages sent into a run that ended without taking them in go back to the queue, first and
+   * in the order they were sent, held if `held`: nothing lost. One the run placed in its
+   * transcript is not: nothing sent twice. One the run is yet to take stays where it is, unless
+   * `withdraw` (a stop): it is taken out of the run first, unless the run has placed it already.
+   * A run that ended some other way (a stall, a failure, an actor replaced while stopping) left
+   * its steers withdrawn: they come back when the queue is next looked at, held as the queue is.
    */
-  #takeBack(harness: Harness, realm: RealmHost, held: boolean): Promise<void> {
+  #takeBack(harness: Harness, realm: RealmHost, held: boolean, withdraw = false): Promise<void> {
     const taking = this.#takingBack.then(async () => {
       const steers = await this.#queue.steers();
       if (steers.length === 0) return;
@@ -1653,6 +1660,7 @@ export class ThreadActor implements Actor {
       const back: typeof steers = [];
       for (const steer of steers) {
         const id = Number(steer.submission) as SubmissionId;
+        if (withdraw) await harness.abortSubmission(id, context);
         const status = await (await harness.submission(id, context))?.status(context);
         if (status?.status === "queued") continue;
         if (status?.status === "unanswered" && status.entry === undefined) back.push(steer);
