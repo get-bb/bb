@@ -6,6 +6,12 @@ import { contract, op, Type } from "@do-code/plugin";
  * ref the work is compared against; a repository somebody already had may have none.
  */
 export type GitData = {
+  /**
+   * The computer's id, which a rename leaves alone: what the work is found by. Absent only in
+   * one written before ids were kept, which is found by its name once and written again.
+   */
+  machineId?: string;
+  /** The computer's name, for showing: kept to the name it has now each time it is used. */
   machine: string;
   /** The working directory: the worktree's, or the repository's top level. */
   path: string;

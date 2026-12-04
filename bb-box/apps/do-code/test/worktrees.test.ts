@@ -245,3 +245,80 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   expect(pathsOf(await listOf(bea))).toEqual([laterPath]);
   expect(pathsOf(await listOf(ada))).toEqual([twoPath]);
 });
+
+type Card = {
+  id: string;
+  kind: string;
+  detail?: string;
+  data: { machineId?: string; machine: string; path: string };
+};
+const cardsOf = async (threadId: string) =>
+  ((await ada.ok("resources.list", { threadId })) as { resources: Card[] }).resources;
+
+test("a thread's own worktree goes by its computer's id: after a rename its card's status, diff, commit and remove work, and one written by name is found once and written again", async () => {
+  await machinesAsAda.ok("update", { machine: computer.id, name: "card-old" });
+  const threadId = await threadOf(ada);
+  await demoIn(threadId);
+  const path = await worktreeIn(ada, threadId, "card-before");
+  const worktree = (await cardsOf(threadId)).find((one) => one.kind === "worktree")!;
+  expect(worktree.data).toMatchObject({ machine: "card-old", path });
+  const machineId = worktree.data.machineId!;
+  expect(machineId).toEqual(expect.any(String));
+  await tool(ada, threadId, "bash", { command: "echo two > a.txt" });
+
+  // A repository on the list as one was written before ids were kept: by the name alone.
+  const repository = `${home}/src/demo`;
+  const { id: byName } = (await ada.ok("resources.track", {
+    threadId,
+    kind: "repository",
+    title: "demo",
+    detail: `${repository} on card-old`,
+    key: `card-old:${repository}`,
+    data: { machine: "card-old", path: repository },
+  })) as Card;
+  await ada.ok("git.status", { threadId, resourceId: byName });
+  expect((await cardsOf(threadId)).find((one) => one.id === byName)!.data).toEqual({
+    machineId,
+    machine: "card-old",
+    path: repository,
+  });
+
+  // Renamed: the card's operations find it by its id, and say the name it has now.
+  await machinesAsAda.ok("update", { machine: computer.id, name: "card-box" });
+  const status = (await ada.ok("git.status", { threadId, resourceId: worktree.id })) as {
+    machine: string;
+    state: { files: { path: string }[] };
+  };
+  expect(status.machine).toBe("card-box");
+  expect(JSON.stringify(status)).toContain("a.txt");
+  const { patch } = (await ada.ok("git.diff", { threadId, resourceId: worktree.id })) as {
+    patch: string;
+  };
+  expect(patch).toContain("+two");
+  expect(
+    await tool(ada, threadId, "commit", { resourceId: worktree.id, message: "two" }),
+  ).toContain(`Committed`);
+  expect(
+    (await ada.ok("git.status", { threadId, resourceId: byName })) as { machine: string },
+  ).toMatchObject({ machine: "card-box" });
+  const cards = await cardsOf(threadId);
+  expect(cards.find((one) => one.id === worktree.id)).toMatchObject({
+    detail: "card-before on card-box",
+    data: { machineId, machine: "card-box", path },
+  });
+  expect(cards.find((one) => one.id === byName)!.data).toEqual({
+    machineId,
+    machine: "card-box",
+    path: repository,
+  });
+
+  // And removed from its card.
+  expect(
+    await ada.ok("resources.act", { threadId, resourceId: worktree.id, action: "remove" }),
+  ).toMatchObject({ message: `Removed the worktree at ${path}. Its branch card-before was kept.` });
+  expect(
+    (
+      await tool(ada, threadId, "bash", { command: `test -d ${path} && echo there || echo gone` })
+    ).trim(),
+  ).toBe("gone");
+});
