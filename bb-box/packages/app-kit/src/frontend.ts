@@ -169,8 +169,24 @@ const tokenAsks = 3;
 const unavailable = () =>
   new BbError("Unavailable", "The platform cannot be reached right now.", 503, "platform");
 
+/**
+ * The element a frame is in, `window.frameElement`, is null in an app's frame, whose origin is
+ * never its parent's (the shell sandboxes it without `allow-same-origin`). WebKit says so with a
+ * security error in the console at every read, and Astryx's dialogs and menus read it to give
+ * focus back; so here it is null without asking the browser.
+ */
+const quietFrameElement = () => {
+  if (typeof window === "undefined") return;
+  try {
+    Object.defineProperty(window, "frameElement", { configurable: true, get: () => null });
+  } catch {
+    // Kept as the browser has it.
+  }
+};
+
 export const connect = (): Promise<Session> =>
   new Promise((resolve) => {
+    quietFrameElement();
     // The shell gets one `ready` with a port; everything after goes over that port, which only
     // this document holds (docs/protocol/4-frames.md).
     const channel = new MessageChannel();

@@ -8,7 +8,7 @@ const OWN = {
 } as const;
 
 describe("the computer a thread's card names", async () => {
-  const { threadComputerOf, sharedInWords } = await import("./MachinesModel");
+  const { threadComputerOf } = await import("./MachinesModel");
   type Machine = import("./MachinesModel").Machine;
   const members = [
     { id: "ada", name: "Ada" },
@@ -64,23 +64,5 @@ describe("the computer a thread's card names", async () => {
     expect(
       threadComputerOf({ reads: true, tracked: null, current: undefined, me: "bea", members }),
     ).toBeNull();
-  });
-
-  it("says who else may use a computer in a few words", () => {
-    expect(sharedInWords({ shared: false, sharedWith: [] })).toBeNull();
-    expect(sharedInWords({ shared: true, sharedWith: [] })).toBe("Shared with everyone");
-    expect(sharedInWords({ shared: false, sharedWith: [{ id: "bea", name: "Bea" }] })).toBe(
-      "Shared with Bea",
-    );
-    expect(
-      sharedInWords({
-        shared: false,
-        sharedWith: [
-          { id: "bea", name: "Bea" },
-          { id: "cy", name: "Cy" },
-          { id: "di", name: "Di" },
-        ],
-      }),
-    ).toBe("Shared with 3 people");
   });
 });

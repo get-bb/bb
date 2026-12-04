@@ -11,7 +11,6 @@ import {
   GitBranchIcon,
   GithubOutlineIcon,
   KeyRoundIcon,
-  LaptopIcon,
   SparklesIcon,
   TimerIcon,
   WebhookIcon,
@@ -25,7 +24,6 @@ export type DoCodeSettingsPath =
   | "/settings/models"
   | "/settings/credentials"
   | "/settings/github"
-  | "/settings/computers"
   | "/settings/tools"
   | "/settings/worktrees"
   | "/settings/workspace-models"
@@ -54,7 +52,6 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
       { to: "/settings/models", label: "Models", icon: SparklesIcon },
       { to: "/settings/credentials", label: "Credentials", icon: KeyRoundIcon },
       { to: "/settings/github", label: "GitHub", icon: GithubOutlineIcon },
-      { to: "/settings/computers", label: "Computers", icon: LaptopIcon },
       { to: "/settings/tools", label: "Tools", icon: WrenchIcon },
     ],
   },
@@ -82,7 +79,6 @@ export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string
   "/settings/models": "Your models",
   "/settings/credentials": "Your credentials",
   "/settings/github": "GitHub",
-  "/settings/computers": "Your computers",
   "/settings/tools": "Your tools",
   "/settings/worktrees": "Worktrees",
   "/settings/workspace-models": "Workspace models",

@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ChatRouteImport } from './routes/_chat'
-import { Route as PairRouteImport } from './routes/pair'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ChatThreadIdRouteImport } from './routes/_chat.$threadId'
@@ -18,7 +17,6 @@ import { Route as ChatNewRouteImport } from './routes/_chat.new'
 import { Route as SettingsApiRouteImport } from './routes/settings.api'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
-import { Route as SettingsComputersRouteImport } from './routes/settings.computers'
 import { Route as SettingsCredentialsRouteImport } from './routes/settings.credentials'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
@@ -40,11 +38,6 @@ import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draf
 
 const ChatRoute = ChatRouteImport.update({
   id: '/_chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PairRoute = PairRouteImport.update({
-  id: '/pair',
-  path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -80,11 +73,6 @@ const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
 const SettingsArchivedRoute = SettingsArchivedRouteImport.update({
   id: '/archived',
   path: '/archived',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsComputersRoute = SettingsComputersRouteImport.update({
-  id: '/computers',
-  path: '/computers',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsCredentialsRoute = SettingsCredentialsRouteImport.update({
@@ -183,14 +171,12 @@ const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
-  '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
-  '/settings/computers': typeof SettingsComputersRoute
   '/settings/credentials': typeof SettingsCredentialsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -211,14 +197,12 @@ export interface FileRoutesByFullPath {
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
 }
 export interface FileRoutesByTo {
-  '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
-  '/settings/computers': typeof SettingsComputersRoute
   '/settings/credentials': typeof SettingsCredentialsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -242,14 +226,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
-  '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/_chat/$threadId': typeof ChatThreadIdRoute
   '/_chat/new': typeof ChatNewRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
-  '/settings/computers': typeof SettingsComputersRoute
   '/settings/credentials': typeof SettingsCredentialsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -274,14 +256,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/pair'
     | '/settings'
     | '/$threadId'
     | '/new'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
-    | '/settings/computers'
     | '/settings/credentials'
     | '/settings/general'
     | '/settings/github'
@@ -302,14 +282,12 @@ export interface FileRouteTypes {
     | '/draft/$draftId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/pair'
     | '/settings'
     | '/$threadId'
     | '/new'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
-    | '/settings/computers'
     | '/settings/credentials'
     | '/settings/general'
     | '/settings/github'
@@ -332,14 +310,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_chat'
-    | '/pair'
     | '/settings'
     | '/_chat/$threadId'
     | '/_chat/new'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
-    | '/settings/computers'
     | '/settings/credentials'
     | '/settings/general'
     | '/settings/github'
@@ -363,7 +339,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   ChatRoute: typeof ChatRouteWithChildren
-  PairRoute: typeof PairRoute
   SettingsRoute: typeof SettingsRouteWithChildren
 }
 
@@ -374,13 +349,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pair': {
-      id: '/pair'
-      path: '/pair'
-      fullPath: '/pair'
-      preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -430,13 +398,6 @@ declare module '@tanstack/react-router' {
       path: '/archived'
       fullPath: '/settings/archived'
       preLoaderRoute: typeof SettingsArchivedRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/computers': {
-      id: '/settings/computers'
-      path: '/computers'
-      fullPath: '/settings/computers'
-      preLoaderRoute: typeof SettingsComputersRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/credentials': {
@@ -590,7 +551,6 @@ interface SettingsRouteChildren {
   SettingsApiRoute: typeof SettingsApiRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsArchivedRoute: typeof SettingsArchivedRoute
-  SettingsComputersRoute: typeof SettingsComputersRoute
   SettingsCredentialsRoute: typeof SettingsCredentialsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsGithubRoute: typeof SettingsGithubRoute
@@ -613,7 +573,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsApiRoute: SettingsApiRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsArchivedRoute: SettingsArchivedRoute,
-  SettingsComputersRoute: SettingsComputersRoute,
   SettingsCredentialsRoute: SettingsCredentialsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsGithubRoute: SettingsGithubRoute,
@@ -638,7 +597,6 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRouteWithChildren,
-  PairRoute: PairRoute,
   SettingsRoute: SettingsRouteWithChildren,
 }
 export const routeTree = rootRouteImport

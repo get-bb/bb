@@ -95,8 +95,8 @@ describe("a member's own computer", () => {
     expect(script).toContain(`curl -fsSL "${install.server}/daemon.js"`);
 
     laptop = await pairDaemon(install.server, "--name", "bea-laptop");
-    // The page it sends her to is Do Code's, in the shell.
-    expect(laptop.verifyUrl).toBe(`${platform.url}/a/do-code/pair?code=${laptop.code}`);
+    // The page it sends her to is Machines', in the shell.
+    expect(laptop.verifyUrl).toBe(`${platform.url}/a/machines/pair?code=${laptop.code}`);
     expect(await bea.ok("machines.pairing", { code: laptop.code })).toMatchObject({
       code: laptop.code,
       name: "bea-laptop",

@@ -82,7 +82,7 @@ for (const engine of engines) {
 
         await ada.page.goto(`${platform.url}/setup/${platform.setupToken}`);
         await signUp(ada.page, "Ada", "ada@example.com");
-        // A new workspace opens on its first app: Do Code, the one app on the rail.
+        // A new workspace opens on its first app: Do Code, first on the rail (Machines after it).
         await shows(app(ada).getByText("What should we work on?"));
         // Where in the app is the app's own business (Do Code moves on to a draft's address).
         expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);

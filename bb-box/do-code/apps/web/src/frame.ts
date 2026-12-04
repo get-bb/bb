@@ -8,23 +8,10 @@ let session: Session | undefined;
 
 /** Connect to the shell, once. */
 export async function connectFrame(): Promise<Session> {
-  quietFrameElement();
+  // app-kit's `connect` also makes `window.frameElement` null without asking the browser
+  // (WebKit's security error at every read, from Astryx's Dialog).
   session ??= await connect();
   return session;
-}
-
-/**
- * The element a frame is in, `window.frameElement`, is null for a frame whose origin is not
- * its parent's, and Do Code's always is not. WebKit says so with a security error in the
- * console at every read, and Astryx's Dialog reads it to put focus back; so it is null here
- * without asking the browser.
- */
-function quietFrameElement() {
-  try {
-    Object.defineProperty(window, "frameElement", { configurable: true, get: () => null });
-  } catch {
-    // Kept as the browser has it.
-  }
 }
 
 /** The frame's session with the platform: only after `connectFrame` has resolved. */

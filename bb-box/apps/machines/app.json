@@ -1,9 +1,13 @@
 {
   "id": "machines",
   "name": "Machines",
+  "icon": "icon.svg",
   "backend": {
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
     "open": ["/api", "/daemon.js", "/install.sh"]
+  },
+  "frontend": {
+    "dir": "dist"
   },
   "api": "api.json",
   "uses": ["app.bb.machines"]

@@ -10,10 +10,11 @@ import { FileDiffIcon, FolderIcon, GitBranchIcon, ServerIcon } from "~/lib/icons
 import type { ReactNode } from "react";
 
 import { parseDoCodePlace } from "../../doCodePlace";
+import { frame, inFrame } from "../../frame";
 import { thisPage } from "../../page";
 import { useApiQuery } from "./api";
 import { threadComputerOf, type Machine } from "./MachinesModel";
-import { accessOf, usePeople } from "./people/store";
+import { accessOf, knownCreator, usePeople } from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useThreadShell } from "../../state/entities";
@@ -37,6 +38,8 @@ function Fact(props: {
   value: string;
   name: string;
   detail?: string | null;
+  /** Under the line: something to do about what the row says. */
+  after?: ReactNode;
 }) {
   const detail = props.detail ?? null;
   return (
@@ -59,8 +62,44 @@ function Fact(props: {
             {detail}
           </span>
         )}
+        {props.after}
       </span>
     </div>
+  );
+}
+
+/**
+ * Opens where a person's computers are looked after: Machines' own page, in the shell. Null
+ * where the workspace has no Machines, or outside the shell's frame.
+ */
+function openComputers(): (() => void) | null {
+  if (!inFrame()) return null;
+  const session = frame();
+  const home = session.workspaces.find((workspace) => workspace.id === session.home);
+  if (home?.apis["app.bb.machines"] === undefined) return null;
+  return () =>
+    void session
+      .open("machines", "/")
+      .catch((failure: unknown) => console.warn("do-code: Machines did not open", failure));
+}
+
+/** A quiet link under a row's words. */
+function ComputersLink({
+  open,
+  children,
+}: {
+  readonly open: () => void;
+  readonly children: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="mt-1 self-start text-xs leading-snug text-muted-foreground underline underline-offset-2 hover:text-foreground"
+      data-thread-detail-link="computers"
+      onClick={open}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -74,7 +113,9 @@ type Current = { machine: Machine | null; cwd: string | null; home: string | nul
 function useThreadComputer(threadId: ThreadId, tracked: string | null, place: string | null) {
   const people = usePeople();
   const reads = accessOf(people, threadId) === "read";
-  const asks = people.ready && !reads;
+  // Asked only for a thread listed as theirs: one that has just left the list (made private as
+  // a teammate looks at it) is not theirs to ask about.
+  const asks = knownCreator(people, threadId);
   const current = useApiQuery<Current>(
     asks ? `thread-computer:${threadId}:${place ?? ""}` : null,
     async () => (await thisPage().call("machines.current", { threadId })) as Current,
@@ -116,17 +157,24 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
   );
 
   if (computer === null) return null;
+  const computers = folded ? null : openComputers();
   if (computer === "none") {
     return (
       <div
         className={cn(
-          "flex items-center text-muted-foreground",
+          "flex text-muted-foreground",
           THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+          computers === null ? "items-center" : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
         )}
         data-thread-detail="no-machine"
       >
         <ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
-        <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>No machine yet</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>No machine yet</span>
+          {computers === null ? null : (
+            <ComputersLink open={computers}>Connect a computer</ComputersLink>
+          )}
+        </span>
       </div>
     );
   }
@@ -139,6 +187,12 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
         label="Machine"
         value={computer.name}
         detail={folded ? null : computer.detail}
+        // Its creator is told whose it is: where it is looked after is one press away.
+        after={
+          computers === null || computer.detail === null ? null : (
+            <ComputersLink open={computers}>Computers</ComputersLink>
+          )
+        }
         icon={<ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
       />
       {repository !== null && !folded ? (

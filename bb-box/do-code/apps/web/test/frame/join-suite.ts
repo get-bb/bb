@@ -70,10 +70,11 @@ type Someone = {
 const rail = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
 const app = (one: Someone) => one.page.frameLocator("iframe.app-frame");
+/** The frame of the app the shell shows: Do Code's, or Machines' (the shell shows one at a time). */
 const appFrame = (one: Someone): Frame => {
   const found = one.page
     .frames()
-    .find((frame) => new URL(frame.url()).pathname.startsWith("/apps/do-code/"));
+    .find((frame) => /^\/apps\/(do-code|machines)\//.test(new URL(frame.url()).pathname));
   if (found === undefined) throw new Error("The app's frame is not there.");
   return found;
 };
@@ -462,6 +463,16 @@ export function joinSuite(engine: Engine) {
         path: name.startsWith("/") ? name : `/tmp/bbn-join-${name}.png`,
       });
     };
+    /** A shot light, `<name>-light.png`, then dark, `<name>-dark.png`, as the shell draws each. */
+    const shotLightAndDark = async (one: Someone, name: string) => {
+      await shot(one, `${name}-light.png`);
+      // The shell follows the system, and tells the frame; each page draws itself again.
+      for (const scheme of ["dark", "light"] as const) {
+        await one.page.emulateMedia({ colorScheme: scheme });
+        await one.page.waitForTimeout(1_000);
+        if (scheme === "dark") await shot(one, `${name}-dark.png`);
+      }
+    };
     const someone = async (): Promise<Someone> => {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const storage = await watchStorage(context);
@@ -490,9 +501,12 @@ export function joinSuite(engine: Engine) {
      * asked for once a minute: a test that reads back until something holds asks often.
      */
     const asAda = (op: string, input: unknown) => asSomeone("ada@example.com", op, input);
-    const callers = new Map<string, Promise<{ person: Person; workspace: string }>>();
+    /** A call to Machines' own API as Ada, as its page makes one. */
+    const asAdaToMachines = (op: string, input: unknown) =>
+      asSomeone("ada@example.com", op, input, "machines");
+    const callers = new Map<string, Promise<{ person: Person; workspace: string; id: string }>>();
     const tokens = new Map<string, { value: string; at: number }>();
-    const asSomeone = async (email: string, op: string, input: unknown) => {
+    const signedIn = (email: string) => {
       if (!callers.has(email)) {
         callers.set(
           email,
@@ -500,17 +514,30 @@ export function joinSuite(engine: Engine) {
             const person = new Person(platform.url);
             await person.signIn(email);
             const me = await person.call("GET", "/shell/me");
-            return { person, workspace: me.body.workspace.id as string };
+            return {
+              person,
+              workspace: me.body.workspace.id as string,
+              id: me.body.me.id as string,
+            };
           })(),
         );
       }
-      const { person, workspace } = await callers.get(email)!;
-      let token = tokens.get(email);
+      return callers.get(email)!;
+    };
+    const asSomeone = async (
+      email: string,
+      op: string,
+      input: unknown,
+      appId: "do-code" | "machines" = "do-code",
+    ) => {
+      const { person, workspace } = await signedIn(email);
+      let token = tokens.get(`${email} ${appId}`);
       if (token === undefined || Date.now() - token.at > 60_000) {
-        token = { value: await person.frameToken("do-code"), at: Date.now() };
-        tokens.set(email, token);
+        token = { value: await person.frameToken(appId), at: Date.now() };
+        tokens.set(`${email} ${appId}`, token);
       }
-      return frameCall(platform.url, token.value, `/api/w/${workspace}/app.bb.docode/${op}`, input);
+      const api = appId === "do-code" ? "app.bb.docode" : "app.bb.machines";
+      return frameCall(platform.url, token.value, `/api/w/${workspace}/${api}/${op}`, input);
     };
 
     test("Ada signs up and invites Bea; both open Do Code", async () => {
@@ -676,6 +703,23 @@ export function joinSuite(engine: Engine) {
       expect(await card.textContent()).toContain("Runs commands and changes files.");
       expect(await app(ada).locator("[data-thread-detail='no-machine']").count()).toBe(0);
       await shot(ada, "/tmp/bbx-c-card-ada.png");
+      // Where her computers are looked after is one press away: Machines' page, in the shell.
+      const link = card.getByRole("button", { name: "Computers", exact: true });
+      await link.waitFor({ timeout: 30_000 });
+      await shotLightAndDark(ada, "/tmp/bbx-mp-card");
+      const address = ada.page.url();
+      await quiet(ada);
+      await link.click();
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/machines\/?$/);
+      await app(ada)
+        .locator("[data-machine-row='server'] [data-machine-status='on']")
+        .waitFor({ timeout: 30_000 });
+      await quiet(ada);
+      await ada.page.goto(address);
+      await card.waitFor({ timeout: 30_000 });
+      await app(ada).getByText("Ran 1 command").first().waitFor({ timeout: 30_000 });
       // Bea reads it: nothing tracked names a computer, and she may not ask which: no row,
       // and never "No machine yet".
       await app(bea).getByText(TRAILER).first().waitFor({ timeout: 30_000 });
@@ -1036,6 +1080,10 @@ export function joinSuite(engine: Engine) {
       );
       stall.off();
       await idle(bea);
+      // She has no computer yet: her card says so, and offers where to connect one (Machines).
+      const none = app(bea).locator("[data-thread-detail='no-machine']").first();
+      await none.waitFor({ timeout: 30_000 });
+      expect(await none.getByRole("button", { name: "Connect a computer" }).count()).toBe(1);
     });
 
     test("Ada's private thread is hers alone: never on Bea's page, and its address tells Bea it is not here", async () => {
@@ -1757,7 +1805,6 @@ export function joinSuite(engine: Engine) {
         "models",
         "credentials",
         "github",
-        "computers",
         "tools",
         "worktrees",
         "workspace-models",
@@ -1799,8 +1846,8 @@ export function joinSuite(engine: Engine) {
         await noBlue(ada, `settings/${name}`);
       }
       expect(notYet).toEqual(NOT_YET);
-      // What bb box has none of is not offered at all: no workspace machines of Do Code's own
-      // (a person's computers are under Computers).
+      // What bb box has none of is not offered at all: no workspace machines of Do Code's own,
+      // and a person's computers are looked after in Machines' own page.
       const rail = async (group: string) =>
         (
           await app(ada)
@@ -1810,7 +1857,7 @@ export function joinSuite(engine: Engine) {
           .split("\n")
           .map((line) => line.trim())
           .filter((line) => line !== "");
-      expect(await rail("You")).toEqual(["Models", "Credentials", "GitHub", "Computers", "Tools"]);
+      expect(await rail("You")).toEqual(["Models", "Credentials", "GitHub", "Tools"]);
       expect(await rail("Workspace")).toEqual([
         "Worktrees",
         "Models",
@@ -1823,8 +1870,6 @@ export function joinSuite(engine: Engine) {
         "Usage",
         "API",
       ]);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/computers`);
-      await app(ada).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
       await shot(ada, "/tmp/bbx-c2-rail.png");
     });
 
@@ -1886,10 +1931,10 @@ export function joinSuite(engine: Engine) {
       await quiet(ada);
     });
 
-    test("a computer pairs by its code: the page its daemon prints asks Ada, she confirms, and in Computers shares it with Bea alone, who sees it as hers to use", async () => {
-      // Computers says how to connect one: the line Machines hands out, and what it runs as.
+    test("a computer pairs by its code on Machines' page: opening its link confirms nothing, Ada confirms, shares it with Bea alone, who sees it as hers to use", async () => {
+      // Machines' page says how to connect one: the line Machines hands out, and what it runs as.
       await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/computers`);
+      await ada.page.goto(`${platform.url}/a/machines/`);
       const command = app(ada).getByLabel("Command to connect a computer");
       await command.waitFor({ timeout: 30_000 });
       expect(await command.textContent()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
@@ -1900,17 +1945,31 @@ export function joinSuite(engine: Engine) {
       await app(ada).getByRole("button", { name: "Continue" }).click();
       await app(ada).locator("[data-pair-state='refused']").waitFor({ timeout: 30_000 });
       expect(await shown(ada, "not valid")).toBeGreaterThan(0);
-      // A computer running the daemon prints a code and the page to confirm it on: she opens
-      // that page, sees what is asking, confirms, and it is hers.
+      expect(new URL(ada.page.url()).pathname + new URL(ada.page.url()).search).toBe(
+        "/a/machines/pair?code=ABCD-1234",
+      );
+      // A computer running the daemon prints a code and Machines' page to confirm it on.
       const computer = await pairDaemon(`${platform.url}/open/machines`, "--name", "ada-laptop");
       try {
+        expect(computer.verifyUrl).toBe(`${platform.url}/a/machines/pair?code=${computer.code}`);
+        // She opens it, and sees what is asking. Opening it does nothing more: until she
+        // presses Confirm, the computer is nobody's and its daemon still waits.
         await quiet(ada);
         await ada.page.goto(computer.verifyUrl);
         const asking = app(ada).locator("[data-pair-state='asking']");
         await asking.waitFor({ timeout: 30_000 });
         expect(await asking.textContent()).toContain(computer.home);
+        expect(await asking.textContent()).toContain(computer.code);
         expect(await asking.textContent()).toContain("Sharing it shares what is on it");
-        await shot(ada, "/tmp/bbx-c-pair.png");
+        await quiet(ada);
+        await ada.page.waitForTimeout(2_000);
+        const names = async () =>
+          (
+            (await asAdaToMachines("list", {})).body as { machines: { name: string }[] }
+          ).machines.map((one) => one.name);
+        expect(await names()).not.toContain("ada-laptop");
+        expect(computer.output()).not.toMatch(/Paired as/);
+        await shotLightAndDark(ada, "/tmp/bbx-mp-pair");
         await asking.getByRole("button", { name: "Confirm" }).click();
         await app(ada).getByText("ada-laptop is connected").waitFor({ timeout: 30_000 });
         await expect
@@ -1919,15 +1978,15 @@ export function joinSuite(engine: Engine) {
 
         // Computers lists it, online, hers alone.
         await quiet(ada);
-        await app(ada).getByRole("link", { name: "Go to Computers" }).click();
+        await app(ada).getByRole("button", { name: "Go to Computers" }).click();
         const row = app(ada).locator("[data-machine-row='ada-laptop']");
         await row.locator("[data-machine-status='on']").waitFor({ timeout: 30_000 });
         expect(await row.textContent()).toContain(computer.home);
         expect(await row.textContent()).not.toContain("Shared");
-        await shot(ada, "/tmp/bbx-c-computers.png");
+        await shotLightAndDark(ada, "/tmp/bbx-mp-computers");
         // Bea has nothing shared with her yet.
         await quiet(bea);
-        await bea.page.goto(`${platform.url}/a/do-code/settings/computers`);
+        await bea.page.goto(`${platform.url}/a/machines/`);
         await app(bea).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
         expect(await app(bea).locator("[data-machine-row='ada-laptop']").count()).toBe(0);
 
@@ -1942,16 +2001,16 @@ export function joinSuite(engine: Engine) {
           .toContain("Shared with Bea");
         expect(await dialog.getByRole("switch", { name: "Bea" }).isChecked()).toBe(true);
         expect(await dialog.getByRole("switch", { name: "Everyone here" }).isChecked()).toBe(false);
-        await shot(ada, "/tmp/bbx-c-share.png");
+        await shotLightAndDark(ada, "/tmp/bbx-mp-share");
         await dialog.getByRole("button", { name: "Done" }).click();
         // Machines says the same.
-        const held = (await asAda("machines.list", {})).body as {
-          machines: { name: string; shared: boolean; sharedWith?: { name: string }[] }[];
+        const held = (await asAdaToMachines("list", {})).body as {
+          machines: { name: string; shared: boolean; sharedWith: string[] }[];
         };
         const laptop = held.machines.find((one) => one.name === "ada-laptop")!;
-        expect([laptop.shared, laptop.sharedWith?.map((one) => one.name)]).toEqual([
+        expect([laptop.shared, laptop.sharedWith]).toEqual([
           false,
-          ["Bea"],
+          [(await signedIn("bea@example.com")).id],
         ]);
 
         // Bea sees it, Ada's, under Shared with you, and what her threads do there.
@@ -1960,7 +2019,7 @@ export function joinSuite(engine: Engine) {
         expect(await shared.textContent()).toContain("Ada's computer");
         expect(await shared.textContent()).toContain("as the user its program was started by");
         expect(await shared.getByRole("button").count()).toBe(0);
-        await shot(bea, "/tmp/bbx-c-shared-with-bea.png");
+        await shot(bea, "/tmp/bbx-mp-shared-with-bea.png");
 
         // Read-only: Ada makes it so, and Bea's page says so; then lets threads change it again.
         await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
@@ -1970,6 +2029,7 @@ export function joinSuite(engine: Engine) {
         await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
         await app(ada).getByRole("menuitem", { name: "Let threads change files" }).click();
         await expect.poll(() => row.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
+        await expect.poll(() => shared.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
 
         // She stops sharing it: gone from Bea's page.
         await row.getByRole("button", { name: "Share ada-laptop" }).click();
@@ -2092,13 +2152,13 @@ export function joinSuite(engine: Engine) {
         // What the tests asked for themselves (an empty title, a delete by Bea, a file too
         // large, a pairing code nothing asked with), which a browser logs as a request that
         // failed: let through by operation, status and test.
-        const refusal = (op: string, test: string, status = 422) =>
+        const refusal = (op: string, test: string, status = 422, api = "app\\.bb\\.docode") =>
           new RegExp(
-            `^console: Failed to load resource: the server responded with a status of ${status} .*/app\\.bb\\.docode/${op}\\) in ${test}`,
+            `^console: Failed to load resource: the server responded with a status of ${status} .*/${api}/${op}\\) in ${test}`,
           );
         const ASKED = [
           refusal("threads\\.(update|delete)", "Ada renames her thread"),
-          refusal("machines\\.pairing", "a computer pairs by its code"),
+          refusal("pairing\\.get", "a computer pairs by its code", 422, "app\\.bb\\.machines"),
           // Bea's page, opened on the address of a thread made private: a page opened there
           // asks for the thread and its state together (`threadRows.open`), and cannot know
           // before it asks that it is not hers to read.

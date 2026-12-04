@@ -305,6 +305,16 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
   return owns(people, thread) ? "write" : "read";
 }
 
+/**
+ * Whether the person may be told what only a thread's creator is (which computer it works on):
+ * a thread listed as theirs. Not one missing from the list: that may be one just made, but also
+ * one taken from them as they look at it (made private), whose creator is someone else.
+ */
+export function knownCreator(people: PeopleRoster, threadId: string): boolean {
+  const thread = people.ready ? people.threads.get(threadId) : undefined;
+  return thread !== undefined && owns(people, thread);
+}
+
 /** Whether the person created the thread, the one person who writes in it. */
 export function owns(people: PeopleRoster, thread: PeopleThread): boolean {
   return thread.ownerId === people.me?.id || thread.viewer?.role === "owner";

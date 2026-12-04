@@ -14,7 +14,8 @@
  *   apps/do-code/                   app.json (start: node src/main.js), api.json, src/main.js,
  *                                   icon.svg, dist/ (its page)
  *   apps/machines/                  app.json, api.json, src/main.js, daemon.cjs (the daemon it
- *                                   runs on this computer and serves to others)
+ *                                   runs on this computer and serves to others), icon.svg,
+ *                                   dist/ (its page)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
  * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
@@ -76,6 +77,8 @@ copy("apps/do-code/api.json", "apps/do-code/api.json");
 copy("apps/do-code/icon.svg", "apps/do-code/icon.svg");
 copy("apps/do-code/dist", "apps/do-code/dist");
 copy("apps/machines/api.json", "apps/machines/api.json");
+copy("apps/machines/icon.svg", "apps/machines/icon.svg");
+copy("apps/machines/dist", "apps/machines/dist");
 copy("do-code/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
 copyFileSync(join(here, "src/bin.cjs"), join(out, "bin.cjs"));
 

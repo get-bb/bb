@@ -3,6 +3,7 @@ import {
   accessOf,
   choosesAudience,
   creatorGone,
+  knownCreator,
   notifiesOf,
   type PeopleState,
   type PeopleThread,
@@ -71,6 +72,16 @@ describe("who writes in a thread", () => {
     expect(accessOf(state, "personal-thread")).toBe("write");
     for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
       expect(accessOf(state, id)).toBe("read");
+  });
+
+  it("is told what only a creator is for a thread listed as theirs, never one not listed", () => {
+    const state = people();
+    expect(knownCreator(state, "mine")).toBe(true);
+    // Not listed: one just made, or one made private as she looks at it, whoever made it.
+    expect(knownCreator(state, "personal-thread")).toBe(false);
+    for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
+      expect(knownCreator(state, id)).toBe(false);
+    expect(knownCreator({ ...state, ready: false }, "mine")).toBe(false);
   });
 
   it("knows a thread whose creator is no longer a member here", () => {
