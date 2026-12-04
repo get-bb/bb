@@ -20,6 +20,7 @@ const hosts: Host[] = [
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -40,6 +41,7 @@ const hosts: Host[] = [
     type: "persistent",
     status: "disconnected",
     machineProviderId: "ssh",
+    ownerThreadId: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,

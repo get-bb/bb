@@ -70,7 +70,6 @@
   "apps/host-daemon/src/workspace-resolution.ts",
   "apps/mobile/src/data/notifications/push-contract.ts",
   "apps/mobile/src/theme/theme.native.ts",
-  "apps/server/src/services/environments/environment-creation.ts",
   "apps/server/src/services/environments/git-plugin-reads.test.ts",
   "apps/server/src/services/environments/git-plugin-reads.ts",
   "apps/server/src/services/lib/job-registry.ts",

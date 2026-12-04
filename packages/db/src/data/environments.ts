@@ -5,7 +5,7 @@ import type {
   EnvironmentStatus,
   JsonValue,
 } from "@bb/domain";
-import { areHostPathsEqual } from "@bb/domain";
+import { areHostPathsEqual, environmentHolderPluginId, environmentHolderThreadId, threadEnvironmentHolder } from "@bb/domain";
 import type {
   DbConnection,
   DbQueryConnection,
@@ -305,7 +305,7 @@ export function updatePreparingEnvironment(db: EnvironmentWriteConnection, row: 
 }
 
 export function listProviderLifecycleEnvironments(db: EnvironmentWriteConnection, providerId: string, blocked: { pluginId: string; teardownMessage: string }) {
-  return db.select().from(environments).where(and(eq(environments.environmentProviderId, providerId), sql`not (${environments.ownerThreadId} is null and ${environments.teardownStatus} is 'failed' and ${environments.teardownMessage} is ${blocked.teardownMessage} and ${environments.environmentProviderPluginId} is not ${blocked.pluginId})`, or(isNull(environments.ownerThreadId), sql`${environments.teardownStatus} is not null`), sql`(${environments.heldBy} is null or ${environments.teardownStatus} is not null)`, sql`(${environments.retireAt} is not null or ${environments.teardownStatus} is not null or not exists (select 1 from ${threads} where ${threads.environmentId} = ${environments.id} and ${liveThread}))`, sql`(${environments.status} <> 'destroyed' OR ${environments.teardownStatus} IS NOT 'removed')`)).all();
+  return db.select().from(environments).where(and(eq(environments.environmentProviderId, providerId), sql`not (${environments.ownerThreadId} is null and ${environments.teardownStatus} is 'failed' and ${environments.teardownMessage} is ${blocked.teardownMessage} and ${environments.environmentProviderPluginId} is not ${blocked.pluginId})`, or(isNull(environments.ownerThreadId), sql`${environments.teardownStatus} is not null`), sql`(${environments.heldBy} is null or ${environments.teardownStatus} is not null or (${environments.heldBy} like 'thread:%' and not exists (select 1 from ${threads} where 'thread:' || ${threads.id} = ${environments.heldBy} and ${threadHoldsEnvironment})))`, sql`(${environments.retireAt} is not null or ${environments.teardownStatus} is not null or not exists (select 1 from ${threads} where ${threads.environmentId} = ${environments.id} and ${liveThread}))`, sql`(${environments.status} <> 'destroyed' OR ${environments.teardownStatus} IS NOT 'removed')`)).all();
 }
 
 export function findOtherLiveThreadAtEnvironmentPath(db: EnvironmentReadConnection, args: { hostId: string; path: string; threadId: string | null }): string | null {
@@ -317,6 +317,16 @@ export function findOtherLiveThreadAtEnvironmentPath(db: EnvironmentReadConnecti
     inArray(threads.status, ["starting", "active", "idle", "stopping"]),
     args.threadId === null ? undefined : ne(threads.id, args.threadId),
   )).limit(1).get()?.id ?? null;
+}
+
+export function environmentHoldIsLive(db: EnvironmentReadConnection, row: Pick<EnvironmentRow, "heldBy">): boolean {
+  const threadId = environmentHolderThreadId(row.heldBy);
+  if (threadId === null) return row.heldBy !== null;
+  return db.select({ id: threads.id }).from(threads).where(and(eq(threads.id, threadId), threadHoldsEnvironment)).limit(1).get() !== undefined;
+}
+
+export function listEnvironmentsHeldByThread(db: EnvironmentReadConnection, threadId: string) {
+  return db.select().from(environments).where(and(eq(environments.heldBy, threadEnvironmentHolder(threadId)), ne(environments.status, "destroyed"))).all();
 }
 
 export function environmentHasLiveThreads(db: EnvironmentWriteConnection, environmentId: string): boolean {
@@ -357,7 +367,8 @@ export function bindEnvironmentPath(db: DbConnection, provisioning: EnvironmentR
     if (existing.id !== targetId || current.ownerThreadId === null) throw new Error(`Workspace ${path} already belongs to environment ${existing.id}`);
     if (existing.teardownStatus !== null || (existing.status !== "ready" && existing.status !== "provisioning")) throw new Error("Workspace is not ready or cleanup is still pending");
     if (existing.ownerThreadId !== null) throw new Error("Workspace is still being prepared by another thread");
-    if (existing.heldBy !== null && existing.heldBy !== "user") throw new Error(`Environment ${existing.id} is held by ${existing.heldBy.slice("plugin:".length)}`);
+    const holdingPlugin = environmentHolderPluginId(existing.heldBy);
+    if (holdingPlugin !== null) throw new Error(`Environment ${existing.id} is held by ${holdingPlugin}`);
     tx.update(environments).set(discarded).where(eq(environments.id, current.id)).run();
     return tx.update(environments).set({ ownerThreadId: current.ownerThreadId, attempt: current.attempt, status: existing.status, teardownStatus: current.teardownStatus, retireAt: current.retireAt, statusMessage: existing.status === "provisioning" ? existing.statusMessage : current.statusMessage, pendingLog: existing.status === "provisioning" ? existing.pendingLog : current.pendingLog, claimPath: current.claimPath, environmentProviderId: existing.environmentProviderId ?? current.environmentProviderId, environmentProviderPluginId: existing.environmentProviderId === null ? current.environmentProviderPluginId : existing.environmentProviderPluginId, environmentProviderSelection: existing.environmentProviderId === null ? current.environmentProviderSelection : existing.environmentProviderSelection, environmentProviderInstanceKey: existing.environmentProviderId === null ? current.environmentProviderInstanceKey : existing.environmentProviderInstanceKey }).where(eq(environments.id, existing.id)).returning().get()!;
   }, { behavior: "immediate" });

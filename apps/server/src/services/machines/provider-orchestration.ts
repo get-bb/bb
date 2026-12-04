@@ -630,7 +630,17 @@ export async function removeCreatingMachine(
   launchKey: string,
 ): Promise<void> {
   const host = getNonDestroyedHostByLaunchKey(deps.db, launchKey);
-  if (host?.phase !== "creating") return;
+  if (host === null) return;
+  await removeMachineStillCreating(deps, host.id);
+}
+
+export async function removeMachineStillCreating(
+  deps: Deps,
+  hostId: string,
+): Promise<void> {
+  const host = getHost(deps.db, hostId);
+  if (host === null || host.destroyedAt !== null || host.phase !== "creating")
+    return;
   requestMachineRemoval(deps, host.id);
   await sweepProviderMachine(deps, host.id);
 }

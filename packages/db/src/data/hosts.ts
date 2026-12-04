@@ -237,6 +237,14 @@ export function listPublicHosts(
     .all();
 }
 
+export function listHostsOwnedByThread(db: DbConnection, threadId: string) {
+  return db
+    .select()
+    .from(hosts)
+    .where(and(eq(hosts.ownerThreadId, threadId), isNull(hosts.destroyedAt)))
+    .all();
+}
+
 export function listHostsByIds(db: DbConnection, hostIds: readonly string[]) {
   if (hostIds.length === 0) return [];
   return db

@@ -40,6 +40,7 @@ function host(status: Host["status"]): Host {
     type: "persistent",
     status,
     machineProviderId: null,
+    ownerThreadId: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -1320,6 +1321,60 @@ describe("plugin-owned idle timing", () => {
       vi.setSystemTime(60 * 60_000);
       await test.harness.runSchedule("pause-idle-machines");
       expect(suspend).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await test.harness.lifecycle.dispose();
+    }
+  });
+
+  it("counts the work of the thread a machine was made for as use of that machine", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const test = await setup();
+    try {
+      vi.setSystemTime(0);
+      const created = await test.provider.create(createContext("machine-key"));
+      if (created.status !== "created") throw new Error(created.message);
+      test.machineResource.mockResolvedValue(created.resource);
+      const suspend = vi.fn(async () => host("disconnected"));
+      test.harness.sdk.stub("hosts.experimental_suspend", suspend);
+      test.harness.sdk.stub("hosts.list", () => [
+        {
+          ...host("connected"),
+          machineProviderId: PROVIDER_ID,
+          ownerThreadId: "thread-owner",
+        },
+      ]);
+      const owner = { status: "idle" as "active" | "idle" };
+      test.harness.sdk.stub("threads.get", async () =>
+        makeThreadResponse({
+          id: "thread-owner",
+          status: owner.status,
+          environmentId: null,
+        }),
+      );
+      vi.setSystemTime(14 * 60_000);
+      await test.harness.emitThreadEvent("experimental_thread.events", {
+        thread: makeThreadResponse({
+          id: "thread-owner",
+          status: "active",
+          environmentId: null,
+        }),
+        sequence: 1,
+      });
+      vi.setSystemTime(20 * 60_000);
+      await test.harness.runSchedule("pause-idle-machines");
+      expect(suspend).not.toHaveBeenCalled();
+      owner.status = "active";
+      vi.setSystemTime(40 * 60_000);
+      await test.harness.runSchedule("pause-idle-machines");
+      expect(suspend).not.toHaveBeenCalled();
+      owner.status = "idle";
+      vi.setSystemTime(50 * 60_000);
+      await test.harness.runSchedule("pause-idle-machines");
+      expect(suspend).not.toHaveBeenCalled();
+      vi.setSystemTime(56 * 60_000);
+      await test.harness.runSchedule("pause-idle-machines");
+      expect(suspend).toHaveBeenCalledWith({ hostId: HOST_ID });
     } finally {
       vi.useRealTimers();
       await test.harness.lifecycle.dispose();

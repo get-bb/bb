@@ -601,7 +601,7 @@ describe("review fixes", () => {
         hostId: host.id,
         projectId: project.id,
         status: "provisioning",
-        machine: { type: "new", machineProviderId: "gone", inputs: null },
+        machine: { type: "existing", hostId: "host_gone" },
       });
       await advanceEnvironmentProvisioning(harness.deps, {
         environmentId: row.id,
@@ -612,7 +612,7 @@ describe("review fixes", () => {
           status: "error",
           createPending: false,
           claimPath: null,
-          statusMessage: "The environment has no machine to be created on",
+          statusMessage: "The environment's machine no longer exists",
         });
     });
   });
@@ -793,11 +793,12 @@ describe("review fixes", () => {
       await expect.poll(() => title.started()).toBe(true);
       const record = getEnvironmentProvider(PROVIDER);
       if (record === undefined) throw new Error("Missing provider");
-      const context = resolveHeldEnvironmentOperationContext(
+      const context = await resolveHeldEnvironmentOperationContext(
         harness.deps,
         row,
         record,
         { id: thread.id },
+        new AbortController().signal,
       );
       let named = false;
       const first = context.branchName().then((name) => {

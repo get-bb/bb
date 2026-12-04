@@ -95,6 +95,7 @@ export function toHostRecord(
     status,
     route,
     machineProviderId: row.machineProviderId,
+    ownerThreadId: row.ownerThreadId,
     lifecycle: {
       phase: row.phase,
       suspendedAt: row.suspendedAt,

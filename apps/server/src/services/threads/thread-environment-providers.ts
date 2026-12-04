@@ -1,4 +1,14 @@
-import { cancelProviderEnvironmentCreation } from "../environments/environment-engine.js";
+import {
+  getThread,
+  listEnvironmentsHeldByThread,
+  listHostsOwnedByThread,
+} from "@bb/db";
+import {
+  cancelProviderEnvironmentCreation,
+  refreshProviderRetirement,
+  requestEnvironmentRemoval,
+  sweepProviderEnvironment,
+} from "../environments/environment-engine.js";
 import { listEnvironmentProviders } from "../plugins/plugin-environment-provider-registry.js";
 import {
   clearThreadProvisionSchedule,
@@ -8,7 +18,11 @@ import {
 } from "./thread-startup-store.js";
 import { advanceThreadProvisioning } from "./thread-provisioning.js";
 import type { ThreadProvisioningDeps } from "./thread-provisioning-environment.js";
-import { removeCreatingMachine } from "../machines/provider-orchestration.js";
+import {
+  removeCreatingMachine,
+  removeMachineStillCreating,
+  sweepProviderMachine,
+} from "../machines/provider-orchestration.js";
 
 export function scheduleEnvironmentProvisioning(
   deps: ThreadProvisioningDeps,
@@ -74,4 +88,48 @@ export function cancelAbandonedProviderCreations(
   void removeCreatingMachine(deps, threadId).catch((error) =>
     deps.logger.warn({ threadId, error }, "Machine cancellation failed"),
   );
+  releaseEndedThreadOwnedResources(deps, threadId);
+}
+
+export function releaseEndedThreadOwnedResources(
+  deps: ThreadProvisioningDeps,
+  threadId: string,
+): void {
+  const thread = getThread(deps.db, threadId);
+  if (
+    thread !== null &&
+    thread.archivedAt === null &&
+    thread.deletedAt === null
+  )
+    return;
+  for (const environment of listEnvironmentsHeldByThread(deps.db, threadId)) {
+    if (environment.status === "creating")
+      requestEnvironmentRemoval(deps, environment.id);
+    void sweepProviderEnvironment(deps, environment.id).catch((error) =>
+      deps.logger.warn(
+        { environmentId: environment.id, error },
+        "Environment retirement failed",
+      ),
+    );
+  }
+  for (const machine of listHostsOwnedByThread(deps.db, threadId)) {
+    void (
+      machine.phase === "creating"
+        ? removeMachineStillCreating(deps, machine.id)
+        : sweepProviderMachine(deps, machine.id)
+    ).catch((error) =>
+      deps.logger.warn(
+        { hostId: machine.id, error },
+        "Machine retirement failed",
+      ),
+    );
+  }
+}
+
+export function refreshThreadOwnedRetirement(
+  deps: Pick<ThreadProvisioningDeps, "db" | "hub">,
+  threadId: string,
+): void {
+  for (const environment of listEnvironmentsHeldByThread(deps.db, threadId))
+    refreshProviderRetirement(deps, environment.id);
 }

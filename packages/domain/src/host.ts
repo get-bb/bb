@@ -52,6 +52,7 @@ export const hostSchema = z.object({
   type: hostTypeSchema,
   status: hostStatusSchema,
   machineProviderId: z.string().nullable(),
+  ownerThreadId: z.string().nullable(),
   lifecycle: machineLifecycleSchema,
   maxPermissionMode: permissionModeSchema,
   lastSeenAt: z.number().nullable(),

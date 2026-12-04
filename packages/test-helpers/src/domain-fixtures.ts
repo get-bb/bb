@@ -71,6 +71,7 @@ export function makeHost(overrides: Partial<Host> = {}): Host {
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,

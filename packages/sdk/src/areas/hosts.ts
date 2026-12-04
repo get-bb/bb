@@ -129,7 +129,16 @@ export interface HostListArgs {
   signal?: AbortSignal;
 }
 
-export interface MachineCreateArgs extends CreateMachineRequest {
+export interface MachineCreateArgs extends Omit<
+  CreateMachineRequest,
+  "ownerThreadId"
+> {
+  /**
+   * The thread this machine is made for. bb removes the machine when that
+   * thread is archived or deleted. `null` or absent: the machine stays until
+   * it is deleted. Experimental: see docs/api_to_audit.md.
+   */
+  ownerThreadId?: string | null;
   wait?: boolean;
   signal?: AbortSignal;
 }
@@ -266,7 +275,8 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
               machineProviderId: input.machineProviderId,
               inputs: input.inputs,
               ...(input.key === undefined ? {} : { key: input.key }),
-              ...(input.ownerThreadId === undefined
+              ...(input.ownerThreadId === undefined ||
+              input.ownerThreadId === null
                 ? {}
                 : { ownerThreadId: input.ownerThreadId }),
             },

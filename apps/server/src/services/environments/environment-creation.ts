@@ -5,20 +5,29 @@ import {
   getThread,
   insertHeldEnvironment,
   listProjectSourcesByProjectIds,
+  setEnvironmentColumns,
   type EnvironmentRow,
 } from "@bb/db";
 import {
   canonicalizeHostPath,
+  environmentHolderThreadId,
   isAbsoluteHostPath,
   PERSONAL_PROJECT_ID,
   type EnvironmentHolder,
+  type EnvironmentMachineSelection,
   type Host,
   type JsonValue,
   type Thread,
 } from "@bb/domain";
 import { z } from "zod";
 import { ApiError } from "../../errors.js";
-import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { getHost, getNonDestroyedHostByLaunchKey } from "@bb/db";
+import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
+import { askMachineLaunch } from "../machines/provider-orchestration.js";
+import { getMachineProvider } from "../plugins/plugin-machine-provider-registry.js";
+import { ensureProjectSourceOnHost } from "../projects/project-source-setup.js";
 import {
   getNonDestroyedHostWithStatus,
   requirePublicProject,
@@ -46,11 +55,12 @@ import {
   type ProviderOperationContext,
 } from "./environment-engine.js";
 
-type CreationDeps = LoggedPendingInteractionWorkSessionDeps;
+type CreationDeps = CommandResultSideEffectsDeps;
 
 export interface CreateEnvironmentBeforeThreadArgs {
   projectId: string;
   hostId: string | null;
+  machine: EnvironmentMachineSelection | null;
   provider: { id: string; inputs: JsonValue | null } | null;
   name: string | null;
   heldBy: EnvironmentHolder;
@@ -144,21 +154,52 @@ export async function createEnvironmentBeforeThread(
   args: CreateEnvironmentBeforeThreadArgs,
 ): Promise<EnvironmentRow> {
   const project = requirePublicProject(deps.db, args.projectId);
-  const hostId = args.hostId ?? defaultHostId(deps, project.id);
-  const providerId =
+  const holderThreadId = environmentHolderThreadId(args.heldBy);
+  if (holderThreadId !== null) {
+    const holder = getThread(deps.db, holderThreadId);
+    if (
+      holder === null ||
+      holder.archivedAt !== null ||
+      holder.deletedAt !== null
+    )
+      refuse(
+        `Thread ${holderThreadId} cannot hold an environment: it does not exist, or it is archived or deleted`,
+      );
+  }
+  const requestedProviderId =
     args.provider?.id ??
     (project.id === PERSONAL_PROJECT_ID
       ? DEFAULT_ENVIRONMENT_PROVIDER_ID.personalWorkspace
       : DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree);
+  const composition = listEnvironmentCompositions().find(
+    (entry) => entry.composition.id === requestedProviderId,
+  )?.composition;
+  if (args.machine !== null && args.hostId !== null)
+    refuse("Name a machine with hostId or with machine, not both", 400);
   if (
-    listEnvironmentCompositions().some(
-      (entry) => entry.composition.id === providerId,
-    )
+    composition !== undefined &&
+    (args.hostId !== null ||
+      (args.machine !== null &&
+        (args.machine.type !== "new" ||
+          args.machine.machineProviderId !== composition.machineProviderId)))
   )
     refuse(
-      `The "${providerId}" environment starts a new machine for a thread; create the environment on an existing machine instead`,
+      `The "${requestedProviderId}" environment creates a new machine with provider "${composition.machineProviderId}"; machine must select that provider`,
       400,
     );
+  const providerId = composition?.environmentProviderId ?? requestedProviderId;
+  const requestedMachine: EnvironmentMachineSelection =
+    args.machine ??
+    (composition === undefined
+      ? {
+          type: "existing",
+          hostId: args.hostId ?? defaultHostId(deps, project.id),
+        }
+      : {
+          type: "new",
+          machineProviderId: composition.machineProviderId,
+          inputs: null,
+        });
   const record = getEnvironmentProvider(providerId);
   if (record === undefined)
     refuse(`No environment provider "${providerId}" is registered`, 404);
@@ -169,12 +210,23 @@ export async function createEnvironmentBeforeThread(
     record,
     project.id,
     {
-      machine: { type: "existing", hostId },
+      machine: requestedMachine,
       inputs:
         args.provider?.inputs ?? (record.provider.inputs === null ? null : {}),
     },
     createGitCheckoutInspector(deps),
   );
+  if (selection.machine.type === "new")
+    return createEnvironmentOnNewMachine(deps, {
+      heldBy: args.heldBy,
+      holderThreadId,
+      machine: selection.machine,
+      name: args.name,
+      project,
+      record,
+      selection,
+    });
+  const hostId = selection.machine.hostId;
   const host = getNonDestroyedHostWithStatus(deps, hostId);
   if (host === null) refuse(`Machine ${hostId} no longer exists`, 404);
   const located = await locateEnvironment(deps, record, {
@@ -227,21 +279,162 @@ export async function createEnvironmentBeforeThread(
   return row;
 }
 
-export function resolveHeldEnvironmentOperationContext(
+function createEnvironmentOnNewMachine(
+  deps: CreationDeps,
+  args: {
+    heldBy: EnvironmentHolder;
+    holderThreadId: string | null;
+    machine: Extract<EnvironmentMachineSelection, { type: "new" }>;
+    name: string | null;
+    project: ReturnType<typeof requirePublicProject>;
+    record: PluginEnvironmentProviderRecord;
+    selection: CreateEnvironmentSelection;
+  },
+): EnvironmentRow {
+  const { project, record } = args;
+  const machineRecord = getMachineProvider(args.machine.machineProviderId);
+  if (machineRecord === undefined)
+    refuse(
+      `No machine provider "${args.machine.machineProviderId}" is registered`,
+      404,
+    );
+  if (
+    (record.provider.requires.projectCheckout ||
+      record.provider.requires.gitRemote) &&
+    project.gitRemoteUrl === null
+  )
+    refuse(
+      `${project.name} has no git remote, so a new machine has nothing to clone it from`,
+    );
+  const key = `environment-${randomUUID()}`;
+  const decision = askMachineLaunch(deps, {
+    key,
+    lifetime: args.holderThreadId === null ? "standalone" : "thread",
+    ...(args.holderThreadId === null
+      ? {}
+      : { ownerThreadId: args.holderThreadId }),
+    record: machineRecord,
+    inputs: args.machine.inputs,
+  });
+  const machine = getNonDestroyedHostByLaunchKey(deps.db, key);
+  if (decision.action === "reject" || machine === null)
+    throw new ApiError(
+      409,
+      "machine_provider_rejected",
+      decision.action === "reject" ? decision.message : "Machine was removed",
+    );
+  const row = insertHeldEnvironment(deps.db, {
+    claimPath: null,
+    projectId: project.id,
+    hostId: machine.id,
+    name: args.name,
+    heldBy: args.heldBy,
+    environmentProviderId: record.provider.id,
+    environmentProviderPluginId: record.pluginId,
+    environmentProviderSelection: args.selection,
+    environmentProviderInstanceKey: (id) =>
+      record.provider.policy.pathKeys === "per-attempt" ? `${id}-1` : id,
+    attempt: 1,
+    status: "creating",
+    createPending: true,
+    statusMessage: `Creating ${machineRecord.provider.displayName}…`,
+    providerOwnsPath: false,
+  });
+  deps.hub.notifyEnvironment(row.id, ["environment-created"]);
+  void advanceEnvironmentProvisioning(deps, {
+    environmentId: row.id,
+    creation: { record },
+  }).catch((error) =>
+    deps.logger.warn(
+      { environmentId: row.id, error },
+      "Environment creation will resume on the next sweep",
+    ),
+  );
+  return row;
+}
+
+type CreateEnvironmentSelection = Awaited<
+  ReturnType<typeof completeProviderSelection>
+>;
+
+async function waitForNewMachine(
+  deps: CreationDeps,
+  row: EnvironmentRow,
+  signal: AbortSignal,
+): Promise<void> {
+  for (;;) {
+    signal.throwIfAborted();
+    const machine = getHost(deps.db, row.hostId);
+    if (
+      machine === null ||
+      machine.destroyedAt !== null ||
+      machine.phase === "destroyed"
+    )
+      throw new Error("The environment's machine no longer exists");
+    if (machine.phase === "removing")
+      throw new Error(
+        machine.statusMessage ?? "The environment's machine was removed",
+      );
+    if (machine.phase !== "creating") return;
+    const machineRecord =
+      machine.machineProviderId === null
+        ? undefined
+        : getMachineProvider(machine.machineProviderId);
+    if (machineRecord === undefined || machine.launchKey === null)
+      throw new Error("The environment's machine provider is not registered");
+    const decision = askMachineLaunch(deps, {
+      key: machine.launchKey,
+      lifetime: machine.type === "ephemeral" ? "thread" : "standalone",
+      ...(machine.ownerThreadId === null
+        ? {}
+        : { ownerThreadId: machine.ownerThreadId }),
+      record: machineRecord,
+      inputs: machine.inputs,
+    });
+    if (decision.action === "reject") throw new Error(decision.message);
+    if (decision.action === "ready") return;
+    await delay(1_000, undefined, { signal });
+  }
+}
+
+export async function resolveHeldEnvironmentOperationContext(
   deps: CreationDeps,
   row: EnvironmentRow,
   record: PluginEnvironmentProviderRecord,
   thread: Pick<Thread, "id"> | null,
-): ProviderOperationContext {
+  signal: AbortSignal,
+): Promise<ProviderOperationContext> {
   const selection = row.environmentProviderSelection;
-  if (selection === null || selection.machine.type !== "existing")
+  if (selection === null)
     throw new Error("The environment has no machine to be created on");
   const project = requirePublicProject(deps.db, row.projectId);
-  const host = getNonDestroyedHostWithStatus(deps, selection.machine.hostId);
+  if (selection.machine.type === "new")
+    await waitForNewMachine(deps, row, signal);
+  const host = getNonDestroyedHostWithStatus(
+    deps,
+    selection.machine.type === "new" ? row.hostId : selection.machine.hostId,
+  );
   if (host === null)
     throw new Error("The environment's machine no longer exists");
+  let checkout = getProjectSourceByHost(deps.db, project.id, host.id);
+  if (
+    selection.machine.type === "new" &&
+    record.provider.requires.projectCheckout &&
+    checkout === null
+  ) {
+    setEnvironmentColumns(deps.db, row.id, {
+      statusMessage: "Setting up project on machine",
+    });
+    deps.hub.notifyEnvironment(row.id, ["metadata-changed"]);
+    checkout = await ensureProjectSourceOnHost(deps, {
+      projectId: project.id,
+      projectName: project.name,
+      hostId: host.id,
+      remoteUrl: project.gitRemoteUrl,
+    });
+  }
   const projectCheckout = toProviderProjectCheckout(deps.db, {
-    checkout: getProjectSourceByHost(deps.db, project.id, host.id),
+    checkout,
     hostId: host.id,
     projectId: project.id,
   });
@@ -264,7 +457,9 @@ export function resolveHeldEnvironmentOperationContext(
       return buildSuggestedBranchName({
         branchPrefix: getAppSettings(deps.db).managedBranchPrefix,
         title:
-          current === null ? row.name : (current.title ?? current.titleFallback),
+          current === null
+            ? row.name
+            : (current.title ?? current.titleFallback),
         id: current?.id ?? row.id,
       });
     }),

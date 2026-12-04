@@ -74,6 +74,7 @@ export function makeHostResponse(
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,

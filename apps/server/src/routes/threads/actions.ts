@@ -3,6 +3,7 @@ import {
   operationInProgress,
 } from "../../services/lib/operation-response.js";
 import { refreshProviderRetirement } from "../../services/environments/environment-engine.js";
+import { refreshThreadOwnedRetirement } from "../../services/threads/thread-environment-providers.js";
 import {
   deleteQueuedThreadMessage,
   getEnvironment,
@@ -684,6 +685,7 @@ export function registerThreadActionRoutes(
     if (unarchivedThread !== null) {
       if (unarchivedThread.environmentId !== null)
         refreshProviderRetirement(deps, unarchivedThread.environmentId);
+      refreshThreadOwnedRetirement(deps, unarchivedThread.id);
       emitPluginThreadUnarchived(unarchivedThread);
     }
     const environment = thread.environmentId
