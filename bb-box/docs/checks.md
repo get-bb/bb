@@ -68,3 +68,9 @@ hash with separate source trees, ports, temp files and logs, inside *one* nice-1
 is an explicit field, not an improvement in suite execution time.
 
 On omarchy, each clean copy reserves 300 ports: platform +0, package +60, web fixtures +96..133, Machines +160 and Do Code app +230. The latter two no longer queue for the platform suite's eight random blocks. Remote test workers are bounded (platform 4, Machines 2, app 3); local per-area loops still use only their assigned 100 ports.
+
+**Paired gates are not cleared for merges.** The first paired round on `6d51297811` failed in
+`platform/test/publish.test.ts`: three body-deadline tests got their expected timeout response,
+but measured 3302, 3326, and 3314 ms against a strict 3300 ms upper bound. The other copy
+passed. Keep blocking gates one at a time; don't retry a red round or raise its timeout to
+make the pair pass.
