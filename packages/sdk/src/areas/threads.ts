@@ -15,6 +15,7 @@ import {
 } from "@bb/domain";
 import {
   DEFAULT_TURN_RETRY_REASON,
+  IDEMPOTENCY_KEY_HEADER,
   threadImportResponseSchema,
   threadTabsResponseSchema,
 } from "@bb/server-contract";
@@ -91,6 +92,15 @@ import type {
   UpdateQueuedMessageRequest,
 } from "@bb/server-contract";
 import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
+
+function createIdempotencyKey(): string {
+  // getRandomValues, not randomUUID: the app is also served over plain HTTP
+  // on LAN addresses, where randomUUID does not exist.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
 
 export const DEFAULT_THREAD_WAIT_TIMEOUT_MS = 20 * 60 * 1000;
 const THREAD_WAIT_REQUEST_MS = 30_000;
@@ -1692,10 +1702,10 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
     },
     async send(input) {
       return transport.readJson(
-        transport.api.v1.threads[":id"].send.$post({
-          param: { id: input.threadId },
-          json: sendJson(input),
-        }),
+        transport.api.v1.threads[":id"].send.$post(
+          { param: { id: input.threadId }, json: sendJson(input) },
+          { headers: { [IDEMPOTENCY_KEY_HEADER]: createIdempotencyKey() } },
+        ),
       );
     },
     async restoreEnvironment(input) {
