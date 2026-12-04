@@ -233,11 +233,15 @@ describe("what the agent asks", () => {
   });
 });
 
+// Absolute one-shots use the same durable alarm, without a real minute on every commit.
+const soon = () =>
+  process.env.BB_BOX_EXTENDED === "1" ? "1m" : new Date(Date.now() + 15_000).toISOString();
+
 describe("a member removed", () => {
   test("nothing runs as them after: a schedule in a thread of theirs is paused when it comes due, and says why", async () => {
     // Bea's own shared thread, which Ada reads, and a task in it due in a minute.
     const hers = await thread(bea);
-    const made = await schedule(bea, hers, { schedule: "1m", prompt: "Bea's task" });
+    const made = await schedule(bea, hers, { schedule: soon(), prompt: "Bea's task" });
     expect(made.createdBy).not.toBeNull();
     const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
     expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
@@ -255,7 +259,7 @@ describe("a member removed", () => {
 describe("after a restart", () => {
   test("a schedule that came due while the backend was down runs when it is back", async () => {
     const shared = await thread(ada);
-    const made = await schedule(ada, shared, { schedule: "1m", prompt: "Say the time" });
+    const made = await schedule(ada, shared, { schedule: soon(), prompt: "Say the time" });
     expect(made.runCount).toBe(0);
     // Killed at once, it is down when the minute is up, or comes back before it is: either way
     // the run is the new backend's to start.

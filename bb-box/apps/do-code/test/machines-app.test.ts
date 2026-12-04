@@ -107,14 +107,18 @@ test("the owner's thread runs commands, and reads, writes and edits files, on th
   expect(String(read.output)).toContain("one\nthree");
 });
 
-test("a command of two minutes is followed to its end", async () => {
-  const { ada } = await start({ DOCODE_FOREGROUND_MS: "200000" });
-  const thread = await ada.ok("threads.create", { requestId: requestId() });
-  const view = await ada.follow(thread.id);
-  const call = await tool(ada, view, "bash", { command: "sleep 120; echo done" }, 200_000);
-  expect(call).toMatchObject({ status: "done" });
-  expect(String(call.output)).toBe("done\n");
-}, 300_000);
+test.runIf(process.env.BB_BOX_EXTENDED === "1")(
+  "a command of two minutes is followed to its end",
+  async () => {
+    const { ada } = await start({ DOCODE_FOREGROUND_MS: "200000" });
+    const thread = await ada.ok("threads.create", { requestId: requestId() });
+    const view = await ada.follow(thread.id);
+    const call = await tool(ada, view, "bash", { command: "sleep 120; echo done" }, 200_000);
+    expect(call).toMatchObject({ status: "done" });
+    expect(String(call.output)).toBe("done\n");
+  },
+  300_000,
+);
 
 test("a command stopped while it starts does not run", async () => {
   const { ada, server } = await start();

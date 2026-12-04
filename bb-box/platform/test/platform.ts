@@ -194,6 +194,8 @@ export interface Running {
 }
 
 export interface StartOptions {
+  /** Use the test-only entry point with short body, publish-idle and answer deadlines. */
+  readonly shortDeadlines?: boolean;
   readonly dataDir?: string;
   readonly apps?: string;
   readonly env?: Record<string, string>;
@@ -281,10 +283,14 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     // processes get a process group of their own, and are signalled as one, like Ctrl-C does.
     const child =
       packageDir === undefined
-        ? spawn(process.execPath, [main, "--port", String(port)], {
-            env,
-            stdio: ["ignore", "pipe", "pipe"],
-          })
+        ? spawn(
+            process.execPath,
+            [options.shortDeadlines ? fixture("deadlines.ts") : main, "--port", String(port)],
+            {
+              env,
+              stdio: ["ignore", "pipe", "pipe"],
+            },
+          )
         : spawn("npx", [packageName, "--port", String(port)], {
             cwd: packageDir,
             env,

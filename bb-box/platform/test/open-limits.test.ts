@@ -18,12 +18,16 @@ import {
   withTwo,
 } from "./platform.ts";
 
+// Post-merge runs use the unmodified production launcher at its real deadlines.
+const shortDeadlines = process.env.BB_BOX_EXTENDED !== "1";
+const span = (ms: number) => (shortDeadlines ? ms / 10 : ms);
 let platform: Running;
 let links: Record<string, string>;
 
 beforeAll(async () => {
   // As behind `tailscale serve`: each test is its own caller, by X-Forwarded-For.
   const two = await withTwo({
+    shortDeadlines,
     apps: appsDir(fixture("apps", "door")),
     env: { BB_BOX_TRUST_PROXY: "1" },
   });
@@ -59,7 +63,7 @@ test.concurrent("a large body may take longer than 30 s, as long as it keeps com
         clearInterval(more);
         request.end();
       }
-    }, 5000);
+    }, span(5000));
   });
   expect(answer).toEqual({ status: 200, body: JSON.stringify({ bytes: 8 * 1024 }) });
 }, 60_000);
@@ -86,6 +90,7 @@ test.concurrent("a large body that stops coming is cut off after 30 s without a 
 test.concurrent("an open request whose backend never answers gets the platform's refusal at 60 s, its place given back", async () => {
   // At its real length: 60 s, as a call's answer has.
   const silent = await startPlatform({
+    shortDeadlines,
     apps: appsDir(fixture("apps", "door")),
     env: { BB_BOX_OPEN_PER_ADDRESS: "1" },
   });
@@ -101,7 +106,7 @@ test.concurrent("an open request whose backend never answers gets the platform's
       name: "BackendUnavailable",
       message: "The app's backend did not answer in time.",
     });
-    expect(Date.now() - started).toBeGreaterThanOrEqual(59_900);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(span(59_900));
     // Its one place is free again.
     const next = await fetch(`${silent.url}/open/door/computers/install.sh`);
     expect(next.status).toBe(200);

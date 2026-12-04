@@ -64,7 +64,7 @@ const relay = async (op: string, as: string, member?: string, input: object = {}
   return output === undefined ? { error } : { output: JSON.parse(output) };
 };
 
-test("a backend calls another for a member: the callee sees the member, via app, and the app; and what one call costs", async () => {
+test("a backend calls another for a member: the callee sees the member, via app, and the app;", async () => {
   // For a member it names, and for the caller it serves (Bea calls the client, it calls on).
   expect(await relay("whoami", "member", beaId)).toEqual({
     output: { id: beaId, name: "Bea", role: "member", app: "client", via: "app" },
@@ -76,7 +76,9 @@ test("a backend calls another for a member: the callee sees the member, via app,
   expect(await relay("admin", "member", beaId)).toEqual({
     error: { name: "Forbidden", message: 'Bea does not have "Run the servant".', status: 403 },
   });
+});
 
+test.runIf(process.env.BB_BOX_EXTENDED === "1")("what one call costs", async () => {
   // What one call costs: a backend's, against a page's call of the same operation.
   const backend = await client("cost", { n: 300 });
   const token = await ada.frameToken("client");

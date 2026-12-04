@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
+    "loop": "bash tools/loop.sh",
     "check:built": "pnpm format:check && pnpm lint && pnpm -r --if-present --filter '!./do-code/**' typecheck && pnpm test",
     "check:package": "pnpm build && node package/check.ts",
     "pack:package": "pnpm build && npm pack ./package/dist --pack-destination package",

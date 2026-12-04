@@ -11,7 +11,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { cleanUp, freeStartPort, portBase, startPlatform } from "./platform.ts";
+import { appsDir, cleanUp, freeStartPort, portBase, startPlatform } from "./platform.ts";
 
 afterAll(cleanUp);
 
@@ -67,11 +67,12 @@ test("a block another test holds is passed over, though nothing listens on it", 
 });
 
 test("a start that asks for a port another test holds waits its turn", async () => {
-  const port = portBase + 6 * Math.floor(Math.random() * 8);
+  // A reserved listener slot, no apps: never wait for an unrelated live workspace.
+  const port = portBase + 58;
   const release = holdAsAnother(port);
   const asked = Date.now();
   setTimeout(release, 1500);
-  const platform = await startPlatform({ port });
+  const platform = await startPlatform({ port, apps: appsDir() });
   expect(Date.now() - asked).toBeGreaterThanOrEqual(1500);
   expect(platform.port).toBe(port);
   await platform.stop();
