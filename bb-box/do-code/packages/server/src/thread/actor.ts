@@ -98,7 +98,7 @@ import {
   STOP_ENTRY,
   type StopEntryData,
 } from "./project.ts";
-import { type QueuedMessage, queuedInputs, ThreadQueue } from "./queue.ts";
+import { type QueuedMessage, queuedInputs, type Steer, ThreadQueue } from "./queue.ts";
 import { SharedWatch } from "./shared-watch.ts";
 import { eventStream } from "./stream.ts";
 import { type PublishThreadItem, PublisherStopped, ThreadPublisher } from "./publish.ts";
@@ -228,7 +228,10 @@ export type ThreadDirectory = {
   /** A person by id: their name, for what the model is told about who is speaking. */
   person(
     userId: string,
-  ): Promise<{ id: string; name: string; email?: string; member?: boolean } | undefined>;
+  ): Promise<
+    | { id: string; name: string; email?: string; member?: boolean; role?: "owner" | "member" }
+    | undefined
+  >;
   /** Whether someone is a member here: the platform said so and has not removed them. */
   member(userId: string): Promise<boolean>;
   /** Whether there is such a thread, for a call from one thread to another. */
@@ -415,6 +418,8 @@ export class ThreadActor implements Actor {
   /** The messages that wait to start runs of their own. */
   readonly #queue: ThreadQueue;
   #takingBack: Promise<void> = Promise.resolve();
+  /** The requests of steers this actor is handing to the harness now. */
+  readonly #steering = new Set<string>();
   /** Open event streams, each told when the queue changes. */
   readonly #queueListeners = new Set<() => void>();
   /** Whether the queue's next message is being started, so that it is started once. */
@@ -1088,13 +1093,27 @@ export class ThreadActor implements Actor {
         input.timezone !== undefined && isValidTimezone(input.timezone) ? input.timezone : null;
       const images = this.#images(input.images, doc.model);
       const files = await this.#files(input.files, caller.user);
-      const where = whereHintOf(input.where);
+      const hint = whereHintOf(input.where);
       // Carrying out a plan: the plan is done with and the thread stops planning, before the
       // message that says so starts its run.
       const plan =
         input.planId === undefined
           ? undefined
           : await this.#implementPlan(harness, realm, input.planId);
+      // The computer picked for a new thread: the thread is put on it now that its first
+      // message is known to be new and good, and before that message runs. Not later: then
+      // the thread's computer is its agent's to change.
+      let where = hint;
+      if (hint?.machineId !== undefined) {
+        if (await this.#queue.acceptedAny()) {
+          fail(
+            "conflict",
+            "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+          );
+        }
+        const place = realm.kernel.pick(threadHost.place);
+        if (place !== null) where = await place.bind(hint);
+      }
       // A person writing here themselves brings the thread back from settled, for them and for
       // everyone. A queued message starting later, a report or a schedule is not that.
       // It is written down while the message is taken, which does not wait for it; the call
@@ -1502,36 +1521,51 @@ export class ThreadActor implements Actor {
       ...(files.length === 0 ? [] : [messageFilesNote(files)]),
     ].join("\n");
     await this.#armForWork();
-    const submission = await root.submit(
-      {
-        type: "input",
-        content: [
-          { type: "text", text: message.text },
-          ...message.images.map((image) => ({ type: "image" as const, ...image })),
-          // Last, and only read as the server's note when it is last. The plan being carried
-          // out rides in it, for the model alone: it is in the transcript as the call that made
-          // it, but not after the context has started over or been summarized.
-          { type: "text", text: notes },
-        ],
-        entry: { kind: MESSAGE_ENTRY, data },
-        requestId: message.requestId,
-        // What is to wait is kept in the thread's own queue, so nothing is left to follow up here.
-        whenBusy: "steer",
-      },
-      context,
-    );
-    // A run stopped before it takes this in leaves it untaken: it goes back to the queue then.
-    if (message.intent === "steer") {
-      await this.#queue.steered(String(submission.id), {
-        id: message.clientId ?? `q_${crypto.randomUUID()}`,
-        text: message.text,
-        images: [...message.images],
-        files,
-        userId: message.userId,
-        ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
-        timezone: message.timezone,
-        createdAt: message.queuedAt ?? now,
-      });
+    // A message sent into the run that is going is noted first, by its request: a run stopped
+    // before it takes it in leaves it untaken, and it goes back to the queue then. Noted before
+    // the harness has it, so that a process that dies once it has finds it there by that request.
+    const steering =
+      message.intent === "steer"
+        ? {
+            id: message.clientId ?? `q_${crypto.randomUUID()}`,
+            text: message.text,
+            images: [...message.images],
+            files,
+            userId: message.userId,
+            ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
+            timezone: message.timezone,
+            createdAt: message.queuedAt ?? now,
+          }
+        : undefined;
+    if (steering !== undefined) {
+      this.#steering.add(message.requestId);
+      await this.#queue.steering(message.requestId, steering);
+    }
+    let submission: Submission;
+    try {
+      submission = await root.submit(
+        {
+          type: "input",
+          content: [
+            { type: "text", text: message.text },
+            ...message.images.map((image) => ({ type: "image" as const, ...image })),
+            // Last, and only read as the server's note when it is last. The plan being carried
+            // out rides in it, for the model alone: it is in the transcript as the call that made
+            // it, but not after the context has started over or been summarized.
+            { type: "text", text: notes },
+          ],
+          entry: { kind: MESSAGE_ENTRY, data },
+          requestId: message.requestId,
+          // What is to wait is kept in the thread's own queue, so nothing is left to follow up here.
+          whenBusy: "steer",
+        },
+        context,
+      );
+      if (steering !== undefined)
+        await this.#queue.steered(message.requestId, String(submission.id));
+    } finally {
+      // Refused or not, a note left without its submission is settled by the harness's word.
+      if (steering !== undefined) this.#steering.delete(message.requestId);
     }
     // Its first message's first line, at once; a model's few words follow when they come.
     const untitled = doc.title === DEFAULT_THREAD_TITLE;
@@ -1654,13 +1688,16 @@ export class ThreadActor implements Actor {
    */
   #takeBack(harness: Harness, realm: RealmHost, held: boolean, withdraw = false): Promise<void> {
     const taking = this.#takingBack.then(async () => {
-      const steers = await this.#queue.steers();
+      // A stop says first what it is doing, held or not: a process that dies before the steers
+      // are back in the queue leaves the next one to finish it so, and not send them unheld.
+      if (withdraw) await this.#queue.takingBack(held);
+      const steers = await this.#steers(harness);
       if (steers.length === 0) return;
       const taken: string[] = [];
       const back: typeof steers = [];
       for (const steer of steers) {
         const id = Number(steer.submission) as SubmissionId;
-        if (withdraw) await harness.abortSubmission(id, context);
+        if (withdraw || steer.back !== null) await harness.abortSubmission(id, context);
         const status = await (await harness.submission(id, context))?.status(context);
         if (status?.status === "queued") continue;
         if (status?.status === "unanswered" && status.entry === undefined) back.push(steer);
@@ -1672,6 +1709,36 @@ export class ThreadActor implements Actor {
     });
     this.#takingBack = taking.catch(() => undefined);
     return taking;
+  }
+
+  /**
+   * The thread's notes of its steers, each with the harness's submission. One noted without it
+   * (the process died after the harness took it, or before) is looked up by the request it was
+   * sent under: kept if the harness has it, forgotten if not, since then it was never sent. One
+   * this actor is sending now is left until it has its answer.
+   */
+  async #steers(harness: Harness): Promise<(Steer & { submission: string })[]> {
+    const found: (Steer & { submission: string })[] = [];
+    for (const steer of await this.#queue.steers()) {
+      if (steer.submission !== null) {
+        found.push({ ...steer, submission: steer.submission });
+        continue;
+      }
+      const request = steer.request!;
+      if (this.#steering.has(request)) continue;
+      const root = await this.#root(harness);
+      const record = await harness.commit(
+        (tx) => tx.submissionByRequest(root.id, request),
+        context,
+      );
+      if (record === undefined) {
+        await this.#queue.unsteered(request);
+        continue;
+      }
+      await this.#queue.steered(request, String(record.id));
+      found.push({ ...steer, submission: String(record.id) });
+    }
+    return found;
   }
 
   /** The queue changed: the open streams show it, and so does a list. */

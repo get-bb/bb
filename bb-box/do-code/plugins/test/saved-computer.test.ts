@@ -270,7 +270,8 @@ describe("what is saved about a computer is its id", () => {
     });
 
     // One the person cannot use is said so, and the message is not sent.
-    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
+    const other = await newThread(bb);
+    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${other.id}/messages`, {
       text: "here",
       requestId: "gone",
       where: { machineId: "own-nothing", machine: "old-box" },
@@ -279,6 +280,152 @@ describe("what is saved about a computer is its id", () => {
     expect(((await gone.json()) as { error: string }).error).toContain(
       'This thread can no longer use "old-box"',
     );
+  });
+
+  describe("the computer picked is taken with the thread's first message alone", () => {
+    const on = async (threadId: string) =>
+      (
+        await bb.op<{ machine: { name: string } | null }>("sawyer", "machines.current", {
+          threadId,
+        })
+      ).machine?.name ?? null;
+    const send = (threadId: string, body: object) =>
+      bb.request("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, body);
+    /** A new thread's first message, picking `name`'s computer, run to its end. */
+    const launch = async (name: string) => {
+      const desk = await ownComputer(bb, name);
+      const thread = await newThread(bb);
+      const body = {
+        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+        requestId: `launch-${name}`,
+        where: { machineId: desk.machine.id, machine: name },
+      };
+      const sent = await send(thread.id, body);
+      expect(sent.status, await sent.clone().text()).toBeLessThan(300);
+      await bb.follow("sawyer", thread.id, (next) => settled(next) && toolsOf(next).length > 0);
+      expect(await on(thread.id)).toBe(name);
+      return { thread, desk, body, answer: await sent.json() };
+    };
+
+    it("not from one refused: the next is still the first", async () => {
+      const desk = await ownComputer(bb, "desk-b1");
+      const thread = await newThread(bb);
+      const before = await on(thread.id);
+      expect(before).not.toBe("desk-b1");
+      const where = { machineId: desk.machine.id, machine: "desk-b1" };
+      // Its file is not on the server.
+      const refused = await send(thread.id, {
+        text: "here",
+        requestId: "refused",
+        where,
+        files: [{ id: `u${"f".repeat(32)}`, name: "plan.md", mimeType: "text/markdown", size: 3 }],
+      });
+      expect(refused.status).toBe(400);
+      expect(await on(thread.id)).toBe(before);
+      const first = await send(thread.id, { text: "here", requestId: "first", where });
+      expect(first.status, await first.clone().text()).toBeLessThan(300);
+      expect(await on(thread.id)).toBe("desk-b1");
+    });
+
+    it("not from the first sent again after its agent moved it", async () => {
+      const { thread, body, answer } = await launch("desk-b2");
+      await ownComputer(bb, "desk-b3");
+      await callTool(bb, thread.id, "machines", { action: "use", name: "desk-b3" });
+      expect(await on(thread.id)).toBe("desk-b3");
+      const again = await send(thread.id, body);
+      expect(await again.json()).toEqual(answer);
+      expect(await on(thread.id)).toBe("desk-b3");
+    });
+
+    it("not from a later message, which is refused", async () => {
+      const { thread } = await launch("desk-b4");
+      const other = await ownComputer(bb, "desk-b5");
+      const later = await send(thread.id, {
+        text: "there",
+        requestId: "later",
+        where: { machineId: other.machine.id, machine: "desk-b5" },
+      });
+      expect(later.status).toBe(409);
+      expect(((await later.json()) as { error: string }).error).toBe(
+        "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+      );
+      expect(await on(thread.id)).toBe("desk-b4");
+    });
+  });
+
+  describe("a thread never moves to another computer by itself", () => {
+    const current = (user: string, threadId: string) =>
+      bb.op<{
+        machine: { name: string } | null;
+        lost: { id: string; name: string | null; reason: string } | null;
+      }>(user, "machines.current", { threadId });
+    /** A thread of `user`'s put on `desk` with its first message, which runs `pwd` there. */
+    const launch = async (user: string, desk: { id: string; name: string }, home: string) => {
+      const thread = await newThread(bb, user);
+      const sent = await bb.request(user, "POST", `/api/v1/threads/${thread.id}/messages`, {
+        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+        requestId: `on-${desk.name}`,
+        where: { machineId: desk.id, machine: desk.name },
+      });
+      expect(sent.status, await sent.clone().text()).toBeLessThan(300);
+      const state = await bb.follow(
+        user,
+        thread.id,
+        (next) => settled(next) && toolsOf(next).length > 0,
+      );
+      expect(toolsOf(state).at(-1)!.output).toContain(home);
+      return thread;
+    };
+
+    it("not when the computer it is on stops being shared with whoever started it", async () => {
+      const lab = await ownComputer(bb, "lab-u");
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const thread = await launch("maya", lab.machine, lab.home);
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 0 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const after = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      expect(after.call).toMatchObject({ status: "error", notRun: true });
+      expect(after.call.output).toBe(
+        'Nothing ran. This thread works on "lab-u", which is no longer shared with Maya. A thread does not move to another computer by itself: tell the person, who can have it shared or paired again, or start a thread on another.',
+      );
+      expect(await current("maya", thread.id)).toMatchObject({
+        machine: null,
+        lost: { id: lab.machine.id, name: "lab-u", reason: "unshared" },
+      });
+      // Shared again, it is the thread's computer again.
+      await bb.platform.db.batch([
+        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+      ]);
+      const back = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      expect(back.call.output).toContain(lab.home);
+      expect(await current("maya", thread.id)).toMatchObject({
+        machine: { name: "lab-u" },
+        lost: null,
+      });
+    });
+
+    it("not when its starter's own computer is removed, by the name it had last", async () => {
+      const desk = await ownComputer(bb, "desk-u");
+      const thread = await launch("sawyer", desk.machine, desk.home);
+      await rename(desk.machine.id, "desk-u2", thread.id);
+      const renamed = await callTool(bb, thread.id, "bash", { command: "pwd" });
+      expect(renamed.call.output).toContain(desk.home);
+      await bb.platform.db.batch([
+        { sql: "DELETE FROM docode_computers WHERE id = ?", params: [desk.machine.id] },
+      ]);
+      const after = await callTool(bb, thread.id, "bash", { command: "pwd" });
+      expect(after.call).toMatchObject({ status: "error", notRun: true });
+      expect(after.call.output).toContain(
+        'This thread works on "desk-u2", which is no longer among Sawyer\'s computers: it was removed.',
+      );
+      expect(await current("sawyer", thread.id)).toMatchObject({
+        machine: null,
+        lost: { id: desk.machine.id, name: "desk-u2", reason: "removed" },
+      });
+    });
   });
 
   it("a place is matched by its computer's id after a rename, and saved again with the name it has now", async () => {

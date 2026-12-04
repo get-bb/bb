@@ -51,6 +51,19 @@ function messageOf(row: Row): QueuedMessage {
   };
 }
 
+/** A message sent into a run, as the thread notes it until the run has taken it. */
+export type Steer = {
+  /** The harness's submission, or null while only the request it was sent under is known. */
+  submission: string | null;
+  request: string | null;
+  message: Omit<QueuedMessage, "held">;
+  /** Set once a stop is taking it back to the queue: whether held. */
+  back: { held: boolean } | null;
+};
+
+/** The key a steer is noted under before the harness has given it a submission. */
+const pendingKey = (request: string) => `request:${request}`;
+
 /**
  * The thread's own queue: messages sent while a run was going that are to start runs of their
  * own, in order. It is a table of the thread's actor and not the harness's inbox, so that what
@@ -92,6 +105,17 @@ export class ThreadQueue {
     );
     if (!columns.some((column) => column.name === "files")) {
       await this.#sql.exec("ALTER TABLE docode_queue ADD COLUMN files TEXT");
+    }
+    // Notes of steers from before they were written ahead of the harness, and before a stop
+    // said first what it was doing with them, have neither column.
+    const steerColumns = await this.#sql.all<{ name: string }>(
+      "SELECT name FROM pragma_table_info('docode_steers')",
+    );
+    if (!steerColumns.some((column) => column.name === "request")) {
+      await this.#sql.exec("ALTER TABLE docode_steers ADD COLUMN request TEXT");
+    }
+    if (!steerColumns.some((column) => column.name === "back")) {
+      await this.#sql.exec("ALTER TABLE docode_steers ADD COLUMN back INTEGER");
     }
   }
 
@@ -193,35 +217,71 @@ export class ThreadQueue {
   }
 
   /**
-   * A message sent into the run that is going, kept until the run has taken it: a run that is
-   * stopped first leaves it untaken, and it is put back here (`takeBack`).
+   * A message about to be sent into the run that is going, noted before the harness has it, by
+   * the request it is sent under: so that a process that dies once the harness has it still
+   * has the note, and finds the harness's submission by that request (`steered`). A run that is
+   * stopped first leaves it untaken, and it is put back in the queue (`takeBack`).
    */
-  async steered(submission: string, message: Omit<QueuedMessage, "held">): Promise<void> {
+  async steering(request: string, message: Omit<QueuedMessage, "held">): Promise<void> {
     await this.#sql.run(
-      "INSERT OR REPLACE INTO docode_steers (submission, message) VALUES (?, ?)",
-      submission,
+      "INSERT OR REPLACE INTO docode_steers (submission, request, message) VALUES (?, ?, ?)",
+      pendingKey(request),
+      request,
       JSON.stringify(message),
     );
   }
 
-  /** The messages sent into a run that it may not have taken yet, in the order they were sent. */
-  async steers(): Promise<{ submission: string; message: Omit<QueuedMessage, "held"> }[]> {
-    const rows = await this.#sql.all<{ submission: string; message: string }>(
-      "SELECT submission, message FROM docode_steers ORDER BY rowid",
+  /** The harness has the steer sent under `request`, as `submission`. */
+  async steered(request: string, submission: string): Promise<void> {
+    await this.#sql.run(
+      "UPDATE OR REPLACE docode_steers SET submission = ? WHERE submission = ?",
+      submission,
+      pendingKey(request),
     );
+  }
+
+  /** The harness never had the steer sent under `request`: there is nothing to keep. */
+  async unsteered(request: string): Promise<void> {
+    await this.#sql.run("DELETE FROM docode_steers WHERE submission = ?", pendingKey(request));
+  }
+
+  /**
+   * A stop is taking every steer out of the run, and back to the queue, held or not: said
+   * before it does, so that if it dies before they are back, whoever looks next finishes it as
+   * it meant. Once held, a steer stays to be held.
+   */
+  async takingBack(held: boolean): Promise<void> {
+    await this.#sql.run("UPDATE docode_steers SET back = MAX(COALESCE(back, 0), ?)", held ? 1 : 0);
+  }
+
+  /**
+   * The messages sent into a run that it may not have taken yet, in the order they were sent:
+   * each with its submission, or null if it was noted and the harness's id not yet with it; and
+   * whether a stop is taking it back (`back`), held or not.
+   */
+  async steers(): Promise<Steer[]> {
+    const rows = await this.#sql.all<{
+      submission: string;
+      request: string | null;
+      message: string;
+      back: number | null;
+    }>("SELECT submission, request, message, back FROM docode_steers ORDER BY rowid");
     return rows.map((row) => ({
-      submission: row.submission,
+      submission:
+        row.request !== null && row.submission === pendingKey(row.request) ? null : row.submission,
+      request: row.request,
       message: JSON.parse(row.message) as Omit<QueuedMessage, "held">,
+      back: row.back === null ? null : { held: Number(row.back) === 1 },
     }));
   }
 
   /**
    * Put messages a run did not take first in the queue, in the order given, and forget them as
-   * steers, at once. Held if `held`, else if the queue is.
+   * steers, at once. Held if `held`, else if a stop took it back held, else if the queue is.
    */
   async takeBack(
     taken: readonly string[],
-    back: readonly { submission: string; message: Omit<QueuedMessage, "held"> }[],
+    back: readonly (Steer & { submission: string })[],
     held: boolean,
   ): Promise<void> {
     await this.#sql.transaction(async (tx) => {
@@ -229,9 +289,11 @@ export class ThreadQueue {
         "SELECT MIN(position) AS position, MAX(held) AS held FROM docode_queue",
       );
       const start = Number(first?.position ?? 0) - back.length;
-      const hold = held || Number(first?.held ?? 0) === 1;
+      const queueHeld = Number(first?.held ?? 0) === 1;
       if (held) await tx.run("UPDATE docode_queue SET held = 1");
-      for (const [index, { submission, message }] of back.entries()) {
+      for (const [index, steer] of back.entries()) {
+        const { message } = steer;
+        const hold = held || steer.back?.held === true || queueHeld;
         await tx.run(
           `INSERT OR IGNORE INTO docode_queue (id, position, text, images, files, user_id, author, timezone, created_at, held)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -246,7 +308,7 @@ export class ThreadQueue {
           message.createdAt,
           hold ? 1 : 0,
         );
-        await tx.run("DELETE FROM docode_steers WHERE submission = ?", submission);
+        await tx.run("DELETE FROM docode_steers WHERE submission = ?", steer.submission);
       }
       for (const submission of taken) {
         await tx.run("DELETE FROM docode_steers WHERE submission = ?", submission);
@@ -269,6 +331,14 @@ export class ThreadQueue {
       if (row !== undefined) return JSON.parse(row.result) as T;
     }
     return undefined;
+  }
+
+  /** Whether `threads.send` has taken any message in this thread yet. */
+  async acceptedAny(): Promise<boolean> {
+    const row = await this.#sql.get<{ key: string }>(
+      "SELECT key FROM docode_sent WHERE key LIKE 'r:%' LIMIT 1",
+    );
+    return row !== undefined;
   }
 
   async accept(keys: readonly string[], result: unknown): Promise<void> {

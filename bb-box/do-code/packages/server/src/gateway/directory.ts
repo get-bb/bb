@@ -321,9 +321,10 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
         id: string;
         name: string;
         email: string;
+        role: "owner" | "member";
         removed: number;
       }>(
-        `SELECT id, name, email,
+        `SELECT id, name, email, role,
                 EXISTS (SELECT 1 FROM docode_removed_people r WHERE r.id = p.id) AS removed
            FROM docode_people p WHERE id = ?`,
         userId,

@@ -460,6 +460,7 @@ export const machinesAppPlugin = definePlugin({
           owner: one.owner!,
           shared: one.shared,
           readOnly: one.readOnly,
+          online: one.online,
         }));
       },
     });

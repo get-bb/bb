@@ -83,7 +83,9 @@ export type StoreActorOptions = {
   /** Looks a person up by id, for a plugin that names who did something. */
   readonly person?: (
     userId: string,
-  ) => Promise<{ id: string; name: string; member?: boolean } | undefined>;
+  ) => Promise<
+    { id: string; name: string; member?: boolean; role?: "owner" | "member" } | undefined
+  >;
   readonly onReport?: (error: unknown) => void;
   /**
    * Tell one member something, on their `member` topic (bb box), whatever page of theirs is

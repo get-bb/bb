@@ -1,4 +1,4 @@
-import { definePlugin, doc, fail, OpError, threadHost, threads, timeline } from "@do-code/plugin";
+import { definePlugin, doc, fail, OpError, threadHost, timeline } from "@do-code/plugin";
 import {
   defineExtension,
   defineTool,
@@ -18,7 +18,6 @@ import {
   messageFilePrefix,
   type PendingRequest,
   SAVE_ATTACHMENT_TOOL,
-  whereHintOf,
 } from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
 import { isMember, readableFrom, readConfig } from "@do-code/server";
@@ -40,7 +39,13 @@ import {
   type MachineReport,
   rules,
 } from "./connector.ts";
-import { type ListedMachine, type Machine, type MachineKind, machines } from "./contract.ts";
+import {
+  type ListedMachine,
+  type LostMachine,
+  type Machine,
+  type MachineKind,
+  machines,
+} from "./contract.ts";
 import { withCredentials } from "./credentialed.ts";
 import { noLonger, type SavedComputer, savedIn } from "./saved.ts";
 import { MachineEnv, type MachineTarget } from "./env.ts";
@@ -95,22 +100,30 @@ const shown = ({
 }: UsableMachine): Machine => machine;
 /**
  * The machine a call that names none works on: the one the thread settled on, else the one it
- * was given, else the first that may be picked without being named.
+ * was given, else the first that may be picked without being named. A thread that settled on a
+ * machine it can no longer use has none: it never moves to another by itself.
  */
 const workingOf = (list: UsableMachine[], settled: string | null): UsableMachine | undefined =>
-  list.find((one) => one.id === settled) ??
-  list.find((one) => one.given === true) ??
-  list.find(rules.pickedUnnamed);
+  settled !== null
+    ? list.find((one) => one.id === settled)
+    : (list.find((one) => one.given === true) ?? list.find(rules.pickedUnnamed));
 type Target = MachineTarget & { machine: UsableMachine };
 
-/** Where a thread is working: the machine it settled on, and the directory there. */
-const CurrentDoc = doc<{ machineId: string | null; cwd: string | null }>(
-  "machines.current",
-  () => ({
-    machineId: null,
-    cwd: null,
-  }),
-);
+/**
+ * Where a thread is working: the machine it settled on, and the directory there; with the
+ * machine's name and whose it was when last seen, to say which it was once it is gone.
+ */
+const CurrentDoc = doc<{
+  machineId: string | null;
+  cwd: string | null;
+  name?: string | null;
+  ownerId?: string | null;
+}>("machines.current", () => ({
+  machineId: null,
+  cwd: null,
+  name: null,
+  ownerId: null,
+}));
 
 const MACHINE_PARAMETER = Type.Optional(
   Type.String({
@@ -148,6 +161,14 @@ const refused = (text: string): ToolExecutionResult => ({
   ...failed(text),
   details: { notRun: true },
 });
+/**
+ * A computer whose program is not connected runs nothing: said before the call is tried, from
+ * what its app said of it when the call looked it up.
+ */
+const offline = (machine: Machine): string | undefined =>
+  machine.online === false
+    ? `Nothing ran: ${machine.name} is offline. Nothing runs there until its program is running again.`
+    : undefined;
 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
@@ -676,6 +697,7 @@ export const machinesPlugin = definePlugin({
                 realPrograms: fallback.realPrograms,
                 readOnly: one.readOnly,
                 shared: one.shared,
+                online: one.online,
                 createdAt: 0,
                 machineKey: one.key,
                 home: one.home,
@@ -889,14 +911,48 @@ export const machinesPlugin = definePlugin({
     const current = thread.doc(CurrentDoc);
     const requests = thread.doc(RequestsDoc);
 
-    const settle = async (machineId: string, cwd: string | null) => {
+    const settle = async (machine: UsableMachine, cwd: string | null) => {
       await current.update((settled) => {
-        settled.machineId = machineId;
+        settled.machineId = machine.id;
         settled.cwd = cwd;
+        settled.name = machine.name;
+        settled.ownerId = machine.ownerId;
       });
       // The file tools resolve relative paths against the conversation's directory.
       const harness = await bb.harness();
       if (harness !== null) await (await harness.root(context)).configure({ cwd }, context);
+    };
+
+    /**
+     * The machine this thread settled on, when it can no longer use it: its id, its name when
+     * last seen, and why. `removed` where it was the thread's starter's own (it was unpaired or
+     * removed); `unshared` where it was somebody else's, who no longer shares it with them, or
+     * removed it. Null while it settled on none, or can use the one it did.
+     */
+    const lost = async (): Promise<LostMachine | null> => {
+      const settled = await current.get();
+      if (settled.machineId === null) return null;
+      const id = settled.machineId;
+      if ((await usable()).some((one) => one.id === id)) return null;
+      const starter = (await thread.info()).createdBy;
+      const theirs = starter !== null && (settled.ownerId ?? null) === starter;
+      return { id, name: settled.name ?? null, reason: theirs ? "removed" : "unshared" };
+    };
+    /** What a call is answered with on a thread whose machine is lost: it did not run. */
+    const lostWords = async (gone: LostMachine | null): Promise<string> =>
+      `Nothing ran. ${await lostWhy(gone)}`;
+    /** Which machine a thread lost, and why, in words for the model to pass on. */
+    const lostWhy = async (gone: LostMachine | null): Promise<string> => {
+      const starter = (await thread.info()).createdBy;
+      const who =
+        (starter === null ? undefined : (await bb.person(starter))?.name) ??
+        "the person who started it";
+      const which = gone?.name == null ? "the computer it was put on" : `"${gone.name}"`;
+      const why =
+        gone?.reason === "removed"
+          ? `which is no longer among ${who}'s computers: it was removed`
+          : `which is no longer shared with ${who}`;
+      return `This thread works on ${which}, ${why}. A thread does not move to another computer by itself: tell the person, who can have it shared or paired again, or start a thread on another.`;
     };
 
     /**
@@ -927,6 +983,19 @@ export const machinesPlugin = definePlugin({
       /** Whether the list was asked for just now, and not what was said a moment ago. */
       let fresh = known !== told;
       const settled = await current.get();
+      // The machine the thread settled on is the one it works on, or none: when it is no
+      // longer this thread's to use, nothing runs, and nothing moves to another by itself.
+      if (
+        !named &&
+        settled.machineId !== null &&
+        !list.some((one) => one.id === settled.machineId)
+      ) {
+        if (!fresh) {
+          list = await usable(true);
+          fresh = true;
+        }
+        if (!list.some((one) => one.id === settled.machineId)) return lostWords(await lost());
+      }
       let machine: UsableMachine | undefined;
       took?.("own");
       if (list.length === 0 && !named) {
@@ -947,10 +1016,18 @@ export const machinesPlugin = definePlugin({
           return `Say which machine to use: ${list.map((one) => one.name).join(", ")}. A machine with someone's things on it is only used when it is named.`;
         }
         // The first a thread works on stays its machine, whatever comes on its list later.
+        const { id, name: now, ownerId } = machine;
         if (start && settledNow.machineId === null) {
-          const first = machine.id;
           await current.update((settled) => {
-            settled.machineId ??= first;
+            if (settled.machineId !== null) return;
+            settled.machineId = id;
+            settled.name = now;
+            settled.ownerId = ownerId;
+          });
+        } else if (settledNow.machineId === id && settledNow.name !== now) {
+          // Renamed since: it is said by the name it has now, once it is gone too.
+          await current.update((settled) => {
+            if (settled.machineId === id) settled.name = now;
           });
         }
       }
@@ -958,8 +1035,12 @@ export const machinesPlugin = definePlugin({
         // A machine with someone's things on it is asked about every time it is used, not
         // every few seconds: when its owner stops sharing it, that holds from the next call.
         const id = machine.id;
+        const was = machine;
         machine = (await usable(true)).find((one) => one.id === id);
-        if (machine === undefined) return noLonger(name ?? "that computer");
+        if (machine === undefined) {
+          if (!named && settledNow.machineId === id) return lostWords(await lost());
+          return noLonger(name ?? was.name);
+        }
       }
       const sandbox = reached(machine);
       if (sandbox === undefined) {
@@ -1046,6 +1127,8 @@ export const machinesPlugin = definePlugin({
           const found = bb.now();
           stopIfAborted(signal);
           if (typeof target === "string") return refused(target) as never;
+          const away = offline(target.machine);
+          if (away !== undefined) return refused(away) as never;
           if (target.machine.readOnly && inner.name !== "read") {
             return refused(
               `${target.machine.name} is read-only: nothing can be changed there.`,
@@ -1093,7 +1176,8 @@ export const machinesPlugin = definePlugin({
         // Asked afresh, and not kept: what a call finds is looked up on its own.
         const { machines: list } = await bb.call(machines.usable, { threadId });
         const settled = await current.get();
-        if (workingOf(list, settled.machineId) !== undefined) return [];
+        // A thread whose machine is gone keeps its tools: a call says why nothing ran.
+        if (settled.machineId !== null || workingOf(list, null) !== undefined) return [];
         return (await thread.tools())
           .map((tool) => tool.name)
           .filter((name) => NEEDS_A_MACHINE.has(name));
@@ -1106,11 +1190,14 @@ export const machinesPlugin = definePlugin({
         sections: [
           section("machines", async () => {
             const list = await usable().catch(() => []);
+            const gone = await lost().catch(() => null);
+            const LOST = gone === null ? "" : `${await lostWhy(gone)} `;
             const TOOL =
               "The `machines` tool lists machines and who is working where on them, settles on one (`use`), and asks a person for a computer of theirs (`request`).";
             // What the web app does with `![](path)` (`@do-code/client/pages`' `pages.link`, `readMedia`).
             const PICTURES =
               "To show people a picture that is a file on the machine you are working on (a screenshot, a chart you saved), write it in your reply as a Markdown image with its absolute path, on a line of its own: `![what it shows](/path/to/shot.png)`. PNG, JPEG, GIF and WebP files up to 10 MB are drawn in the conversation. The picture is kept with the thread as it is when you reply, so make it before you name it, and give a later version a new file name.";
+            if (list.length === 0 && gone !== null) return `${LOST}${TOOL}`;
             if (list.length === 0) {
               return `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
             }
@@ -1141,7 +1228,7 @@ export const machinesPlugin = definePlugin({
               "The file and shell tools (read, write, edit, bash) run on a machine. The machines you can use:",
               ...lines,
               working === undefined
-                ? "None of them is used unless you name it: pass `machine` on each call."
+                ? `${LOST}None of them is used unless you name it: pass \`machine\` on each call.`
                 : list.length === 1
                   ? `Calls run on ${working.name}.`
                   : `Calls run on ${working.name} unless you pass \`machine\` to name another.`,
@@ -1232,6 +1319,8 @@ export const machinesPlugin = definePlugin({
               );
               stopIfAborted(signal);
               if (typeof target === "string") return refused(target);
+              const away = offline(target.machine);
+              if (away !== undefined) return refused(away);
               if (target.machine.readOnly) {
                 return refused(
                   `${target.machine.name} is read-only: nothing can be written there.`,
@@ -1308,7 +1397,7 @@ export const machinesPlugin = definePlugin({
         if (typeof machine === "string") return machine;
         const target = await resolve(machine.name, true);
         if (typeof target === "string") return target;
-        await settle(machine.id, null);
+        await settle(target.machine, null);
         return `Calls now run on ${machine.name}, starting in ${target.sandbox.home}. ${rules.advice(machine.traits).replace(/^it/, "It")}.`;
       },
       release: async ({ name }) => {
@@ -1489,26 +1578,38 @@ export const machinesPlugin = definePlugin({
     });
     bb.implement(machines.current, async () => {
       const target = await resolve(undefined);
-      if (typeof target === "string") return { machine: null, cwd: null, home: null };
-      return { machine: shown(target.machine), cwd: target.cwd, home: target.sandbox.home };
+      if (typeof target === "string") {
+        return { machine: null, cwd: null, home: null, lost: await lost() };
+      }
+      return {
+        machine: shown(target.machine),
+        cwd: target.cwd,
+        home: target.sandbox.home,
+        lost: null,
+      };
     });
     bb.implement(machines.setCurrent, async (input) => {
       const target = await need(input.machine);
-      await settle(target.machine.id, input.cwd ?? null);
+      await settle(target.machine, input.cwd ?? null);
       return { ok: true as const };
     });
 
     // A computer picked for the thread before a message was written (`where.machineId`, by the
-    // new thread's picker): the thread is put on it, in the folder picked, before the message
-    // runs, and the message keeps the name it has now. One the person can no longer use refuses
-    // the message, in words.
-    bb.on(threads.send, async (input, next) => {
-      const where = whereHintOf(input.where);
-      if (where?.machineId === undefined) return next(input);
-      const target = await resolve({ id: where.machineId, name: where.machine ?? where.machineId });
-      if (typeof target === "string") return fail("unavailable", target);
-      await settle(target.machine.id, where.path ?? null);
-      return next({ ...input, where: { ...where, machine: target.machine.name } });
+    // new thread's picker): the thread is put on it, in the folder picked, before its first
+    // message runs, and the message keeps the name it has now. One the person can no longer use
+    // refuses the message, in words. Asked by the thread once the message is known to be new
+    // and good, so a message sent again or refused moves nothing.
+    bb.add(threadHost.place, {
+      async bind(where) {
+        if (where.machineId === undefined) return where;
+        const target = await resolve({
+          id: where.machineId,
+          name: where.machine ?? where.machineId,
+        });
+        if (typeof target === "string") return fail("unavailable", target);
+        await settle(target.machine, where.path ?? null);
+        return { ...where, machine: target.machine.name };
+      },
     });
   },
 });

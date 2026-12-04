@@ -8,7 +8,7 @@ import {
   searchPlaces,
   shownPlaces,
 } from "../memory/prompt.ts";
-import { memoryPlugin } from "../memory/server.ts";
+import { memoryPlugin, OWNER_ONLY } from "../memory/server.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
 type Scope = "person" | "workspace";
@@ -150,6 +150,61 @@ describe("memory and places", () => {
       403,
       "Only Sawyer, who created this thread, can write in it.",
     ]);
+  });
+
+  it("lets a member's agent read everyone's memory and change only hers; the owner's agent changes it", async () => {
+    await fresh();
+    await bb.api("sawyer", "PUT", "/api/v1/memory/notes", {
+      scope: "workspace",
+      notes: "Team rule: branch from main.",
+    });
+    await bb.api("sawyer", "PUT", "/api/v1/memory/places", {
+      scope: "workspace",
+      name: "tide-api",
+      path: "/srv/tide",
+    });
+    const before = await read("sawyer");
+
+    // In Maya's own thread, every write of everyone's memory and places is refused, in words.
+    const mayas = await shared("maya");
+    for (const [tool, args] of [
+      ["memory", { action: "rewrite", scope: "workspace", content: "Maya replaced the notes." }],
+      ["memory", { action: "add", scope: "workspace", content: "Maya's line." }],
+      ["memory", { action: "replace", scope: "workspace", match: "Team", content: "Maya's." }],
+      ["memory", { action: "remove", scope: "workspace", match: "Team" }],
+      ["places", { action: "save", scope: "workspace", name: "mayas", path: "/srv/maya" }],
+      ["places", { action: "remove", scope: "workspace", name: "tide-api" }],
+    ] as const) {
+      const done = await callTool(bb, mayas.id, tool, args, "maya");
+      expect([done.call.status, done.call.output], `${tool} ${args.action}`).toEqual([
+        "error",
+        OWNER_ONLY,
+      ]);
+    }
+    expect(await read("sawyer")).toEqual(before);
+
+    // She reads it, and writes her own.
+    const listed = await callTool(bb, mayas.id, "places", { action: "list" }, "maya");
+    expect(listed.call.output).toContain("tide-api");
+    const hers = await callTool(
+      bb,
+      mayas.id,
+      "memory",
+      { action: "add", scope: "person", content: "Maya's own line." },
+      "maya",
+    );
+    expect(hers.call.status, hers.call.output).toBe("done");
+    expect((await read("maya", "person")).notes).toBe("Maya's own line.");
+
+    // The owner's agent changes everyone's, as before.
+    const sawyers = await shared();
+    const his = await callTool(bb, sawyers.id, "memory", {
+      action: "add",
+      scope: "workspace",
+      content: "Sawyer's line.",
+    });
+    expect(his.call.status, his.call.output).toBe("done");
+    expect((await read("sawyer")).notes).toContain("Sawyer's line.");
   });
 
   it("takes the one memory a write can mean when no scope is given, and asks where there are two", async () => {
